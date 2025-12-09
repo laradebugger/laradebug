@@ -1,0 +1,104 @@
+import { ref, onUnmounted } from 'vue'
+import { useTabStore } from '../stores/tabStore'
+
+export function useTinker(getProjectPath: () => string) {
+  const tabStore = useTabStore()
+  const isConnected = ref(false)
+  const error = ref<string | null>(null)
+
+  async function startSession(tabId: string): Promise<boolean> {
+    const projectPath = getProjectPath()
+    if (!projectPath) {
+      error.value = 'No project path available'
+      return false
+    }
+
+    try {
+      error.value = null
+      const sessionId = await window.electronAPI.startSession(projectPath)
+      tabStore.setTabSession(tabId, sessionId)
+      isConnected.value = true
+      return true
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : 'Failed to start session'
+      return false
+    }
+  }
+
+  async function execute(tabId: string): Promise<void> {
+    const tab = tabStore.tabs.find(t => t.id === tabId)
+    if (!tab || !tab.code.trim()) {
+      return
+    }
+
+    // Start session if not already running
+    if (!tab.sessionId) {
+      const started = await startSession(tabId)
+      if (!started) return
+    }
+
+    tabStore.setTabExecuting(tabId, true)
+
+    try {
+      const result = await window.electronAPI.executeCode(tab.sessionId!, tab.code)
+
+      if (result.success) {
+        tabStore.updateTabOutput(tabId, result.output)
+      } else {
+        const errorOutput = result.error
+          ? `Error: ${result.error}\n${result.output}`
+          : result.output
+        tabStore.updateTabOutput(tabId, errorOutput)
+      }
+    } catch (e) {
+      tabStore.updateTabOutput(
+        tabId,
+        `Error: ${e instanceof Error ? e.message : 'Unknown error'}`
+      )
+    } finally {
+      tabStore.setTabExecuting(tabId, false)
+    }
+  }
+
+  async function stopSession(tabId: string): Promise<void> {
+    const tab = tabStore.tabs.find(t => t.id === tabId)
+    if (tab?.sessionId) {
+      await window.electronAPI.stopSession(tab.sessionId)
+      tabStore.setTabSession(tabId, null)
+    }
+  }
+
+  function clearOutput(tabId: string): void {
+    tabStore.updateTabOutput(tabId, '')
+  }
+
+  // Set up output listeners
+  const cleanupOutputListener = window.electronAPI.onTinkerOutput((sessionId, output) => {
+    // Find tab with this session
+    const tab = tabStore.tabs.find(t => t.sessionId === sessionId)
+    if (tab) {
+      // Real-time output streaming (optional - could just use final result)
+    }
+  })
+
+  const cleanupErrorListener = window.electronAPI.onTinkerError((sessionId, errorMsg) => {
+    const tab = tabStore.tabs.find(t => t.sessionId === sessionId)
+    if (tab) {
+      tabStore.appendTabOutput(tab.id, `\nError: ${errorMsg}`)
+    }
+  })
+
+  onUnmounted(() => {
+    cleanupOutputListener()
+    cleanupErrorListener()
+  })
+
+  return {
+    isConnected,
+    error,
+    startSession,
+    execute,
+    stopSession,
+    clearOutput
+  }
+}

@@ -1,0 +1,171 @@
+import * as fs from 'fs/promises'
+import * as path from 'path'
+import { spawn } from 'child_process'
+import Store from 'electron-store'
+
+export interface Project {
+  id: string
+  name: string
+  path: string
+  laravelVersion?: string
+  phpVersion?: string
+  lastOpened: string
+}
+
+export interface ValidationResult {
+  valid: boolean
+  errors: string[]
+  projectInfo?: {
+    name: string
+    laravelVersion: string
+    phpVersion: string
+  }
+}
+
+interface StoreSchema {
+  projects: Project[]
+}
+
+export class ProjectService {
+  private store: Store<StoreSchema>
+
+  constructor() {
+    this.store = new Store<StoreSchema>({
+      name: 'projects',
+      defaults: {
+        projects: []
+      }
+    })
+  }
+
+  async validateProject(projectPath: string): Promise<ValidationResult> {
+    const errors: string[] = []
+
+    // Check required files
+    const requiredFiles = [
+      'artisan',
+      'composer.json',
+      'vendor/autoload.php'
+    ]
+
+    for (const file of requiredFiles) {
+      const filePath = path.join(projectPath, file)
+      try {
+        await fs.access(filePath)
+      } catch {
+        errors.push(`Missing: ${file}`)
+      }
+    }
+
+    // Check for Laravel framework
+    const laravelPath = path.join(projectPath, 'vendor/laravel/framework')
+    try {
+      await fs.access(laravelPath)
+    } catch {
+      errors.push('Not a Laravel project (vendor/laravel/framework not found)')
+    }
+
+    if (errors.length > 0) {
+      return { valid: false, errors }
+    }
+
+    // Read composer.json for project info
+    let composerJson: any = {}
+    try {
+      const composerContent = await fs.readFile(
+        path.join(projectPath, 'composer.json'),
+        'utf-8'
+      )
+      composerJson = JSON.parse(composerContent)
+    } catch (e) {
+      errors.push('Failed to read composer.json')
+    }
+
+    // Check for Laravel Tinker
+    const hasTinker =
+      composerJson.require?.['laravel/tinker'] ||
+      composerJson['require-dev']?.['laravel/tinker']
+
+    if (!hasTinker) {
+      // Check if it's in vendor anyway
+      const tinkerPath = path.join(projectPath, 'vendor/laravel/tinker')
+      try {
+        await fs.access(tinkerPath)
+      } catch {
+        errors.push('Laravel Tinker not installed. Run: composer require laravel/tinker')
+      }
+    }
+
+    if (errors.length > 0) {
+      return { valid: false, errors }
+    }
+
+    // Get versions
+    const laravelVersion = composerJson.require?.['laravel/framework'] || 'unknown'
+    const phpVersion = await this.getPhpVersion(projectPath)
+
+    return {
+      valid: true,
+      errors: [],
+      projectInfo: {
+        name: composerJson.name || path.basename(projectPath),
+        laravelVersion,
+        phpVersion
+      }
+    }
+  }
+
+  private getPhpVersion(projectPath: string): Promise<string> {
+    return new Promise((resolve) => {
+      const proc = spawn('php', ['-v'], { cwd: projectPath })
+      let output = ''
+
+      proc.stdout.on('data', (data) => {
+        output += data.toString()
+      })
+
+      proc.on('close', () => {
+        const match = output.match(/PHP (\d+\.\d+\.\d+)/)
+        resolve(match ? match[1] : 'unknown')
+      })
+
+      proc.on('error', () => {
+        resolve('unknown')
+      })
+    })
+  }
+
+  getRecentProjects(): Project[] {
+    return this.store.get('projects', [])
+  }
+
+  addProject(project: Project): void {
+    const projects = this.getRecentProjects()
+    const existingIndex = projects.findIndex((p) => p.path === project.path)
+
+    if (existingIndex >= 0) {
+      // Update existing project
+      projects[existingIndex] = {
+        ...project,
+        lastOpened: new Date().toISOString()
+      }
+    } else {
+      // Add new project at the beginning
+      projects.unshift({
+        ...project,
+        lastOpened: new Date().toISOString()
+      })
+    }
+
+    // Keep only last 20 projects
+    this.store.set('projects', projects.slice(0, 20))
+  }
+
+  removeProject(projectId: string): void {
+    const projects = this.getRecentProjects()
+    this.store.set(
+      'projects',
+      projects.filter((p) => p.id !== projectId)
+    )
+  }
+}
