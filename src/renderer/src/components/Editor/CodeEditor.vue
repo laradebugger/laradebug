@@ -65,9 +65,194 @@ const editorOptions = {
   }
 }
 
+// Define custom PHP dark theme
+function defineCustomTheme(monaco: any) {
+  monaco.editor.defineTheme('tinker-dark', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [
+      // Comments - gray/muted italic
+      { token: 'comment.php', foreground: '6b7280', fontStyle: 'italic' },
+
+      // Variables - pink/coral (like $user, $wasAdded)
+      { token: 'variable.php', foreground: 'f87171' },  // red-400
+
+      // Classes/Types - sky blue (like User, Mail, Foobar)
+      { token: 'type.identifier.php', foreground: '38bdf8' },  // sky-400
+      { token: 'type.php', foreground: '38bdf8' },
+
+      // Default identifiers - light gray
+      { token: 'identifier.php', foreground: 'e4e4e7' },
+
+      // Function calls - orange
+      { token: 'function.php', foreground: 'fb923c' },  // orange-400
+
+      // Keywords - purple (like new, class, function)
+      { token: 'keyword.php', foreground: 'c084fc' },  // purple-400
+
+      // Numbers - amber
+      { token: 'number.php', foreground: 'fbbf24' },  // amber-400
+      { token: 'number.float.php', foreground: 'fbbf24' },
+      { token: 'number.hex.php', foreground: 'fbbf24' },
+      { token: 'number.binary.php', foreground: 'fbbf24' },
+      { token: 'number.octal.php', foreground: 'fbbf24' },
+
+      // Strings - green
+      { token: 'string.php', foreground: '4ade80' },  // green-400
+      { token: 'string.escape.php', foreground: '86efac' },  // green-300
+
+      // Operators - light gray
+      { token: 'operator.php', foreground: 'a1a1aa' },  // zinc-400
+
+      // Delimiters - subtle gray
+      { token: 'delimiter.php', foreground: '71717a' },  // zinc-500
+      { token: 'delimiter.parenthesis.php', foreground: '71717a' },
+    ],
+    colors: {
+      'editor.background': '#18181b',
+      'editor.foreground': '#e4e4e7',
+      'editor.lineHighlightBackground': '#27272a',
+      'editor.selectionBackground': '#3f3f46',
+      'editor.inactiveSelectionBackground': '#3f3f4680',
+      'editorLineNumber.foreground': '#52525b',
+      'editorLineNumber.activeForeground': '#a1a1aa',
+      'editorCursor.foreground': '#fbbf24',
+      'editorWhitespace.foreground': '#3f3f46',
+      'editorIndentGuide.background': '#27272a',
+      'editorIndentGuide.activeBackground': '#3f3f46',
+      'editor.wordHighlightBackground': '#3f3f4680',
+      'editor.wordHighlightStrongBackground': '#52525b80',
+      'editorBracketMatch.background': '#3f3f46',
+      'editorBracketMatch.border': '#fbbf24',
+    }
+  })
+}
+
 // Register completion provider BEFORE the editor mounts
 function handleBeforeMount(monaco: any) {
   monacoRef.value = monaco
+
+  // Define custom theme
+  defineCustomTheme(monaco)
+
+  // Configure PHP to not require opening tag
+  monaco.languages.setLanguageConfiguration('php', {
+    autoClosingPairs: [
+      { open: '{', close: '}' },
+      { open: '[', close: ']' },
+      { open: '(', close: ')' },
+      { open: '"', close: '"' },
+      { open: "'", close: "'" },
+    ],
+  })
+
+  // Set PHP monarch tokenizer to handle code without <?php tag
+  monaco.languages.setMonarchTokensProvider('php', {
+    defaultToken: '',
+    tokenPostfix: '.php',
+
+    keywords: [
+      'abstract', 'and', 'array', 'as', 'break', 'callable', 'case', 'catch',
+      'class', 'clone', 'const', 'continue', 'declare', 'default', 'do', 'else',
+      'elseif', 'enddeclare', 'endfor', 'endforeach', 'endif', 'endswitch',
+      'endwhile', 'extends', 'false', 'final', 'finally', 'fn', 'for', 'foreach',
+      'function', 'global', 'goto', 'if', 'implements', 'include', 'include_once',
+      'instanceof', 'insteadof', 'interface', 'isset', 'list', 'match', 'namespace',
+      'new', 'null', 'or', 'print', 'private', 'protected', 'public', 'readonly',
+      'require', 'require_once', 'return', 'static', 'switch', 'throw', 'trait',
+      'true', 'try', 'unset', 'use', 'var', 'while', 'xor', 'yield', 'echo',
+    ],
+
+    typeKeywords: [
+      'int', 'float', 'bool', 'string', 'void', 'array', 'object', 'mixed',
+      'never', 'iterable', 'self', 'parent',
+    ],
+
+    operators: [
+      '=>', '??', '?:', '||', '&&', '|', '^', '&', '==', '===', '!=', '!==',
+      '<=>', '<', '>', '<=', '>=', '<<', '>>', '+', '-', '*', '/', '%', '**',
+      '!', '~', '++', '--', '@', '->', '?->', '::', '=', '+=', '-=', '*=',
+      '/=', '%=', '**=', '.=', '&=', '|=', '^=', '<<=', '>>=', '??=',
+    ],
+
+    symbols: /[=><!~?:&|+\-*\/\^%@]+/,
+    escapes: /\\(?:[abfnrtv\\"']|x[0-9A-Fa-f]{1,4}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})/,
+
+    tokenizer: {
+      root: [
+        // Whitespace
+        [/\s+/, 'white'],
+
+        // Comments
+        [/\/\/.*$/, 'comment'],
+        [/#.*$/, 'comment'],
+        [/\/\*/, 'comment', '@comment'],
+
+        // Variables
+        [/\$[a-zA-Z_]\w*/, 'variable'],
+
+        // Class names after new, instanceof, extends, implements, ::
+        [/([A-Z][a-zA-Z0-9_]*)(::)/, ['type.identifier', 'delimiter']],
+        [/\b(new|instanceof|extends|implements)\s+([A-Z][a-zA-Z0-9_\\]*)/, ['keyword', 'type.identifier']],
+
+        // Function calls
+        [/([a-zA-Z_]\w*)(\s*)(\()/, ['function', 'white', 'delimiter.parenthesis']],
+
+        // Keywords and identifiers
+        [/[a-zA-Z_]\w*/, {
+          cases: {
+            '@keywords': 'keyword',
+            '@typeKeywords': 'type',
+            '@default': 'identifier'
+          }
+        }],
+
+        // Numbers
+        [/\d*\.\d+([eE][\-+]?\d+)?/, 'number.float'],
+        [/0[xX][0-9a-fA-F]+/, 'number.hex'],
+        [/0[bB][01]+/, 'number.binary'],
+        [/0[oO][0-7]+/, 'number.octal'],
+        [/\d+/, 'number'],
+
+        // Strings
+        [/"/, 'string', '@string_double'],
+        [/'/, 'string', '@string_single'],
+
+        // Delimiters
+        [/[{}()\[\]]/, '@brackets'],
+        [/[;,.]/, 'delimiter'],
+
+        // Operators
+        [/@symbols/, {
+          cases: {
+            '@operators': 'operator',
+            '@default': ''
+          }
+        }],
+      ],
+
+      comment: [
+        [/[^\/*]+/, 'comment'],
+        [/\*\//, 'comment', '@pop'],
+        [/[\/*]/, 'comment']
+      ],
+
+      string_double: [
+        [/[^\\"$]+/, 'string'],
+        [/@escapes/, 'string.escape'],
+        [/\\./, 'string.escape.invalid'],
+        [/\$[a-zA-Z_]\w*/, 'variable'],
+        [/"/, 'string', '@pop']
+      ],
+
+      string_single: [
+        [/[^\\']+/, 'string'],
+        [/@escapes/, 'string.escape'],
+        [/\\./, 'string.escape.invalid'],
+        [/'/, 'string', '@pop']
+      ],
+    }
+  })
 
   // Only register once globally
   if (providerRegistered) return
@@ -92,6 +277,23 @@ function handleBeforeMount(monaco: any) {
 function handleEditorMount(editor: any, monaco: any) {
   editorRef.value = editor
   monacoRef.value = monaco
+
+  // Debug: Log tokens when content changes
+  editor.onDidChangeModelContent(() => {
+    const model = editor.getModel()
+    if (model) {
+      const tokens = monaco.editor.tokenize(model.getValue(), 'php')
+      // Flatten and show token types with their text positions
+      tokens.forEach((lineTokens: any[], lineIndex: number) => {
+        const lineContent = model.getLineContent(lineIndex + 1)
+        lineTokens.forEach((token: any, i: number) => {
+          const nextOffset = lineTokens[i + 1]?.offset ?? lineContent.length
+          const text = lineContent.substring(token.offset, nextOffset)
+          console.log(`[Token] Line ${lineIndex + 1}: "${text}" -> ${token.type}`)
+        })
+      })
+    }
+  })
 
   // Add Cmd+Enter shortcut to execute
   editor.addCommand(
@@ -147,7 +349,7 @@ watch(projectPath, () => {
     <VueMonacoEditor
       v-model:value="localValue"
       language="php"
-      theme="vs-dark"
+      theme="tinker-dark"
       :options="editorOptions"
       @beforeMount="handleBeforeMount"
       @mount="handleEditorMount"
