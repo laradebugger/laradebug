@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import type { OutputFormat } from '../types'
 
 export interface Tab {
   id: string
@@ -7,6 +8,7 @@ export interface Tab {
   projectId: string
   code: string
   output: string
+  outputFormat: OutputFormat
   sessionId: string | null
   isExecuting: boolean
 }
@@ -30,6 +32,7 @@ export const useTabStore = defineStore('tab', () => {
       projectId,
       code: '',
       output: '',
+      outputFormat: 'plain',
       sessionId: null,
       isExecuting: false
     }
@@ -71,10 +74,20 @@ export const useTabStore = defineStore('tab', () => {
     }
   }
 
-  function updateTabOutput(tabId: string, output: string) {
+  function updateTabOutput(tabId: string, output: string, outputFormat?: OutputFormat) {
     const tab = tabs.value.find(t => t.id === tabId)
     if (tab) {
       tab.output = output
+      if (outputFormat) {
+        tab.outputFormat = outputFormat
+      }
+    }
+  }
+
+  function setTabOutputFormat(tabId: string, outputFormat: OutputFormat) {
+    const tab = tabs.value.find(t => t.id === tabId)
+    if (tab) {
+      tab.outputFormat = outputFormat
     }
   }
 
@@ -119,6 +132,7 @@ export const useTabStore = defineStore('tab', () => {
     appendTabOutput,
     setTabSession,
     setTabExecuting,
+    setTabOutputFormat,
     renameTab
   }
 })

@@ -195,6 +195,7 @@ defineExpose({
       >
         <OutputPanel
           :output="activeTab.output"
+          :output-format="activeTab.outputFormat"
           :is-executing="activeTab.isExecuting"
         />
       </div>

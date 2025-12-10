@@ -2,11 +2,13 @@
 import { ref, nextTick, watch, computed } from 'vue'
 import QueryTable from './QueryTable.vue'
 import { Copy, Table, AlignLeft, Loader2 } from 'lucide-vue-next'
+import type { OutputFormat } from '../../types'
 
 const props = defineProps<{
   output: string
   isExecuting?: boolean
   error?: string
+  outputFormat?: OutputFormat
 }>()
 
 const outputRef = ref<HTMLDivElement | null>(null)
@@ -129,13 +131,188 @@ function copyOutput() {
 function handleTableCopy(format: 'csv' | 'json') {
   console.log(`Copied as ${format}`)
 }
+
+// Syntax highlighting for different output formats
+const highlightedOutput = computed(() => {
+  if (!props.output) return ''
+  if (props.error) return escapeHtml(props.output)
+
+  const format = props.outputFormat || 'plain'
+
+  switch (format) {
+    case 'php-dump':
+      return highlightPhpDump(props.output)
+    case 'json':
+      return highlightJson(props.output)
+    case 'xml':
+    case 'html':
+      return highlightXml(props.output)
+    default:
+      return escapeHtml(props.output)
+  }
+})
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function highlightPhpDump(output: string): string {
+  let result = escapeHtml(output)
+
+  // Highlight class names (App\Models\User, Illuminate\...)
+  result = result.replace(
+    /([A-Z][a-zA-Z0-9]*(?:\\[A-Z][a-zA-Z0-9]*)+)/g,
+    '<span class="text-cyan-400">$1</span>'
+  )
+
+  // Highlight object IDs like {#123
+  result = result.replace(
+    /(\{#\d+)/g,
+    '<span class="text-zinc-500">$1</span>'
+  )
+
+  // Highlight property arrows
+  result = result.replace(
+    /(\+[a-zA-Z_][a-zA-Z0-9_]*:)/g,
+    '<span class="text-purple-400">$1</span>'
+  )
+
+  // Highlight array keys
+  result = result.replace(
+    /(&quot;[^&]*&quot;)(\s*=&gt;)/g,
+    '<span class="text-amber-400">$1</span><span class="text-zinc-500">$2</span>'
+  )
+
+  // Highlight numeric indices
+  result = result.replace(
+    /^(\s*)(\d+)(\s*=&gt;)/gm,
+    '$1<span class="text-zinc-500">$2</span><span class="text-zinc-500">$3</span>'
+  )
+
+  // Highlight string values (quoted strings that aren't keys)
+  result = result.replace(
+    /=&gt;\s*(&quot;[^&]*&quot;)/g,
+    '=&gt; <span class="text-emerald-400">$1</span>'
+  )
+
+  // Highlight numbers
+  result = result.replace(
+    /:\s*(-?\d+(?:\.\d+)?)\b/g,
+    ': <span class="text-orange-400">$1</span>'
+  )
+
+  // Highlight null, true, false
+  result = result.replace(
+    /\b(null|true|false)\b/gi,
+    '<span class="text-red-400">$1</span>'
+  )
+
+  // Highlight array:N notation
+  result = result.replace(
+    /(array:\d+)/g,
+    '<span class="text-blue-400">$1</span>'
+  )
+
+  return result
+}
+
+function highlightJson(output: string): string {
+  let result = escapeHtml(output)
+
+  // Highlight keys
+  result = result.replace(
+    /(&quot;[^&]*&quot;)(\s*:)/g,
+    '<span class="text-amber-400">$1</span><span class="text-zinc-500">$2</span>'
+  )
+
+  // Highlight string values
+  result = result.replace(
+    /:\s*(&quot;[^&]*&quot;)/g,
+    ': <span class="text-emerald-400">$1</span>'
+  )
+
+  // Highlight numbers
+  result = result.replace(
+    /:\s*(-?\d+(?:\.\d+)?)\b/g,
+    ': <span class="text-orange-400">$1</span>'
+  )
+
+  // Highlight booleans and null
+  result = result.replace(
+    /:\s*(true|false|null)\b/gi,
+    ': <span class="text-red-400">$1</span>'
+  )
+
+  // Highlight brackets
+  result = result.replace(
+    /([\[\]{}])/g,
+    '<span class="text-zinc-500">$1</span>'
+  )
+
+  return result
+}
+
+function highlightXml(output: string): string {
+  let result = escapeHtml(output)
+
+  // Highlight tags
+  result = result.replace(
+    /(&lt;\/?[a-zA-Z][a-zA-Z0-9-]*)/g,
+    '<span class="text-cyan-400">$1</span>'
+  )
+
+  // Highlight attributes
+  result = result.replace(
+    /(\s)([a-zA-Z][a-zA-Z0-9-]*)=/g,
+    '$1<span class="text-purple-400">$2</span>='
+  )
+
+  // Highlight attribute values
+  result = result.replace(
+    /=(&quot;[^&]*&quot;)/g,
+    '=<span class="text-emerald-400">$1</span>'
+  )
+
+  // Highlight closing >
+  result = result.replace(
+    /(\/?&gt;)/g,
+    '<span class="text-cyan-400">$1</span>'
+  )
+
+  return result
+}
+
+// Format label for display
+const formatLabel = computed(() => {
+  const format = props.outputFormat || 'plain'
+  const labels: Record<string, string> = {
+    'plain': '',
+    'json': 'JSON',
+    'xml': 'XML',
+    'html': 'HTML',
+    'php-dump': 'PHP',
+    'csv': 'CSV',
+    'sql': 'SQL'
+  }
+  return labels[format] || ''
+})
 </script>
 
 <template>
   <div class="flex flex-col h-full bg-zinc-900">
     <!-- Header -->
     <div class="flex items-center justify-between px-3 py-1.5 bg-zinc-900 border-b border-zinc-800">
-      <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Output</span>
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Output</span>
+        <span
+          v-if="formatLabel"
+          class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-zinc-800 text-zinc-400"
+        >{{ formatLabel }}</span>
+      </div>
       <div class="flex items-center gap-2">
         <!-- View Toggle -->
         <div v-if="parsedData" class="flex items-center">
@@ -178,8 +355,9 @@ function handleTableCopy(format: 'csv' | 'json') {
       <pre
         v-else-if="output"
         class="font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0"
-        :class="error ? 'text-red-400' : 'text-emerald-400'"
-      >{{ output }}</pre>
+        :class="error ? 'text-red-400' : 'text-zinc-300'"
+        v-html="highlightedOutput"
+      ></pre>
       <div v-else class="flex items-center justify-center h-full text-zinc-500 text-sm">
         <span>Press <kbd class="px-1.5 py-0.5 mx-0.5 font-mono text-xs bg-zinc-800 border border-zinc-700 rounded">Cmd</kbd> + <kbd class="px-1.5 py-0.5 mx-0.5 font-mono text-xs bg-zinc-800 border border-zinc-700 rounded">Enter</kbd> to execute</span>
       </div>

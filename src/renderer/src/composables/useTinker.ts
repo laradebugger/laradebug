@@ -43,17 +43,18 @@ export function useTinker(getProjectPath: () => string) {
       const result = await window.electronAPI.executeCode(tab.sessionId!, tab.code)
 
       if (result.success) {
-        tabStore.updateTabOutput(tabId, result.output)
+        tabStore.updateTabOutput(tabId, result.output, result.outputFormat)
       } else {
         const errorOutput = result.error
           ? `Error: ${result.error}\n${result.output}`
           : result.output
-        tabStore.updateTabOutput(tabId, errorOutput)
+        tabStore.updateTabOutput(tabId, errorOutput, 'plain')
       }
     } catch (e) {
       tabStore.updateTabOutput(
         tabId,
-        `Error: ${e instanceof Error ? e.message : 'Unknown error'}`
+        `Error: ${e instanceof Error ? e.message : 'Unknown error'}`,
+        'plain'
       )
     } finally {
       tabStore.setTabExecuting(tabId, false)

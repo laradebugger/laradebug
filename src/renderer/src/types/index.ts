@@ -19,11 +19,14 @@ export interface Project {
   lastOpened: string
 }
 
+export type OutputFormat = 'plain' | 'json' | 'xml' | 'html' | 'php-dump' | 'csv' | 'sql'
+
 export interface ExecutionResult {
   success: boolean
   output: string
   error?: string
   executionTime: number
+  outputFormat: OutputFormat
 }
 
 export interface ClassInfo {

@@ -1,11 +1,14 @@
 import { spawn } from 'child_process'
 import { EventEmitter } from 'events'
 
+export type OutputFormat = 'plain' | 'json' | 'xml' | 'html' | 'php-dump' | 'csv' | 'sql'
+
 export interface ExecutionResult {
   success: boolean
   output: string
   error?: string
   executionTime: number
+  outputFormat: OutputFormat
 }
 
 interface TinkerSession {
@@ -17,6 +20,233 @@ interface TinkerSession {
 export class TinkerService extends EventEmitter {
   private sessions: Map<string, TinkerSession> = new Map()
   private readonly TIMEOUT_MS = 30000
+
+  /**
+   * Check if code contains output statements and wrap with dump() if not
+   */
+  private prepareCode(code: string): string {
+    const trimmedCode = code.trim()
+
+    // Output patterns that indicate the user wants specific output handling
+    const outputPatterns = [
+      /\becho\b/,
+      /\bprint\b/,
+      /\bprint_r\s*\(/,
+      /\bvar_dump\s*\(/,
+      /\bvar_export\s*\(/,
+      /\bdump\s*\(/,
+      /\bdd\s*\(/,
+      /\bray\s*\(/
+    ]
+
+    // Check if any output statement exists
+    const hasOutputStatement = outputPatterns.some((pattern) => pattern.test(trimmedCode))
+
+    if (hasOutputStatement) {
+      return code
+    }
+
+    // Find the last statement/expression and wrap it with dump()
+    // Split by semicolons, but be careful with strings and nested structures
+    const statements = this.splitStatements(trimmedCode)
+
+    if (statements.length === 0) {
+      return code
+    }
+
+    // Get the last non-empty statement
+    let lastStatement = ''
+    let lastStatementIndex = -1
+    for (let i = statements.length - 1; i >= 0; i--) {
+      const stmt = statements[i].trim()
+      if (stmt && !stmt.startsWith('//') && !stmt.startsWith('/*')) {
+        lastStatement = stmt
+        lastStatementIndex = i
+        break
+      }
+    }
+
+    if (!lastStatement) {
+      return code
+    }
+
+    // Skip wrapping for certain statements that don't return useful values
+    const skipPatterns = [
+      /^\s*use\s+/,
+      /^\s*namespace\s+/,
+      /^\s*class\s+/,
+      /^\s*function\s+/,
+      /^\s*if\s*\(/,
+      /^\s*foreach\s*\(/,
+      /^\s*for\s*\(/,
+      /^\s*while\s*\(/,
+      /^\s*switch\s*\(/,
+      /^\s*try\s*\{/,
+      /^\s*return\s+/
+    ]
+
+    // Check if we should skip wrapping
+    const shouldSkip = skipPatterns.some((pattern) => pattern.test(lastStatement))
+    if (shouldSkip) {
+      return code
+    }
+
+    // Check for variable assignment - dump the assigned variable
+    const assignmentMatch = lastStatement.match(/^\s*(\$[\w]+)\s*=\s*(.+)$/)
+    if (assignmentMatch) {
+      const varName = assignmentMatch[1]
+      // Build the code with proper semicolons
+      const previousStatements = statements.slice(0, lastStatementIndex)
+      const prefix = previousStatements.length > 0 ? previousStatements.join('; ') + '; ' : ''
+      return `${prefix}${lastStatement}; dump(${varName})`
+    }
+
+    // Wrap the last statement with dump()
+    const previousStatements = statements.slice(0, lastStatementIndex)
+    const prefix = previousStatements.length > 0 ? previousStatements.join('; ') + '; ' : ''
+    return `${prefix}dump(${lastStatement})`
+  }
+
+  /**
+   * Split code into statements, respecting strings and nested structures
+   */
+  private splitStatements(code: string): string[] {
+    const statements: string[] = []
+    let current = ''
+    let inString = false
+    let stringChar = ''
+    let depth = 0 // Track (), [], {} depth
+
+    for (let i = 0; i < code.length; i++) {
+      const char = code[i]
+      const prevChar = code[i - 1]
+
+      // Handle string boundaries
+      if ((char === '"' || char === "'") && prevChar !== '\\') {
+        if (!inString) {
+          inString = true
+          stringChar = char
+        } else if (char === stringChar) {
+          inString = false
+        }
+      }
+
+      // Track bracket depth when not in string
+      if (!inString) {
+        if (char === '(' || char === '[' || char === '{') {
+          depth++
+        } else if (char === ')' || char === ']' || char === '}') {
+          depth--
+        }
+      }
+
+      // Split on semicolon only if not in string and at depth 0
+      if (char === ';' && !inString && depth === 0) {
+        if (current.trim()) {
+          statements.push(current.trim())
+        }
+        current = ''
+      } else {
+        current += char
+      }
+    }
+
+    // Add remaining content
+    if (current.trim()) {
+      statements.push(current.trim())
+    }
+
+    return statements
+  }
+
+  /**
+   * Detect the format of the output for syntax highlighting
+   */
+  private detectOutputFormat(output: string): OutputFormat {
+    const trimmed = output.trim()
+
+    if (!trimmed) {
+      return 'plain'
+    }
+
+    // Check for PHP dump format (from dump() or var_dump())
+    // Patterns like: App\Models\User {#123 or array:3 [ or ^ "string"
+    if (
+      /^[A-Z][a-zA-Z\\]+\s*\{#\d+/.test(trimmed) || // Object dump: App\Models\User {#123
+      /^array:\d+\s*\[/.test(trimmed) || // Array dump: array:3 [
+      /^\^?\s*".*"$/.test(trimmed) || // String dump: ^ "value" or "value"
+      /^#\d+\s+[A-Z]/.test(trimmed) || // Numbered object: #123 User
+      /^\^\s*[A-Z][a-zA-Z\\]+\s*\{/.test(trimmed) // Caret object: ^ App\Models\User {
+    ) {
+      return 'php-dump'
+    }
+
+    // Check for JSON (starts with { or [ and is valid JSON-like structure)
+    if (
+      (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+      (trimmed.startsWith('[') && trimmed.endsWith(']'))
+    ) {
+      try {
+        JSON.parse(trimmed)
+        return 'json'
+      } catch {
+        // Not valid JSON, check if it looks JSON-like anyway
+        if (/^\s*[\[{]/.test(trimmed) && /[\]}]\s*$/.test(trimmed)) {
+          // Could be pretty-printed JSON with some issues
+          if (/"[^"]*"\s*:/.test(trimmed)) {
+            return 'json'
+          }
+        }
+      }
+    }
+
+    // Check for XML/HTML
+    if (trimmed.startsWith('<?xml') || /^<[a-zA-Z][^>]*>/.test(trimmed)) {
+      if (trimmed.includes('<!DOCTYPE html') || /<html[\s>]/i.test(trimmed)) {
+        return 'html'
+      }
+      return 'xml'
+    }
+
+    // Check for HTML fragments
+    if (/<[a-z]+[^>]*>/i.test(trimmed) && /<\/[a-z]+>/i.test(trimmed)) {
+      return 'html'
+    }
+
+    // Check for CSV (multiple lines with consistent comma/semicolon separation)
+    const lines = trimmed.split('\n')
+    if (lines.length > 1) {
+      const firstLineCommas = (lines[0].match(/,/g) || []).length
+      const firstLineSemicolons = (lines[0].match(/;/g) || []).length
+      const delimiter = firstLineCommas >= firstLineSemicolons ? ',' : ';'
+      const delimCount = delimiter === ',' ? firstLineCommas : firstLineSemicolons
+
+      if (delimCount >= 1) {
+        // Check if most lines have similar delimiter count
+        let consistentLines = 0
+        for (const line of lines.slice(1, 5)) {
+          // Check first few lines
+          const count = (line.match(new RegExp(delimiter, 'g')) || []).length
+          if (Math.abs(count - delimCount) <= 1) {
+            consistentLines++
+          }
+        }
+        if (consistentLines >= Math.min(2, lines.length - 1)) {
+          return 'csv'
+        }
+      }
+    }
+
+    // Check for SQL-like output
+    if (
+      /^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP)\s/i.test(trimmed) ||
+      /^\+[-+]+\+$/.test(lines[0]) // MySQL table format
+    ) {
+      return 'sql'
+    }
+
+    return 'plain'
+  }
 
   async startSession(projectPath: string): Promise<string> {
     const sessionId = crypto.randomUUID()
@@ -39,15 +269,19 @@ export class TinkerService extends EventEmitter {
         success: false,
         output: '',
         error: 'Session not found',
-        executionTime: 0
+        executionTime: 0,
+        outputFormat: 'plain'
       }
     }
 
     const startTime = Date.now()
 
+    // Prepare code - wrap with dump() if no output statement present
+    const preparedCode = this.prepareCode(code)
+
     return new Promise((resolve) => {
       // Use --execute flag for simpler, more reliable execution
-      const childProc = spawn('php', ['artisan', 'tinker', `--execute=${code}`], {
+      const childProc = spawn('php', ['artisan', 'tinker', `--execute=${preparedCode}`], {
         cwd: session.projectPath,
         env: {
           ...globalThis.process.env,
@@ -70,21 +304,29 @@ export class TinkerService extends EventEmitter {
         this.emit('error', sessionId, str)
       })
 
-      childProc.on('close', (code) => {
+      childProc.on('close', (exitCode) => {
         const executionTime = Date.now() - startTime
+        // Clean up dump() file path comments like "// vendor/psy/psysh/src/ExecutionClosure.php(41) : eval()'d code:1"
+        const output = stdout
+          .trim()
+          .replace(/\s*\/\/\s*vendor\/.*?:\d+$/gm, '')
+          .trim()
+        const outputFormat = this.detectOutputFormat(output)
 
-        if (code === 0) {
+        if (exitCode === 0) {
           resolve({
             success: true,
-            output: stdout.trim(),
-            executionTime
+            output,
+            executionTime,
+            outputFormat
           })
         } else {
           resolve({
             success: false,
-            output: stdout.trim(),
-            error: stderr.trim() || `Process exited with code ${code}`,
-            executionTime
+            output,
+            error: stderr.trim() || `Process exited with code ${exitCode}`,
+            executionTime,
+            outputFormat
           })
         }
       })
@@ -94,7 +336,8 @@ export class TinkerService extends EventEmitter {
           success: false,
           output: '',
           error: err.message,
-          executionTime: Date.now() - startTime
+          executionTime: Date.now() - startTime,
+          outputFormat: 'plain'
         })
       })
 
@@ -102,11 +345,13 @@ export class TinkerService extends EventEmitter {
       setTimeout(() => {
         if (!childProc.killed) {
           childProc.kill()
+          const output = stdout.trim()
           resolve({
             success: false,
-            output: stdout.trim(),
+            output,
             error: 'Execution timeout',
-            executionTime: Date.now() - startTime
+            executionTime: Date.now() - startTime,
+            outputFormat: this.detectOutputFormat(output)
           })
         }
       }, this.TIMEOUT_MS)
