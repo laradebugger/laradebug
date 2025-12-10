@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, nextTick, watch, computed } from 'vue'
+import { ref, nextTick, watch, computed, reactive } from 'vue'
 import QueryTable from './QueryTable.vue'
-import { Copy, Table, AlignLeft, Loader2 } from 'lucide-vue-next'
+import { Copy, Table, AlignLeft, Loader2, ChevronDown, ChevronRight } from 'lucide-vue-next'
 import type { OutputFormat } from '../../types'
 
 const props = defineProps<{
@@ -132,10 +132,88 @@ function handleTableCopy(format: 'csv' | 'json') {
   console.log(`Copied as ${format}`)
 }
 
+// Timeline expression block interface
+interface ExpressionBlock {
+  index: number
+  expression: string
+  output: string
+}
+
+// Parse output into timeline blocks if it contains expression markers
+const timelineBlocks = computed((): ExpressionBlock[] | null => {
+  if (!props.output) return null
+
+  // Check if output contains timeline markers
+  const hasTimeline = /---\s*Expression\s*\d+:/.test(props.output)
+  if (!hasTimeline) return null
+
+  const blocks: ExpressionBlock[] = []
+  // Split by expression markers, keeping the delimiters
+  const parts = props.output.split(/(---\s*Expression\s*\d+:\s*.+?\s*---)/)
+
+  let currentBlock: Partial<ExpressionBlock> | null = null
+
+  for (const part of parts) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+
+    // Check if this is a header
+    const headerMatch = trimmed.match(/^---\s*Expression\s*(\d+):\s*(.+?)\s*---$/)
+    if (headerMatch) {
+      // Save previous block if exists
+      if (currentBlock && currentBlock.expression) {
+        blocks.push(currentBlock as ExpressionBlock)
+      }
+      // Start new block
+      currentBlock = {
+        index: parseInt(headerMatch[1]),
+        expression: headerMatch[2],
+        output: ''
+      }
+    } else if (currentBlock) {
+      // This is output content
+      currentBlock.output = (currentBlock.output || '') + trimmed
+    }
+  }
+
+  // Save last block
+  if (currentBlock && currentBlock.expression) {
+    blocks.push(currentBlock as ExpressionBlock)
+  }
+
+  return blocks.length > 0 ? blocks : null
+})
+
+// Check if we have timeline view
+const hasTimeline = computed(() => timelineBlocks.value !== null && timelineBlocks.value.length > 0)
+
+// Track collapsed state for each block
+const collapsedBlocks = reactive<Set<number>>(new Set())
+
+function toggleBlock(index: number) {
+  if (collapsedBlocks.has(index)) {
+    collapsedBlocks.delete(index)
+  } else {
+    collapsedBlocks.add(index)
+  }
+}
+
+function isBlockCollapsed(index: number): boolean {
+  return collapsedBlocks.has(index)
+}
+
+// Reset collapsed state when output changes
+watch(() => props.output, () => {
+  collapsedBlocks.clear()
+})
+
 // Syntax highlighting for different output formats
 const highlightedOutput = computed(() => {
   if (!props.output) return ''
   if (props.error) return escapeHtml(props.output)
+
+  // If we have timeline, don't use this - use timelineBlocks instead
+  if (hasTimeline.value) return ''
 
   const format = props.outputFormat || 'plain'
 
@@ -152,6 +230,106 @@ const highlightedOutput = computed(() => {
   }
 })
 
+// Detect format for a single block's output
+function detectBlockFormat(output: string): OutputFormat {
+  const trimmed = output.trim()
+
+  // Check for PHP dump format
+  if (
+    /^[A-Z][a-zA-Z\\]+\s*\{#\d+/.test(trimmed) ||
+    /^array:\d+\s*\[/.test(trimmed) ||
+    /^\^?\s*".*"$/.test(trimmed) ||
+    /^#\d+\s+[A-Z]/.test(trimmed)
+  ) {
+    return 'php-dump'
+  }
+
+  // Check for JSON
+  if (
+    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']'))
+  ) {
+    try {
+      JSON.parse(trimmed)
+      return 'json'
+    } catch {
+      // Not valid JSON
+    }
+  }
+
+  // Check for XML/HTML
+  if (trimmed.startsWith('<?xml') || /^<[a-zA-Z][^>]*>/.test(trimmed)) {
+    return 'xml'
+  }
+
+  // Default to php-dump for dump() output
+  return 'php-dump'
+}
+
+// Highlight a single block's output (without timeline header processing)
+function highlightBlockOutput(output: string): string {
+  const format = detectBlockFormat(output)
+  let result = escapeHtml(output)
+
+  switch (format) {
+    case 'php-dump':
+      // Apply PHP dump highlighting without timeline header processing
+      // Highlight class names (App\Models\User, Illuminate\...)
+      result = result.replace(
+        /([A-Z][a-zA-Z0-9]*(?:\\\\[A-Z][a-zA-Z0-9]*)+)/g,
+        '<span class="text-cyan-400">$1</span>'
+      )
+      // Highlight object IDs like {#123
+      result = result.replace(
+        /(\{#\d+)/g,
+        '<span class="text-zinc-500">$1</span>'
+      )
+      // Highlight property arrows
+      result = result.replace(
+        /(\+[a-zA-Z_][a-zA-Z0-9_]*:)/g,
+        '<span class="text-purple-400">$1</span>'
+      )
+      // Highlight array keys
+      result = result.replace(
+        /(&quot;[^&]*&quot;)(\s*=&gt;)/g,
+        '<span class="text-amber-400">$1</span><span class="text-zinc-500">$2</span>'
+      )
+      // Highlight numeric indices
+      result = result.replace(
+        /^(\s*)(\d+)(\s*=&gt;)/gm,
+        '$1<span class="text-zinc-500">$2</span><span class="text-zinc-500">$3</span>'
+      )
+      // Highlight string values
+      result = result.replace(
+        /=&gt;\s*(&quot;[^&]*&quot;)/g,
+        '=&gt; <span class="text-emerald-400">$1</span>'
+      )
+      // Highlight numbers
+      result = result.replace(
+        /:\s*(-?\d+(?:\.\d+)?)\b/g,
+        ': <span class="text-orange-400">$1</span>'
+      )
+      // Highlight null, true, false
+      result = result.replace(
+        /\b(null|true|false)\b/gi,
+        '<span class="text-red-400">$1</span>'
+      )
+      // Highlight array:N notation
+      result = result.replace(
+        /(array:\d+)/g,
+        '<span class="text-blue-400">$1</span>'
+      )
+      return result
+    case 'json':
+      return highlightJson(output)
+    case 'xml':
+    case 'html':
+      return highlightXml(output)
+    default:
+      return result
+  }
+}
+
 function escapeHtml(str: string): string {
   return str
     .replace(/&/g, '&amp;')
@@ -162,6 +340,12 @@ function escapeHtml(str: string): string {
 
 function highlightPhpDump(output: string): string {
   let result = escapeHtml(output)
+
+  // Highlight timeline expression headers: --- Expression N: code ---
+  result = result.replace(
+    /^(---\s*Expression\s*\d+:\s*)(.+?)(\s*---)$/gm,
+    '<div class="mt-4 mb-2 first:mt-0"><span class="text-amber-400 font-semibold">$1</span><span class="text-zinc-400 font-mono text-xs">$2</span><span class="text-amber-400 font-semibold">$3</span></div>'
+  )
 
   // Highlight class names (App\Models\User, Illuminate\...)
   result = result.replace(
@@ -352,6 +536,37 @@ const formatLabel = computed(() => {
         :data="parsedData"
         @copy="handleTableCopy"
       />
+      <!-- Timeline View for multiple expressions -->
+      <div v-else-if="hasTimeline && timelineBlocks" class="space-y-2">
+        <div
+          v-for="block in timelineBlocks"
+          :key="block.index"
+          class="rounded-lg border border-zinc-800 overflow-hidden bg-zinc-900/50"
+        >
+          <!-- Expression Header (clickable) -->
+          <button
+            class="w-full px-3 py-2 bg-zinc-800/50 border-b border-zinc-700 flex items-center gap-2 hover:bg-zinc-800 transition-colors cursor-pointer text-left"
+            :class="{ 'border-b-0': isBlockCollapsed(block.index) }"
+            @click="toggleBlock(block.index)"
+          >
+            <component
+              :is="isBlockCollapsed(block.index) ? ChevronRight : ChevronDown"
+              class="w-3.5 h-3.5 text-zinc-500 flex-shrink-0"
+            />
+            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-400/20 text-amber-400 flex-shrink-0">
+              {{ block.index }}
+            </span>
+            <code class="text-xs text-zinc-400 font-mono truncate flex-1">{{ block.expression }}</code>
+          </button>
+          <!-- Output Content (collapsible) -->
+          <pre
+            v-show="!isBlockCollapsed(block.index)"
+            class="p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0 text-zinc-300"
+            v-html="highlightBlockOutput(block.output)"
+          ></pre>
+        </div>
+      </div>
+      <!-- Single output (non-timeline) -->
       <pre
         v-else-if="output"
         class="font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0"

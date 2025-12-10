@@ -22,7 +22,7 @@ export class TinkerService extends EventEmitter {
   private readonly TIMEOUT_MS = 30000
 
   /**
-   * Check if code contains output statements and wrap with dump() if not
+   * Check if code contains output statements and wrap expressions with dump() for timeline output
    */
   private prepareCode(code: string): string {
     const trimmedCode = code.trim()
@@ -46,31 +46,14 @@ export class TinkerService extends EventEmitter {
       return code
     }
 
-    // Find the last statement/expression and wrap it with dump()
-    // Split by semicolons, but be careful with strings and nested structures
+    // Split into statements
     const statements = this.splitStatements(trimmedCode)
 
     if (statements.length === 0) {
       return code
     }
 
-    // Get the last non-empty statement
-    let lastStatement = ''
-    let lastStatementIndex = -1
-    for (let i = statements.length - 1; i >= 0; i--) {
-      const stmt = statements[i].trim()
-      if (stmt && !stmt.startsWith('//') && !stmt.startsWith('/*')) {
-        lastStatement = stmt
-        lastStatementIndex = i
-        break
-      }
-    }
-
-    if (!lastStatement) {
-      return code
-    }
-
-    // Skip wrapping for certain statements that don't return useful values
+    // Patterns for statements that should NOT be wrapped (they don't return useful values)
     const skipPatterns = [
       /^\s*use\s+/,
       /^\s*namespace\s+/,
@@ -82,29 +65,67 @@ export class TinkerService extends EventEmitter {
       /^\s*while\s*\(/,
       /^\s*switch\s*\(/,
       /^\s*try\s*\{/,
-      /^\s*return\s+/
+      /^\s*return\s+/,
+      /^\s*\/\//,
+      /^\s*\/\*/
     ]
 
-    // Check if we should skip wrapping
-    const shouldSkip = skipPatterns.some((pattern) => pattern.test(lastStatement))
-    if (shouldSkip) {
+    // Process each statement and wrap expressions that produce values
+    const wrappedStatements: string[] = []
+    let expressionIndex = 0
+
+    for (const stmt of statements) {
+      const trimmedStmt = stmt.trim()
+
+      if (!trimmedStmt) {
+        continue
+      }
+
+      // Check if this statement should be skipped
+      const shouldSkip = skipPatterns.some((pattern) => pattern.test(trimmedStmt))
+
+      if (shouldSkip) {
+        wrappedStatements.push(trimmedStmt)
+        continue
+      }
+
+      // Check for variable assignment - keep assignment but add dump after
+      const assignmentMatch = trimmedStmt.match(/^\s*(\$[\w]+)\s*=\s*(.+)$/)
+      if (assignmentMatch) {
+        const varName = assignmentMatch[1]
+        expressionIndex++
+        // Add a marker comment for timeline display, then dump the variable
+        wrappedStatements.push(
+          `${trimmedStmt}; echo "\\n--- Expression ${expressionIndex}: ${this.escapeForEcho(trimmedStmt)} ---\\n"; dump(${varName})`
+        )
+        continue
+      }
+
+      // Regular expression - wrap with dump and add marker
+      expressionIndex++
+      wrappedStatements.push(
+        `echo "\\n--- Expression ${expressionIndex}: ${this.escapeForEcho(trimmedStmt)} ---\\n"; dump(${trimmedStmt})`
+      )
+    }
+
+    // If no expressions were wrapped, return original code
+    if (expressionIndex === 0) {
       return code
     }
 
-    // Check for variable assignment - dump the assigned variable
-    const assignmentMatch = lastStatement.match(/^\s*(\$[\w]+)\s*=\s*(.+)$/)
-    if (assignmentMatch) {
-      const varName = assignmentMatch[1]
-      // Build the code with proper semicolons
-      const previousStatements = statements.slice(0, lastStatementIndex)
-      const prefix = previousStatements.length > 0 ? previousStatements.join('; ') + '; ' : ''
-      return `${prefix}${lastStatement}; dump(${varName})`
-    }
+    return wrappedStatements.join('; ')
+  }
 
-    // Wrap the last statement with dump()
-    const previousStatements = statements.slice(0, lastStatementIndex)
-    const prefix = previousStatements.length > 0 ? previousStatements.join('; ') + '; ' : ''
-    return `${prefix}dump(${lastStatement})`
+  /**
+   * Escape a string for use in PHP echo
+   */
+  private escapeForEcho(str: string): string {
+    return str
+      .replace(/\\/g, '\\\\')
+      .replace(/"/g, '\\"')
+      .replace(/\$/g, '\\$')
+      .replace(/\n/g, ' ')
+      .substring(0, 60) + (str.length > 60 ? '...' : '')
   }
 
   /**
@@ -306,10 +327,11 @@ export class TinkerService extends EventEmitter {
 
       childProc.on('close', (exitCode) => {
         const executionTime = Date.now() - startTime
-        // Clean up dump() file path comments like "// vendor/psy/psysh/src/ExecutionClosure.php(41) : eval()'d code:1"
+        // Clean up dump() file path comments and aliasing messages
         const output = stdout
           .trim()
           .replace(/\s*\/\/\s*vendor\/.*?:\d+$/gm, '')
+          .replace(/^\[!\].*?Tinker session\.?\s*\n?/gm, '')
           .trim()
         const outputFormat = this.detectOutputFormat(output)
 
