@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { ProjectService } from './services/ProjectService'
@@ -14,6 +14,56 @@ const autocompleteService = new AutocompleteService()
 const snippetsService = new SnippetsService()
 
 let mainWindow: BrowserWindow | null = null
+let tray: Tray | null = null
+
+function createTray(): void {
+  // Use the template image - macOS will handle dark/light mode automatically
+  const iconPath = is.dev
+    ? join(__dirname, '../../resources/trayTemplate.png')
+    : join(process.resourcesPath, 'trayTemplate.png')
+
+  const icon = nativeImage.createFromPath(iconPath)
+  icon.setTemplateImage(true)
+
+  tray = new Tray(icon)
+  tray.setToolTip('Laradebug')
+
+  const contextMenu = Menu.buildFromTemplate([
+    {
+      label: 'Show Window',
+      click: () => {
+        if (mainWindow) {
+          mainWindow.show()
+          mainWindow.focus()
+        } else {
+          createWindow()
+        }
+      }
+    },
+    { type: 'separator' },
+    {
+      label: 'Quit',
+      click: () => {
+        app.quit()
+      }
+    }
+  ])
+
+  tray.setContextMenu(contextMenu)
+
+  // Click on tray icon shows the window
+  tray.on('click', () => {
+    if (mainWindow) {
+      if (mainWindow.isVisible()) {
+        mainWindow.focus()
+      } else {
+        mainWindow.show()
+      }
+    } else {
+      createWindow()
+    }
+  })
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -176,12 +226,13 @@ ipcMain.handle('snippets:getTags', () => {
 // ============ App Lifecycle ============
 
 app.whenReady().then(() => {
-  electronApp.setAppUserModelId('com.laravel-tinker-app')
+  electronApp.setAppUserModelId('com.laradebug')
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
 
+  createTray()
   createWindow()
   createMenu(mainWindow)
 

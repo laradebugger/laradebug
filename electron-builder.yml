@@ -1,5 +1,5 @@
-appId: com.laravel-tinker-app
-productName: Laravel Tinker
+appId: com.laradebug
+productName: Laradebug
 directories:
   buildResources: resources
   output: dist
@@ -30,7 +30,7 @@ mac:
         - x64
 dmg:
   artifactName: ${name}-${version}-${arch}.${ext}
-  title: Laravel Tinker
+  title: Laradebug
   contents:
     - x: 130
       y: 220

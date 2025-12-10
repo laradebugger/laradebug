@@ -24,7 +24,7 @@ function handleSnippetInsert(code: string): void {
     <!-- Title bar drag region -->
     <div class="title-bar drag-region">
       <div class="title-bar-content no-drag">
-        <span class="app-title">Laravel Tinker</span>
+        <span class="app-title">Laradebug</span>
         <span v-if="projectStore.activeProject" class="project-name">
           - {{ projectStore.activeProject.name }}
         </span>
@@ -60,7 +60,7 @@ function handleSnippetInsert(code: string): void {
       <main class="content no-drag">
         <div v-if="!hasActiveProject" class="welcome">
           <div class="welcome-content">
-            <h1>Welcome to Laravel Tinker</h1>
+            <h1>Welcome to Laradebug</h1>
             <p>Select a Laravel project from the sidebar or add a new one to get started.</p>
             <button class="btn btn-primary" @click="projectStore.selectProject()">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
