@@ -15,10 +15,16 @@ const tabStore = useTabStore()
 const projectPath = computed(() => projectStore.activeProject?.path || '')
 const { execute, clearOutput } = useTinker(() => projectPath.value)
 
-// Resizable split pane
+// Resizable split pane (code/output)
 const splitPosition = ref(50) // percentage
 const isResizing = ref(false)
 const containerRef = ref<HTMLDivElement | null>(null)
+
+// Resizable SQL panel
+const sqlPanelWidth = ref(320) // pixels
+const isResizingSql = ref(false)
+const MIN_SQL_WIDTH = 200
+const MAX_SQL_WIDTH = 600
 
 function startResize(e: MouseEvent) {
   isResizing.value = true
@@ -39,6 +45,27 @@ function stopResize() {
   isResizing.value = false
   document.removeEventListener('mousemove', onResize)
   document.removeEventListener('mouseup', stopResize)
+}
+
+function startResizeSql(e: MouseEvent) {
+  isResizingSql.value = true
+  document.addEventListener('mousemove', onResizeSql)
+  document.addEventListener('mouseup', stopResizeSql)
+  e.preventDefault()
+}
+
+function onResizeSql(e: MouseEvent) {
+  if (!isResizingSql.value || !containerRef.value) return
+
+  const rect = containerRef.value.getBoundingClientRect()
+  const newWidth = rect.right - e.clientX
+  sqlPanelWidth.value = Math.max(MIN_SQL_WIDTH, Math.min(MAX_SQL_WIDTH, newWidth))
+}
+
+function stopResizeSql() {
+  isResizingSql.value = false
+  document.removeEventListener('mousemove', onResizeSql)
+  document.removeEventListener('mouseup', stopResizeSql)
 }
 
 // Get tabs for current project
@@ -117,9 +144,6 @@ function handleCloseSqlPanel() {
   }
 }
 
-// SQL panel width (fixed width when visible)
-const SQL_PANEL_WIDTH = 320
-
 function insertCode(code: string) {
   if (activeTab.value) {
     const currentCode = activeTab.value.code
@@ -188,7 +212,7 @@ defineExpose({
       v-if="activeTab"
       ref="containerRef"
       class="flex-1 flex overflow-hidden"
-      :class="{ 'select-none': isResizing }"
+      :class="{ 'select-none': isResizing || isResizingSql }"
     >
       <!-- Code Editor Pane -->
       <div
@@ -223,7 +247,7 @@ defineExpose({
       <!-- Output Pane -->
       <div
         class="h-full overflow-hidden flex-1"
-        :style="{ width: activeTab.showSqlPanel ? `calc(${100 - splitPosition}% - ${SQL_PANEL_WIDTH}px)` : `${100 - splitPosition}%` }"
+        :style="{ width: activeTab.showSqlPanel ? `calc(${100 - splitPosition}% - ${sqlPanelWidth}px)` : `${100 - splitPosition}%` }"
       >
         <OutputPanel
           :output="activeTab.output"
@@ -237,10 +261,21 @@ defineExpose({
 
       <!-- SQL Panel (slides in from right) -->
       <Transition name="slide">
+        <template v-if="activeTab.showSqlPanel">
+          <!-- SQL Panel Resize Handle -->
+          <div
+            class="w-1 bg-zinc-800 hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+            @mousedown="startResizeSql"
+          >
+            <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
+          </div>
+        </template>
+      </Transition>
+      <Transition name="slide">
         <div
           v-if="activeTab.showSqlPanel"
-          class="h-full overflow-hidden border-l border-zinc-800 flex-shrink-0"
-          :style="{ width: `${SQL_PANEL_WIDTH}px` }"
+          class="h-full overflow-hidden flex-shrink-0"
+          :style="{ width: `${sqlPanelWidth}px` }"
         >
           <SQLPanel
             :queries="activeTab.sqlQueries"

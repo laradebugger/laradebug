@@ -52,6 +52,37 @@ const keywords = new Set([
   'MIN', 'MAX', 'ASC', 'DESC'
 ])
 
+// Keywords that should start on a new line
+const newLineKeywords = new Set([
+  'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER',
+  'ORDER', 'GROUP', 'HAVING', 'LIMIT', 'OFFSET', 'SET', 'VALUES'
+])
+
+// Keywords that should be indented
+const indentKeywords = new Set([
+  'AND', 'OR', 'ON'
+])
+
+function formatSql(query: string): string {
+  // Normalize whitespace
+  let sql = query.replace(/\s+/g, ' ').trim()
+
+  // Add newlines before major clauses
+  const clauses = ['FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN',
+                   'OUTER JOIN', 'ORDER BY', 'GROUP BY', 'HAVING', 'LIMIT', 'OFFSET', 'SET', 'VALUES']
+
+  for (const clause of clauses) {
+    const regex = new RegExp(`\\s+(${clause})\\b`, 'gi')
+    const indent = ['AND', 'OR', 'ON'].includes(clause.toUpperCase()) ? '    ' : ''
+    sql = sql.replace(regex, `\n${indent}$1`)
+  }
+
+  // Handle ON clause (indent it under JOIN)
+  sql = sql.replace(/\s+ON\b/gi, '\n    ON')
+
+  return sql
+}
+
 function tokenize(query: string): Token[] {
   const tokens: Token[] = []
   let i = 0
@@ -218,7 +249,7 @@ function tokenize(query: string): Token[] {
           </div>
 
           <!-- Query Content with tokenized highlighting -->
-          <pre class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 text-zinc-300"><template v-for="(token, tIndex) in tokenize(query.query)" :key="tIndex"><span
+          <pre class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 text-zinc-300"><template v-for="(token, tIndex) in tokenize(formatSql(query.query))" :key="tIndex"><span
               :class="{
                 'text-blue-400 font-semibold': token.type === 'keyword',
                 'text-emerald-400': token.type === 'string',
