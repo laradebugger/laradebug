@@ -3,12 +3,19 @@ import { EventEmitter } from 'events'
 
 export type OutputFormat = 'plain' | 'json' | 'xml' | 'html' | 'php-dump' | 'csv' | 'sql'
 
+export interface SQLQuery {
+  query: string
+  bindings: unknown[]
+  time: number
+}
+
 export interface ExecutionResult {
   success: boolean
   output: string
   error?: string
   executionTime: number
   outputFormat: OutputFormat
+  sqlQueries: SQLQuery[]
 }
 
 interface TinkerSession {
@@ -20,6 +27,53 @@ interface TinkerSession {
 export class TinkerService extends EventEmitter {
   private sessions: Map<string, TinkerSession> = new Map()
   private readonly TIMEOUT_MS = 30000
+
+  // SQL query log marker - used to identify query log output
+  private readonly SQL_LOG_MARKER = '___LARADEBUG_SQL_LOG___'
+
+  /**
+   * Wrap code with query logging setup and teardown
+   */
+  private wrapWithQueryLogging(code: string): string {
+    // Enable query logging at start, output queries as JSON at end
+    const prefix = `DB::enableQueryLog();`
+    const suffix = `echo "\\n${this.SQL_LOG_MARKER}" . json_encode(DB::getQueryLog()) . "${this.SQL_LOG_MARKER}";`
+    return `${prefix} ${code}; ${suffix}`
+  }
+
+  /**
+   * Extract SQL queries from output and return cleaned output
+   */
+  private extractSqlQueries(output: string): { cleanOutput: string; queries: SQLQuery[] } {
+    const marker = this.SQL_LOG_MARKER
+    const regex = new RegExp(`${marker}(.+?)${marker}`, 's')
+    const match = output.match(regex)
+
+    if (!match) {
+      return { cleanOutput: output, queries: [] }
+    }
+
+    try {
+      const queryLog = JSON.parse(match[1]) as Array<{
+        query: string
+        bindings: unknown[]
+        time: number
+      }>
+
+      const queries: SQLQuery[] = queryLog.map((q) => ({
+        query: q.query,
+        bindings: q.bindings || [],
+        time: q.time || 0
+      }))
+
+      // Remove the SQL log from output
+      const cleanOutput = output.replace(regex, '').trim()
+
+      return { cleanOutput, queries }
+    } catch {
+      return { cleanOutput: output, queries: [] }
+    }
+  }
 
   /**
    * Check if code contains output statements and wrap expressions with dump() for timeline output
@@ -291,7 +345,8 @@ export class TinkerService extends EventEmitter {
         output: '',
         error: 'Session not found',
         executionTime: 0,
-        outputFormat: 'plain'
+        outputFormat: 'plain',
+        sqlQueries: []
       }
     }
 
@@ -299,10 +354,12 @@ export class TinkerService extends EventEmitter {
 
     // Prepare code - wrap with dump() if no output statement present
     const preparedCode = this.prepareCode(code)
+    // Wrap with query logging
+    const codeWithQueryLog = this.wrapWithQueryLogging(preparedCode)
 
     return new Promise((resolve) => {
       // Use --execute flag for simpler, more reliable execution
-      const childProc = spawn('php', ['artisan', 'tinker', `--execute=${preparedCode}`], {
+      const childProc = spawn('php', ['artisan', 'tinker', `--execute=${codeWithQueryLog}`], {
         cwd: session.projectPath,
         env: {
           ...globalThis.process.env,
@@ -328,27 +385,32 @@ export class TinkerService extends EventEmitter {
       childProc.on('close', (exitCode) => {
         const executionTime = Date.now() - startTime
         // Clean up dump() file path comments and aliasing messages
-        const output = stdout
+        const rawOutput = stdout
           .trim()
           .replace(/\s*\/\/\s*vendor\/.*?:\d+$/gm, '')
           .replace(/^\[!\].*?Tinker session\.?\s*\n?/gm, '')
           .trim()
-        const outputFormat = this.detectOutputFormat(output)
+
+        // Extract SQL queries from output
+        const { cleanOutput, queries } = this.extractSqlQueries(rawOutput)
+        const outputFormat = this.detectOutputFormat(cleanOutput)
 
         if (exitCode === 0) {
           resolve({
             success: true,
-            output,
+            output: cleanOutput,
             executionTime,
-            outputFormat
+            outputFormat,
+            sqlQueries: queries
           })
         } else {
           resolve({
             success: false,
-            output,
+            output: cleanOutput,
             error: stderr.trim() || `Process exited with code ${exitCode}`,
             executionTime,
-            outputFormat
+            outputFormat,
+            sqlQueries: queries
           })
         }
       })
@@ -359,7 +421,8 @@ export class TinkerService extends EventEmitter {
           output: '',
           error: err.message,
           executionTime: Date.now() - startTime,
-          outputFormat: 'plain'
+          outputFormat: 'plain',
+          sqlQueries: []
         })
       })
 
@@ -373,7 +436,8 @@ export class TinkerService extends EventEmitter {
             output,
             error: 'Execution timeout',
             executionTime: Date.now() - startTime,
-            outputFormat: this.detectOutputFormat(output)
+            outputFormat: this.detectOutputFormat(output),
+            sqlQueries: []
           })
         }
       }, this.TIMEOUT_MS)

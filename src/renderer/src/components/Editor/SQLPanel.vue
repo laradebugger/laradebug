@@ -1,0 +1,250 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { X, Copy, Clock } from 'lucide-vue-next'
+import type { SQLQuery } from '../../stores/tabStore'
+
+interface Token {
+  text: string
+  type: 'keyword' | 'string' | 'number' | 'placeholder' | 'identifier' | 'plain'
+}
+
+const props = defineProps<{
+  queries: SQLQuery[]
+}>()
+
+const emit = defineEmits<{
+  close: []
+}>()
+
+const totalTime = computed(() => {
+  return props.queries.reduce((sum, q) => sum + q.time, 0).toFixed(2)
+})
+
+function copyQuery(query: SQLQuery) {
+  // Replace placeholders with actual values
+  let sql = query.query
+  query.bindings.forEach((binding) => {
+    const value = typeof binding === 'string' ? `'${binding}'` : String(binding)
+    sql = sql.replace('?', value)
+  })
+  navigator.clipboard.writeText(sql)
+}
+
+function copyAllQueries() {
+  const allSql = props.queries
+    .map((q) => {
+      let sql = q.query
+      q.bindings.forEach((binding) => {
+        const value = typeof binding === 'string' ? `'${binding}'` : String(binding)
+        sql = sql.replace('?', value)
+      })
+      return sql
+    })
+    .join(';\n\n')
+  navigator.clipboard.writeText(allSql)
+}
+
+const keywords = new Set([
+  'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER',
+  'ON', 'ORDER', 'BY', 'GROUP', 'HAVING', 'LIMIT', 'OFFSET', 'INSERT', 'INTO', 'VALUES',
+  'UPDATE', 'SET', 'DELETE', 'CREATE', 'ALTER', 'DROP', 'TABLE', 'INDEX', 'AS', 'IN',
+  'NOT', 'NULL', 'IS', 'LIKE', 'BETWEEN', 'EXISTS', 'DISTINCT', 'COUNT', 'SUM', 'AVG',
+  'MIN', 'MAX', 'ASC', 'DESC'
+])
+
+function tokenize(query: string): Token[] {
+  const tokens: Token[] = []
+  let i = 0
+
+  while (i < query.length) {
+    // Skip whitespace but preserve it
+    if (/\s/.test(query[i])) {
+      let ws = ''
+      while (i < query.length && /\s/.test(query[i])) {
+        ws += query[i]
+        i++
+      }
+      tokens.push({ text: ws, type: 'plain' })
+      continue
+    }
+
+    // Backtick identifiers
+    if (query[i] === '`') {
+      let ident = '`'
+      i++
+      while (i < query.length && query[i] !== '`') {
+        ident += query[i]
+        i++
+      }
+      if (i < query.length) {
+        ident += '`'
+        i++
+      }
+      tokens.push({ text: ident, type: 'identifier' })
+      continue
+    }
+
+    // String literals
+    if (query[i] === "'") {
+      let str = "'"
+      i++
+      while (i < query.length && query[i] !== "'") {
+        if (query[i] === '\\' && i + 1 < query.length) {
+          str += query[i] + query[i + 1]
+          i += 2
+        } else {
+          str += query[i]
+          i++
+        }
+      }
+      if (i < query.length) {
+        str += "'"
+        i++
+      }
+      tokens.push({ text: str, type: 'string' })
+      continue
+    }
+
+    // Placeholder
+    if (query[i] === '?') {
+      tokens.push({ text: '?', type: 'placeholder' })
+      i++
+      continue
+    }
+
+    // Numbers
+    if (/\d/.test(query[i])) {
+      let num = ''
+      while (i < query.length && /[\d.]/.test(query[i])) {
+        num += query[i]
+        i++
+      }
+      tokens.push({ text: num, type: 'number' })
+      continue
+    }
+
+    // Words (keywords or plain text)
+    if (/[a-zA-Z_]/.test(query[i])) {
+      let word = ''
+      while (i < query.length && /[a-zA-Z_0-9]/.test(query[i])) {
+        word += query[i]
+        i++
+      }
+      const isKeyword = keywords.has(word.toUpperCase())
+      tokens.push({ text: word, type: isKeyword ? 'keyword' : 'plain' })
+      continue
+    }
+
+    // Other characters (operators, punctuation)
+    tokens.push({ text: query[i], type: 'plain' })
+    i++
+  }
+
+  return tokens
+}
+</script>
+
+<template>
+  <div class="flex flex-col h-full bg-zinc-900">
+    <!-- Header -->
+    <div class="flex items-center justify-between px-3 py-1.5 bg-black border-b border-zinc-800">
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">SQL Queries</span>
+        <span
+          v-if="queries.length > 0"
+          class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-blue-500/20 text-blue-400"
+        >
+          {{ queries.length }}
+        </span>
+      </div>
+      <div class="flex items-center gap-2">
+        <!-- Total time -->
+        <span v-if="queries.length > 0" class="flex items-center gap-1 text-xs text-zinc-500">
+          <Clock class="w-3 h-3" />
+          {{ totalTime }}ms
+        </span>
+
+        <!-- Copy All Button -->
+        <button
+          class="w-6 h-6 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors disabled:opacity-30"
+          @click="copyAllQueries"
+          :disabled="queries.length === 0"
+          title="Copy all queries"
+        >
+          <Copy class="w-3.5 h-3.5" />
+        </button>
+
+        <!-- Close Button -->
+        <button
+          class="w-6 h-6 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
+          @click="emit('close')"
+          title="Close SQL panel"
+        >
+          <X class="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div class="flex-1 overflow-auto p-3">
+      <div v-if="queries.length === 0" class="flex items-center justify-center h-full text-zinc-500 text-sm">
+        <span>No SQL queries captured</span>
+      </div>
+
+      <div v-else class="space-y-3">
+        <div
+          v-for="(query, index) in queries"
+          :key="index"
+          class="rounded-lg border border-zinc-800 overflow-hidden bg-zinc-900/50"
+        >
+          <!-- Query Header -->
+          <div class="flex items-center justify-between px-3 py-1.5 bg-zinc-800/50 border-b border-zinc-700">
+            <div class="flex items-center gap-2">
+              <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-500/20 text-blue-400">
+                {{ index + 1 }}
+              </span>
+              <span class="text-xs text-zinc-500">
+                <Clock class="w-3 h-3 inline mr-1" />
+                {{ query.time.toFixed(2) }}ms
+              </span>
+            </div>
+            <button
+              class="w-5 h-5 flex items-center justify-center rounded text-zinc-500 hover:bg-zinc-700 hover:text-zinc-300 transition-colors"
+              @click="copyQuery(query)"
+              title="Copy query"
+            >
+              <Copy class="w-3 h-3" />
+            </button>
+          </div>
+
+          <!-- Query Content with tokenized highlighting -->
+          <pre class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 text-zinc-300"><template v-for="(token, tIndex) in tokenize(query.query)" :key="tIndex"><span
+              :class="{
+                'text-blue-400 font-semibold': token.type === 'keyword',
+                'text-emerald-400': token.type === 'string',
+                'text-orange-400': token.type === 'number',
+                'text-amber-400 font-bold': token.type === 'placeholder',
+                'text-cyan-400': token.type === 'identifier',
+                'text-zinc-300': token.type === 'plain'
+              }"
+            >{{ token.text }}</span></template></pre>
+
+          <!-- Bindings -->
+          <div
+            v-if="query.bindings.length > 0"
+            class="px-3 py-2 bg-zinc-800/30 border-t border-zinc-700 text-xs"
+          >
+            <span class="text-zinc-500">Bindings: </span>
+            <span
+              v-for="(binding, bIndex) in query.bindings"
+              :key="bIndex"
+              class="inline-block px-1.5 py-0.5 mr-1 mb-1 rounded bg-zinc-700 text-zinc-300 font-mono"
+            >
+              {{ typeof binding === 'string' ? `"${binding}"` : binding }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

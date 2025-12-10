@@ -2,6 +2,12 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { OutputFormat } from '../types'
 
+export interface SQLQuery {
+  query: string
+  bindings: unknown[]
+  time: number
+}
+
 export interface Tab {
   id: string
   name: string
@@ -11,6 +17,8 @@ export interface Tab {
   outputFormat: OutputFormat
   sessionId: string | null
   isExecuting: boolean
+  sqlQueries: SQLQuery[]
+  showSqlPanel: boolean
 }
 
 export const useTabStore = defineStore('tab', () => {
@@ -34,7 +42,9 @@ export const useTabStore = defineStore('tab', () => {
       output: '',
       outputFormat: 'plain',
       sessionId: null,
-      isExecuting: false
+      isExecuting: false,
+      sqlQueries: [],
+      showSqlPanel: false
     }
 
     tabs.value.push(tab)
@@ -119,6 +129,27 @@ export const useTabStore = defineStore('tab', () => {
     }
   }
 
+  function updateTabSqlQueries(tabId: string, queries: SQLQuery[]) {
+    const tab = tabs.value.find(t => t.id === tabId)
+    if (tab) {
+      tab.sqlQueries = queries
+    }
+  }
+
+  function toggleSqlPanel(tabId: string) {
+    const tab = tabs.value.find(t => t.id === tabId)
+    if (tab) {
+      tab.showSqlPanel = !tab.showSqlPanel
+    }
+  }
+
+  function setSqlPanelVisible(tabId: string, visible: boolean) {
+    const tab = tabs.value.find(t => t.id === tabId)
+    if (tab) {
+      tab.showSqlPanel = visible
+    }
+  }
+
   return {
     tabs,
     activeTab,
@@ -133,6 +164,9 @@ export const useTabStore = defineStore('tab', () => {
     setTabSession,
     setTabExecuting,
     setTabOutputFormat,
-    renameTab
+    renameTab,
+    updateTabSqlQueries,
+    toggleSqlPanel,
+    setSqlPanelVisible
   }
 })

@@ -42,6 +42,9 @@ export function useTinker(getProjectPath: () => string) {
     try {
       const result = await window.electronAPI.executeCode(tab.sessionId!, tab.code)
 
+      // Update SQL queries
+      tabStore.updateTabSqlQueries(tabId, result.sqlQueries || [])
+
       if (result.success) {
         tabStore.updateTabOutput(tabId, result.output, result.outputFormat)
       } else {
@@ -56,6 +59,7 @@ export function useTinker(getProjectPath: () => string) {
         `Error: ${e instanceof Error ? e.message : 'Unknown error'}`,
         'plain'
       )
+      tabStore.updateTabSqlQueries(tabId, [])
     } finally {
       tabStore.setTabExecuting(tabId, false)
     }
@@ -71,6 +75,7 @@ export function useTinker(getProjectPath: () => string) {
 
   function clearOutput(tabId: string): void {
     tabStore.updateTabOutput(tabId, '')
+    tabStore.updateTabSqlQueries(tabId, [])
   }
 
   // Set up output listeners

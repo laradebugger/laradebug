@@ -6,6 +6,7 @@ import { useTinker } from '../../composables/useTinker'
 import TabBar from '../Tabs/TabBar.vue'
 import CodeEditor from './CodeEditor.vue'
 import OutputPanel from './OutputPanel.vue'
+import SQLPanel from './SQLPanel.vue'
 import { Play, Trash2, Code } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
@@ -103,6 +104,21 @@ function handleClear() {
     clearOutput(activeTab.value.id)
   }
 }
+
+function handleToggleSql() {
+  if (activeTab.value) {
+    tabStore.toggleSqlPanel(activeTab.value.id)
+  }
+}
+
+function handleCloseSqlPanel() {
+  if (activeTab.value) {
+    tabStore.setSqlPanelVisible(activeTab.value.id, false)
+  }
+}
+
+// SQL panel width (fixed width when visible)
+const SQL_PANEL_WIDTH = 320
 
 function insertCode(code: string) {
   if (activeTab.value) {
@@ -206,15 +222,32 @@ defineExpose({
 
       <!-- Output Pane -->
       <div
-        class="h-full overflow-hidden"
-        :style="{ width: `${100 - splitPosition}%` }"
+        class="h-full overflow-hidden flex-1"
+        :style="{ width: activeTab.showSqlPanel ? `calc(${100 - splitPosition}% - ${SQL_PANEL_WIDTH}px)` : `${100 - splitPosition}%` }"
       >
         <OutputPanel
           :output="activeTab.output"
           :output-format="activeTab.outputFormat"
           :is-executing="activeTab.isExecuting"
+          :sql-query-count="activeTab.sqlQueries.length"
+          :show-sql-panel="activeTab.showSqlPanel"
+          @toggle-sql="handleToggleSql"
         />
       </div>
+
+      <!-- SQL Panel (slides in from right) -->
+      <Transition name="slide">
+        <div
+          v-if="activeTab.showSqlPanel"
+          class="h-full overflow-hidden border-l border-zinc-800 flex-shrink-0"
+          :style="{ width: `${SQL_PANEL_WIDTH}px` }"
+        >
+          <SQLPanel
+            :queries="activeTab.sqlQueries"
+            @close="handleCloseSqlPanel"
+          />
+        </div>
+      </Transition>
     </div>
 
     <!-- Empty State -->
@@ -223,3 +256,16 @@ defineExpose({
     </div>
   </div>
 </template>
+
+<style scoped>
+.slide-enter-active,
+.slide-leave-active {
+  transition: all 0.2s ease-out;
+}
+
+.slide-enter-from,
+.slide-leave-to {
+  transform: translateX(100%);
+  opacity: 0;
+}
+</style>
