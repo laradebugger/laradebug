@@ -128,6 +128,32 @@ ipcMain.handle('dialog:selectDirectory', async () => {
   return result.filePaths[0]
 })
 
+ipcMain.handle('dialog:saveFile', async (_event, options: {
+  title: string
+  defaultPath: string
+  filters: { name: string; extensions: string[] }[]
+  content: string
+}) => {
+  const { writeFile } = await import('fs/promises')
+
+  const result = await dialog.showSaveDialog({
+    title: options.title,
+    defaultPath: options.defaultPath,
+    filters: options.filters
+  })
+
+  if (result.canceled || !result.filePath) {
+    return { success: false }
+  }
+
+  try {
+    await writeFile(result.filePath, options.content, 'utf-8')
+    return { success: true, filePath: result.filePath }
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Failed to save file' }
+  }
+})
+
 // Project Management
 ipcMain.handle('project:validate', async (_event, path: string) => {
   return await projectService.validateProject(path)

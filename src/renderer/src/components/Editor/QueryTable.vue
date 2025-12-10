@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Download, Copy } from 'lucide-vue-next'
 
 const props = defineProps<{
   data: Record<string, unknown>[]
@@ -28,7 +29,7 @@ function formatValue(value: unknown): string {
   return String(value)
 }
 
-function copyAsCSV() {
+function generateCSV(): string {
   const header = columns.value.join(',')
   const rows = props.data.map(row =>
     columns.value.map(col => {
@@ -40,14 +41,38 @@ function copyAsCSV() {
       return val
     }).join(',')
   )
-  const csv = [header, ...rows].join('\n')
-  navigator.clipboard.writeText(csv)
-  emit('copy', 'csv')
+  return [header, ...rows].join('\n')
 }
 
-function copyAsJSON() {
-  navigator.clipboard.writeText(JSON.stringify(props.data, null, 2))
-  emit('copy', 'json')
+async function saveAsCSV() {
+  const csv = generateCSV()
+  const result = await window.electronAPI.saveFile({
+    title: 'Save as CSV',
+    defaultPath: 'export.csv',
+    filters: [{ name: 'CSV Files', extensions: ['csv'] }],
+    content: csv
+  })
+  if (result.success) {
+    emit('copy', 'csv')
+  }
+}
+
+async function saveAsJSON() {
+  const json = JSON.stringify(props.data, null, 2)
+  const result = await window.electronAPI.saveFile({
+    title: 'Save as JSON',
+    defaultPath: 'export.json',
+    filters: [{ name: 'JSON Files', extensions: ['json'] }],
+    content: json
+  })
+  if (result.success) {
+    emit('copy', 'json')
+  }
+}
+
+function copyToClipboard() {
+  const json = JSON.stringify(props.data, null, 2)
+  navigator.clipboard.writeText(json)
 }
 </script>
 
@@ -56,16 +81,15 @@ function copyAsJSON() {
     <div class="table-actions">
       <span class="row-count">{{ data.length }} row{{ data.length !== 1 ? 's' : '' }}</span>
       <div class="action-buttons">
-        <button class="btn-sm" @click="copyAsCSV" title="Copy as CSV">
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V2z"/>
-          </svg>
+        <button class="btn-sm" @click="copyToClipboard" title="Copy to clipboard">
+          <Copy class="w-3 h-3" />
+        </button>
+        <button class="btn-sm" @click="saveAsCSV" title="Save as CSV">
+          <Download class="w-3 h-3" />
           CSV
         </button>
-        <button class="btn-sm" @click="copyAsJSON" title="Copy as JSON">
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V2z"/>
-          </svg>
+        <button class="btn-sm" @click="saveAsJSON" title="Save as JSON">
+          <Download class="w-3 h-3" />
           JSON
         </button>
       </div>

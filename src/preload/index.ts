@@ -9,9 +9,17 @@ export interface ModelPropertyInfo {
   relatedModel?: string
 }
 
+export interface SaveFileOptions {
+  title: string
+  defaultPath: string
+  filters: { name: string; extensions: string[] }[]
+  content: string
+}
+
 export interface ElectronAPI {
   // Dialog
   selectDirectory: () => Promise<string | null>
+  saveFile: (options: SaveFileOptions) => Promise<{ success: boolean; filePath?: string; error?: string }>
 
   // Project Management
   validateProject: (path: string) => Promise<ValidationResult>
@@ -160,6 +168,7 @@ export interface PailLogEntry {
 const electronAPI: ElectronAPI = {
   // Dialog
   selectDirectory: () => ipcRenderer.invoke('dialog:selectDirectory'),
+  saveFile: (options) => ipcRenderer.invoke('dialog:saveFile', options),
 
   // Project Management
   validateProject: (path) => ipcRenderer.invoke('project:validate', path),
