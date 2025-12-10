@@ -79,7 +79,7 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
       submenu: [
         {
           label: 'Run Code',
-          accelerator: 'CmdOrCtrl+Enter',
+          accelerator: 'CmdOrCtrl+R',
           click: () => {
             mainWindow?.webContents.send('menu:execute')
           }
@@ -106,8 +106,6 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
     {
       label: 'View',
       submenu: [
-        { role: 'reload' as const },
-        { role: 'forceReload' as const },
         { role: 'toggleDevTools' as const },
         { type: 'separator' as const },
         { role: 'resetZoom' as const },

@@ -14,11 +14,11 @@ const props = defineProps<{
 const outputRef = ref<HTMLDivElement | null>(null)
 const viewMode = ref<'auto' | 'raw' | 'table'>('auto')
 
-// Auto-scroll to bottom when output changes
+// Scroll to top when output changes
 watch(() => props.output, async () => {
   await nextTick()
   if (outputRef.value) {
-    outputRef.value.scrollTop = outputRef.value.scrollHeight
+    outputRef.value.scrollTop = 0
   }
 })
 
@@ -215,13 +215,15 @@ const highlightedOutput = computed(() => {
   // If we have timeline, don't use this - use timelineBlocks instead
   if (hasTimeline.value) return ''
 
-  const format = props.outputFormat || 'plain'
+  // Auto-detect format for single output
+  const format = props.outputFormat || detectBlockFormat(props.output)
 
   switch (format) {
     case 'php-dump':
       return highlightPhpDump(props.output)
     case 'json':
-      return highlightJson(props.output)
+      // Beautify JSON before highlighting
+      return highlightJson(beautifyJson(props.output))
     case 'xml':
     case 'html':
       return highlightXml(props.output)
@@ -266,13 +268,33 @@ function detectBlockFormat(output: string): OutputFormat {
   return 'php-dump'
 }
 
+// Try to beautify JSON string
+function beautifyJson(output: string): string {
+  const trimmed = output.trim()
+
+  // Check if it looks like JSON
+  if (
+    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']'))
+  ) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      return JSON.stringify(parsed, null, 2)
+    } catch {
+      // Not valid JSON, return as-is
+    }
+  }
+
+  return output
+}
+
 // Highlight a single block's output (without timeline header processing)
 function highlightBlockOutput(output: string): string {
   const format = detectBlockFormat(output)
-  let result = escapeHtml(output)
 
   switch (format) {
-    case 'php-dump':
+    case 'php-dump': {
+      let result = escapeHtml(output)
       // Apply PHP dump highlighting without timeline header processing
       // Highlight class names (App\Models\User, Illuminate\...)
       result = result.replace(
@@ -320,13 +342,15 @@ function highlightBlockOutput(output: string): string {
         '<span class="text-blue-400">$1</span>'
       )
       return result
+    }
     case 'json':
-      return highlightJson(output)
+      // Beautify JSON before highlighting
+      return highlightJson(beautifyJson(output))
     case 'xml':
     case 'html':
       return highlightXml(output)
     default:
-      return result
+      return escapeHtml(output)
   }
 }
 
@@ -489,7 +513,7 @@ const formatLabel = computed(() => {
 <template>
   <div class="flex flex-col h-full bg-zinc-900">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 bg-zinc-900 border-b border-zinc-800">
+    <div class="flex items-center justify-between px-3 py-1.5 bg-black border-zinc-800">
       <div class="flex items-center gap-2">
         <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Output</span>
         <span

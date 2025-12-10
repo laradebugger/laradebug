@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useTabStore } from '../../stores/tabStore'
 import { useTinker } from '../../composables/useTinker'
 import TabBar from '../Tabs/TabBar.vue'
 import CodeEditor from './CodeEditor.vue'
 import OutputPanel from './OutputPanel.vue'
-import { Play, Trash2 } from 'lucide-vue-next'
+import { Play, Trash2, Code } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 const tabStore = useTabStore()
@@ -112,6 +112,19 @@ function insertCode(code: string) {
   }
 }
 
+// Listen for menu execute command (Cmd+R)
+let unsubscribeExecute: (() => void) | null = null
+
+onMounted(() => {
+  unsubscribeExecute = window.electronAPI.onMenuExecute(() => {
+    handleExecute()
+  })
+})
+
+onUnmounted(() => {
+  unsubscribeExecute?.()
+})
+
 // Expose insertCode method to parent
 defineExpose({
   insertCode
@@ -167,8 +180,11 @@ defineExpose({
         :style="{ width: `${splitPosition}%` }"
       >
         <div class="h-full flex flex-col min-h-0 bg-zinc-900">
-          <div class="flex items-center px-3 py-1.5 bg-zinc-900 border-b border-zinc-800 flex-shrink-0">
+          <div class="flex items-center justify-between px-3 py-1.5 bg-black border-b border-zinc-800 flex-shrink-0">
             <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Code</span>
+            <div class="w-6 h-6 flex items-center justify-center">
+              <Code class="w-3.5 h-3.5 text-zinc-500" />
+            </div>
           </div>
           <div class="flex-1 min-h-0 overflow-hidden">
             <CodeEditor

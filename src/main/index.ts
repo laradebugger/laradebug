@@ -228,9 +228,8 @@ ipcMain.handle('snippets:getTags', () => {
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('com.laradebug')
 
-  app.on('browser-window-created', (_, window) => {
-    optimizer.watchWindowShortcuts(window)
-  })
+  // Note: Removed optimizer.watchWindowShortcuts() to prevent Cmd+R from reloading
+  // We use Cmd+R for "Run Code" instead
 
   createTray()
   createWindow()
