@@ -7,10 +7,15 @@ import TabBar from '../Tabs/TabBar.vue'
 import CodeEditor from './CodeEditor.vue'
 import OutputPanel from './OutputPanel.vue'
 import SQLPanel from './SQLPanel.vue'
-import { Play, Trash2, Code } from 'lucide-vue-next'
+import RayPanel from './RayPanel.vue'
+import { Play, Trash2, Code, Antenna } from 'lucide-vue-next'
+import { useRayStore } from '../../stores/rayStore'
+import { useRay } from '../../composables/useRay'
 
 const projectStore = useProjectStore()
 const tabStore = useTabStore()
+const rayStore = useRayStore()
+const { toggleServer } = useRay()
 
 const projectPath = computed(() => projectStore.activeProject?.path || '')
 const { execute, clearOutput } = useTinker(() => projectPath.value)
@@ -66,6 +71,33 @@ function stopResizeSql() {
   isResizingSql.value = false
   document.removeEventListener('mousemove', onResizeSql)
   document.removeEventListener('mouseup', stopResizeSql)
+}
+
+// Resizable Ray panel
+const rayPanelWidth = ref(320) // pixels
+const isResizingRay = ref(false)
+const MIN_RAY_WIDTH = 200
+const MAX_RAY_WIDTH = 600
+
+function startResizeRay(e: MouseEvent) {
+  isResizingRay.value = true
+  document.addEventListener('mousemove', onResizeRay)
+  document.addEventListener('mouseup', stopResizeRay)
+  e.preventDefault()
+}
+
+function onResizeRay(e: MouseEvent) {
+  if (!isResizingRay.value || !containerRef.value) return
+
+  const rect = containerRef.value.getBoundingClientRect()
+  const newWidth = rect.right - e.clientX
+  rayPanelWidth.value = Math.max(MIN_RAY_WIDTH, Math.min(MAX_RAY_WIDTH, newWidth))
+}
+
+function stopResizeRay() {
+  isResizingRay.value = false
+  document.removeEventListener('mousemove', onResizeRay)
+  document.removeEventListener('mouseup', stopResizeRay)
 }
 
 // Get tabs for current project
@@ -144,6 +176,14 @@ function handleCloseSqlPanel() {
   }
 }
 
+async function handleToggleRay() {
+  await toggleServer()
+}
+
+function handleCloseRayPanel() {
+  rayStore.setPanelVisible(false)
+}
+
 function insertCode(code: string) {
   if (activeTab.value) {
     const currentCode = activeTab.value.code
@@ -212,7 +252,7 @@ defineExpose({
       v-if="activeTab"
       ref="containerRef"
       class="flex-1 flex overflow-hidden"
-      :class="{ 'select-none': isResizing || isResizingSql }"
+      :class="{ 'select-none': isResizing || isResizingSql || isResizingRay }"
     >
       <!-- Code Editor Pane -->
       <div
@@ -222,8 +262,27 @@ defineExpose({
         <div class="h-full flex flex-col min-h-0 bg-zinc-900">
           <div class="flex items-center justify-between px-3 py-1.5 bg-black border-b border-zinc-800 flex-shrink-0">
             <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Code</span>
-            <div class="w-6 h-6 flex items-center justify-center">
-              <Code class="w-3.5 h-3.5 text-zinc-500" />
+            <div class="flex items-center gap-1">
+              <!-- Antenna toggle button -->
+              <button
+                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
+                :class="rayStore.isListening
+                  ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30'
+                  : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
+                @click="handleToggleRay"
+                :title="rayStore.isListening ? 'Stop listening for Ray events' : 'Start listening for Ray events'"
+              >
+                <Antenna class="w-3.5 h-3.5" />
+                <span
+                  v-if="rayStore.eventCount > 0"
+                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-emerald-500 text-white"
+                >
+                  {{ rayStore.eventCount > 9 ? '9+' : rayStore.eventCount }}
+                </span>
+              </button>
+              <div class="w-6 h-6 flex items-center justify-center">
+                <Code class="w-3.5 h-3.5 text-zinc-500" />
+              </div>
             </div>
           </div>
           <div class="flex-1 min-h-0 overflow-hidden">
@@ -247,7 +306,7 @@ defineExpose({
       <!-- Output Pane -->
       <div
         class="h-full overflow-hidden flex-1"
-        :style="{ width: activeTab.showSqlPanel ? `calc(${100 - splitPosition}% - ${sqlPanelWidth}px)` : `${100 - splitPosition}%` }"
+        :style="{ width: `calc(${100 - splitPosition}% - ${activeTab.showSqlPanel ? sqlPanelWidth : 0}px - ${rayStore.showPanel ? rayPanelWidth : 0}px)` }"
       >
         <OutputPanel
           :output="activeTab.output"
@@ -281,6 +340,28 @@ defineExpose({
             :queries="activeTab.sqlQueries"
             @close="handleCloseSqlPanel"
           />
+        </div>
+      </Transition>
+
+      <!-- Ray Panel (slides in from right) -->
+      <Transition name="slide">
+        <template v-if="rayStore.showPanel">
+          <!-- Ray Panel Resize Handle -->
+          <div
+            class="w-1 bg-zinc-800 hover:bg-emerald-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+            @mousedown="startResizeRay"
+          >
+            <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-emerald-400/20"></div>
+          </div>
+        </template>
+      </Transition>
+      <Transition name="slide">
+        <div
+          v-if="rayStore.showPanel"
+          class="h-full overflow-hidden flex-shrink-0"
+          :style="{ width: `${rayPanelWidth}px` }"
+        >
+          <RayPanel @close="handleCloseRayPanel" />
         </div>
       </Transition>
     </div>

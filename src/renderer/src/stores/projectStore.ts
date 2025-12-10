@@ -26,6 +26,10 @@ export const useProjectStore = defineStore('project', () => {
 
     try {
       projects.value = await window.electronAPI.getRecentProjects()
+      // Auto-select first project for testing
+      if (projects.value.length > 0 && !activeProjectId.value) {
+        activeProjectId.value = projects.value[0].id
+      }
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Failed to load projects'
       console.error('Failed to load projects:', e)

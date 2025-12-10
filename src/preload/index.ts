@@ -52,6 +52,12 @@ export interface ElectronAPI {
   onMenuClearOutput: (callback: () => void) => () => void
   onMenuSaveSnippet: (callback: () => void) => () => void
   onMenuShowShortcuts: (callback: () => void) => () => void
+
+  // Ray Server
+  rayStart: (port?: number) => Promise<{ success: boolean; error?: string }>
+  rayStop: () => Promise<{ success: boolean; error?: string }>
+  rayStatus: () => Promise<{ isRunning: boolean }>
+  onRayEvent: (callback: (event: RayEvent) => void) => () => void
 }
 
 export interface ValidationResult {
@@ -118,6 +124,19 @@ export interface Snippet {
   code: string
   tags: string[]
   createdAt: string
+}
+
+export interface RayEvent {
+  id: string
+  timestamp: string
+  type: string
+  content: unknown
+  label?: string
+  origin?: {
+    file?: string
+    line_number?: number
+    function_name?: string
+  }
 }
 
 // Expose the API to the renderer process
@@ -203,6 +222,18 @@ const electronAPI: ElectronAPI = {
     const handler = () => callback()
     ipcRenderer.on('menu:showShortcuts', handler)
     return () => ipcRenderer.removeListener('menu:showShortcuts', handler)
+  },
+
+  // Ray Server
+  rayStart: (port?: number) => ipcRenderer.invoke('ray:start', port),
+  rayStop: () => ipcRenderer.invoke('ray:stop'),
+  rayStatus: () => ipcRenderer.invoke('ray:status'),
+  onRayEvent: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, rayEvent: RayEvent) => {
+      callback(rayEvent)
+    }
+    ipcRenderer.on('ray:event', handler)
+    return () => ipcRenderer.removeListener('ray:event', handler)
   }
 }
 

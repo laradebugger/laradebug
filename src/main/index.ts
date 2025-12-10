@@ -5,6 +5,7 @@ import { ProjectService } from './services/ProjectService'
 import { TinkerService } from './services/TinkerService'
 import { AutocompleteService } from './services/AutocompleteService'
 import { SnippetsService } from './services/SnippetsService'
+import { RayService } from './services/RayService'
 import { createMenu } from './menu'
 
 // Initialize services
@@ -12,6 +13,7 @@ const projectService = new ProjectService()
 const tinkerService = new TinkerService()
 const autocompleteService = new AutocompleteService()
 const snippetsService = new SnippetsService()
+const rayService = new RayService()
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -229,6 +231,28 @@ ipcMain.handle('snippets:getTags', () => {
   return snippetsService.getAllTags()
 })
 
+// Ray Server
+ipcMain.handle('ray:start', async (_event, port?: number) => {
+  const result = await rayService.startServer(port)
+  return result
+})
+
+ipcMain.handle('ray:stop', async () => {
+  const result = await rayService.stopServer()
+  return result
+})
+
+ipcMain.handle('ray:status', () => {
+  return { isRunning: rayService.isRunning() }
+})
+
+// Forward Ray events to renderer
+rayService.on('rayEvent', (event) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('ray:event', event)
+  }
+})
+
 // ============ App Lifecycle ============
 
 app.whenReady().then(() => {
@@ -249,6 +273,15 @@ app.whenReady().then(() => {
   createWindow()
   createMenu(mainWindow)
 
+  // Auto-start Ray server for testing
+  rayService.startServer().then((result) => {
+    if (result.success) {
+      console.log('Ray server auto-started on port 23517')
+    } else {
+      console.error('Failed to auto-start Ray server:', result.error)
+    }
+  })
+
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
@@ -265,4 +298,5 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   tinkerService.stopAllSessions()
+  rayService.stopServer()
 })
