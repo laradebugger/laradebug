@@ -66,6 +66,11 @@ function createTray(): void {
 }
 
 function createWindow(): void {
+  // Set app icon path based on environment
+  const iconPath = is.dev
+    ? join(__dirname, '../../resources/icon.icns')
+    : join(process.resourcesPath, 'icon.icns')
+
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -76,6 +81,7 @@ function createWindow(): void {
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 15, y: 10 },
     backgroundColor: '#1a1a2e',
+    icon: iconPath,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
@@ -230,6 +236,14 @@ app.whenReady().then(() => {
 
   // Note: Removed optimizer.watchWindowShortcuts() to prevent Cmd+R from reloading
   // We use Cmd+R for "Run Code" instead
+
+  // Set dock icon on macOS (especially needed for dev mode)
+  if (process.platform === 'darwin') {
+    const dockIconPath = is.dev
+      ? join(__dirname, '../../resources/icon.png')
+      : join(process.resourcesPath, 'icon.png')
+    app.dock.setIcon(dockIconPath)
+  }
 
   createTray()
   createWindow()
