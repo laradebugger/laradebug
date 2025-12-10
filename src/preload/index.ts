@@ -1,6 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
 // Types for the API
+export interface ModelPropertyInfo {
+  name: string
+  type: 'attribute' | 'relationship' | 'accessor'
+  dataType?: string
+  relationshipType?: string
+  relatedModel?: string
+}
+
 export interface ElectronAPI {
   // Dialog
   selectDirectory: () => Promise<string | null>
@@ -22,6 +30,7 @@ export interface ElectronAPI {
   getProjectFunctions: (projectPath: string) => Promise<FunctionInfo[]>
   getProjectFacades: (projectPath: string) => Promise<FacadeInfo[]>
   getEloquentMethods: (projectPath: string) => Promise<MethodInfo[]>
+  getModelProperties: (modelClass: string, projectPath: string) => Promise<ModelPropertyInfo[]>
 
   // Snippets
   getSnippets: () => Promise<Snippet[]>
@@ -130,6 +139,7 @@ const electronAPI: ElectronAPI = {
   getProjectFunctions: (projectPath) => ipcRenderer.invoke('autocomplete:functions', projectPath),
   getProjectFacades: (projectPath) => ipcRenderer.invoke('autocomplete:facades', projectPath),
   getEloquentMethods: (projectPath) => ipcRenderer.invoke('autocomplete:eloquent', projectPath),
+  getModelProperties: (modelClass, projectPath) => ipcRenderer.invoke('autocomplete:modelProperties', modelClass, projectPath),
 
   // Snippets
   getSnippets: () => ipcRenderer.invoke('snippets:getAll'),

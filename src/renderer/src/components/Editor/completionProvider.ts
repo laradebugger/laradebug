@@ -1,5 +1,5 @@
 import type * as Monaco from 'monaco-editor'
-import type { ClassInfo, MethodInfo, FunctionInfo, FacadeInfo } from '../../types'
+import type { ClassInfo, MethodInfo, FunctionInfo, FacadeInfo, ModelPropertyInfo } from '../../types'
 
 // PHP keywords
 const phpKeywords = [
@@ -73,6 +73,7 @@ export function createPhpCompletionProvider(
   getFunctions: () => Promise<FunctionInfo[]>,
   getFacades: () => Promise<FacadeInfo[]>,
   getEloquentMethods: () => Promise<MethodInfo[]>,
+  getModelProperties: (modelClass: string) => Promise<ModelPropertyInfo[]>,
   monaco: typeof Monaco
 ): Monaco.languages.CompletionItemProvider {
   // Cache for dynamic data
@@ -81,7 +82,49 @@ export function createPhpCompletionProvider(
   let cachedFacades: FacadeInfo[] = []
   let cachedEloquentMethods: MethodInfo[] = []
   const methodCache = new Map<string, MethodInfo[]>()
+  const modelPropertiesCache = new Map<string, ModelPropertyInfo[]>()
   let dataLoaded = false
+
+  // Infer variable types from the code
+  // Patterns to detect:
+  // - $user = User::first() / find() / findOrFail() / create() etc.
+  // - $user = new User()
+  // - $users = User::all() / get() / paginate() - these return collections, not single models
+  function inferVariableType(fullCode: string, variableName: string): string | null {
+    // Remove the $ from variable name for matching
+    const varName = variableName.replace(/^\$/, '')
+
+    // Pattern: $var = ClassName::method() where method returns single model
+    const singleModelMethods = ['first', 'firstOrFail', 'find', 'findOrFail', 'findOrNew', 'firstOrNew', 'firstOrCreate', 'updateOrCreate', 'sole', 'create']
+    const singleModelPattern = new RegExp(
+      `\\$${varName}\\s*=\\s*([A-Z][a-zA-Z0-9_\\\\]*)::(?:${singleModelMethods.join('|')})\\s*\\(`,
+      'g'
+    )
+
+    let match = singleModelPattern.exec(fullCode)
+    if (match) {
+      return match[1]
+    }
+
+    // Pattern: $var = new ClassName()
+    const newPattern = new RegExp(`\\$${varName}\\s*=\\s*new\\s+([A-Z][a-zA-Z0-9_\\\\]*)\\s*\\(`, 'g')
+    match = newPattern.exec(fullCode)
+    if (match) {
+      return match[1]
+    }
+
+    // Pattern: $var = ClassName::query()->first() or similar chained calls ending in single model method
+    const chainedPattern = new RegExp(
+      `\\$${varName}\\s*=\\s*([A-Z][a-zA-Z0-9_\\\\]*)::.*->(?:${singleModelMethods.join('|')})\\s*\\(`,
+      'g'
+    )
+    match = chainedPattern.exec(fullCode)
+    if (match) {
+      return match[1]
+    }
+
+    return null
+  }
 
   // Pre-load dynamic data
   async function loadDynamicData() {
@@ -186,6 +229,137 @@ export function createPhpCompletionProvider(
 
       // If we're after :: or ->, show methods for the class
       if (isAfterDoubleColon || isAfterArrow) {
+        // Check if this is a variable access (e.g., $user->)
+        const variableMatch = textBeforeCursor.match(/(\$\w+)-> *[\w]*$/)
+
+        if (isAfterArrow && variableMatch) {
+          // Variable access - try to infer the type
+          const variableName = variableMatch[1]
+          const fullCode = model.getValue()
+          const inferredType = inferVariableType(fullCode, variableName)
+
+          console.log('[CompletionProvider] Variable access:', variableName, 'inferred type:', inferredType)
+
+          if (inferredType) {
+            const fullClassName = resolveClassName(inferredType)
+
+            if (fullClassName && isEloquentModel(inferredType)) {
+              console.log('[CompletionProvider] Variable is Eloquent model:', fullClassName)
+
+              // Calculate the proper range for property/method suggestions
+              const methodRange: Monaco.IRange = {
+                startLineNumber: position.lineNumber,
+                endLineNumber: position.lineNumber,
+                startColumn: word.startColumn,
+                endColumn: position.column
+              }
+
+              // Get model properties (attributes, relationships, accessors)
+              let properties = modelPropertiesCache.get(fullClassName)
+              if (!properties) {
+                try {
+                  properties = await getModelProperties(fullClassName)
+                  modelPropertiesCache.set(fullClassName, properties)
+                  console.log('[CompletionProvider] Loaded', properties.length, 'properties for', fullClassName)
+                } catch (e) {
+                  console.error('[CompletionProvider] Failed to get properties for', fullClassName, e)
+                  properties = []
+                }
+              }
+
+              const addedItems = new Set<string>()
+
+              // Add model properties (attributes first, then relationships)
+              for (const prop of properties) {
+                addedItems.add(prop.name)
+
+                let detail = ''
+                let documentation = ''
+                let insertText = prop.name
+
+                if (prop.type === 'attribute') {
+                  detail = prop.dataType || 'attribute'
+                  documentation = `Model attribute: ${prop.name}`
+                  if (prop.dataType) {
+                    documentation += `\n\nType: ${prop.dataType}`
+                  }
+                } else if (prop.type === 'relationship') {
+                  detail = prop.relationshipType || 'relationship'
+                  documentation = `Relationship: ${prop.relationshipType || 'relation'}`
+                  if (prop.relatedModel) {
+                    documentation += `\n\nRelated model: ${prop.relatedModel}`
+                  }
+                  // For relationships, also offer the method call version
+                } else if (prop.type === 'accessor') {
+                  detail = 'accessor'
+                  documentation = `Accessor attribute: ${prop.name}`
+                }
+
+                // Add property access
+                suggestions.push({
+                  label: prop.name,
+                  kind: prop.type === 'relationship'
+                    ? monaco.languages.CompletionItemKind.Reference
+                    : monaco.languages.CompletionItemKind.Property,
+                  insertText: insertText,
+                  detail: detail,
+                  documentation: documentation,
+                  range: methodRange,
+                  sortText: prop.type === 'attribute' ? '0' + prop.name : '1' + prop.name,
+                  filterText: prop.name
+                })
+
+                // For relationships, also add method call version (e.g., ->teams())
+                if (prop.type === 'relationship') {
+                  suggestions.push({
+                    label: prop.name + '()',
+                    kind: monaco.languages.CompletionItemKind.Method,
+                    insertText: prop.name + '()',
+                    detail: `${prop.relationshipType || 'relationship'} query`,
+                    documentation: `Query the ${prop.name} relationship\n\nReturns: Query builder for ${prop.relatedModel || 'related model'}`,
+                    range: methodRange,
+                    sortText: '2' + prop.name,
+                    filterText: prop.name
+                  })
+                }
+              }
+
+              // Also add instance methods from the model class
+              let methods = methodCache.get(fullClassName)
+              if (!methods) {
+                try {
+                  methods = await getMethods(fullClassName)
+                  methodCache.set(fullClassName, methods)
+                } catch (e) {
+                  methods = []
+                }
+              }
+
+              for (const method of methods) {
+                if (method.isStatic) continue // Skip static methods for instance access
+                if (addedItems.has(method.name)) continue
+
+                addedItems.add(method.name)
+                suggestions.push({
+                  label: method.name,
+                  kind: monaco.languages.CompletionItemKind.Method,
+                  insertText: generateMethodSnippet(method),
+                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                  detail: 'method',
+                  documentation: formatMethodSignature(method),
+                  range: methodRange,
+                  sortText: '3' + method.name,
+                  filterText: method.name
+                })
+              }
+
+              if (suggestions.length > 0) {
+                return { suggestions, incomplete: true }
+              }
+            }
+          }
+        }
+
         // Extract the class name before :: or ->
         const classMatch = textBeforeCursor.match(/([\w\\]+)(?:::|->) *[\w]*$/)
         if (classMatch) {

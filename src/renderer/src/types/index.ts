@@ -55,6 +55,14 @@ export interface FacadeInfo {
   accessorClass: string | null
 }
 
+export interface ModelPropertyInfo {
+  name: string
+  type: 'attribute' | 'relationship' | 'accessor'
+  dataType?: string
+  relationshipType?: string
+  relatedModel?: string
+}
+
 export interface Snippet {
   id: number
   title: string
@@ -84,6 +92,7 @@ export interface ElectronAPI {
   getProjectFunctions: (projectPath: string) => Promise<FunctionInfo[]>
   getProjectFacades: (projectPath: string) => Promise<FacadeInfo[]>
   getEloquentMethods: (projectPath: string) => Promise<MethodInfo[]>
+  getModelProperties: (modelClass: string, projectPath: string) => Promise<ModelPropertyInfo[]>
 
   // Snippets
   getSnippets: () => Promise<Snippet[]>

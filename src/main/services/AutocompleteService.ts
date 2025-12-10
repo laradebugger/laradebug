@@ -30,12 +30,21 @@ export interface FacadeInfo {
   accessorClass: string | null
 }
 
+export interface ModelPropertyInfo {
+  name: string
+  type: 'attribute' | 'relationship' | 'accessor'
+  dataType?: string
+  relationshipType?: string // hasMany, belongsTo, etc.
+  relatedModel?: string
+}
+
 export class AutocompleteService {
   private classCache: Map<string, ClassInfo[]> = new Map()
   private methodCache: Map<string, MethodInfo[]> = new Map()
   private functionCache: Map<string, FunctionInfo[]> = new Map()
   private facadeCache: Map<string, FacadeInfo[]> = new Map()
   private eloquentMethodsCache: Map<string, MethodInfo[]> = new Map()
+  private modelPropertiesCache: Map<string, ModelPropertyInfo[]> = new Map()
 
   async getProjectClasses(projectPath: string): Promise<ClassInfo[]> {
     // Check cache first
@@ -581,6 +590,199 @@ export class AutocompleteService {
     }
   }
 
+  async getModelProperties(modelClass: string, projectPath: string): Promise<ModelPropertyInfo[]> {
+    const cacheKey = `${projectPath}:${modelClass}`
+
+    if (this.modelPropertiesCache.has(cacheKey)) {
+      return this.modelPropertiesCache.get(cacheKey)!
+    }
+
+    // Get model attributes from $fillable, $casts, database columns, and relationships
+    const phpScript = `
+      require_once '${projectPath}/vendor/autoload.php';
+
+      // Boot Laravel
+      $app = require_once '${projectPath}/bootstrap/app.php';
+      $kernel = $app->make(Illuminate\\Contracts\\Console\\Kernel::class);
+      $kernel->bootstrap();
+
+      $result = [];
+      $modelClass = '${modelClass}';
+
+      try {
+        if (!class_exists($modelClass)) {
+          echo json_encode([]);
+          exit;
+        }
+
+        $reflection = new ReflectionClass($modelClass);
+
+        // Check if it's an Eloquent model
+        if (!$reflection->isSubclassOf('Illuminate\\Database\\Eloquent\\Model')) {
+          echo json_encode([]);
+          exit;
+        }
+
+        $model = new $modelClass();
+        $seen = [];
+
+        // Get $fillable attributes
+        if (property_exists($model, 'fillable')) {
+          $fillable = $reflection->getProperty('fillable');
+          $fillable->setAccessible(true);
+          foreach ($fillable->getValue($model) as $attr) {
+            if (!isset($seen[$attr])) {
+              $result[] = ['name' => $attr, 'type' => 'attribute', 'dataType' => 'mixed'];
+              $seen[$attr] = true;
+            }
+          }
+        }
+
+        // Get $casts attributes with their types
+        if (property_exists($model, 'casts')) {
+          $casts = $reflection->getProperty('casts');
+          $casts->setAccessible(true);
+          foreach ($casts->getValue($model) as $attr => $castType) {
+            if (!isset($seen[$attr])) {
+              $result[] = ['name' => $attr, 'type' => 'attribute', 'dataType' => $castType];
+              $seen[$attr] = true;
+            }
+          }
+        }
+
+        // Get $appends (accessors that are always appended)
+        if (property_exists($model, 'appends')) {
+          $appends = $reflection->getProperty('appends');
+          $appends->setAccessible(true);
+          foreach ($appends->getValue($model) as $attr) {
+            if (!isset($seen[$attr])) {
+              $result[] = ['name' => $attr, 'type' => 'accessor'];
+              $seen[$attr] = true;
+            }
+          }
+        }
+
+        // Get database columns if possible
+        try {
+          $table = $model->getTable();
+          $connection = $model->getConnection();
+          $columns = $connection->getSchemaBuilder()->getColumnListing($table);
+          foreach ($columns as $column) {
+            if (!isset($seen[$column])) {
+              $result[] = ['name' => $column, 'type' => 'attribute', 'dataType' => 'mixed'];
+              $seen[$column] = true;
+            }
+          }
+        } catch (Exception $e) {
+          // Database might not be available
+        }
+
+        // Get relationship methods
+        $relationshipTypes = [
+          'hasOne', 'hasMany', 'belongsTo', 'belongsToMany',
+          'hasOneThrough', 'hasManyThrough', 'morphOne', 'morphMany',
+          'morphTo', 'morphToMany', 'morphedByMany'
+        ];
+
+        foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+          // Skip magic methods and inherited methods from base Model
+          if (strpos($method->getName(), '__') === 0) continue;
+          if ($method->getDeclaringClass()->getName() !== $modelClass) continue;
+          if ($method->getNumberOfRequiredParameters() > 0) continue;
+
+          $methodName = $method->getName();
+
+          // Check if method body contains relationship calls
+          $fileName = $method->getFileName();
+          $startLine = $method->getStartLine();
+          $endLine = $method->getEndLine();
+
+          if ($fileName && $startLine && $endLine) {
+            $source = implode('', array_slice(file($fileName), $startLine - 1, $endLine - $startLine + 1));
+
+            foreach ($relationshipTypes as $relType) {
+              if (preg_match('/->\\s*' . $relType . '\\s*\\(/', $source)) {
+                // Extract related model if possible
+                $relatedModel = null;
+                if (preg_match('/' . $relType . '\\s*\\(\\s*([A-Za-z0-9_\\\\\\\\]+)::class/', $source, $matches)) {
+                  $relatedModel = $matches[1];
+                }
+
+                $result[] = [
+                  'name' => $methodName,
+                  'type' => 'relationship',
+                  'relationshipType' => $relType,
+                  'relatedModel' => $relatedModel
+                ];
+                break;
+              }
+            }
+          }
+        }
+
+        // Get accessor methods (get*Attribute) - old style
+        foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+          $name = $method->getName();
+          if (preg_match('/^get(.+)Attribute$/', $name, $matches)) {
+            $attrName = lcfirst($matches[1]);
+            // Convert camelCase to snake_case
+            $snakeName = strtolower(preg_replace('/([a-z])([A-Z])/', '$1_$2', $attrName));
+            if (!isset($seen[$snakeName])) {
+              $result[] = ['name' => $snakeName, 'type' => 'accessor'];
+              $seen[$snakeName] = true;
+            }
+          }
+        }
+
+        // Get new-style Laravel 9+ accessors (methods returning Attribute)
+        foreach ($reflection->getMethods(ReflectionMethod::IS_PROTECTED | ReflectionMethod::IS_PUBLIC) as $method) {
+          // Skip magic methods and inherited methods
+          if (strpos($method->getName(), '__') === 0) continue;
+          if ($method->getDeclaringClass()->getName() !== $modelClass) continue;
+
+          $returnType = $method->getReturnType();
+          if ($returnType instanceof ReflectionNamedType) {
+            $typeName = $returnType->getName();
+            // Check if return type is Illuminate\\Database\\Eloquent\\Casts\\Attribute
+            if ($typeName === 'Illuminate\\Database\\Eloquent\\Casts\\Attribute' || $typeName === 'Attribute') {
+              $methodName = $method->getName();
+              // Convert camelCase method name to snake_case attribute name
+              $snakeName = strtolower(preg_replace('/([a-z])([A-Z])/', '$1_$2', $methodName));
+              if (!isset($seen[$snakeName])) {
+                $result[] = ['name' => $snakeName, 'type' => 'accessor'];
+                $seen[$snakeName] = true;
+              }
+            }
+          }
+        }
+
+        echo json_encode($result);
+      } catch (Exception $e) {
+        echo json_encode([]);
+      }
+    `
+
+    try {
+      const output = await this.executePhp(projectPath, phpScript)
+      const properties: ModelPropertyInfo[] = JSON.parse(output)
+
+      // Sort: attributes first, then relationships, then accessors
+      properties.sort((a, b) => {
+        const typeOrder = { attribute: 0, relationship: 1, accessor: 2 }
+        if (typeOrder[a.type] !== typeOrder[b.type]) {
+          return typeOrder[a.type] - typeOrder[b.type]
+        }
+        return a.name.localeCompare(b.name)
+      })
+
+      this.modelPropertiesCache.set(cacheKey, properties)
+      return properties
+    } catch (error) {
+      console.error('Failed to get model properties:', error)
+      return []
+    }
+  }
+
   clearCache(projectPath?: string): void {
     if (projectPath) {
       this.classCache.delete(projectPath)
@@ -593,12 +795,19 @@ export class AutocompleteService {
           this.methodCache.delete(key)
         }
       }
+      // Clear model properties caches for this project
+      for (const key of this.modelPropertiesCache.keys()) {
+        if (key.startsWith(projectPath)) {
+          this.modelPropertiesCache.delete(key)
+        }
+      }
     } else {
       this.classCache.clear()
       this.methodCache.clear()
       this.functionCache.clear()
       this.facadeCache.clear()
       this.eloquentMethodsCache.clear()
+      this.modelPropertiesCache.clear()
     }
   }
 }

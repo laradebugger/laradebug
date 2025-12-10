@@ -144,6 +144,10 @@ ipcMain.handle('autocomplete:eloquent', async (_event, projectPath: string) => {
   return await autocompleteService.getEloquentMethods(projectPath)
 })
 
+ipcMain.handle('autocomplete:modelProperties', async (_event, modelClass: string, projectPath: string) => {
+  return await autocompleteService.getModelProperties(modelClass, projectPath)
+})
+
 // Snippets
 ipcMain.handle('snippets:getAll', () => {
   return snippetsService.getAll()

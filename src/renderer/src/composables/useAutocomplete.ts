@@ -1,5 +1,5 @@
 import { ref, watch, onMounted } from 'vue'
-import type { ClassInfo, MethodInfo, FunctionInfo, FacadeInfo } from '../types'
+import type { ClassInfo, MethodInfo, FunctionInfo, FacadeInfo, ModelPropertyInfo } from '../types'
 
 export function useAutocomplete(projectPath: () => string | undefined) {
   const classes = ref<ClassInfo[]>([])
@@ -11,6 +11,8 @@ export function useAutocomplete(projectPath: () => string | undefined) {
 
   // Cache for method info
   const methodCache = new Map<string, MethodInfo[]>()
+  // Cache for model properties
+  const modelPropertiesCache = new Map<string, ModelPropertyInfo[]>()
 
   async function loadClasses(): Promise<void> {
     const path = projectPath()
@@ -110,12 +112,33 @@ export function useAutocomplete(projectPath: () => string | undefined) {
     return eloquentMethods.value
   }
 
+  async function getModelProperties(modelClass: string): Promise<ModelPropertyInfo[]> {
+    const path = projectPath()
+    if (!path) return []
+
+    const cacheKey = `${path}:${modelClass}`
+
+    if (modelPropertiesCache.has(cacheKey)) {
+      return modelPropertiesCache.get(cacheKey)!
+    }
+
+    try {
+      const properties = await window.electronAPI.getModelProperties(modelClass, path)
+      modelPropertiesCache.set(cacheKey, properties)
+      return properties
+    } catch (e) {
+      console.error(`Failed to get model properties for ${modelClass}:`, e)
+      return []
+    }
+  }
+
   function clearCache(): void {
     classes.value = []
     functions.value = []
     facades.value = []
     eloquentMethods.value = []
     methodCache.clear()
+    modelPropertiesCache.clear()
   }
 
   // Reload classes when project changes
@@ -147,6 +170,7 @@ export function useAutocomplete(projectPath: () => string | undefined) {
     getFunctions,
     getFacades,
     getEloquentMethods,
+    getModelProperties,
     loadClasses,
     loadFunctions,
     loadFacades,

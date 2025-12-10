@@ -17,7 +17,7 @@ const emit = defineEmits<{
 
 const projectStore = useProjectStore()
 const projectPath = computed(() => projectStore.activeProject?.path)
-const { getClasses, getMethods, getFunctions, getFacades, getEloquentMethods, loadClasses } = useAutocomplete(() => projectPath.value)
+const { getClasses, getMethods, getFunctions, getFacades, getEloquentMethods, getModelProperties, loadClasses } = useAutocomplete(() => projectPath.value)
 
 const editorRef = shallowRef<any>(null)
 const monacoRef = shallowRef<any>(null)
@@ -261,7 +261,7 @@ function handleBeforeMount(monaco: any) {
   console.log('[CodeEditor] beforeMount - registering completion provider')
 
   try {
-    const provider = createPhpCompletionProvider(getClasses, getMethods, getFunctions, getFacades, getEloquentMethods, monaco)
+    const provider = createPhpCompletionProvider(getClasses, getMethods, getFunctions, getFacades, getEloquentMethods, getModelProperties, monaco)
 
     // Register for 'php' language globally before editor is created
     completionProviderDisposable = monaco.languages.registerCompletionItemProvider(
