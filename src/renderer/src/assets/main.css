@@ -116,7 +116,7 @@
   }
 
   .btn-primary {
-    @apply bg-zinc-800 text-amber-400 hover:bg-zinc-700 disabled:hover:bg-zinc-800;
+    @apply bg-amber-400 text-zinc-900 hover:bg-amber-300 disabled:hover:bg-amber-400;
   }
 
   .btn-secondary {

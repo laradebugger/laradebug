@@ -104,11 +104,15 @@ export class ProjectService {
     const laravelVersion = composerJson.require?.['laravel/framework'] || 'unknown'
     const phpVersion = await this.getPhpVersion(projectPath)
 
+    // Use directory name, capitalized (e.g., "laravel" -> "Laravel")
+    const dirName = path.basename(projectPath)
+    const projectName = dirName.charAt(0).toUpperCase() + dirName.slice(1)
+
     return {
       valid: true,
       errors: [],
       projectInfo: {
-        name: composerJson.name || path.basename(projectPath),
+        name: projectName,
         laravelVersion,
         phpVersion
       }
