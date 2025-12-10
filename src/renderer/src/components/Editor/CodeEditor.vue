@@ -158,8 +158,9 @@ watch(projectPath, () => {
 
 <style scoped>
 .code-editor {
-  flex: 1;
-  min-height: 200px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -168,10 +169,10 @@ watch(projectPath, () => {
 }
 
 .code-editor :deep(.monaco-editor .margin) {
-  background: #1e1e2e !important;
+  background: #18181b !important;
 }
 
 .code-editor :deep(.monaco-editor .monaco-editor-background) {
-  background: #1e1e2e !important;
+  background: #18181b !important;
 }
 </style>

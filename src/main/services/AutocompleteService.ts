@@ -297,6 +297,89 @@ export class AutocompleteService {
       $result = [];
       $backslash = chr(92);
 
+      // Explicitly load common facade classes so they appear in get_declared_classes()
+      $facadeClasses = [
+        'Illuminate\\Support\\Facades\\App',
+        'Illuminate\\Support\\Facades\\Artisan',
+        'Illuminate\\Support\\Facades\\Auth',
+        'Illuminate\\Support\\Facades\\Blade',
+        'Illuminate\\Support\\Facades\\Broadcast',
+        'Illuminate\\Support\\Facades\\Bus',
+        'Illuminate\\Support\\Facades\\Cache',
+        'Illuminate\\Support\\Facades\\Config',
+        'Illuminate\\Support\\Facades\\Cookie',
+        'Illuminate\\Support\\Facades\\Crypt',
+        'Illuminate\\Support\\Facades\\DB',
+        'Illuminate\\Support\\Facades\\Event',
+        'Illuminate\\Support\\Facades\\File',
+        'Illuminate\\Support\\Facades\\Gate',
+        'Illuminate\\Support\\Facades\\Hash',
+        'Illuminate\\Support\\Facades\\Http',
+        'Illuminate\\Support\\Facades\\Lang',
+        'Illuminate\\Support\\Facades\\Log',
+        'Illuminate\\Support\\Facades\\Mail',
+        'Illuminate\\Support\\Facades\\Notification',
+        'Illuminate\\Support\\Facades\\Password',
+        'Illuminate\\Support\\Facades\\Queue',
+        'Illuminate\\Support\\Facades\\RateLimiter',
+        'Illuminate\\Support\\Facades\\Redirect',
+        'Illuminate\\Support\\Facades\\Redis',
+        'Illuminate\\Support\\Facades\\Request',
+        'Illuminate\\Support\\Facades\\Response',
+        'Illuminate\\Support\\Facades\\Route',
+        'Illuminate\\Support\\Facades\\Schema',
+        'Illuminate\\Support\\Facades\\Session',
+        'Illuminate\\Support\\Facades\\Storage',
+        'Illuminate\\Support\\Facades\\URL',
+        'Illuminate\\Support\\Facades\\Validator',
+        'Illuminate\\Support\\Facades\\View',
+      ];
+
+      // Touch each facade class to ensure it's loaded
+      foreach ($facadeClasses as $facadeClass) {
+        if (class_exists($facadeClass)) {
+          // Just checking existence loads the class
+        }
+      }
+
+      // Known facade to accessor class mappings (Laravel doesn't always resolve these in console)
+      $knownFacades = [
+        'Illuminate\\Support\\Facades\\App' => 'Illuminate\\Foundation\\Application',
+        'Illuminate\\Support\\Facades\\Artisan' => 'Illuminate\\Contracts\\Console\\Kernel',
+        'Illuminate\\Support\\Facades\\Auth' => 'Illuminate\\Auth\\AuthManager',
+        'Illuminate\\Support\\Facades\\Blade' => 'Illuminate\\View\\Compilers\\BladeCompiler',
+        'Illuminate\\Support\\Facades\\Broadcast' => 'Illuminate\\Contracts\\Broadcasting\\Factory',
+        'Illuminate\\Support\\Facades\\Bus' => 'Illuminate\\Bus\\Dispatcher',
+        'Illuminate\\Support\\Facades\\Cache' => 'Illuminate\\Cache\\CacheManager',
+        'Illuminate\\Support\\Facades\\Config' => 'Illuminate\\Config\\Repository',
+        'Illuminate\\Support\\Facades\\Cookie' => 'Illuminate\\Cookie\\CookieJar',
+        'Illuminate\\Support\\Facades\\Crypt' => 'Illuminate\\Encryption\\Encrypter',
+        'Illuminate\\Support\\Facades\\DB' => 'Illuminate\\Database\\Connection',
+        'Illuminate\\Support\\Facades\\Event' => 'Illuminate\\Events\\Dispatcher',
+        'Illuminate\\Support\\Facades\\File' => 'Illuminate\\Filesystem\\Filesystem',
+        'Illuminate\\Support\\Facades\\Gate' => 'Illuminate\\Contracts\\Auth\\Access\\Gate',
+        'Illuminate\\Support\\Facades\\Hash' => 'Illuminate\\Hashing\\HashManager',
+        'Illuminate\\Support\\Facades\\Http' => 'Illuminate\\Http\\Client\\Factory',
+        'Illuminate\\Support\\Facades\\Lang' => 'Illuminate\\Translation\\Translator',
+        'Illuminate\\Support\\Facades\\Log' => 'Illuminate\\Log\\LogManager',
+        'Illuminate\\Support\\Facades\\Mail' => 'Illuminate\\Mail\\Mailer',
+        'Illuminate\\Support\\Facades\\Notification' => 'Illuminate\\Notifications\\ChannelManager',
+        'Illuminate\\Support\\Facades\\Password' => 'Illuminate\\Auth\\Passwords\\PasswordBrokerManager',
+        'Illuminate\\Support\\Facades\\Queue' => 'Illuminate\\Queue\\QueueManager',
+        'Illuminate\\Support\\Facades\\RateLimiter' => 'Illuminate\\Cache\\RateLimiter',
+        'Illuminate\\Support\\Facades\\Redirect' => 'Illuminate\\Routing\\Redirector',
+        'Illuminate\\Support\\Facades\\Redis' => 'Illuminate\\Redis\\RedisManager',
+        'Illuminate\\Support\\Facades\\Request' => 'Illuminate\\Http\\Request',
+        'Illuminate\\Support\\Facades\\Response' => 'Illuminate\\Contracts\\Routing\\ResponseFactory',
+        'Illuminate\\Support\\Facades\\Route' => 'Illuminate\\Routing\\Router',
+        'Illuminate\\Support\\Facades\\Schema' => 'Illuminate\\Database\\Schema\\Builder',
+        'Illuminate\\Support\\Facades\\Session' => 'Illuminate\\Session\\SessionManager',
+        'Illuminate\\Support\\Facades\\Storage' => 'Illuminate\\Filesystem\\FilesystemManager',
+        'Illuminate\\Support\\Facades\\URL' => 'Illuminate\\Routing\\UrlGenerator',
+        'Illuminate\\Support\\Facades\\Validator' => 'Illuminate\\Validation\\Factory',
+        'Illuminate\\Support\\Facades\\View' => 'Illuminate\\View\\Factory',
+      ];
+
       // Get all declared classes
       foreach (get_declared_classes() as $class) {
         try {
@@ -309,25 +392,33 @@ export class AutocompleteService {
 
             // Try to get the accessor class
             $accessorClass = null;
-            try {
-              if (method_exists($class, 'getFacadeAccessor')) {
-                // Use reflection to call protected method
-                $method = $reflection->getMethod('getFacadeAccessor');
-                $method->setAccessible(true);
-                $accessor = $method->invoke(null);
-                if (is_string($accessor)) {
-                  // Try to resolve from container
-                  try {
-                    $resolved = app($accessor);
-                    if (is_object($resolved)) {
-                      $accessorClass = get_class($resolved);
+
+            // First check our known mappings
+            if (isset($knownFacades[$class])) {
+              $accessorClass = $knownFacades[$class];
+            } else {
+              // Try dynamic resolution
+              try {
+                if (method_exists($class, 'getFacadeAccessor')) {
+                  $method = $reflection->getMethod('getFacadeAccessor');
+                  $method->setAccessible(true);
+                  $accessor = $method->invoke(null);
+                  if (is_string($accessor)) {
+                    try {
+                      $resolved = app($accessor);
+                      if (is_object($resolved)) {
+                        $accessorClass = get_class($resolved);
+                      }
+                    } catch (Exception $e) {
+                      // Keep accessor as string if it looks like a class name
+                      if (class_exists($accessor)) {
+                        $accessorClass = $accessor;
+                      }
                     }
-                  } catch (Exception $e) {
-                    $accessorClass = $accessor;
                   }
                 }
-              }
-            } catch (Exception $e) {}
+              } catch (Exception $e) {}
+            }
 
             $result[] = [
               'name' => $shortName,
@@ -355,7 +446,7 @@ export class AutocompleteService {
           $result[] = [
             'name' => $shortName,
             'fullName' => $class,
-            'accessorClass' => null
+            'accessorClass' => $class
           ];
         }
       }
@@ -367,16 +458,23 @@ export class AutocompleteService {
       const output = await this.executePhp(projectPath, phpScript)
       const facades: FacadeInfo[] = JSON.parse(output)
 
-      // Sort by name
-      facades.sort((a, b) => a.name.localeCompare(b.name))
+      // Sort: prioritize facades with accessor classes, then by name
+      facades.sort((a, b) => {
+        // Facades with accessor classes come first
+        if (a.accessorClass && !b.accessorClass) return -1
+        if (!a.accessorClass && b.accessorClass) return 1
+        return a.name.localeCompare(b.name)
+      })
 
-      // Remove duplicates (by short name)
+      // Remove duplicates (by short name), keeping the first one (which has accessor if available)
       const seen = new Set<string>()
       const uniqueFacades = facades.filter((f) => {
         if (seen.has(f.name)) return false
         seen.add(f.name)
         return true
       })
+
+      console.log('Loaded facades:', uniqueFacades.map(f => `${f.name} -> ${f.accessorClass}`).join(', '))
 
       this.facadeCache.set(projectPath, uniqueFacades)
       return uniqueFacades

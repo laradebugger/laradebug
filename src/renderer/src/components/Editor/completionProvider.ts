@@ -114,6 +114,16 @@ export function createPhpCompletionProvider(
     return classInfo.namespace.includes('Models') || classInfo.name.includes('\\Models\\')
   }
 
+  // Check if a class is a Facade and get its accessor class
+  function getFacadeAccessor(className: string): string | null {
+    const facade = cachedFacades.find(f =>
+      f.name === className ||
+      f.fullName === className ||
+      f.fullName.endsWith('\\' + className)
+    )
+    return facade?.accessorClass || null
+  }
+
   // Resolve a short class name to full class name
   function resolveClassName(shortName: string): string | null {
     // First check if it's already a fully qualified name
@@ -182,7 +192,17 @@ export function createPhpCompletionProvider(
           const shortClassName = classMatch[1]
           const fullClassName = resolveClassName(shortClassName)
 
+          // Calculate the proper range for method suggestions
+          // The range should only cover the method name part (after :: or ->)
+          const methodRange: Monaco.IRange = {
+            startLineNumber: position.lineNumber,
+            endLineNumber: position.lineNumber,
+            startColumn: word.startColumn,
+            endColumn: position.column
+          }
+
           console.log('[CompletionProvider] Looking up methods for:', shortClassName, '->', fullClassName)
+          console.log('[CompletionProvider] methodRange:', methodRange, 'word:', word)
 
           if (fullClassName) {
             // Check cache first
@@ -216,7 +236,7 @@ export function createPhpCompletionProvider(
                 insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                 detail: method.isStatic ? 'static method' : 'method',
                 documentation: formatMethodSignature(method),
-                range,
+                range: methodRange,
                 sortText: '0' + method.name, // Methods first when in method context
                 filterText: method.name
               })
@@ -237,17 +257,62 @@ export function createPhpCompletionProvider(
                   insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                   detail: 'Eloquent',
                   documentation: formatMethodSignature(method),
-                  range,
+                  range: methodRange,
                   sortText: '1' + method.name, // After direct static methods
                   filterText: method.name
                 })
               }
             }
 
+            // For Facades, get methods from the underlying accessor class
+            if (isAfterDoubleColon) {
+              const accessorClass = getFacadeAccessor(shortClassName)
+              if (accessorClass) {
+                console.log('[CompletionProvider] Adding Facade accessor methods for:', shortClassName, '->', accessorClass)
+
+                // Get methods from the accessor class
+                let accessorMethods = methodCache.get(accessorClass)
+                if (!accessorMethods) {
+                  try {
+                    accessorMethods = await getMethods(accessorClass)
+                    methodCache.set(accessorClass, accessorMethods)
+                    console.log('[CompletionProvider] Loaded', accessorMethods.length, 'accessor methods for', accessorClass)
+                  } catch (e) {
+                    console.error('[CompletionProvider] Failed to get accessor methods for', accessorClass, e)
+                    accessorMethods = []
+                  }
+                }
+
+                // Add public methods from accessor (facades forward all public methods)
+                for (const method of accessorMethods) {
+                  // Skip if we already have this method
+                  if (addedMethods.has(method.name)) continue
+                  // Skip magic methods
+                  if (method.name.startsWith('__')) continue
+
+                  addedMethods.add(method.name)
+                  suggestions.push({
+                    label: method.name,
+                    kind: monaco.languages.CompletionItemKind.Method,
+                    insertText: generateMethodSnippet(method),
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: `via ${accessorClass.split('\\').pop()}`,
+                    documentation: formatMethodSignature(method),
+                    range: methodRange,
+                    sortText: '1' + method.name, // After direct static methods
+                    filterText: method.name
+                  })
+                }
+              }
+            }
+
             // Return early with just methods if we're in method context
             if (suggestions.length > 0) {
               console.log('[CompletionProvider] Returning', suggestions.length, 'method suggestions')
-              return { suggestions }
+              console.log('[CompletionProvider] First few:', suggestions.slice(0, 3).map(s => ({ label: s.label, filterText: s.filterText, range: s.range, insertText: s.insertText })))
+              console.log('[CompletionProvider] Looking for methods starting with:', word.word)
+              // Mark as incomplete to force Monaco to show all results
+              return { suggestions, incomplete: true }
             }
           }
         }
@@ -259,15 +324,17 @@ export function createPhpCompletionProvider(
         const isProjectClass = !cls.isVendor
         const isModel = cls.namespace.includes('Models') || cls.name.includes('\\Models\\')
 
-        // Determine detail text based on class type
-        let detail = isProjectClass ? 'Project class' : 'Vendor class'
-        if (isModel) detail = 'Model'
-        else if (cls.namespace.includes('Controllers')) detail = 'Controller'
-        else if (cls.namespace.includes('Jobs')) detail = 'Job'
-        else if (cls.namespace.includes('Events')) detail = 'Event'
-        else if (cls.namespace.includes('Listeners')) detail = 'Listener'
-        else if (cls.namespace.includes('Mail')) detail = 'Mailable'
-        else if (cls.namespace.includes('Notifications')) detail = 'Notification'
+        // Determine type label based on class type
+        let typeLabel = isProjectClass ? 'class' : 'vendor'
+        if (isModel) typeLabel = 'Model'
+        else if (cls.namespace.includes('Controllers')) typeLabel = 'Controller'
+        else if (cls.namespace.includes('Jobs')) typeLabel = 'Job'
+        else if (cls.namespace.includes('Events')) typeLabel = 'Event'
+        else if (cls.namespace.includes('Listeners')) typeLabel = 'Listener'
+        else if (cls.namespace.includes('Mail')) typeLabel = 'Mailable'
+        else if (cls.namespace.includes('Notifications')) typeLabel = 'Notification'
+        else if (cls.namespace.includes('Http\\Requests')) typeLabel = 'Request'
+        else if (cls.namespace.includes('Facades')) typeLabel = 'Facade'
 
         // Sort priority: Models first, then project classes, then vendor
         let sortPrefix = '4' // vendor classes
@@ -275,15 +342,22 @@ export function createPhpCompletionProvider(
         else if (isProjectClass) sortPrefix = '1' // then other project classes
         else if (isModel) sortPrefix = '2' // then vendor models
 
+        // Show namespace in the detail (right side), type in label description
+        const namespaceDisplay = cls.namespace || '(global)'
+
         suggestions.push({
-          label: cls.shortName,
+          label: {
+            label: cls.shortName,
+            description: namespaceDisplay,
+            detail: ` ${typeLabel}`
+          },
           kind: monaco.languages.CompletionItemKind.Class,
           insertText: cls.name, // Insert full namespace
-          detail,
-          documentation: `${cls.name}\n\nFile: ${cls.filePath}`,
+          detail: cls.name, // Full class name shown in details panel
+          documentation: `**${cls.name}**\n\nType: ${typeLabel}\nFile: ${cls.filePath}`,
           range,
           sortText: sortPrefix + cls.shortName,
-          filterText: cls.shortName + ' ' + cls.name // Allow filtering by short name or full name
+          filterText: cls.shortName + ' ' + cls.name + ' ' + cls.namespace // Allow filtering by short name, full name, or namespace
         })
       }
 

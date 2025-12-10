@@ -1,17 +1,44 @@
 <script setup lang="ts">
-import { computed, watch, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useTabStore } from '../../stores/tabStore'
 import { useTinker } from '../../composables/useTinker'
 import TabBar from '../Tabs/TabBar.vue'
 import CodeEditor from './CodeEditor.vue'
 import OutputPanel from './OutputPanel.vue'
+import { Play, Trash2 } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 const tabStore = useTabStore()
 
 const projectPath = computed(() => projectStore.activeProject?.path || '')
 const { execute, clearOutput } = useTinker(() => projectPath.value)
+
+// Resizable split pane
+const splitPosition = ref(50) // percentage
+const isResizing = ref(false)
+const containerRef = ref<HTMLDivElement | null>(null)
+
+function startResize(e: MouseEvent) {
+  isResizing.value = true
+  document.addEventListener('mousemove', onResize)
+  document.addEventListener('mouseup', stopResize)
+  e.preventDefault()
+}
+
+function onResize(e: MouseEvent) {
+  if (!isResizing.value || !containerRef.value) return
+
+  const rect = containerRef.value.getBoundingClientRect()
+  const newPosition = ((e.clientX - rect.left) / rect.width) * 100
+  splitPosition.value = Math.max(20, Math.min(80, newPosition))
+}
+
+function stopResize() {
+  isResizing.value = false
+  document.removeEventListener('mousemove', onResize)
+  document.removeEventListener('mouseup', stopResize)
+}
 
 // Get tabs for current project
 const projectTabs = computed(() => {
@@ -92,7 +119,8 @@ defineExpose({
 </script>
 
 <template>
-  <div class="editor-container">
+  <div class="flex flex-col h-full overflow-hidden bg-zinc-950">
+    <!-- Tab Bar -->
     <TabBar
       :tabs="projectTabs"
       :active-tab-id="tabStore.activeTabId"
@@ -101,83 +129,80 @@ defineExpose({
       @new="handleNewTab"
     />
 
-    <div class="editor-toolbar">
-      <div class="toolbar-left">
-        <span class="project-path truncate">{{ projectPath }}</span>
+    <!-- Toolbar -->
+    <div class="flex items-center justify-between px-3 py-2 bg-zinc-950 border-b border-zinc-800">
+      <div class="flex-1 min-w-0">
+        <span class="text-xs text-zinc-500 font-mono truncate block">{{ projectPath }}</span>
       </div>
-      <div class="toolbar-right">
+      <div class="flex gap-2 flex-shrink-0">
         <button
-          class="btn btn-ghost"
+          class="btn btn-ghost text-sm"
           @click="handleClear"
           :disabled="!activeTab?.output"
         >
+          <Trash2 class="w-3.5 h-3.5" />
           Clear
         </button>
         <button
-          class="btn btn-primary"
+          class="btn btn-primary text-sm"
           @click="handleExecute"
           :disabled="!activeTab?.code.trim() || activeTab?.isExecuting"
         >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M4 3.5a.5.5 0 0 1 .764-.425l8.514 5.147a.5.5 0 0 1 0 .854l-8.514 5.147A.5.5 0 0 1 4 13.5v-10z"/>
-          </svg>
+          <Play class="w-3.5 h-3.5" />
           Run
         </button>
       </div>
     </div>
 
-    <div v-if="activeTab" class="editor-main">
-      <CodeEditor
-        :model-value="activeTab.code"
-        @update:model-value="handleCodeChange"
-        @execute="handleExecute"
-      />
-      <OutputPanel
-        :output="activeTab.output"
-        :is-executing="activeTab.isExecuting"
-      />
+    <!-- Split Pane Editor -->
+    <div
+      v-if="activeTab"
+      ref="containerRef"
+      class="flex-1 flex overflow-hidden"
+      :class="{ 'select-none': isResizing }"
+    >
+      <!-- Code Editor Pane -->
+      <div
+        class="h-full overflow-hidden"
+        :style="{ width: `${splitPosition}%` }"
+      >
+        <div class="h-full flex flex-col min-h-0 bg-zinc-900">
+          <div class="flex items-center px-3 py-1.5 bg-zinc-900 border-b border-zinc-800 flex-shrink-0">
+            <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Code</span>
+          </div>
+          <div class="flex-1 min-h-0 overflow-hidden">
+            <CodeEditor
+              :model-value="activeTab.code"
+              @update:model-value="handleCodeChange"
+              @execute="handleExecute"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- Resize Handle -->
+      <div
+        class="w-1 bg-zinc-800 hover:bg-amber-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+        @mousedown="startResize"
+      >
+        <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-amber-400/20"></div>
+      </div>
+
+      <!-- Output Pane -->
+      <div
+        class="h-full overflow-hidden"
+        :style="{ width: `${100 - splitPosition}%` }"
+      >
+        <OutputPanel
+          :output="activeTab.output"
+          :is-executing="activeTab.isExecuting"
+        />
+      </div>
+    </div>
+
+    <!-- Empty State -->
+    <div v-else class="flex-1 flex items-center justify-center text-zinc-500">
+      <p>Select a project to start coding</p>
     </div>
   </div>
 </template>
-
-<style scoped>
-.editor-container {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-}
-
-.editor-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.toolbar-left {
-  flex: 1;
-  min-width: 0;
-}
-
-.project-path {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-}
-
-.toolbar-right {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.editor-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-</style>

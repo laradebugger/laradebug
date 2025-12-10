@@ -87,8 +87,8 @@ function handleSnippetInsert(code: string): void {
 
 .title-bar {
   height: var(--header-height);
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
+  background: #09090b; /* zinc-950 */
+  border-bottom: 1px solid #27272a; /* zinc-800 */
   display: flex;
   align-items: center;
   padding-left: 80px; /* Space for macOS traffic lights */
