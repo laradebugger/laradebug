@@ -125,7 +125,7 @@ function handleToggleClearOnRun() {
 
         <!-- Close Button -->
         <button
-          class="w-6 h-6 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
+          class="w-6 h-6 mr-4 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
           @click="emit('close')"
           title="Close Logs panel"
         >

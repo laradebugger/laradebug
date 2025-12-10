@@ -80,7 +80,8 @@ function onResize(e: MouseEvent) {
   // Ensure code panel stays within bounds and leaves room for output
   const maxCodeWidth = 100 - MIN_PANEL_WIDTH -
     (activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0) -
-    (rayStore.showPanel ? rayPanelWidth.value : 0)
+    (rayStore.showPanel ? rayPanelWidth.value : 0) -
+    (pailStore.showPanel ? pailPanelWidth.value : 0)
   codeWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxCodeWidth, newPosition))
 }
 
@@ -101,12 +102,13 @@ function onResizeSql(e: MouseEvent) {
   if (!isResizingSql.value || !containerRef.value) return
 
   const rect = containerRef.value.getBoundingClientRect()
-  // Calculate percentage from right edge (accounting for Ray panel)
+  // Calculate percentage from right edge (accounting for Ray and Pail panels)
   const rayWidth = rayStore.showPanel ? rayPanelWidth.value : 0
+  const pailWidth = pailStore.showPanel ? pailPanelWidth.value : 0
   const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
-  const newWidth = posFromRight - rayWidth
+  const newWidth = posFromRight - rayWidth - pailWidth
   // Ensure SQL panel stays within bounds
-  const maxSqlWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - rayWidth
+  const maxSqlWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - rayWidth - pailWidth
   sqlPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxSqlWidth, newWidth))
 }
 
@@ -127,11 +129,13 @@ function onResizeRay(e: MouseEvent) {
   if (!isResizingRay.value || !containerRef.value) return
 
   const rect = containerRef.value.getBoundingClientRect()
-  // Calculate percentage from right edge
-  const newWidth = ((rect.right - e.clientX) / rect.width) * 100
+  // Calculate percentage from right edge (accounting for Pail panel)
+  const pailWidth = pailStore.showPanel ? pailPanelWidth.value : 0
+  const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
+  const newWidth = posFromRight - pailWidth
   // Ensure Ray panel stays within bounds
   const sqlWidth = activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0
-  const maxRayWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth
+  const maxRayWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth - pailWidth
   rayPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxRayWidth, newWidth))
 }
 
