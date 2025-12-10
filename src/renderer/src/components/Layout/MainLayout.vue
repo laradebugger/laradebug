@@ -4,6 +4,7 @@ import { useProjectStore } from '../../stores/projectStore'
 import ProjectList from '../Sidebar/ProjectList.vue'
 import SnippetsList from '../Sidebar/SnippetsList.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
+import { PanelLeftClose, PanelLeft } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 
@@ -11,57 +12,76 @@ const hasActiveProject = computed(() => !!projectStore.activeProject)
 
 type SidebarTab = 'projects' | 'snippets'
 const activeTab = ref<SidebarTab>('projects')
+const sidebarCollapsed = ref(false)
 
 const editorContainerRef = ref<InstanceType<typeof EditorContainer> | null>(null)
 
 function handleSnippetInsert(code: string): void {
   editorContainerRef.value?.insertCode(code)
 }
+
+function toggleSidebar(): void {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+}
 </script>
 
 <template>
-  <div class="layout">
+  <div class="flex flex-col h-screen overflow-hidden">
     <!-- Title bar drag region -->
-    <div class="title-bar drag-region">
-      <div class="title-bar-content no-drag">
-        <span class="app-title">Laradebug</span>
-        <span v-if="projectStore.activeProject" class="project-name">
+    <div class="h-9 bg-zinc-950 border-b border-zinc-800 flex items-center pl-20 drag-region">
+      <div class="flex items-center gap-1 text-[13px] no-drag">
+        <span class="font-semibold text-zinc-100">Laradebug</span>
+        <span v-if="projectStore.activeProject" class="text-zinc-500">
           - {{ projectStore.activeProject.name }}
         </span>
       </div>
     </div>
 
-    <div class="main-container">
+    <div class="flex flex-1 overflow-hidden">
       <!-- Sidebar -->
-      <aside class="sidebar no-drag">
-        <div class="sidebar-tabs">
+      <aside
+        class="bg-zinc-900 border-r border-zinc-800 flex flex-col overflow-hidden transition-all duration-200 no-drag"
+        :class="sidebarCollapsed ? 'w-11' : 'w-60'"
+      >
+        <div class="flex border-b border-zinc-800">
+          <div v-if="!sidebarCollapsed" class="flex flex-1">
+            <button
+              class="flex-1 px-3 py-2.5 bg-transparent border-none text-zinc-500 text-xs font-medium cursor-pointer transition-all duration-150 hover:text-zinc-100 hover:bg-zinc-800"
+              :class="activeTab === 'projects' ? 'text-amber-400 border-b-2 border-amber-400' : ''"
+              @click="activeTab = 'projects'"
+            >
+              Projects
+            </button>
+            <button
+              class="flex-1 px-3 py-2.5 bg-transparent border-none text-zinc-500 text-xs font-medium cursor-pointer transition-all duration-150 hover:text-zinc-100 hover:bg-zinc-800"
+              :class="activeTab === 'snippets' ? 'text-amber-400 border-b-2 border-amber-400' : ''"
+              @click="activeTab = 'snippets'"
+            >
+              Snippets
+            </button>
+          </div>
           <button
-            class="sidebar-tab"
-            :class="{ active: activeTab === 'projects' }"
-            @click="activeTab = 'projects'"
+            class="flex items-center justify-center w-11 bg-transparent border-none text-zinc-500 cursor-pointer transition-all duration-150 hover:text-zinc-100 hover:bg-zinc-800 flex-shrink-0"
+            :class="sidebarCollapsed ? 'w-full py-2.5' : ''"
+            @click="toggleSidebar"
+            :title="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
           >
-            Projects
-          </button>
-          <button
-            class="sidebar-tab"
-            :class="{ active: activeTab === 'snippets' }"
-            @click="activeTab = 'snippets'"
-          >
-            Snippets
+            <PanelLeft v-if="sidebarCollapsed" class="w-4 h-4" />
+            <PanelLeftClose v-else class="w-4 h-4" />
           </button>
         </div>
-        <div class="sidebar-content">
+        <div v-if="!sidebarCollapsed" class="flex-1 overflow-hidden flex flex-col">
           <ProjectList v-if="activeTab === 'projects'" />
           <SnippetsList v-else @insert="handleSnippetInsert" />
         </div>
       </aside>
 
       <!-- Main content area -->
-      <main class="content no-drag">
-        <div v-if="!hasActiveProject" class="welcome">
-          <div class="welcome-content">
-            <h1>Welcome to Laradebug</h1>
-            <p>Select a Laravel project from the sidebar or add a new one to get started.</p>
+      <main class="flex-1 flex flex-col overflow-hidden no-drag">
+        <div v-if="!hasActiveProject" class="flex-1 flex items-center justify-center p-10">
+          <div class="text-center max-w-md">
+            <h1 class="text-2xl font-semibold mb-3 text-zinc-100">Welcome to Laradebug</h1>
+            <p class="text-zinc-500 mb-6 leading-relaxed">Select a Laravel project from the sidebar or add a new one to get started.</p>
             <button class="btn btn-primary" @click="projectStore.selectProject()">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M14 7H9V2H7v5H2v2h5v5h2V9h5z"/>
@@ -76,119 +96,3 @@ function handleSnippetInsert(code: string): void {
     </div>
   </div>
 </template>
-
-<style scoped>
-.layout {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  overflow: hidden;
-}
-
-.title-bar {
-  height: var(--header-height);
-  background: #09090b; /* zinc-950 */
-  border-bottom: 1px solid #27272a; /* zinc-800 */
-  display: flex;
-  align-items: center;
-  padding-left: 80px; /* Space for macOS traffic lights */
-}
-
-.title-bar-content {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 13px;
-}
-
-.app-title {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.project-name {
-  color: var(--text-secondary);
-}
-
-.main-container {
-  display: flex;
-  flex: 1;
-  overflow: hidden;
-}
-
-.sidebar {
-  width: var(--sidebar-width);
-  background: var(--bg-secondary);
-  border-right: 1px solid var(--border-color);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.sidebar-tabs {
-  display: flex;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.sidebar-tab {
-  flex: 1;
-  padding: 10px 12px;
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.sidebar-tab:hover {
-  color: var(--text-primary);
-  background: var(--bg-tertiary);
-}
-
-.sidebar-tab.active {
-  color: var(--accent-color);
-  border-bottom: 2px solid var(--accent-color);
-}
-
-.sidebar-content {
-  flex: 1;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-.content {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.welcome {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40px;
-}
-
-.welcome-content {
-  text-align: center;
-  max-width: 400px;
-}
-
-.welcome-content h1 {
-  font-size: 24px;
-  font-weight: 600;
-  margin-bottom: 12px;
-  color: var(--text-primary);
-}
-
-.welcome-content p {
-  color: var(--text-secondary);
-  margin-bottom: 24px;
-  line-height: 1.5;
-}
-</style>
