@@ -18,6 +18,7 @@ export interface ElectronAPI {
   getRecentProjects: () => Promise<Project[]>
   addProject: (project: Project) => Promise<void>
   removeProject: (id: string) => Promise<void>
+  getProjectEnv: (projectPath: string) => Promise<{ env: string }>
 
   // Tinker Execution
   startSession: (projectPath: string) => Promise<string>
@@ -149,6 +150,7 @@ const electronAPI: ElectronAPI = {
   getRecentProjects: () => ipcRenderer.invoke('project:getRecent'),
   addProject: (project) => ipcRenderer.invoke('project:add', project),
   removeProject: (id) => ipcRenderer.invoke('project:remove', id),
+  getProjectEnv: (projectPath) => ipcRenderer.invoke('project:getEnv', projectPath),
 
   // Tinker Execution
   startSession: (projectPath) => ipcRenderer.invoke('tinker:start', projectPath),

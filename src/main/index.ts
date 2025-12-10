@@ -1,5 +1,6 @@
 import { app, shell, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage } from 'electron'
 import { join } from 'path'
+import { readFileSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { ProjectService } from './services/ProjectService'
 import { TinkerService } from './services/TinkerService'
@@ -244,6 +245,22 @@ ipcMain.handle('ray:stop', async () => {
 
 ipcMain.handle('ray:status', () => {
   return { isRunning: rayService.isRunning() }
+})
+
+// Project Environment
+ipcMain.handle('project:getEnv', (_event, projectPath: string) => {
+  try {
+    const envPath = join(projectPath, '.env')
+    const envContent = readFileSync(envPath, 'utf-8')
+
+    // Parse APP_ENV from .env file
+    const match = envContent.match(/^APP_ENV=(.*)$/m)
+    const appEnv = match ? match[1].trim().toLowerCase() : 'unknown'
+
+    return { env: appEnv }
+  } catch {
+    return { env: 'unknown' }
+  }
 })
 
 // Forward Ray events to renderer

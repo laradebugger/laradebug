@@ -16,8 +16,8 @@ export interface RayEvent {
 
 export const useRayStore = defineStore('ray', () => {
   const events = ref<RayEvent[]>([])
-  const isListening = ref(true)  // Start listening by default for testing
-  const showPanel = ref(true)    // Show panel by default for testing
+  const isListening = ref(true)  // Ray server starts automatically
+  const showPanel = ref(true)    // Open by default, user can close
 
   const eventCount = computed(() => events.value.length)
 

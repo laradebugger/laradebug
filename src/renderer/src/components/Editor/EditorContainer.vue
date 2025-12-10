@@ -20,16 +20,42 @@ const { toggleServer } = useRay()
 const projectPath = computed(() => projectStore.activeProject?.path || '')
 const { execute, clearOutput } = useTinker(() => projectPath.value)
 
-// Resizable split pane (code/output)
-const splitPosition = ref(50) // percentage
+// Environment badge
+const projectEnv = ref<string>('unknown')
+
+async function loadProjectEnv() {
+  if (projectPath.value) {
+    const result = await window.electronAPI.getProjectEnv(projectPath.value)
+    projectEnv.value = result.env
+  }
+}
+
+// Reload environment when project changes
+watch(projectPath, () => {
+  loadProjectEnv()
+}, { immediate: true })
+
+const isProduction = computed(() => projectEnv.value === 'production')
+const envLabel = computed(() => projectEnv.value.toUpperCase())
+
+// Resizable split pane - all values in percentages
+// Default: Code 40%, Output 30%, SQL 15%, Ray 15%
+const codeWidth = ref(40) // percentage
+const sqlPanelWidth = ref(15) // percentage
+const rayPanelWidth = ref(15) // percentage
 const isResizing = ref(false)
+const isResizingSql = ref(false)
+const isResizingRay = ref(false)
 const containerRef = ref<HTMLDivElement | null>(null)
 
-// Resizable SQL panel
-const sqlPanelWidth = ref(320) // pixels
-const isResizingSql = ref(false)
-const MIN_SQL_WIDTH = 200
-const MAX_SQL_WIDTH = 600
+const MIN_PANEL_WIDTH = 10 // minimum percentage
+
+// Compute output width (remaining space after other panels)
+const outputWidth = computed(() => {
+  const sqlWidth = activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0
+  const rayWidth = rayStore.showPanel ? rayPanelWidth.value : 0
+  return 100 - codeWidth.value - sqlWidth - rayWidth
+})
 
 function startResize(e: MouseEvent) {
   isResizing.value = true
@@ -43,7 +69,11 @@ function onResize(e: MouseEvent) {
 
   const rect = containerRef.value.getBoundingClientRect()
   const newPosition = ((e.clientX - rect.left) / rect.width) * 100
-  splitPosition.value = Math.max(20, Math.min(80, newPosition))
+  // Ensure code panel stays within bounds and leaves room for output
+  const maxCodeWidth = 100 - MIN_PANEL_WIDTH -
+    (activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0) -
+    (rayStore.showPanel ? rayPanelWidth.value : 0)
+  codeWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxCodeWidth, newPosition))
 }
 
 function stopResize() {
@@ -63,8 +93,13 @@ function onResizeSql(e: MouseEvent) {
   if (!isResizingSql.value || !containerRef.value) return
 
   const rect = containerRef.value.getBoundingClientRect()
-  const newWidth = rect.right - e.clientX
-  sqlPanelWidth.value = Math.max(MIN_SQL_WIDTH, Math.min(MAX_SQL_WIDTH, newWidth))
+  // Calculate percentage from right edge (accounting for Ray panel)
+  const rayWidth = rayStore.showPanel ? rayPanelWidth.value : 0
+  const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
+  const newWidth = posFromRight - rayWidth
+  // Ensure SQL panel stays within bounds
+  const maxSqlWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - rayWidth
+  sqlPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxSqlWidth, newWidth))
 }
 
 function stopResizeSql() {
@@ -72,12 +107,6 @@ function stopResizeSql() {
   document.removeEventListener('mousemove', onResizeSql)
   document.removeEventListener('mouseup', stopResizeSql)
 }
-
-// Resizable Ray panel
-const rayPanelWidth = ref(320) // pixels
-const isResizingRay = ref(false)
-const MIN_RAY_WIDTH = 200
-const MAX_RAY_WIDTH = 600
 
 function startResizeRay(e: MouseEvent) {
   isResizingRay.value = true
@@ -90,8 +119,12 @@ function onResizeRay(e: MouseEvent) {
   if (!isResizingRay.value || !containerRef.value) return
 
   const rect = containerRef.value.getBoundingClientRect()
-  const newWidth = rect.right - e.clientX
-  rayPanelWidth.value = Math.max(MIN_RAY_WIDTH, Math.min(MAX_RAY_WIDTH, newWidth))
+  // Calculate percentage from right edge
+  const newWidth = ((rect.right - e.clientX) / rect.width) * 100
+  // Ensure Ray panel stays within bounds
+  const sqlWidth = activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0
+  const maxRayWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth
+  rayPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxRayWidth, newWidth))
 }
 
 function stopResizeRay() {
@@ -224,8 +257,20 @@ defineExpose({
 
     <!-- Toolbar -->
     <div class="flex items-center justify-between px-3 py-2 bg-zinc-950 border-b border-zinc-800">
-      <div class="flex-1 min-w-0">
-        <span class="text-xs text-zinc-500 font-mono truncate block">{{ projectPath }}</span>
+      <div class="flex items-center gap-2">
+        <div
+          class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide"
+          :class="isProduction
+            ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+            : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'"
+          :title="projectPath"
+        >
+          <span
+            class="w-2 h-2 rounded-full"
+            :class="isProduction ? 'bg-red-400' : 'bg-emerald-400'"
+          ></span>
+          {{ envLabel }}
+        </div>
       </div>
       <div class="flex gap-2 flex-shrink-0">
         <button
@@ -256,8 +301,8 @@ defineExpose({
     >
       <!-- Code Editor Pane -->
       <div
-        class="h-full overflow-hidden"
-        :style="{ width: `${splitPosition}%` }"
+        class="h-full overflow-hidden flex-shrink-0"
+        :style="{ width: `${codeWidth}%` }"
       >
         <div class="h-full flex flex-col min-h-0 bg-zinc-900">
           <div class="flex items-center justify-between px-3 py-1.5 bg-black border-b border-zinc-800 flex-shrink-0">
@@ -305,8 +350,8 @@ defineExpose({
 
       <!-- Output Pane -->
       <div
-        class="h-full overflow-hidden flex-1"
-        :style="{ width: `calc(${100 - splitPosition}% - ${activeTab.showSqlPanel ? sqlPanelWidth : 0}px - ${rayStore.showPanel ? rayPanelWidth : 0}px)` }"
+        class="h-full overflow-hidden flex-shrink-0"
+        :style="{ width: `${outputWidth}%` }"
       >
         <OutputPanel
           :output="activeTab.output"
@@ -334,7 +379,7 @@ defineExpose({
         <div
           v-if="activeTab.showSqlPanel"
           class="h-full overflow-hidden flex-shrink-0"
-          :style="{ width: `${sqlPanelWidth}px` }"
+          :style="{ width: `${sqlPanelWidth}%` }"
         >
           <SQLPanel
             :queries="activeTab.sqlQueries"
@@ -359,7 +404,7 @@ defineExpose({
         <div
           v-if="rayStore.showPanel"
           class="h-full overflow-hidden flex-shrink-0"
-          :style="{ width: `${rayPanelWidth}px` }"
+          :style="{ width: `${rayPanelWidth}%` }"
         >
           <RayPanel @close="handleCloseRayPanel" />
         </div>

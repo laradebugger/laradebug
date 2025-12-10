@@ -44,7 +44,7 @@ export const useTabStore = defineStore('tab', () => {
       sessionId: null,
       isExecuting: false,
       sqlQueries: [],
-      showSqlPanel: false
+      showSqlPanel: true  // Open by default, user can close
     }
 
     tabs.value.push(tab)
