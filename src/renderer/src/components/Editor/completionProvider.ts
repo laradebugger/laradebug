@@ -157,6 +157,15 @@ export function createPhpCompletionProvider(
     return classInfo.namespace.includes('Models') || classInfo.name.includes('\\Models\\')
   }
 
+  // Check if a class is an Action class
+  function isActionClass(className: string): boolean {
+    const classInfo = cachedClasses.find(c => c.name === className || c.shortName === className)
+    if (!classInfo) return false
+
+    // Classes in Actions namespace are Action classes
+    return classInfo.namespace.includes('Actions') || classInfo.name.includes('\\Actions\\')
+  }
+
   // Check if a class is a Facade and get its accessor class
   function getFacadeAccessor(className: string): string | null {
     const facade = cachedFacades.find(f =>
@@ -202,17 +211,34 @@ export function createPhpCompletionProvider(
       console.log('[CompletionProvider] provideCompletionItems called')
 
       const word = model.getWordUntilPosition(position)
-      const range: Monaco.IRange = {
-        startLineNumber: position.lineNumber,
-        endLineNumber: position.lineNumber,
-        startColumn: word.startColumn,
-        endColumn: word.endColumn
-      }
-
       const lineContent = model.getLineContent(position.lineNumber)
       const textBeforeCursor = lineContent.substring(0, position.column - 1)
 
-      console.log('[CompletionProvider] word:', word.word, 'textBeforeCursor:', textBeforeCursor)
+      // Check if we're typing a namespace path (e.g., App\Actions\Te)
+      // If so, we need to expand the range to include the full namespace path
+      const namespaceMatch = textBeforeCursor.match(/([\w\\]+)$/)
+      const namespacePrefix = namespaceMatch ? namespaceMatch[1] : ''
+      const hasNamespace = namespacePrefix.includes('\\')
+
+      // Calculate range - if we have a namespace path, include the whole path
+      let range: Monaco.IRange
+      if (hasNamespace && namespaceMatch) {
+        range = {
+          startLineNumber: position.lineNumber,
+          endLineNumber: position.lineNumber,
+          startColumn: position.column - namespacePrefix.length,
+          endColumn: position.column
+        }
+      } else {
+        range = {
+          startLineNumber: position.lineNumber,
+          endLineNumber: position.lineNumber,
+          startColumn: word.startColumn,
+          endColumn: word.endColumn
+        }
+      }
+
+      console.log('[CompletionProvider] word:', word.word, 'namespacePrefix:', namespacePrefix, 'textBeforeCursor:', textBeforeCursor)
 
       const suggestions: Monaco.languages.CompletionItem[] = []
 
@@ -243,9 +269,7 @@ export function createPhpCompletionProvider(
           if (inferredType) {
             const fullClassName = resolveClassName(inferredType)
 
-            if (fullClassName && isEloquentModel(inferredType)) {
-              console.log('[CompletionProvider] Variable is Eloquent model:', fullClassName)
-
+            if (fullClassName) {
               // Calculate the proper range for property/method suggestions
               const methodRange: Monaco.IRange = {
                 startLineNumber: position.lineNumber,
@@ -254,107 +278,157 @@ export function createPhpCompletionProvider(
                 endColumn: position.column
               }
 
-              // Get model properties (attributes, relationships, accessors)
-              let properties = modelPropertiesCache.get(fullClassName)
-              if (!properties) {
-                try {
-                  properties = await getModelProperties(fullClassName)
-                  modelPropertiesCache.set(fullClassName, properties)
-                  console.log('[CompletionProvider] Loaded', properties.length, 'properties for', fullClassName)
-                } catch (e) {
-                  console.error('[CompletionProvider] Failed to get properties for', fullClassName, e)
-                  properties = []
-                }
-              }
+              // Handle Eloquent models specially (show properties + methods)
+              if (isEloquentModel(inferredType)) {
+                console.log('[CompletionProvider] Variable is Eloquent model:', fullClassName)
 
-              const addedItems = new Set<string>()
-
-              // Add model properties (attributes first, then relationships)
-              for (const prop of properties) {
-                addedItems.add(prop.name)
-
-                let detail = ''
-                let documentation = ''
-                let insertText = prop.name
-
-                if (prop.type === 'attribute') {
-                  detail = prop.dataType || 'attribute'
-                  documentation = `Model attribute: ${prop.name}`
-                  if (prop.dataType) {
-                    documentation += `\n\nType: ${prop.dataType}`
+                // Get model properties (attributes, relationships, accessors)
+                let properties = modelPropertiesCache.get(fullClassName)
+                if (!properties) {
+                  try {
+                    properties = await getModelProperties(fullClassName)
+                    modelPropertiesCache.set(fullClassName, properties)
+                    console.log('[CompletionProvider] Loaded', properties.length, 'properties for', fullClassName)
+                  } catch (e) {
+                    console.error('[CompletionProvider] Failed to get properties for', fullClassName, e)
+                    properties = []
                   }
-                } else if (prop.type === 'relationship') {
-                  detail = prop.relationshipType || 'relationship'
-                  documentation = `Relationship: ${prop.relationshipType || 'relation'}`
-                  if (prop.relatedModel) {
-                    documentation += `\n\nRelated model: ${prop.relatedModel}`
-                  }
-                  // For relationships, also offer the method call version
-                } else if (prop.type === 'accessor') {
-                  detail = 'accessor'
-                  documentation = `Accessor attribute: ${prop.name}`
                 }
 
-                // Add property access
-                suggestions.push({
-                  label: prop.name,
-                  kind: prop.type === 'relationship'
-                    ? monaco.languages.CompletionItemKind.Reference
-                    : monaco.languages.CompletionItemKind.Property,
-                  insertText: insertText,
-                  detail: detail,
-                  documentation: documentation,
-                  range: methodRange,
-                  sortText: prop.type === 'attribute' ? '0' + prop.name : '1' + prop.name,
-                  filterText: prop.name
-                })
+                const addedItems = new Set<string>()
 
-                // For relationships, also add method call version (e.g., ->teams())
-                if (prop.type === 'relationship') {
+                // Add model properties (attributes first, then relationships)
+                for (const prop of properties) {
+                  addedItems.add(prop.name)
+
+                  let detail = ''
+                  let documentation = ''
+                  let insertText = prop.name
+
+                  if (prop.type === 'attribute') {
+                    detail = prop.dataType || 'attribute'
+                    documentation = `Model attribute: ${prop.name}`
+                    if (prop.dataType) {
+                      documentation += `\n\nType: ${prop.dataType}`
+                    }
+                  } else if (prop.type === 'relationship') {
+                    detail = prop.relationshipType || 'relationship'
+                    documentation = `Relationship: ${prop.relationshipType || 'relation'}`
+                    if (prop.relatedModel) {
+                      documentation += `\n\nRelated model: ${prop.relatedModel}`
+                    }
+                    // For relationships, also offer the method call version
+                  } else if (prop.type === 'accessor') {
+                    detail = 'accessor'
+                    documentation = `Accessor attribute: ${prop.name}`
+                  }
+
+                  // Add property access
                   suggestions.push({
-                    label: prop.name + '()',
-                    kind: monaco.languages.CompletionItemKind.Method,
-                    insertText: prop.name + '()',
-                    detail: `${prop.relationshipType || 'relationship'} query`,
-                    documentation: `Query the ${prop.name} relationship\n\nReturns: Query builder for ${prop.relatedModel || 'related model'}`,
+                    label: prop.name,
+                    kind: prop.type === 'relationship'
+                      ? monaco.languages.CompletionItemKind.Reference
+                      : monaco.languages.CompletionItemKind.Property,
+                    insertText: insertText,
+                    detail: detail,
+                    documentation: documentation,
                     range: methodRange,
-                    sortText: '2' + prop.name,
+                    sortText: prop.type === 'attribute' ? '0' + prop.name : '1' + prop.name,
                     filterText: prop.name
                   })
+
+                  // For relationships, also add method call version (e.g., ->teams())
+                  if (prop.type === 'relationship') {
+                    suggestions.push({
+                      label: prop.name + '()',
+                      kind: monaco.languages.CompletionItemKind.Method,
+                      insertText: prop.name + '()',
+                      detail: `${prop.relationshipType || 'relationship'} query`,
+                      documentation: `Query the ${prop.name} relationship\n\nReturns: Query builder for ${prop.relatedModel || 'related model'}`,
+                      range: methodRange,
+                      sortText: '2' + prop.name,
+                      filterText: prop.name
+                    })
+                  }
                 }
-              }
 
-              // Also add instance methods from the model class
-              let methods = methodCache.get(fullClassName)
-              if (!methods) {
-                try {
-                  methods = await getMethods(fullClassName)
-                  methodCache.set(fullClassName, methods)
-                } catch (e) {
-                  methods = []
+                // Also add instance methods from the model class
+                let methods = methodCache.get(fullClassName)
+                if (!methods) {
+                  try {
+                    methods = await getMethods(fullClassName)
+                    methodCache.set(fullClassName, methods)
+                  } catch (e) {
+                    methods = []
+                  }
                 }
-              }
 
-              for (const method of methods) {
-                if (method.isStatic) continue // Skip static methods for instance access
-                if (addedItems.has(method.name)) continue
+                for (const method of methods) {
+                  if (method.isStatic) continue // Skip static methods for instance access
+                  if (addedItems.has(method.name)) continue
 
-                addedItems.add(method.name)
-                suggestions.push({
-                  label: method.name,
-                  kind: monaco.languages.CompletionItemKind.Method,
-                  insertText: generateMethodSnippet(method),
-                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                  detail: 'method',
-                  documentation: formatMethodSignature(method),
-                  range: methodRange,
-                  sortText: '3' + method.name,
-                  filterText: method.name
-                })
-              }
+                  addedItems.add(method.name)
+                  suggestions.push({
+                    label: method.name,
+                    kind: monaco.languages.CompletionItemKind.Method,
+                    insertText: generateMethodSnippet(method),
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: 'method',
+                    documentation: formatMethodSignature(method),
+                    range: methodRange,
+                    sortText: '3' + method.name,
+                    filterText: method.name
+                  })
+                }
 
-              if (suggestions.length > 0) {
-                return { suggestions, incomplete: true }
+                if (suggestions.length > 0) {
+                  return { suggestions, incomplete: true }
+                }
+              } else {
+                // Handle non-model classes (Actions, Services, etc.)
+                // Get type label for better documentation
+                const classInfo = cachedClasses.find(c => c.name === fullClassName || c.shortName === inferredType)
+                let typeLabel = 'class'
+                if (classInfo) {
+                  if (classInfo.namespace.includes('Actions')) typeLabel = 'Action'
+                  else if (classInfo.namespace.includes('Services')) typeLabel = 'Service'
+                  else if (classInfo.namespace.includes('Jobs')) typeLabel = 'Job'
+                }
+
+                console.log('[CompletionProvider] Variable is', typeLabel + ':', fullClassName)
+
+                // Get instance methods
+                let methods = methodCache.get(fullClassName)
+                if (!methods) {
+                  try {
+                    methods = await getMethods(fullClassName)
+                    methodCache.set(fullClassName, methods)
+                    console.log('[CompletionProvider] Loaded', methods.length, 'methods for', fullClassName)
+                  } catch (e) {
+                    console.error('[CompletionProvider] Failed to get methods for', fullClassName, e)
+                    methods = []
+                  }
+                }
+
+                for (const method of methods) {
+                  if (method.isStatic) continue // Skip static methods for instance access
+
+                  suggestions.push({
+                    label: method.name,
+                    kind: monaco.languages.CompletionItemKind.Method,
+                    insertText: generateMethodSnippet(method),
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    detail: typeLabel + ' method',
+                    documentation: formatMethodSignature(method),
+                    range: methodRange,
+                    sortText: '0' + method.name,
+                    filterText: method.name
+                  })
+                }
+
+                if (suggestions.length > 0) {
+                  return { suggestions, incomplete: true }
+                }
               }
             }
           }
@@ -495,12 +569,23 @@ export function createPhpCompletionProvider(
       // Add project classes (App\Models\User, etc.)
       // Prioritize project classes over vendor classes
       for (const cls of cachedClasses) {
+        // If we have a namespace prefix, only show classes that match
+        if (hasNamespace) {
+          const lowerPrefix = namespacePrefix.toLowerCase()
+          const lowerFullName = cls.name.toLowerCase()
+          // Check if the full class name starts with the typed prefix
+          if (!lowerFullName.startsWith(lowerPrefix)) {
+            continue
+          }
+        }
+
         const isProjectClass = !cls.isVendor
         const isModel = cls.namespace.includes('Models') || cls.name.includes('\\Models\\')
 
         // Determine type label based on class type
         let typeLabel = isProjectClass ? 'class' : 'vendor'
         if (isModel) typeLabel = 'Model'
+        else if (cls.namespace.includes('Actions')) typeLabel = 'Action'
         else if (cls.namespace.includes('Controllers')) typeLabel = 'Controller'
         else if (cls.namespace.includes('Jobs')) typeLabel = 'Job'
         else if (cls.namespace.includes('Events')) typeLabel = 'Event'
@@ -509,17 +594,43 @@ export function createPhpCompletionProvider(
         else if (cls.namespace.includes('Notifications')) typeLabel = 'Notification'
         else if (cls.namespace.includes('Http\\Requests')) typeLabel = 'Request'
         else if (cls.namespace.includes('Facades')) typeLabel = 'Facade'
+        else if (cls.namespace.includes('Services')) typeLabel = 'Service'
 
-        // Sort priority: Models first, then project classes, then vendor
-        let sortPrefix = '4' // vendor classes
+        // Check if it's an Action class
+        const isAction = cls.namespace.includes('Actions') || cls.name.includes('\\Actions\\')
+
+        // Sort priority: Models first, then Actions, then other project classes, then vendor
+        let sortPrefix = '5' // vendor classes
         if (isModel && isProjectClass) sortPrefix = '0' // project models first
-        else if (isProjectClass) sortPrefix = '1' // then other project classes
-        else if (isModel) sortPrefix = '2' // then vendor models
+        else if (isAction && isProjectClass) sortPrefix = '1' // project actions second
+        else if (isProjectClass) sortPrefix = '2' // then other project classes
+        else if (isModel) sortPrefix = '3' // then vendor models
+        else if (isAction) sortPrefix = '4' // then vendor actions
 
         // Show namespace in the detail (right side), type in label description
         const namespaceDisplay = cls.namespace || '(global)'
 
-        suggestions.push({
+        // When typing a namespace path, we've already filtered classes server-side
+        // The problem is Monaco tries to match its "word" (text after \) against filterText
+        // Monaco's filtering: it checks if filterText starts with the "word"
+        //
+        // Example: User types "App\Ac"
+        // - namespacePrefix = "App\Ac"
+        // - word.word = "Ac" (Monaco's word boundary is at backslash)
+        // - cls.name = "App\Actions\TestAction"
+        //
+        // Monaco uses fuzzy matching on filterText, but we can bypass filtering entirely
+        // by setting filterText to exactly match what the user is typing (the word).
+        // Since we already did our own filtering above, we just need Monaco to show all results.
+        let effectiveFilterText: string = cls.name
+        if (hasNamespace) {
+          // Set filterText to start with the word the user is typing
+          // This ensures Monaco's filter passes for all our pre-filtered results
+          // Use word.word as the filterText prefix to guarantee it passes Monaco's filter
+          effectiveFilterText = word.word + '_' + cls.name
+        }
+
+        const suggestion: Monaco.languages.CompletionItem = {
           label: {
             label: cls.shortName,
             description: namespaceDisplay,
@@ -530,57 +641,84 @@ export function createPhpCompletionProvider(
           detail: cls.name, // Full class name shown in details panel
           documentation: `**${cls.name}**\n\nType: ${typeLabel}\nFile: ${cls.filePath}`,
           range,
-          sortText: sortPrefix + cls.shortName,
-          filterText: cls.shortName + ' ' + cls.name + ' ' + cls.namespace // Allow filtering by short name, full name, or namespace
-        })
+          sortText: sortPrefix + cls.shortName
+        }
+        // Only set filterText if we have a specific value
+        if (effectiveFilterText) {
+          suggestion.filterText = effectiveFilterText
+        }
+        suggestions.push(suggestion)
       }
 
-      // Add dynamically loaded functions (Laravel helpers + user helpers)
-      for (const func of cachedFunctions) {
-        const isUserDefined = func.isUserDefined
-        suggestions.push({
-          label: func.name,
-          kind: monaco.languages.CompletionItemKind.Function,
-          insertText: generateFunctionSnippet(func),
-          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-          detail: isUserDefined ? 'User helper' : 'Laravel helper',
-          documentation: formatFunctionSignature(func),
-          range,
-          sortText: isUserDefined ? '5' + func.name : '6' + func.name, // After classes
-          filterText: func.name
-        })
+      // Only add functions, facades, and keywords when NOT typing a namespace path
+      // When typing "App\Ac", we only want namespace-matching classes
+      if (!hasNamespace) {
+        // Add dynamically loaded functions (Laravel helpers + user helpers)
+        for (const func of cachedFunctions) {
+          const isUserDefined = func.isUserDefined
+          suggestions.push({
+            label: func.name,
+            kind: monaco.languages.CompletionItemKind.Function,
+            insertText: generateFunctionSnippet(func),
+            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+            detail: isUserDefined ? 'User helper' : 'Laravel helper',
+            documentation: formatFunctionSignature(func),
+            range,
+            sortText: isUserDefined ? '5' + func.name : '6' + func.name, // After classes
+            filterText: func.name
+          })
+        }
+
+        // Add dynamically loaded facades
+        for (const facade of cachedFacades) {
+          suggestions.push({
+            label: facade.name,
+            kind: monaco.languages.CompletionItemKind.Class,
+            insertText: facade.name,
+            detail: 'Facade',
+            documentation: facade.accessorClass
+              ? `Facade for: ${facade.accessorClass}\n\nFull name: ${facade.fullName}`
+              : `Full name: ${facade.fullName}`,
+            range,
+            sortText: '3' + facade.name, // After project classes, before vendor classes
+            filterText: facade.name
+          })
+        }
+
+        // Add PHP keywords
+        for (const keyword of phpKeywords) {
+          suggestions.push({
+            label: keyword,
+            kind: monaco.languages.CompletionItemKind.Keyword,
+            insertText: keyword,
+            range,
+            sortText: '9' + keyword, // Last
+            filterText: keyword
+          })
+        }
       }
 
-      // Add dynamically loaded facades
-      for (const facade of cachedFacades) {
-        suggestions.push({
-          label: facade.name,
-          kind: monaco.languages.CompletionItemKind.Class,
-          insertText: facade.name,
-          detail: 'Facade',
-          documentation: facade.accessorClass
-            ? `Facade for: ${facade.accessorClass}\n\nFull name: ${facade.fullName}`
-            : `Full name: ${facade.fullName}`,
-          range,
-          sortText: '3' + facade.name, // After project classes, before vendor classes
-          filterText: facade.name
+      // Debug: Log some class suggestions with their filterText
+      if (hasNamespace) {
+        const classSuggestions = suggestions.filter(s => s.kind === monaco.languages.CompletionItemKind.Class).slice(0, 10)
+        console.log('[CompletionProvider] Sample class suggestions:', JSON.stringify(classSuggestions.map(s => ({
+          label: typeof s.label === 'object' ? s.label.label : s.label,
+          filterText: s.filterText,
+          insertText: s.insertText,
+          range: s.range
+        })), null, 2))
+        // Also log range info
+        console.log('[CompletionProvider] Range info:', {
+          namespacePrefix,
+          word: word.word,
+          startColumn: word.startColumn,
+          rangeStart: range.startColumn,
+          rangeEnd: range.endColumn
         })
       }
-
-      // Always add PHP keywords - let Monaco filter them
-      for (const keyword of phpKeywords) {
-        suggestions.push({
-          label: keyword,
-          kind: monaco.languages.CompletionItemKind.Keyword,
-          insertText: keyword,
-          range,
-          sortText: '9' + keyword, // Last
-          filterText: keyword
-        })
-      }
-
-      console.log('[CompletionProvider] Returning', suggestions.length, 'suggestions')
-      return { suggestions }
+      console.log('[CompletionProvider] Returning', suggestions.length, 'suggestions, hasNamespace:', hasNamespace, 'word:', word.word)
+      // Return incomplete: true when typing namespace paths to force Monaco to re-query
+      return { suggestions, incomplete: hasNamespace }
     }
   }
 }

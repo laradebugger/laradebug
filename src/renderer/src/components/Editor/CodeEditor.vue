@@ -193,7 +193,7 @@ function handleBeforeMount(monaco: any) {
 
         // Class names after new, instanceof, extends, implements, ::
         [/([A-Z][a-zA-Z0-9_]*)(::)/, ['type.identifier', 'delimiter']],
-        [/\b(new|instanceof|extends|implements)\s+([A-Z][a-zA-Z0-9_\\]*)/, ['keyword', 'type.identifier']],
+        [/(new|instanceof|extends|implements)(\s+)([A-Z][a-zA-Z0-9_\\]*)/, ['keyword', 'white', 'type.identifier']],
 
         // Function calls
         [/([a-zA-Z_]\w*)(\s*)(\()/, ['function', 'white', 'delimiter.parenthesis']],
