@@ -83,15 +83,28 @@ export interface ElectronAPI {
   getClassMethods: (className: string, projectPath: string) => Promise<MethodInfo[]>
   getProjectFunctions: (projectPath: string) => Promise<FunctionInfo[]>
   getProjectFacades: (projectPath: string) => Promise<FacadeInfo[]>
+  getEloquentMethods: (projectPath: string) => Promise<MethodInfo[]>
 
   // Snippets
   getSnippets: () => Promise<Snippet[]>
   saveSnippet: (snippet: Omit<Snippet, 'id' | 'createdAt'>) => Promise<Snippet>
+  updateSnippet: (id: number, snippet: Partial<Omit<Snippet, 'id' | 'createdAt'>>) => Promise<Snippet | null>
   deleteSnippet: (id: number) => Promise<void>
+  searchSnippets: (query: string) => Promise<Snippet[]>
+  getSnippetTags: () => Promise<string[]>
 
   // Events
   onTinkerOutput: (callback: (sessionId: string, output: string) => void) => () => void
   onTinkerError: (callback: (sessionId: string, error: string) => void) => () => void
+
+  // Menu Events
+  onMenuNewTab: (callback: () => void) => () => void
+  onMenuCloseTab: (callback: () => void) => () => void
+  onMenuOpenProject: (callback: () => void) => () => void
+  onMenuExecute: (callback: () => void) => () => void
+  onMenuClearOutput: (callback: () => void) => () => void
+  onMenuSaveSnippet: (callback: () => void) => () => void
+  onMenuShowShortcuts: (callback: () => void) => () => void
 }
 
 declare global {

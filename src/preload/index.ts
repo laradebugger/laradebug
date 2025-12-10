@@ -21,15 +21,28 @@ export interface ElectronAPI {
   getClassMethods: (className: string, projectPath: string) => Promise<MethodInfo[]>
   getProjectFunctions: (projectPath: string) => Promise<FunctionInfo[]>
   getProjectFacades: (projectPath: string) => Promise<FacadeInfo[]>
+  getEloquentMethods: (projectPath: string) => Promise<MethodInfo[]>
 
   // Snippets
   getSnippets: () => Promise<Snippet[]>
   saveSnippet: (snippet: Omit<Snippet, 'id' | 'createdAt'>) => Promise<Snippet>
+  updateSnippet: (id: number, snippet: Partial<Omit<Snippet, 'id' | 'createdAt'>>) => Promise<Snippet | null>
   deleteSnippet: (id: number) => Promise<void>
+  searchSnippets: (query: string) => Promise<Snippet[]>
+  getSnippetTags: () => Promise<string[]>
 
   // Events
   onTinkerOutput: (callback: (sessionId: string, output: string) => void) => () => void
   onTinkerError: (callback: (sessionId: string, error: string) => void) => () => void
+
+  // Menu Events
+  onMenuNewTab: (callback: () => void) => () => void
+  onMenuCloseTab: (callback: () => void) => () => void
+  onMenuOpenProject: (callback: () => void) => () => void
+  onMenuExecute: (callback: () => void) => () => void
+  onMenuClearOutput: (callback: () => void) => () => void
+  onMenuSaveSnippet: (callback: () => void) => () => void
+  onMenuShowShortcuts: (callback: () => void) => () => void
 }
 
 export interface ValidationResult {
@@ -116,11 +129,15 @@ const electronAPI: ElectronAPI = {
   getClassMethods: (className, projectPath) => ipcRenderer.invoke('autocomplete:methods', className, projectPath),
   getProjectFunctions: (projectPath) => ipcRenderer.invoke('autocomplete:functions', projectPath),
   getProjectFacades: (projectPath) => ipcRenderer.invoke('autocomplete:facades', projectPath),
+  getEloquentMethods: (projectPath) => ipcRenderer.invoke('autocomplete:eloquent', projectPath),
 
   // Snippets
   getSnippets: () => ipcRenderer.invoke('snippets:getAll'),
   saveSnippet: (snippet) => ipcRenderer.invoke('snippets:save', snippet),
+  updateSnippet: (id, snippet) => ipcRenderer.invoke('snippets:update', id, snippet),
   deleteSnippet: (id) => ipcRenderer.invoke('snippets:delete', id),
+  searchSnippets: (query) => ipcRenderer.invoke('snippets:search', query),
+  getSnippetTags: () => ipcRenderer.invoke('snippets:getTags'),
 
   // Events
   onTinkerOutput: (callback) => {
@@ -136,6 +153,43 @@ const electronAPI: ElectronAPI = {
     }
     ipcRenderer.on('tinker:error', handler)
     return () => ipcRenderer.removeListener('tinker:error', handler)
+  },
+
+  // Menu Events
+  onMenuNewTab: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:newTab', handler)
+    return () => ipcRenderer.removeListener('menu:newTab', handler)
+  },
+  onMenuCloseTab: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:closeTab', handler)
+    return () => ipcRenderer.removeListener('menu:closeTab', handler)
+  },
+  onMenuOpenProject: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:openProject', handler)
+    return () => ipcRenderer.removeListener('menu:openProject', handler)
+  },
+  onMenuExecute: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:execute', handler)
+    return () => ipcRenderer.removeListener('menu:execute', handler)
+  },
+  onMenuClearOutput: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:clearOutput', handler)
+    return () => ipcRenderer.removeListener('menu:clearOutput', handler)
+  },
+  onMenuSaveSnippet: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:saveSnippet', handler)
+    return () => ipcRenderer.removeListener('menu:saveSnippet', handler)
+  },
+  onMenuShowShortcuts: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:showShortcuts', handler)
+    return () => ipcRenderer.removeListener('menu:showShortcuts', handler)
   }
 }
 

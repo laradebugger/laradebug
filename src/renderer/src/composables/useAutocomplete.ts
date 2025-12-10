@@ -5,6 +5,7 @@ export function useAutocomplete(projectPath: () => string | undefined) {
   const classes = ref<ClassInfo[]>([])
   const functions = ref<FunctionInfo[]>([])
   const facades = ref<FacadeInfo[]>([])
+  const eloquentMethods = ref<MethodInfo[]>([])
   const isLoading = ref(false)
   const error = ref<string | null>(null)
 
@@ -91,10 +92,29 @@ export function useAutocomplete(projectPath: () => string | undefined) {
     return facades.value
   }
 
+  async function loadEloquentMethods(): Promise<void> {
+    const path = projectPath()
+    if (!path) return
+
+    try {
+      eloquentMethods.value = await window.electronAPI.getEloquentMethods(path)
+    } catch (e) {
+      console.error('Failed to load Eloquent methods:', e)
+    }
+  }
+
+  async function getEloquentMethods(): Promise<MethodInfo[]> {
+    if (eloquentMethods.value.length === 0) {
+      await loadEloquentMethods()
+    }
+    return eloquentMethods.value
+  }
+
   function clearCache(): void {
     classes.value = []
     functions.value = []
     facades.value = []
+    eloquentMethods.value = []
     methodCache.clear()
   }
 
@@ -119,15 +139,18 @@ export function useAutocomplete(projectPath: () => string | undefined) {
     classes,
     functions,
     facades,
+    eloquentMethods,
     isLoading,
     error,
     getClasses,
     getMethods,
     getFunctions,
     getFacades,
+    getEloquentMethods,
     loadClasses,
     loadFunctions,
     loadFacades,
+    loadEloquentMethods,
     clearCache
   }
 }

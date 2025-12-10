@@ -39,33 +39,101 @@ function formatFunctionSignature(func: FunctionInfo): string {
   return `${func.name}(${params})${returnType}`
 }
 
+// Helper to generate a method snippet from MethodInfo
+function generateMethodSnippet(method: MethodInfo): string {
+  if (method.parameters.length === 0) {
+    return `${method.name}()`
+  }
+
+  const params = method.parameters
+    .filter(p => !p.hasDefault) // Only required params in snippet
+    .map((p, i) => `\${${i + 1}:${p.name}}`)
+    .join(', ')
+
+  return `${method.name}(${params})`
+}
+
+// Helper to format method signature
+function formatMethodSignature(method: MethodInfo): string {
+  const params = method.parameters.map(p => {
+    let sig = p.type ? `${p.type} ` : ''
+    sig += `$${p.name}`
+    if (p.hasDefault) sig += ' = ...'
+    return sig
+  }).join(', ')
+
+  const returnType = method.returnType ? `: ${method.returnType}` : ''
+  const staticPrefix = method.isStatic ? 'static ' : ''
+  return `${staticPrefix}${method.name}(${params})${returnType}`
+}
+
 export function createPhpCompletionProvider(
   getClasses: () => Promise<ClassInfo[]>,
   getMethods: (className: string) => Promise<MethodInfo[]>,
   getFunctions: () => Promise<FunctionInfo[]>,
   getFacades: () => Promise<FacadeInfo[]>,
+  getEloquentMethods: () => Promise<MethodInfo[]>,
   monaco: typeof Monaco
 ): Monaco.languages.CompletionItemProvider {
   // Cache for dynamic data
+  let cachedClasses: ClassInfo[] = []
   let cachedFunctions: FunctionInfo[] = []
   let cachedFacades: FacadeInfo[] = []
+  let cachedEloquentMethods: MethodInfo[] = []
+  const methodCache = new Map<string, MethodInfo[]>()
   let dataLoaded = false
 
   // Pre-load dynamic data
   async function loadDynamicData() {
     if (dataLoaded) return
     try {
-      const [functions, facades] = await Promise.all([
+      const [classes, functions, facades, eloquentMethods] = await Promise.all([
+        getClasses(),
         getFunctions(),
-        getFacades()
+        getFacades(),
+        getEloquentMethods()
       ])
+      cachedClasses = classes
       cachedFunctions = functions
       cachedFacades = facades
+      cachedEloquentMethods = eloquentMethods
       dataLoaded = true
-      console.log('[CompletionProvider] Loaded', cachedFunctions.length, 'functions and', cachedFacades.length, 'facades')
+      console.log('[CompletionProvider] Loaded', cachedClasses.length, 'classes,', cachedFunctions.length, 'functions,', cachedFacades.length, 'facades and', cachedEloquentMethods.length, 'Eloquent methods')
     } catch (e) {
       console.error('[CompletionProvider] Failed to load dynamic data:', e)
     }
+  }
+
+  // Check if a class is an Eloquent model
+  function isEloquentModel(className: string): boolean {
+    // Check if the class is in Models namespace or extends Model
+    const classInfo = cachedClasses.find(c => c.name === className || c.shortName === className)
+    if (!classInfo) return false
+
+    // Classes in Models namespace are likely Eloquent models
+    return classInfo.namespace.includes('Models') || classInfo.name.includes('\\Models\\')
+  }
+
+  // Resolve a short class name to full class name
+  function resolveClassName(shortName: string): string | null {
+    // First check if it's already a fully qualified name
+    if (shortName.includes('\\')) {
+      return shortName
+    }
+
+    // Look for matching class in cached classes (project classes first)
+    const projectMatch = cachedClasses.find(c => c.shortName === shortName && !c.isVendor)
+    if (projectMatch) return projectMatch.name
+
+    // Look in facades
+    const facadeMatch = cachedFacades.find(f => f.name === shortName)
+    if (facadeMatch) return facadeMatch.fullName
+
+    // Fall back to any class with matching short name
+    const anyMatch = cachedClasses.find(c => c.shortName === shortName)
+    if (anyMatch) return anyMatch.name
+
+    return null
   }
 
   // Start loading immediately
@@ -74,10 +142,10 @@ export function createPhpCompletionProvider(
   return {
     triggerCharacters: ['\\', ':', '>', '$', '.'],
 
-    provideCompletionItems(
+    async provideCompletionItems(
       model: Monaco.editor.ITextModel,
       position: Monaco.Position
-    ): Monaco.languages.CompletionList {
+    ): Promise<Monaco.languages.CompletionList> {
       console.log('[CompletionProvider] provideCompletionItems called')
 
       const word = model.getWordUntilPosition(position)
@@ -91,7 +159,7 @@ export function createPhpCompletionProvider(
       const lineContent = model.getLineContent(position.lineNumber)
       const textBeforeCursor = lineContent.substring(0, position.column - 1)
 
-      console.log('[CompletionProvider] word:', word.word, 'lineContent:', lineContent)
+      console.log('[CompletionProvider] word:', word.word, 'textBeforeCursor:', textBeforeCursor)
 
       const suggestions: Monaco.languages.CompletionItem[] = []
 
@@ -101,25 +169,122 @@ export function createPhpCompletionProvider(
       const isAfterDoubleColon = /::[\w]*$/.test(textBeforeCursor)
       const isInNamespace = /\\[\w\\]*$/.test(textBeforeCursor)
 
-      // Suggest class names after "new" or in namespace context
-      if (isAfterNew || isInNamespace) {
-        // Async class loading - for now just show a loading indicator
-        getClasses().then(classes => {
-          // Classes will be cached for next time
-        }).catch(() => {})
+      // Trigger data load if not loaded yet
+      if (!dataLoaded) {
+        await loadDynamicData()
       }
 
-      // Suggest methods after -> or ::
-      if (isAfterArrow || isAfterDoubleColon) {
-        const classMatch = textBeforeCursor.match(/([\w\\]+)::$/)
+      // If we're after :: or ->, show methods for the class
+      if (isAfterDoubleColon || isAfterArrow) {
+        // Extract the class name before :: or ->
+        const classMatch = textBeforeCursor.match(/([\w\\]+)(?:::|->) *[\w]*$/)
         if (classMatch) {
-          getMethods(classMatch[1]).then(() => {}).catch(() => {})
+          const shortClassName = classMatch[1]
+          const fullClassName = resolveClassName(shortClassName)
+
+          console.log('[CompletionProvider] Looking up methods for:', shortClassName, '->', fullClassName)
+
+          if (fullClassName) {
+            // Check cache first
+            let methods = methodCache.get(fullClassName)
+            if (!methods) {
+              try {
+                methods = await getMethods(fullClassName)
+                methodCache.set(fullClassName, methods)
+                console.log('[CompletionProvider] Loaded', methods.length, 'methods for', fullClassName)
+              } catch (e) {
+                console.error('[CompletionProvider] Failed to get methods for', fullClassName, e)
+                methods = []
+              }
+            }
+
+            // Track methods we've added to avoid duplicates
+            const addedMethods = new Set<string>()
+
+            // Add methods to suggestions
+            for (const method of methods) {
+              // For ::, only show static methods; for ->, show all public methods
+              if (isAfterDoubleColon && !method.isStatic) continue
+
+              addedMethods.add(method.name)
+              suggestions.push({
+                label: method.name,
+                kind: method.isStatic
+                  ? monaco.languages.CompletionItemKind.Function
+                  : monaco.languages.CompletionItemKind.Method,
+                insertText: generateMethodSnippet(method),
+                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                detail: method.isStatic ? 'static method' : 'method',
+                documentation: formatMethodSignature(method),
+                range,
+                sortText: '0' + method.name, // Methods first when in method context
+                filterText: method.name
+              })
+            }
+
+            // For Eloquent models, also add query builder methods (they're callable via __callStatic)
+            if (isAfterDoubleColon && isEloquentModel(shortClassName)) {
+              console.log('[CompletionProvider] Adding Eloquent methods for model:', shortClassName)
+
+              for (const method of cachedEloquentMethods) {
+                // Skip if we already have this method from reflection
+                if (addedMethods.has(method.name)) continue
+
+                suggestions.push({
+                  label: method.name,
+                  kind: monaco.languages.CompletionItemKind.Method,
+                  insertText: generateMethodSnippet(method),
+                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                  detail: 'Eloquent',
+                  documentation: formatMethodSignature(method),
+                  range,
+                  sortText: '1' + method.name, // After direct static methods
+                  filterText: method.name
+                })
+              }
+            }
+
+            // Return early with just methods if we're in method context
+            if (suggestions.length > 0) {
+              console.log('[CompletionProvider] Returning', suggestions.length, 'method suggestions')
+              return { suggestions }
+            }
+          }
         }
       }
 
-      // Trigger data load if not loaded yet
-      if (!dataLoaded) {
-        loadDynamicData()
+      // Add project classes (App\Models\User, etc.)
+      // Prioritize project classes over vendor classes
+      for (const cls of cachedClasses) {
+        const isProjectClass = !cls.isVendor
+        const isModel = cls.namespace.includes('Models') || cls.name.includes('\\Models\\')
+
+        // Determine detail text based on class type
+        let detail = isProjectClass ? 'Project class' : 'Vendor class'
+        if (isModel) detail = 'Model'
+        else if (cls.namespace.includes('Controllers')) detail = 'Controller'
+        else if (cls.namespace.includes('Jobs')) detail = 'Job'
+        else if (cls.namespace.includes('Events')) detail = 'Event'
+        else if (cls.namespace.includes('Listeners')) detail = 'Listener'
+        else if (cls.namespace.includes('Mail')) detail = 'Mailable'
+        else if (cls.namespace.includes('Notifications')) detail = 'Notification'
+
+        // Sort priority: Models first, then project classes, then vendor
+        let sortPrefix = '4' // vendor classes
+        if (isModel && isProjectClass) sortPrefix = '0' // project models first
+        else if (isProjectClass) sortPrefix = '1' // then other project classes
+        else if (isModel) sortPrefix = '2' // then vendor models
+
+        suggestions.push({
+          label: cls.shortName,
+          kind: monaco.languages.CompletionItemKind.Class,
+          insertText: cls.name, // Insert full namespace
+          detail,
+          documentation: `${cls.name}\n\nFile: ${cls.filePath}`,
+          range,
+          sortText: sortPrefix + cls.shortName,
+          filterText: cls.shortName + ' ' + cls.name // Allow filtering by short name or full name
+        })
       }
 
       // Add dynamically loaded functions (Laravel helpers + user helpers)
@@ -133,7 +298,7 @@ export function createPhpCompletionProvider(
           detail: isUserDefined ? 'User helper' : 'Laravel helper',
           documentation: formatFunctionSignature(func),
           range,
-          sortText: isUserDefined ? '0' + func.name : '1' + func.name, // User functions first
+          sortText: isUserDefined ? '5' + func.name : '6' + func.name, // After classes
           filterText: func.name
         })
       }
@@ -149,7 +314,7 @@ export function createPhpCompletionProvider(
             ? `Facade for: ${facade.accessorClass}\n\nFull name: ${facade.fullName}`
             : `Full name: ${facade.fullName}`,
           range,
-          sortText: '2' + facade.name,
+          sortText: '3' + facade.name, // After project classes, before vendor classes
           filterText: facade.name
         })
       }
@@ -161,7 +326,7 @@ export function createPhpCompletionProvider(
           kind: monaco.languages.CompletionItemKind.Keyword,
           insertText: keyword,
           range,
-          sortText: '3' + keyword,
+          sortText: '9' + keyword, // Last
           filterText: keyword
         })
       }

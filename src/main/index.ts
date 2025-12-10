@@ -4,11 +4,14 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { ProjectService } from './services/ProjectService'
 import { TinkerService } from './services/TinkerService'
 import { AutocompleteService } from './services/AutocompleteService'
+import { SnippetsService } from './services/SnippetsService'
+import { createMenu } from './menu'
 
 // Initialize services
 const projectService = new ProjectService()
 const tinkerService = new TinkerService()
 const autocompleteService = new AutocompleteService()
+const snippetsService = new SnippetsService()
 
 let mainWindow: BrowserWindow | null = null
 
@@ -137,17 +140,33 @@ ipcMain.handle('autocomplete:facades', async (_event, projectPath: string) => {
   return await autocompleteService.getProjectFacades(projectPath)
 })
 
-// Snippets (placeholder - will implement in Phase 7)
+ipcMain.handle('autocomplete:eloquent', async (_event, projectPath: string) => {
+  return await autocompleteService.getEloquentMethods(projectPath)
+})
+
+// Snippets
 ipcMain.handle('snippets:getAll', () => {
-  return []
+  return snippetsService.getAll()
 })
 
-ipcMain.handle('snippets:save', (_event, _snippet) => {
-  return { id: 0, title: '', code: '', tags: [], createdAt: new Date().toISOString() }
+ipcMain.handle('snippets:save', (_event, snippet) => {
+  return snippetsService.save(snippet)
 })
 
-ipcMain.handle('snippets:delete', (_event, _id: number) => {
-  // Placeholder
+ipcMain.handle('snippets:update', (_event, id: number, snippet) => {
+  return snippetsService.update(id, snippet)
+})
+
+ipcMain.handle('snippets:delete', (_event, id: number) => {
+  snippetsService.delete(id)
+})
+
+ipcMain.handle('snippets:search', (_event, query: string) => {
+  return snippetsService.search(query)
+})
+
+ipcMain.handle('snippets:getTags', () => {
+  return snippetsService.getAllTags()
 })
 
 // ============ App Lifecycle ============
@@ -160,6 +179,7 @@ app.whenReady().then(() => {
   })
 
   createWindow()
+  createMenu(mainWindow)
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

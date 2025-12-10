@@ -1,12 +1,22 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
 import ProjectList from '../Sidebar/ProjectList.vue'
+import SnippetsList from '../Sidebar/SnippetsList.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
 
 const projectStore = useProjectStore()
 
 const hasActiveProject = computed(() => !!projectStore.activeProject)
+
+type SidebarTab = 'projects' | 'snippets'
+const activeTab = ref<SidebarTab>('projects')
+
+const editorContainerRef = ref<InstanceType<typeof EditorContainer> | null>(null)
+
+function handleSnippetInsert(code: string): void {
+  editorContainerRef.value?.insertCode(code)
+}
 </script>
 
 <template>
@@ -24,7 +34,26 @@ const hasActiveProject = computed(() => !!projectStore.activeProject)
     <div class="main-container">
       <!-- Sidebar -->
       <aside class="sidebar no-drag">
-        <ProjectList />
+        <div class="sidebar-tabs">
+          <button
+            class="sidebar-tab"
+            :class="{ active: activeTab === 'projects' }"
+            @click="activeTab = 'projects'"
+          >
+            Projects
+          </button>
+          <button
+            class="sidebar-tab"
+            :class="{ active: activeTab === 'snippets' }"
+            @click="activeTab = 'snippets'"
+          >
+            Snippets
+          </button>
+        </div>
+        <div class="sidebar-content">
+          <ProjectList v-if="activeTab === 'projects'" />
+          <SnippetsList v-else @insert="handleSnippetInsert" />
+        </div>
       </aside>
 
       <!-- Main content area -->
@@ -42,7 +71,7 @@ const hasActiveProject = computed(() => !!projectStore.activeProject)
           </div>
         </div>
 
-        <EditorContainer v-else />
+        <EditorContainer v-else ref="editorContainerRef" />
       </main>
     </div>
   </div>
@@ -94,6 +123,40 @@ const hasActiveProject = computed(() => !!projectStore.activeProject)
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.sidebar-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.sidebar-tab {
+  flex: 1;
+  padding: 10px 12px;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.sidebar-tab:hover {
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+.sidebar-tab.active {
+  color: var(--accent-color);
+  border-bottom: 2px solid var(--accent-color);
+}
+
+.sidebar-content {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .content {

@@ -76,6 +76,19 @@ function handleClear() {
     clearOutput(activeTab.value.id)
   }
 }
+
+function insertCode(code: string) {
+  if (activeTab.value) {
+    const currentCode = activeTab.value.code
+    const newCode = currentCode ? currentCode + '\n' + code : code
+    tabStore.updateTabCode(activeTab.value.id, newCode)
+  }
+}
+
+// Expose insertCode method to parent
+defineExpose({
+  insertCode
+})
 </script>
 
 <template>

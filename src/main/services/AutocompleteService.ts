@@ -35,6 +35,7 @@ export class AutocompleteService {
   private methodCache: Map<string, MethodInfo[]> = new Map()
   private functionCache: Map<string, FunctionInfo[]> = new Map()
   private facadeCache: Map<string, FacadeInfo[]> = new Map()
+  private eloquentMethodsCache: Map<string, MethodInfo[]> = new Map()
 
   async getProjectClasses(projectPath: string): Promise<ClassInfo[]> {
     // Check cache first
@@ -385,11 +386,109 @@ export class AutocompleteService {
     }
   }
 
+  async getEloquentMethods(projectPath: string): Promise<MethodInfo[]> {
+    // Check cache first
+    if (this.eloquentMethodsCache.has(projectPath)) {
+      return this.eloquentMethodsCache.get(projectPath)!
+    }
+
+    // Get all public methods from Eloquent Builder, Query Builder, and Model
+    // These are the methods that can be called statically on Eloquent models via __callStatic
+    const phpScript = `
+      require_once '${projectPath}/vendor/autoload.php';
+
+      $result = [];
+      $seen = [];
+
+      // Classes to extract methods from
+      $classes = [
+        'Illuminate\\Database\\Eloquent\\Builder',
+        'Illuminate\\Database\\Query\\Builder',
+        'Illuminate\\Database\\Eloquent\\Model',
+        'Illuminate\\Database\\Eloquent\\SoftDeletes',
+      ];
+
+      foreach ($classes as $className) {
+        if (!class_exists($className) && !trait_exists($className)) continue;
+
+        try {
+          $reflection = new ReflectionClass($className);
+          $methods = $reflection->getMethods(ReflectionMethod::IS_PUBLIC);
+
+          foreach ($methods as $method) {
+            // Skip magic methods and already seen methods
+            $name = $method->getName();
+            if (strpos($name, '__') === 0) continue;
+            if (isset($seen[$name])) continue;
+            $seen[$name] = true;
+
+            // Skip methods that start with "get" followed by uppercase (getters)
+            // but keep useful ones like "getQuery", "get"
+            if (preg_match('/^get[A-Z]/', $name) && $name !== 'get') continue;
+
+            // Skip internal/protected-like named methods
+            if (preg_match('/^(set|boot|init|fire|dispatch|observe)/', $name)) continue;
+
+            $params = [];
+            foreach ($method->getParameters() as $param) {
+              $type = $param->getType();
+              $typeName = null;
+              if ($type instanceof ReflectionNamedType) {
+                $typeName = $type->getName();
+              } elseif ($type instanceof ReflectionUnionType) {
+                $typeName = implode('|', array_map(fn($t) => $t->getName(), $type->getTypes()));
+              }
+
+              $params[] = [
+                'name' => $param->getName(),
+                'type' => $typeName,
+                'hasDefault' => $param->isDefaultValueAvailable()
+              ];
+            }
+
+            $returnType = $method->getReturnType();
+            $returnTypeName = null;
+            if ($returnType instanceof ReflectionNamedType) {
+              $returnTypeName = $returnType->getName();
+            }
+
+            $result[] = [
+              'name' => $name,
+              'parameters' => $params,
+              'returnType' => $returnTypeName,
+              'visibility' => 'public',
+              'isStatic' => true
+            ];
+          }
+        } catch (Exception $e) {
+          // Skip classes that can't be reflected
+        }
+      }
+
+      // Sort by name
+      usort($result, fn($a, $b) => strcmp($a['name'], $b['name']));
+
+      echo json_encode($result);
+    `
+
+    try {
+      const output = await this.executePhp(projectPath, phpScript)
+      const methods: MethodInfo[] = JSON.parse(output)
+
+      this.eloquentMethodsCache.set(projectPath, methods)
+      return methods
+    } catch (error) {
+      console.error('Failed to get Eloquent methods:', error)
+      return []
+    }
+  }
+
   clearCache(projectPath?: string): void {
     if (projectPath) {
       this.classCache.delete(projectPath)
       this.functionCache.delete(projectPath)
       this.facadeCache.delete(projectPath)
+      this.eloquentMethodsCache.delete(projectPath)
       // Clear all method caches for this project
       for (const key of this.methodCache.keys()) {
         if (key.startsWith(projectPath)) {
@@ -401,6 +500,7 @@ export class AutocompleteService {
       this.methodCache.clear()
       this.functionCache.clear()
       this.facadeCache.clear()
+      this.eloquentMethodsCache.clear()
     }
   }
 }
