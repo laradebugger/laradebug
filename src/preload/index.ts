@@ -59,6 +59,13 @@ export interface ElectronAPI {
   rayStop: () => Promise<{ success: boolean; error?: string }>
   rayStatus: () => Promise<{ isRunning: boolean }>
   onRayEvent: (callback: (event: RayEvent) => void) => () => void
+
+  // Pail (Laravel log tailing)
+  pailStart: (projectPath: string) => Promise<{ success: boolean; error?: string }>
+  pailStop: (projectPath: string) => Promise<{ success: boolean }>
+  pailStatus: (projectPath: string) => Promise<{ isRunning: boolean }>
+  onPailLog: (callback: (projectPath: string, entry: PailLogEntry) => void) => () => void
+  onPailStopped: (callback: (projectPath: string) => void) => () => void
 }
 
 export interface ValidationResult {
@@ -138,6 +145,15 @@ export interface RayEvent {
     line_number?: number
     function_name?: string
   }
+}
+
+export interface PailLogEntry {
+  id: string
+  timestamp: string
+  level: 'debug' | 'info' | 'notice' | 'warning' | 'error' | 'critical' | 'alert' | 'emergency'
+  message: string
+  context?: Record<string, unknown>
+  raw: string
 }
 
 // Expose the API to the renderer process
@@ -236,6 +252,25 @@ const electronAPI: ElectronAPI = {
     }
     ipcRenderer.on('ray:event', handler)
     return () => ipcRenderer.removeListener('ray:event', handler)
+  },
+
+  // Pail (Laravel log tailing)
+  pailStart: (projectPath: string) => ipcRenderer.invoke('pail:start', projectPath),
+  pailStop: (projectPath: string) => ipcRenderer.invoke('pail:stop', projectPath),
+  pailStatus: (projectPath: string) => ipcRenderer.invoke('pail:status', projectPath),
+  onPailLog: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, projectPath: string, entry: PailLogEntry) => {
+      callback(projectPath, entry)
+    }
+    ipcRenderer.on('pail:log', handler)
+    return () => ipcRenderer.removeListener('pail:log', handler)
+  },
+  onPailStopped: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, projectPath: string) => {
+      callback(projectPath)
+    }
+    ipcRenderer.on('pail:stopped', handler)
+    return () => ipcRenderer.removeListener('pail:stopped', handler)
   }
 }
 

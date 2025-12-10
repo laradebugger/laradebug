@@ -1,8 +1,10 @@
 import { ref, onUnmounted } from 'vue'
 import { useTabStore } from '../stores/tabStore'
+import { usePailStore } from '../stores/pailStore'
 
 export function useTinker(getProjectPath: () => string) {
   const tabStore = useTabStore()
+  const pailStore = usePailStore()
   const isConnected = ref(false)
   const error = ref<string | null>(null)
 
@@ -37,6 +39,20 @@ export function useTinker(getProjectPath: () => string) {
       if (!started) return
     }
 
+    const projectPath = getProjectPath()
+
+    // Handle Pail (log tailing) if enabled
+    if (pailStore.isEnabled && projectPath) {
+      // Clear logs if clearOnRun is enabled
+      if (pailStore.clearOnRun) {
+        pailStore.clearLogs()
+      }
+      // Start pail before execution (don't await - let it run in parallel)
+      window.electronAPI.pailStart(projectPath).then(() => {
+        pailStore.setRunning(true)
+      })
+    }
+
     tabStore.setTabExecuting(tabId, true)
 
     try {
@@ -61,6 +77,12 @@ export function useTinker(getProjectPath: () => string) {
       )
       tabStore.updateTabSqlQueries(tabId, [])
     } finally {
+      // Stop pail after execution completes (don't await)
+      if (pailStore.isEnabled && projectPath) {
+        window.electronAPI.pailStop(projectPath).then(() => {
+          pailStore.setRunning(false)
+        })
+      }
       tabStore.setTabExecuting(tabId, false)
     }
   }

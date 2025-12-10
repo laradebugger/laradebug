@@ -365,7 +365,9 @@ export class TinkerService extends EventEmitter {
           ...globalThis.process.env,
           COLUMNS: '200',
           // Disable Ray's auto-capture of dump() output - we only want explicit ray() calls
-          SEND_DUMPS_TO_RAY: 'false'
+          SEND_DUMPS_TO_RAY: 'false',
+          // Disable Ray's auto-capture of log calls - we handle logs via Pail instead
+          SEND_LOG_CALLS_TO_RAY: 'false'
         }
       })
 

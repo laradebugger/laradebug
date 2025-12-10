@@ -1,0 +1,349 @@
+import { EventEmitter } from 'events'
+import { spawn, ChildProcess } from 'child_process'
+import { join } from 'path'
+
+export interface PailLogEntry {
+  id: string
+  timestamp: string
+  level: 'debug' | 'info' | 'notice' | 'warning' | 'error' | 'critical' | 'alert' | 'emergency'
+  message: string
+  context?: Record<string, unknown>
+  raw: string
+}
+
+export class PailService extends EventEmitter {
+  private processes: Map<string, ChildProcess> = new Map()
+  private lineBuffers: Map<string, string[]> = new Map() // Buffer for multi-line boxed output
+
+  /**
+   * Strip ANSI escape codes from text
+   */
+  private stripAnsi(text: string): string {
+    // eslint-disable-next-line no-control-regex
+    return text.replace(/\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g, '')
+  }
+
+  async start(projectPath: string): Promise<{ success: boolean; error?: string }> {
+    // Stop any existing process for this project
+    if (this.processes.has(projectPath)) {
+      await this.stop(projectPath)
+    }
+
+    return new Promise((resolve) => {
+      try {
+        const phpPath = 'php'
+        const artisanPath = join(projectPath, 'artisan')
+
+        // Spawn pail with --timeout=0 for continuous tailing
+        const proc = spawn(phpPath, ['artisan', 'pail', '--timeout=0'], {
+          cwd: projectPath,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          env: {
+            ...process.env,
+            FORCE_COLOR: '0', // Disable colors for easier parsing
+            NO_COLOR: '1', // Standard way to disable colors
+            TERM: 'dumb' // Pretend we're a dumb terminal
+          }
+        })
+
+        let started = false
+        let buffer = ''
+        this.lineBuffers.set(projectPath, [])
+
+        proc.stdout?.on('data', (data: Buffer) => {
+          // Strip ANSI escape codes from incoming data
+          const text = this.stripAnsi(data.toString())
+          buffer += text
+
+          // Process complete lines
+          const lines = buffer.split('\n')
+          buffer = lines.pop() || '' // Keep incomplete line in buffer
+
+          for (const line of lines) {
+            const entry = this.processLine(projectPath, line)
+            if (entry) {
+              this.emit('log', projectPath, entry)
+            }
+          }
+
+          // Mark as started on first output
+          if (!started) {
+            started = true
+            resolve({ success: true })
+          }
+        })
+
+        proc.stderr?.on('data', (data: Buffer) => {
+          const text = data.toString()
+          console.error('[PailService] stderr:', text)
+
+          // Check for common errors
+          if (text.includes('not defined') || text.includes('Command "pail"')) {
+            if (!started) {
+              started = true
+              resolve({ success: false, error: 'Laravel Pail is not installed. Run: composer require laravel/pail --dev' })
+            }
+          }
+        })
+
+        proc.on('error', (err) => {
+          console.error('[PailService] Process error:', err)
+          if (!started) {
+            started = true
+            resolve({ success: false, error: err.message })
+          }
+        })
+
+        proc.on('close', (code) => {
+          console.log(`[PailService] Process closed with code ${code}`)
+          this.processes.delete(projectPath)
+          this.emit('stopped', projectPath)
+
+          if (!started) {
+            started = true
+            resolve({ success: false, error: `Pail process exited with code ${code}` })
+          }
+        })
+
+        this.processes.set(projectPath, proc)
+
+        // If we haven't received any output after 3 seconds, assume started
+        setTimeout(() => {
+          if (!started) {
+            started = true
+            resolve({ success: true })
+          }
+        }, 3000)
+
+      } catch (err) {
+        resolve({ success: false, error: err instanceof Error ? err.message : String(err) })
+      }
+    })
+  }
+
+  async stop(projectPath: string): Promise<{ success: boolean }> {
+    const proc = this.processes.get(projectPath)
+    if (!proc) {
+      return { success: true }
+    }
+
+    return new Promise((resolve) => {
+      proc.once('close', () => {
+        this.processes.delete(projectPath)
+        resolve({ success: true })
+      })
+
+      // Try graceful shutdown first
+      proc.kill('SIGTERM')
+
+      // Force kill after 2 seconds if still running
+      setTimeout(() => {
+        if (this.processes.has(projectPath)) {
+          proc.kill('SIGKILL')
+        }
+      }, 2000)
+    })
+  }
+
+  stopAll(): void {
+    for (const [projectPath, proc] of this.processes) {
+      try {
+        proc.kill('SIGTERM')
+      } catch {
+        // Ignore errors during cleanup
+      }
+      this.processes.delete(projectPath)
+    }
+  }
+
+  isRunning(projectPath: string): boolean {
+    return this.processes.has(projectPath)
+  }
+
+  /**
+   * Process a single line, handling multi-line boxed format
+   * Returns a PailLogEntry when a complete log entry is parsed
+   */
+  private processLine(projectPath: string, line: string): PailLogEntry | null {
+    const lineBuffer = this.lineBuffers.get(projectPath) || []
+
+    // Skip metadata lines (INFO, verbose hints, etc.)
+    if (this.isMetadataLine(line)) {
+      return null
+    }
+
+    // Check if this is the start of a boxed log entry: ┌ 20:35:55 INFO ─────
+    const headerMatch = line.match(/^┌\s*([\d:]+)\s+(\w+)\s*─+/)
+    if (headerMatch) {
+      // Start collecting lines for this box
+      this.lineBuffers.set(projectPath, [line])
+      return null
+    }
+
+    // Check if this is the end of a boxed entry: └─────── artisan tinker ┘
+    if (line.match(/^└─+.*┘\s*$/)) {
+      lineBuffer.push(line)
+      const entry = this.parseBoxedOutput(lineBuffer)
+      this.lineBuffers.set(projectPath, [])
+      return entry
+    }
+
+    // If we're currently collecting a box, add this line
+    if (lineBuffer.length > 0) {
+      lineBuffer.push(line)
+      this.lineBuffers.set(projectPath, lineBuffer)
+      return null
+    }
+
+    // Not in a box - try to parse as standard format
+    return this.parsePailOutput(line)
+  }
+
+  /**
+   * Check if line is a metadata/status line that should be skipped
+   */
+  private isMetadataLine(line: string): boolean {
+    const trimmed = line.trim()
+
+    // Skip "INFO Tailing application logs" and similar status messages
+    if (/^\s*INFO\s+/i.test(trimmed)) {
+      return true
+    }
+
+    // Skip verbose hints: "Use -v|-vv to show more details"
+    if (/^Use\s+-v/i.test(trimmed)) {
+      return true
+    }
+
+    // Skip "Press Ctrl+C to exit" messages
+    if (/Press\s+Ctrl\+C/i.test(trimmed)) {
+      return true
+    }
+
+    return false
+  }
+
+  /**
+   * Parse a complete boxed output from Laravel Pail
+   * Format:
+   * ┌ 20:35:55 INFO ───────────────────────────────────────────────────────────────┐
+   * │ hello info                                                                   │
+   * └────────────────────────────────────────────────────────────────── artisan tinker ┘
+   */
+  private parseBoxedOutput(lines: string[]): PailLogEntry | null {
+    if (lines.length < 2) {
+      return null
+    }
+
+    const id = `pail_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+
+    // Parse header line: ┌ 20:35:55 INFO ─────
+    const headerMatch = lines[0].match(/^┌\s*([\d:]+)\s+(\w+)\s*─+/)
+    if (!headerMatch) {
+      return null
+    }
+
+    const [, timeStr, levelStr] = headerMatch
+    const level = this.parseLevel(levelStr)
+
+    // Build timestamp from time string (use today's date)
+    const today = new Date()
+    const [hours, minutes, seconds] = timeStr.split(':').map(Number)
+    today.setHours(hours, minutes, seconds, 0)
+    const timestamp = today.toISOString()
+
+    // Extract message from content lines (between header and footer)
+    const messageLines: string[] = []
+    for (let i = 1; i < lines.length - 1; i++) {
+      const contentLine = lines[i]
+      // Remove box characters │ from start and end
+      const content = contentLine.replace(/^│\s*/, '').replace(/\s*│\s*$/, '').trim()
+      if (content) {
+        messageLines.push(content)
+      }
+    }
+
+    const message = messageLines.join('\n')
+    const raw = lines.join('\n')
+
+    return { id, timestamp, level, message, raw }
+  }
+
+  private parsePailOutput(line: string): PailLogEntry | null {
+    // Pail outputs logs in various formats depending on Laravel version
+    // Common format: [2024-01-01 12:00:00] local.INFO: Message {"context": "data"}
+    // Or: 2024-01-01 12:00:00 INFO Message
+
+    const id = `pail_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+    const timestamp = new Date().toISOString()
+
+    // Try to parse Laravel log format
+    const laravelMatch = line.match(/^\[?([\d-]+\s+[\d:]+)\]?\s+\w+\.(\w+):\s+(.*)$/i)
+    if (laravelMatch) {
+      const [, , levelStr, rest] = laravelMatch
+      const level = this.parseLevel(levelStr)
+
+      // Try to extract JSON context
+      const jsonMatch = rest.match(/^(.*?)\s+(\{.*\}|\[.*\])$/)
+      if (jsonMatch) {
+        const [, message, jsonStr] = jsonMatch
+        try {
+          const context = JSON.parse(jsonStr)
+          return { id, timestamp, level, message: message.trim(), context, raw: line }
+        } catch {
+          // JSON parse failed, use full rest as message
+        }
+      }
+
+      return { id, timestamp, level, message: rest.trim(), raw: line }
+    }
+
+    // Try simpler format: timestamp LEVEL message
+    const simpleMatch = line.match(/^[\d-]+\s+[\d:]+\s+(\w+)\s+(.*)$/i)
+    if (simpleMatch) {
+      const [, levelStr, message] = simpleMatch
+      const level = this.parseLevel(levelStr)
+      return { id, timestamp, level, message: message.trim(), raw: line }
+    }
+
+    // Skip empty or whitespace-only lines
+    if (!line.trim()) {
+      return null
+    }
+
+    // Fallback: treat entire line as info message (but only if not a box character line)
+    if (!line.match(/^[│┌┐└┘─]+/)) {
+      return { id, timestamp, level: 'info', message: line.trim(), raw: line }
+    }
+
+    return null
+  }
+
+  private parseLevel(levelStr: string): PailLogEntry['level'] {
+    const level = levelStr.toLowerCase()
+    switch (level) {
+      case 'debug':
+        return 'debug'
+      case 'info':
+        return 'info'
+      case 'notice':
+        return 'notice'
+      case 'warning':
+      case 'warn':
+        return 'warning'
+      case 'error':
+      case 'err':
+        return 'error'
+      case 'critical':
+      case 'crit':
+        return 'critical'
+      case 'alert':
+        return 'alert'
+      case 'emergency':
+      case 'emerg':
+        return 'emergency'
+      default:
+        return 'info'
+    }
+  }
+}

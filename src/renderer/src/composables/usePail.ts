@@ -1,0 +1,149 @@
+import { ref, onMounted, onUnmounted, type Ref } from 'vue'
+import { usePailStore } from '../stores/pailStore'
+import type { PailLogEntry } from '../stores/pailStore'
+
+export function usePail(projectPath: Ref<string | undefined> | (() => string | undefined)) {
+  const pailStore = usePailStore()
+  const error = ref<string | null>(null)
+
+  let cleanupLogListener: (() => void) | null = null
+  let cleanupStoppedListener: (() => void) | null = null
+
+  function getProjectPath(): string | undefined {
+    if (typeof projectPath === 'function') {
+      return projectPath()
+    }
+    return projectPath.value
+  }
+
+  async function start(): Promise<boolean> {
+    const path = getProjectPath()
+    if (!path) {
+      error.value = 'No project path provided'
+      return false
+    }
+
+    try {
+      error.value = null
+
+      // Clear logs if clearOnRun is enabled
+      if (pailStore.clearOnRun) {
+        pailStore.clearLogs()
+      }
+
+      const result = await window.electronAPI.pailStart(path)
+
+      if (result.success) {
+        pailStore.setRunning(true)
+        setupEventListeners()
+        return true
+      } else {
+        error.value = result.error || 'Failed to start Pail'
+        return false
+      }
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : 'Failed to start Pail'
+      return false
+    }
+  }
+
+  async function stop(): Promise<boolean> {
+    const path = getProjectPath()
+    if (!path) {
+      return true
+    }
+
+    try {
+      error.value = null
+      const result = await window.electronAPI.pailStop(path)
+
+      if (result.success) {
+        pailStore.setRunning(false)
+        return true
+      } else {
+        return false
+      }
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : 'Failed to stop Pail'
+      return false
+    }
+  }
+
+  async function toggle(): Promise<boolean> {
+    if (pailStore.isEnabled) {
+      pailStore.setEnabled(false)
+      if (pailStore.isRunning) {
+        await stop()
+      }
+      pailStore.setPanelVisible(false)
+      return true
+    } else {
+      pailStore.setEnabled(true)
+      pailStore.setPanelVisible(true)
+      return true
+    }
+  }
+
+  function setupEventListeners() {
+    if (cleanupLogListener) return
+
+    cleanupLogListener = window.electronAPI.onPailLog((eventProjectPath: string, entry: PailLogEntry) => {
+      const currentPath = getProjectPath()
+      if (currentPath === eventProjectPath) {
+        pailStore.addLog(entry)
+      }
+    })
+
+    cleanupStoppedListener = window.electronAPI.onPailStopped((eventProjectPath: string) => {
+      const currentPath = getProjectPath()
+      if (currentPath === eventProjectPath) {
+        pailStore.setRunning(false)
+      }
+    })
+  }
+
+  function cleanupEventListeners() {
+    if (cleanupLogListener) {
+      cleanupLogListener()
+      cleanupLogListener = null
+    }
+    if (cleanupStoppedListener) {
+      cleanupStoppedListener()
+      cleanupStoppedListener = null
+    }
+  }
+
+  async function checkStatus() {
+    const path = getProjectPath()
+    if (!path) return
+
+    try {
+      const status = await window.electronAPI.pailStatus(path)
+      pailStore.setRunning(status.isRunning)
+
+      if (status.isRunning) {
+        setupEventListeners()
+      }
+    } catch (e) {
+      console.error('Failed to check Pail status:', e)
+    }
+  }
+
+  onMounted(() => {
+    // Set up listeners on mount for incoming logs
+    setupEventListeners()
+    checkStatus()
+  })
+
+  onUnmounted(() => {
+    cleanupEventListeners()
+  })
+
+  return {
+    error,
+    start,
+    stop,
+    toggle,
+    checkStatus
+  }
+}

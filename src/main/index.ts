@@ -7,6 +7,7 @@ import { TinkerService } from './services/TinkerService'
 import { AutocompleteService } from './services/AutocompleteService'
 import { SnippetsService } from './services/SnippetsService'
 import { RayService } from './services/RayService'
+import { PailService } from './services/PailService'
 import { createMenu } from './menu'
 
 // Initialize services
@@ -15,6 +16,7 @@ const tinkerService = new TinkerService()
 const autocompleteService = new AutocompleteService()
 const snippetsService = new SnippetsService()
 const rayService = new RayService()
+const pailService = new PailService()
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -270,6 +272,32 @@ rayService.on('rayEvent', (event) => {
   }
 })
 
+// Pail Service
+ipcMain.handle('pail:start', async (_event, projectPath: string) => {
+  return await pailService.start(projectPath)
+})
+
+ipcMain.handle('pail:stop', async (_event, projectPath: string) => {
+  return await pailService.stop(projectPath)
+})
+
+ipcMain.handle('pail:status', (_event, projectPath: string) => {
+  return { isRunning: pailService.isRunning(projectPath) }
+})
+
+// Forward Pail log events to renderer
+pailService.on('log', (projectPath, entry) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('pail:log', projectPath, entry)
+  }
+})
+
+pailService.on('stopped', (projectPath) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('pail:stopped', projectPath)
+  }
+})
+
 // ============ App Lifecycle ============
 
 app.whenReady().then(() => {
@@ -307,6 +335,7 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => {
   // Stop all tinker sessions
   tinkerService.stopAllSessions()
+  pailService.stopAll()
 
   if (process.platform !== 'darwin') {
     app.quit()
@@ -316,4 +345,5 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   tinkerService.stopAllSessions()
   rayService.stopServer()
+  pailService.stopAll()
 })

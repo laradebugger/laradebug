@@ -8,14 +8,19 @@ import CodeEditor from './CodeEditor.vue'
 import OutputPanel from './OutputPanel.vue'
 import SQLPanel from './SQLPanel.vue'
 import RayPanel from './RayPanel.vue'
-import { Play, Trash2, Code, Antenna } from 'lucide-vue-next'
+import PailPanel from './PailPanel.vue'
+import { Play, Trash2, Code, Antenna, ScrollText } from 'lucide-vue-next'
 import { useRayStore } from '../../stores/rayStore'
 import { useRay } from '../../composables/useRay'
+import { usePailStore } from '../../stores/pailStore'
+import { usePail } from '../../composables/usePail'
 
 const projectStore = useProjectStore()
 const tabStore = useTabStore()
 const rayStore = useRayStore()
+const pailStore = usePailStore()
 const { toggleServer } = useRay()
+const { toggle: togglePail } = usePail(() => projectPath.value)
 
 const projectPath = computed(() => projectStore.activeProject?.path || '')
 const { execute, clearOutput } = useTinker(() => projectPath.value)
@@ -43,9 +48,11 @@ const envLabel = computed(() => projectEnv.value.toUpperCase())
 const codeWidth = ref(40) // percentage
 const sqlPanelWidth = ref(15) // percentage
 const rayPanelWidth = ref(15) // percentage
+const pailPanelWidth = ref(15) // percentage
 const isResizing = ref(false)
 const isResizingSql = ref(false)
 const isResizingRay = ref(false)
+const isResizingPail = ref(false)
 const containerRef = ref<HTMLDivElement | null>(null)
 
 const MIN_PANEL_WIDTH = 10 // minimum percentage
@@ -54,7 +61,8 @@ const MIN_PANEL_WIDTH = 10 // minimum percentage
 const outputWidth = computed(() => {
   const sqlWidth = activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0
   const rayWidth = rayStore.showPanel ? rayPanelWidth.value : 0
-  return 100 - codeWidth.value - sqlWidth - rayWidth
+  const pailWidth = pailStore.showPanel ? pailPanelWidth.value : 0
+  return 100 - codeWidth.value - sqlWidth - rayWidth - pailWidth
 })
 
 function startResize(e: MouseEvent) {
@@ -131,6 +139,32 @@ function stopResizeRay() {
   isResizingRay.value = false
   document.removeEventListener('mousemove', onResizeRay)
   document.removeEventListener('mouseup', stopResizeRay)
+}
+
+function startResizePail(e: MouseEvent) {
+  isResizingPail.value = true
+  document.addEventListener('mousemove', onResizePail)
+  document.addEventListener('mouseup', stopResizePail)
+  e.preventDefault()
+}
+
+function onResizePail(e: MouseEvent) {
+  if (!isResizingPail.value || !containerRef.value) return
+
+  const rect = containerRef.value.getBoundingClientRect()
+  // Calculate percentage from right edge
+  const newWidth = ((rect.right - e.clientX) / rect.width) * 100
+  // Ensure Pail panel stays within bounds
+  const sqlWidth = activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0
+  const rayWidth = rayStore.showPanel ? rayPanelWidth.value : 0
+  const maxPailWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth - rayWidth
+  pailPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxPailWidth, newWidth))
+}
+
+function stopResizePail() {
+  isResizingPail.value = false
+  document.removeEventListener('mousemove', onResizePail)
+  document.removeEventListener('mouseup', stopResizePail)
 }
 
 // Get tabs for current project
@@ -217,6 +251,14 @@ function handleCloseRayPanel() {
   rayStore.setPanelVisible(false)
 }
 
+async function handleTogglePail() {
+  await togglePail()
+}
+
+function handleClosePailPanel() {
+  pailStore.setPanelVisible(false)
+}
+
 function insertCode(code: string) {
   if (activeTab.value) {
     const currentCode = activeTab.value.code
@@ -297,7 +339,7 @@ defineExpose({
       v-if="activeTab"
       ref="containerRef"
       class="flex-1 flex overflow-hidden"
-      :class="{ 'select-none': isResizing || isResizingSql || isResizingRay }"
+      :class="{ 'select-none': isResizing || isResizingSql || isResizingRay || isResizingPail }"
     >
       <!-- Code Editor Pane -->
       <div
@@ -323,6 +365,23 @@ defineExpose({
                   class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-emerald-500 text-white"
                 >
                   {{ rayStore.eventCount > 9 ? '9+' : rayStore.eventCount }}
+                </span>
+              </button>
+              <!-- Pail/Logs toggle button -->
+              <button
+                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
+                :class="pailStore.isEnabled
+                  ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
+                  : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
+                @click="handleTogglePail"
+                :title="pailStore.isEnabled ? 'Disable log tailing' : 'Enable log tailing (Laravel Pail)'"
+              >
+                <ScrollText class="w-3.5 h-3.5" />
+                <span
+                  v-if="pailStore.logCount > 0"
+                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-blue-500 text-white"
+                >
+                  {{ pailStore.logCount > 9 ? '9+' : pailStore.logCount }}
                 </span>
               </button>
               <div class="w-6 h-6 flex items-center justify-center">
@@ -407,6 +466,28 @@ defineExpose({
           :style="{ width: `${rayPanelWidth}%` }"
         >
           <RayPanel @close="handleCloseRayPanel" />
+        </div>
+      </Transition>
+
+      <!-- Pail Panel (slides in from right) -->
+      <Transition name="slide">
+        <template v-if="pailStore.showPanel">
+          <!-- Pail Panel Resize Handle -->
+          <div
+            class="w-1 bg-zinc-800 hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+            @mousedown="startResizePail"
+          >
+            <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
+          </div>
+        </template>
+      </Transition>
+      <Transition name="slide">
+        <div
+          v-if="pailStore.showPanel"
+          class="h-full overflow-hidden flex-shrink-0"
+          :style="{ width: `${pailPanelWidth}%` }"
+        >
+          <PailPanel @close="handleClosePailPanel" />
         </div>
       </Transition>
     </div>
