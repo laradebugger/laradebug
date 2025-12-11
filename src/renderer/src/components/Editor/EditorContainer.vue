@@ -5,20 +5,22 @@ import { useTabStore } from '../../stores/tabStore'
 import { useTinker } from '../../composables/useTinker'
 import TabBar from '../Tabs/TabBar.vue'
 import CodeEditor from './CodeEditor.vue'
-import OutputPanel from './OutputPanel.vue'
+import OutputContainer from './OutputContainer.vue'
 import SQLPanel from './SQLPanel.vue'
 import RayPanel from './RayPanel.vue'
 import PailPanel from './PailPanel.vue'
-import { Play, Trash2, Code, Antenna, ScrollText } from 'lucide-vue-next'
+import { Play, Trash2, Code, Antenna, ScrollText, Globe } from 'lucide-vue-next'
 import { useRayStore } from '../../stores/rayStore'
 import { useRay } from '../../composables/useRay'
 import { usePailStore } from '../../stores/pailStore'
 import { usePail } from '../../composables/usePail'
+import { useHttpStore } from '../../stores/httpStore'
 
 const projectStore = useProjectStore()
 const tabStore = useTabStore()
 const rayStore = useRayStore()
 const pailStore = usePailStore()
+const httpStore = useHttpStore()
 const { toggleServer } = useRay()
 const { toggle: togglePail } = usePail(() => projectPath.value)
 
@@ -157,12 +159,12 @@ function onResizePail(e: MouseEvent) {
 
   const rect = containerRef.value.getBoundingClientRect()
   // Calculate percentage from right edge
-  const newWidth = ((rect.right - e.clientX) / rect.width) * 100
+  const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
   // Ensure Pail panel stays within bounds
   const sqlWidth = activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0
   const rayWidth = rayStore.showPanel ? rayPanelWidth.value : 0
   const maxPailWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth - rayWidth
-  pailPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxPailWidth, newWidth))
+  pailPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxPailWidth, posFromRight))
 }
 
 function stopResizePail() {
@@ -261,6 +263,10 @@ async function handleTogglePail() {
 
 function handleClosePailPanel() {
   pailStore.setPanelVisible(false)
+}
+
+function handleToggleHttp() {
+  httpStore.toggleEnabled()
 }
 
 function insertCode(code: string) {
@@ -388,6 +394,23 @@ defineExpose({
                   {{ pailStore.logCount > 9 ? '9+' : pailStore.logCount }}
                 </span>
               </button>
+              <!-- HTTP requests toggle button -->
+              <button
+                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
+                :class="httpStore.isEnabled
+                  ? 'bg-cyan-500/20 text-cyan-400 hover:bg-cyan-500/30'
+                  : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
+                @click="handleToggleHttp"
+                :title="httpStore.isEnabled ? 'Disable HTTP interception' : 'Enable HTTP interception'"
+              >
+                <Globe class="w-3.5 h-3.5" />
+                <span
+                  v-if="httpStore.requestCount > 0"
+                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-cyan-500 text-white"
+                >
+                  {{ httpStore.requestCount > 9 ? '9+' : httpStore.requestCount }}
+                </span>
+              </button>
               <div class="w-6 h-6 flex items-center justify-center">
                 <Code class="w-3.5 h-3.5 text-zinc-500" />
               </div>
@@ -411,12 +434,12 @@ defineExpose({
         <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-amber-400/20"></div>
       </div>
 
-      <!-- Output Pane -->
+      <!-- Output Pane (with HTTP split) -->
       <div
         class="h-full overflow-hidden flex-shrink-0"
         :style="{ width: `${outputWidth}%` }"
       >
-        <OutputPanel
+        <OutputContainer
           :output="activeTab.output"
           :output-format="activeTab.outputFormat"
           :is-executing="activeTab.isExecuting"

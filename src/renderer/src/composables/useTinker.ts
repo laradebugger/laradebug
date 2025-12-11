@@ -1,10 +1,12 @@
 import { ref, onUnmounted } from 'vue'
 import { useTabStore } from '../stores/tabStore'
 import { usePailStore } from '../stores/pailStore'
+import { useHttpStore } from '../stores/httpStore'
 
 export function useTinker(getProjectPath: () => string) {
   const tabStore = useTabStore()
   const pailStore = usePailStore()
+  const httpStore = useHttpStore()
   const isConnected = ref(false)
   const error = ref<string | null>(null)
 
@@ -53,13 +55,25 @@ export function useTinker(getProjectPath: () => string) {
       })
     }
 
+    // Clear HTTP requests if clearOnRun is enabled
+    if (httpStore.isEnabled && httpStore.clearOnRun) {
+      httpStore.clearRequests()
+    }
+
     tabStore.setTabExecuting(tabId, true)
 
     try {
-      const result = await window.electronAPI.executeCode(tab.sessionId!, tab.code)
+      const result = await window.electronAPI.executeCode(tab.sessionId!, tab.code, {
+        interceptHttp: httpStore.isEnabled
+      })
 
       // Update SQL queries
       tabStore.updateTabSqlQueries(tabId, result.sqlQueries || [])
+
+      // Update HTTP requests
+      if (result.httpRequests && result.httpRequests.length > 0) {
+        httpStore.addRequests(result.httpRequests)
+      }
 
       if (result.success) {
         tabStore.updateTabOutput(tabId, result.output, result.outputFormat)

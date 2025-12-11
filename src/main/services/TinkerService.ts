@@ -9,6 +9,20 @@ export interface SQLQuery {
   time: number
 }
 
+export interface HttpRequest {
+  id: string
+  timestamp: string
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
+  url: string
+  requestHeaders: Record<string, string>
+  requestBody: string | null
+  statusCode: number | null
+  responseHeaders: Record<string, string>
+  responseBody: string | null
+  duration: number | null
+  error: string | null
+}
+
 export interface ExecutionResult {
   success: boolean
   output: string
@@ -16,6 +30,7 @@ export interface ExecutionResult {
   executionTime: number
   outputFormat: OutputFormat
   sqlQueries: SQLQuery[]
+  httpRequests: HttpRequest[]
 }
 
 interface TinkerSession {
@@ -30,6 +45,8 @@ export class TinkerService extends EventEmitter {
 
   // SQL query log marker - used to identify query log output
   private readonly SQL_LOG_MARKER = '___LARADEBUG_SQL_LOG___'
+  // HTTP request log marker - used to identify HTTP log output
+  private readonly HTTP_LOG_MARKER = '___LARADEBUG_HTTP_LOG___'
 
   /**
    * Wrap code with query logging setup and teardown
@@ -72,6 +89,92 @@ export class TinkerService extends EventEmitter {
       return { cleanOutput, queries }
     } catch {
       return { cleanOutput: output, queries: [] }
+    }
+  }
+
+  /**
+   * Wrap code with HTTP request logging setup
+   */
+  private wrapWithHttpLogging(code: string): string {
+    const setupCode = `
+$__laradebug_http = [];
+$__laradebug_http_start = [];
+
+\\Illuminate\\Support\\Facades\\Event::listen(
+    \\Illuminate\\Http\\Client\\Events\\RequestSending::class,
+    function($event) use (&$__laradebug_http, &$__laradebug_http_start) {
+        $id = uniqid('http_');
+        $__laradebug_http_start[$id] = microtime(true);
+        $__laradebug_http[$id] = [
+            'id' => $id,
+            'timestamp' => date('c'),
+            'method' => $event->request->method(),
+            'url' => $event->request->url(),
+            'requestHeaders' => $event->request->headers(),
+            'requestBody' => $event->request->body(),
+            'statusCode' => null,
+            'responseHeaders' => [],
+            'responseBody' => null,
+            'duration' => null,
+            'error' => null,
+        ];
+    }
+);
+
+\\Illuminate\\Support\\Facades\\Event::listen(
+    \\Illuminate\\Http\\Client\\Events\\ResponseReceived::class,
+    function($event) use (&$__laradebug_http, &$__laradebug_http_start) {
+        foreach ($__laradebug_http as $id => &$req) {
+            if ($req['statusCode'] === null) {
+                $req['statusCode'] = $event->response->status();
+                $req['responseHeaders'] = $event->response->headers();
+                $req['responseBody'] = $event->response->body();
+                $req['duration'] = isset($__laradebug_http_start[$id])
+                    ? round((microtime(true) - $__laradebug_http_start[$id]) * 1000)
+                    : null;
+                break;
+            }
+        }
+    }
+);
+
+\\Illuminate\\Support\\Facades\\Event::listen(
+    \\Illuminate\\Http\\Client\\Events\\ConnectionFailed::class,
+    function($event) use (&$__laradebug_http) {
+        foreach ($__laradebug_http as $id => &$req) {
+            if ($req['statusCode'] === null) {
+                $req['error'] = 'Connection failed';
+                break;
+            }
+        }
+    }
+);
+`
+    const suffix = `echo "\\n${this.HTTP_LOG_MARKER}" . json_encode(array_values($__laradebug_http)) . "${this.HTTP_LOG_MARKER}";`
+    return `${setupCode} ${code}; ${suffix}`
+  }
+
+  /**
+   * Extract HTTP requests from output and return cleaned output
+   */
+  private extractHttpRequests(output: string): { cleanOutput: string; requests: HttpRequest[] } {
+    const marker = this.HTTP_LOG_MARKER
+    const regex = new RegExp(`${marker}(.+?)${marker}`, 's')
+    const match = output.match(regex)
+
+    if (!match) {
+      return { cleanOutput: output, requests: [] }
+    }
+
+    try {
+      const httpLog = JSON.parse(match[1]) as HttpRequest[]
+
+      // Remove the HTTP log from output
+      const cleanOutput = output.replace(regex, '').trim()
+
+      return { cleanOutput, requests: httpLog }
+    } catch {
+      return { cleanOutput: output, requests: [] }
     }
   }
 
@@ -336,7 +439,11 @@ export class TinkerService extends EventEmitter {
     return sessionId
   }
 
-  async execute(sessionId: string, code: string): Promise<ExecutionResult> {
+  async execute(
+    sessionId: string,
+    code: string,
+    options: { interceptHttp?: boolean } = {}
+  ): Promise<ExecutionResult> {
     const session = this.sessions.get(sessionId)
 
     if (!session) {
@@ -346,14 +453,21 @@ export class TinkerService extends EventEmitter {
         error: 'Session not found',
         executionTime: 0,
         outputFormat: 'plain',
-        sqlQueries: []
+        sqlQueries: [],
+        httpRequests: []
       }
     }
 
     const startTime = Date.now()
 
     // Prepare code - wrap with dump() if no output statement present
-    const preparedCode = this.prepareCode(code)
+    let preparedCode = this.prepareCode(code)
+
+    // Wrap with HTTP logging if enabled
+    if (options.interceptHttp) {
+      preparedCode = this.wrapWithHttpLogging(preparedCode)
+    }
+
     // Wrap with query logging
     const codeWithQueryLog = this.wrapWithQueryLogging(preparedCode)
 
@@ -396,7 +510,10 @@ export class TinkerService extends EventEmitter {
           .trim()
 
         // Extract SQL queries from output
-        const { cleanOutput, queries } = this.extractSqlQueries(rawOutput)
+        const { cleanOutput: afterSql, queries } = this.extractSqlQueries(rawOutput)
+
+        // Extract HTTP requests from output
+        const { cleanOutput, requests } = this.extractHttpRequests(afterSql)
         const outputFormat = this.detectOutputFormat(cleanOutput)
 
         if (exitCode === 0) {
@@ -405,7 +522,8 @@ export class TinkerService extends EventEmitter {
             output: cleanOutput,
             executionTime,
             outputFormat,
-            sqlQueries: queries
+            sqlQueries: queries,
+            httpRequests: requests
           })
         } else {
           resolve({
@@ -414,7 +532,8 @@ export class TinkerService extends EventEmitter {
             error: stderr.trim() || `Process exited with code ${exitCode}`,
             executionTime,
             outputFormat,
-            sqlQueries: queries
+            sqlQueries: queries,
+            httpRequests: requests
           })
         }
       })
@@ -426,7 +545,8 @@ export class TinkerService extends EventEmitter {
           error: err.message,
           executionTime: Date.now() - startTime,
           outputFormat: 'plain',
-          sqlQueries: []
+          sqlQueries: [],
+          httpRequests: []
         })
       })
 
@@ -441,7 +561,8 @@ export class TinkerService extends EventEmitter {
             error: 'Execution timeout',
             executionTime: Date.now() - startTime,
             outputFormat: this.detectOutputFormat(output),
-            sqlQueries: []
+            sqlQueries: [],
+            httpRequests: []
           })
         }
       }, this.TIMEOUT_MS)

@@ -202,9 +202,12 @@ ipcMain.handle('tinker:start', async (_event, projectPath: string) => {
   return sessionId
 })
 
-ipcMain.handle('tinker:execute', async (_event, sessionId: string, code: string) => {
-  return await tinkerService.execute(sessionId, code)
-})
+ipcMain.handle(
+  'tinker:execute',
+  async (_event, sessionId: string, code: string, options?: { interceptHttp?: boolean }) => {
+    return await tinkerService.execute(sessionId, code, options)
+  }
+)
 
 ipcMain.handle('tinker:stop', async (_event, sessionId: string) => {
   await tinkerService.stopSession(sessionId)

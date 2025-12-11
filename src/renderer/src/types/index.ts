@@ -27,6 +27,8 @@ export interface ExecutionResult {
   error?: string
   executionTime: number
   outputFormat: OutputFormat
+  sqlQueries?: Array<{ query: string; bindings: unknown[]; time: number }>
+  httpRequests?: HttpRequest[]
 }
 
 export interface ClassInfo {
@@ -72,6 +74,20 @@ export interface Snippet {
   code: string
   tags: string[]
   createdAt: string
+}
+
+export interface HttpRequest {
+  id: string
+  timestamp: string
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
+  url: string
+  requestHeaders: Record<string, string>
+  requestBody: string | null
+  statusCode: number | null
+  responseHeaders: Record<string, string>
+  responseBody: string | null
+  duration: number | null
+  error: string | null
 }
 
 export interface ElectronAPI {

@@ -30,7 +30,7 @@ export interface ElectronAPI {
 
   // Tinker Execution
   startSession: (projectPath: string) => Promise<string>
-  executeCode: (sessionId: string, code: string) => Promise<ExecutionResult>
+  executeCode: (sessionId: string, code: string, options?: { interceptHttp?: boolean }) => Promise<ExecutionResult>
   stopSession: (sessionId: string) => Promise<void>
 
   // Autocomplete
@@ -103,6 +103,8 @@ export interface ExecutionResult {
   error?: string
   executionTime: number
   outputFormat: OutputFormat
+  sqlQueries?: Array<{ query: string; bindings: unknown[]; time: number }>
+  httpRequests?: HttpRequest[]
 }
 
 export interface ClassInfo {
@@ -164,6 +166,20 @@ export interface PailLogEntry {
   raw: string
 }
 
+export interface HttpRequest {
+  id: string
+  timestamp: string
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
+  url: string
+  requestHeaders: Record<string, string>
+  requestBody: string | null
+  statusCode: number | null
+  responseHeaders: Record<string, string>
+  responseBody: string | null
+  duration: number | null
+  error: string | null
+}
+
 // Expose the API to the renderer process
 const electronAPI: ElectronAPI = {
   // Dialog
@@ -179,7 +195,7 @@ const electronAPI: ElectronAPI = {
 
   // Tinker Execution
   startSession: (projectPath) => ipcRenderer.invoke('tinker:start', projectPath),
-  executeCode: (sessionId, code) => ipcRenderer.invoke('tinker:execute', sessionId, code),
+  executeCode: (sessionId, code, options) => ipcRenderer.invoke('tinker:execute', sessionId, code, options),
   stopSession: (sessionId) => ipcRenderer.invoke('tinker:stop', sessionId),
 
   // Autocomplete
