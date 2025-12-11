@@ -17,7 +17,7 @@ export interface HttpRequest {
 
 export const useHttpStore = defineStore('http', () => {
   const requests = ref<HttpRequest[]>([])
-  const isEnabled = ref(false)
+  const isEnabled = ref(true)
   const showPanel = ref(false)
   const clearOnRun = ref(true)
 

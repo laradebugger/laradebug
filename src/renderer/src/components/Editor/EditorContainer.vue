@@ -269,8 +269,10 @@ function handleClear() {
   if (activeTab.value) {
     clearOutput(activeTab.value.id)
   }
-  // Also clear HTTP requests
+  // Also clear all panel data
   httpStore.clearRequests()
+  rayStore.clearEvents()
+  pailStore.clearLogs()
 }
 
 function handleToggleSql() {
@@ -334,14 +336,14 @@ defineExpose({
 
 <template>
   <div class="flex flex-col h-full overflow-hidden bg-zinc-950">
-    <!-- Tab Bar -->
-    <TabBar
+    <!-- Tab Bar (hidden) -->
+    <!-- <TabBar
       :tabs="projectTabs"
       :active-tab-id="tabStore.activeTabId"
       @select="handleSelectTab"
       @close="handleCloseTab"
       @new="handleNewTab"
-    />
+    /> -->
 
     <!-- Toolbar -->
     <div class="flex items-center justify-between px-3 py-2 bg-zinc-950 border-b border-zinc-800">
