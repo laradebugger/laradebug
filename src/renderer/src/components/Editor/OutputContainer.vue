@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import OutputPanel from './OutputPanel.vue'
 import HttpPanel from './HttpPanel.vue'
 import { useHttpStore } from '../../stores/httpStore'
+import { usePanelModeStore } from '../../stores/panelModeStore'
 import type { OutputFormat } from '../../types'
 
 const props = defineProps<{
@@ -18,6 +19,7 @@ const emit = defineEmits<{
 }>()
 
 const httpStore = useHttpStore()
+const panelModeStore = usePanelModeStore()
 
 // Vertical split height for HTTP panel (percentage of container)
 const httpPanelHeight = ref(50)
@@ -26,8 +28,12 @@ const containerRef = ref<HTMLDivElement | null>(null)
 
 const MIN_PANEL_HEIGHT = 20 // minimum percentage
 
-// Only show HTTP panel when enabled AND has requests
-const showHttpPanel = computed(() => httpStore.showPanel && httpStore.requestCount > 0)
+// Show HTTP panel: in Static mode always show, in Dynamic mode only when has requests
+const showHttpPanel = computed(() => {
+  if (panelModeStore.isStatic) return true
+  // In dynamic mode, only show if there are HTTP requests
+  return httpStore.requestCount > 0
+})
 
 // Compute heights based on whether HTTP panel is visible
 const outputHeight = computed(() => {

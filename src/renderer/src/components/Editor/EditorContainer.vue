@@ -9,18 +9,20 @@ import OutputContainer from './OutputContainer.vue'
 import SQLPanel from './SQLPanel.vue'
 import RayPanel from './RayPanel.vue'
 import PailPanel from './PailPanel.vue'
-import { Play, Trash2, Code, Antenna, ScrollText, Globe } from 'lucide-vue-next'
+import { Play, Trash2, Code, Antenna, ScrollText, Globe, Zap, LayoutGrid } from 'lucide-vue-next'
 import { useRayStore } from '../../stores/rayStore'
 import { useRay } from '../../composables/useRay'
 import { usePailStore } from '../../stores/pailStore'
 import { usePail } from '../../composables/usePail'
 import { useHttpStore } from '../../stores/httpStore'
+import { usePanelModeStore } from '../../stores/panelModeStore'
 
 const projectStore = useProjectStore()
 const tabStore = useTabStore()
 const rayStore = useRayStore()
 const pailStore = usePailStore()
 const httpStore = useHttpStore()
+const panelModeStore = usePanelModeStore()
 const { toggleServer } = useRay()
 const { toggle: togglePail } = usePail(() => projectPath.value)
 
@@ -59,11 +61,43 @@ const containerRef = ref<HTMLDivElement | null>(null)
 
 const MIN_PANEL_WIDTH = 10 // minimum percentage
 
+// Computed panel visibility (respects Static/Dynamic mode)
+// Dynamic: only show panels when they have data
+// Static: always show all panels
+const showSql = computed(() => {
+  if (panelModeStore.isStatic) return true
+  // In dynamic mode, only show if there are SQL queries
+  return (activeTab.value?.sqlQueries?.length ?? 0) > 0
+})
+
+const showRay = computed(() => {
+  if (panelModeStore.isStatic) return true
+  // In dynamic mode, only show if there are Ray events
+  return rayStore.eventCount > 0
+})
+
+const showPail = computed(() => {
+  if (panelModeStore.isStatic) return true
+  // In dynamic mode, only show if there are Pail logs
+  return pailStore.logCount > 0
+})
+
+// Check if there's any data to clear
+const hasDataToClear = computed(() => {
+  return !!(
+    activeTab.value?.output ||
+    (activeTab.value?.sqlQueries?.length ?? 0) > 0 ||
+    rayStore.eventCount > 0 ||
+    pailStore.logCount > 0 ||
+    httpStore.requestCount > 0
+  )
+})
+
 // Compute output width (remaining space after other panels)
 const outputWidth = computed(() => {
-  const sqlWidth = activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0
-  const rayWidth = rayStore.showPanel ? rayPanelWidth.value : 0
-  const pailWidth = pailStore.showPanel ? pailPanelWidth.value : 0
+  const sqlWidth = showSql.value ? sqlPanelWidth.value : 0
+  const rayWidth = showRay.value ? rayPanelWidth.value : 0
+  const pailWidth = showPail.value ? pailPanelWidth.value : 0
   return 100 - codeWidth.value - sqlWidth - rayWidth - pailWidth
 })
 
@@ -81,9 +115,9 @@ function onResize(e: MouseEvent) {
   const newPosition = ((e.clientX - rect.left) / rect.width) * 100
   // Ensure code panel stays within bounds and leaves room for output
   const maxCodeWidth = 100 - MIN_PANEL_WIDTH -
-    (activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0) -
-    (rayStore.showPanel ? rayPanelWidth.value : 0) -
-    (pailStore.showPanel ? pailPanelWidth.value : 0)
+    (showSql.value ? sqlPanelWidth.value : 0) -
+    (showRay.value ? rayPanelWidth.value : 0) -
+    (showPail.value ? pailPanelWidth.value : 0)
   codeWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxCodeWidth, newPosition))
 }
 
@@ -105,8 +139,8 @@ function onResizeSql(e: MouseEvent) {
 
   const rect = containerRef.value.getBoundingClientRect()
   // Calculate percentage from right edge (accounting for Ray and Pail panels)
-  const rayWidth = rayStore.showPanel ? rayPanelWidth.value : 0
-  const pailWidth = pailStore.showPanel ? pailPanelWidth.value : 0
+  const rayWidth = showRay.value ? rayPanelWidth.value : 0
+  const pailWidth = showPail.value ? pailPanelWidth.value : 0
   const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
   const newWidth = posFromRight - rayWidth - pailWidth
   // Ensure SQL panel stays within bounds
@@ -132,11 +166,11 @@ function onResizeRay(e: MouseEvent) {
 
   const rect = containerRef.value.getBoundingClientRect()
   // Calculate percentage from right edge (accounting for Pail panel)
-  const pailWidth = pailStore.showPanel ? pailPanelWidth.value : 0
+  const pailWidth = showPail.value ? pailPanelWidth.value : 0
   const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
   const newWidth = posFromRight - pailWidth
   // Ensure Ray panel stays within bounds
-  const sqlWidth = activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0
+  const sqlWidth = showSql.value ? sqlPanelWidth.value : 0
   const maxRayWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth - pailWidth
   rayPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxRayWidth, newWidth))
 }
@@ -161,8 +195,8 @@ function onResizePail(e: MouseEvent) {
   // Calculate percentage from right edge
   const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
   // Ensure Pail panel stays within bounds
-  const sqlWidth = activeTab.value?.showSqlPanel ? sqlPanelWidth.value : 0
-  const rayWidth = rayStore.showPanel ? rayPanelWidth.value : 0
+  const sqlWidth = showSql.value ? sqlPanelWidth.value : 0
+  const rayWidth = showRay.value ? rayPanelWidth.value : 0
   const maxPailWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth - rayWidth
   pailPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxPailWidth, posFromRight))
 }
@@ -235,6 +269,8 @@ function handleClear() {
   if (activeTab.value) {
     clearOutput(activeTab.value.id)
   }
+  // Also clear HTTP requests
+  httpStore.clearRequests()
 }
 
 function handleToggleSql() {
@@ -309,7 +345,8 @@ defineExpose({
 
     <!-- Toolbar -->
     <div class="flex items-center justify-between px-3 py-2 bg-zinc-950 border-b border-zinc-800">
-      <div class="flex items-center gap-2">
+      <!-- Left: Environment Badge -->
+      <div class="flex items-center">
         <div
           class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide"
           :class="isProduction
@@ -324,11 +361,40 @@ defineExpose({
           {{ envLabel }}
         </div>
       </div>
+
+      <!-- Center: Panel Mode Toggle -->
+      <div class="flex items-center rounded-md border border-black overflow-hidden">
+        <button
+          class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold transition-colors"
+          :class="panelModeStore.isDynamic
+            ? 'bg-amber-400/20 text-amber-400'
+            : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'"
+          @click="panelModeStore.setMode('dynamic')"
+          title="Dynamic: Panels open when data arrives"
+        >
+          <Zap class="w-3.5 h-3.5" />
+          Dynamic
+        </button>
+        <div class="w-px h-5 bg-black"></div>
+        <button
+          class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold transition-colors"
+          :class="panelModeStore.isStatic
+            ? 'bg-amber-400/20 text-amber-400'
+            : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'"
+          @click="panelModeStore.setMode('static')"
+          title="Static: All panels always visible"
+        >
+          <LayoutGrid class="w-3.5 h-3.5" />
+          Static
+        </button>
+      </div>
+
+      <!-- Right: Clear and Run buttons -->
       <div class="flex gap-2 flex-shrink-0">
         <button
           class="btn btn-ghost text-sm"
           @click="handleClear"
-          :disabled="!activeTab?.output"
+          :disabled="!hasDataToClear"
         >
           <Trash2 class="w-3.5 h-3.5" />
           Clear
@@ -451,7 +517,7 @@ defineExpose({
 
       <!-- SQL Panel (slides in from right) -->
       <Transition name="slide">
-        <template v-if="activeTab.showSqlPanel">
+        <template v-if="showSql">
           <!-- SQL Panel Resize Handle -->
           <div
             class="w-1 bg-zinc-800 hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
@@ -463,7 +529,7 @@ defineExpose({
       </Transition>
       <Transition name="slide">
         <div
-          v-if="activeTab.showSqlPanel"
+          v-if="showSql"
           class="h-full overflow-hidden flex-shrink-0"
           :style="{ width: `${sqlPanelWidth}%` }"
         >
@@ -476,7 +542,7 @@ defineExpose({
 
       <!-- Ray Panel (slides in from right) -->
       <Transition name="slide">
-        <template v-if="rayStore.showPanel">
+        <template v-if="showRay">
           <!-- Ray Panel Resize Handle -->
           <div
             class="w-1 bg-zinc-800 hover:bg-emerald-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
@@ -488,7 +554,7 @@ defineExpose({
       </Transition>
       <Transition name="slide">
         <div
-          v-if="rayStore.showPanel"
+          v-if="showRay"
           class="h-full overflow-hidden flex-shrink-0"
           :style="{ width: `${rayPanelWidth}%` }"
         >
@@ -498,7 +564,7 @@ defineExpose({
 
       <!-- Pail Panel (slides in from right) -->
       <Transition name="slide">
-        <template v-if="pailStore.showPanel">
+        <template v-if="showPail">
           <!-- Pail Panel Resize Handle -->
           <div
             class="w-1 bg-zinc-800 hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
@@ -510,7 +576,7 @@ defineExpose({
       </Transition>
       <Transition name="slide">
         <div
-          v-if="pailStore.showPanel"
+          v-if="showPail"
           class="h-full overflow-hidden flex-shrink-0"
           :style="{ width: `${pailPanelWidth}%` }"
         >
