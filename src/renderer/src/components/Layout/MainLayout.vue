@@ -4,7 +4,7 @@ import { useProjectStore } from '../../stores/projectStore'
 import ProjectList from '../Sidebar/ProjectList.vue'
 import SnippetsList from '../Sidebar/SnippetsList.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
-import { PanelLeftClose, PanelLeft } from 'lucide-vue-next'
+import { PanelLeftClose, PanelLeft, FolderCode, CodeXml } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 
@@ -46,18 +46,32 @@ function toggleSidebar(): void {
         <div class="flex border-b border-zinc-800">
           <div v-if="!sidebarCollapsed" class="flex flex-1">
             <button
-              class="flex-1 px-3 py-2.5 bg-transparent border-none text-zinc-500 text-xs font-medium cursor-pointer transition-all duration-150 hover:text-zinc-100 hover:bg-zinc-800"
-              :class="activeTab === 'projects' ? 'text-amber-400 border-b-2 border-amber-400' : ''"
+              class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium cursor-pointer transition-all duration-150 relative"
+              :class="activeTab === 'projects'
+                ? 'text-amber-400 bg-zinc-950'
+                : 'text-zinc-500 hover:text-zinc-100 hover:bg-zinc-800/30'"
               @click="activeTab = 'projects'"
             >
+              <FolderCode class="w-3.5 h-3.5" />
               Projects
+              <span
+                v-if="activeTab === 'projects'"
+                class="absolute bottom-0 left-2 right-2 h-0.5 bg-amber-400 rounded-full"
+              />
             </button>
             <button
-              class="flex-1 px-3 py-2.5 bg-transparent border-none text-zinc-500 text-xs font-medium cursor-pointer transition-all duration-150 hover:text-zinc-100 hover:bg-zinc-800"
-              :class="activeTab === 'snippets' ? 'text-amber-400 border-b-2 border-amber-400' : ''"
+              class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium cursor-pointer transition-all duration-150 relative"
+              :class="activeTab === 'snippets'
+                ? 'text-amber-400 bg-zinc-950'
+                : 'text-zinc-500 hover:text-zinc-100 hover:bg-zinc-800/30'"
               @click="activeTab = 'snippets'"
             >
+              <CodeXml class="w-3.5 h-3.5" />
               Snippets
+              <span
+                v-if="activeTab === 'snippets'"
+                class="absolute bottom-0 left-2 right-2 h-0.5 bg-amber-400 rounded-full"
+              />
             </button>
           </div>
           <button

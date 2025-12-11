@@ -2,6 +2,8 @@
 import { ref, computed } from 'vue'
 import { useSnippets } from '../../composables/useSnippets'
 import type { Snippet } from '../../types'
+import { Plus, Code, Trash2 } from 'lucide-vue-next'
+import SnippetModal from './SnippetModal.vue'
 
 const emit = defineEmits<{
   (e: 'insert', code: string): void
@@ -21,13 +23,8 @@ const {
   loadSnippets
 } = useSnippets()
 
-const showNewForm = ref(false)
-const newTitle = ref('')
-const newCode = ref('')
-const newTags = ref('')
-const editingId = ref<number | null>(null)
-const editTitle = ref('')
-const editTags = ref('')
+const showModal = ref(false)
+const editingSnippet = ref<Snippet | null>(null)
 
 const hasFilters = computed(() => searchQuery.value.trim() || selectedTag.value)
 
@@ -48,32 +45,25 @@ function handleInsert(snippet: Snippet): void {
   emit('insert', snippet.code)
 }
 
-async function handleSave(): Promise<void> {
-  if (!newTitle.value.trim() || !newCode.value.trim()) return
-
-  const tagsArray = newTags.value
-    .split(',')
-    .map(t => t.trim())
-    .filter(t => t.length > 0)
-
-  await saveSnippet({
-    title: newTitle.value.trim(),
-    code: newCode.value,
-    tags: tagsArray
-  })
-
-  // Reset form
-  showNewForm.value = false
-  newTitle.value = ''
-  newCode.value = ''
-  newTags.value = ''
+function openNewModal(): void {
+  editingSnippet.value = null
+  showModal.value = true
 }
 
-function handleCancelNew(): void {
-  showNewForm.value = false
-  newTitle.value = ''
-  newCode.value = ''
-  newTags.value = ''
+function closeModal(): void {
+  showModal.value = false
+  editingSnippet.value = null
+}
+
+async function handleSave(data: { title: string; code: string; tags: string[] }): Promise<void> {
+  // Ensure plain data for IPC serialization
+  const plainData = {
+    title: data.title,
+    code: data.code,
+    tags: Array.isArray(data.tags) ? [...data.tags] : []
+  }
+  await saveSnippet(plainData)
+  closeModal()
 }
 
 async function handleDelete(id: number): Promise<void> {
@@ -82,360 +72,179 @@ async function handleDelete(id: number): Promise<void> {
   }
 }
 
-function startEditing(snippet: Snippet): void {
-  editingId.value = snippet.id
-  editTitle.value = snippet.title
-  editTags.value = snippet.tags.join(', ')
-}
-
-function cancelEditing(): void {
-  editingId.value = null
-  editTitle.value = ''
-  editTags.value = ''
-}
-
 function formatDate(dateStr: string): string {
   const date = new Date(dateStr)
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
+
+// Get first line of code for preview
+function getFirstLine(code: string): string {
+  const firstLine = code.split('\n')[0].trim()
+  return firstLine.length > 50 ? firstLine.slice(0, 50) + '...' : firstLine
+}
+
+// Simple syntax highlighting for PHP code preview
+function highlightCode(code: string): string {
+  // Use placeholders to avoid replacing parts of our own HTML
+  const tokens: { type: string; value: string }[] = []
+  let remaining = code
+
+  // Tokenize the code first
+  const patterns: [RegExp, string][] = [
+    [/^(\$[a-zA-Z_]\w*)/, 'variable'],
+    [/^('[^']*')/, 'string'],
+    [/^("[^"]*")/, 'string'],
+    [/^(->|::)/, 'operator'],
+    [/^\b(new|return|if|else|foreach|for|while|class|function|public|private|protected|static|use|namespace|extends|implements|true|false|null)\b/, 'keyword'],
+    [/^([A-Z][a-zA-Z0-9_]*)/, 'class'],
+    [/^(\d+)/, 'number'],
+    [/^([a-z_][a-zA-Z0-9_]*)/, 'identifier'],
+    [/^(\s+)/, 'whitespace'],
+    [/^(.)/, 'other']
+  ]
+
+  while (remaining.length > 0) {
+    let matched = false
+    for (const [pattern, type] of patterns) {
+      const match = remaining.match(pattern)
+      if (match) {
+        tokens.push({ type, value: match[1] })
+        remaining = remaining.slice(match[1].length)
+        matched = true
+        break
+      }
+    }
+    if (!matched) {
+      tokens.push({ type: 'other', value: remaining[0] })
+      remaining = remaining.slice(1)
+    }
+  }
+
+  // Now render with colors
+  const colorMap: Record<string, string> = {
+    variable: 'text-red-400',
+    string: 'text-green-400',
+    keyword: 'text-purple-400',
+    class: 'text-cyan-400',
+    number: 'text-amber-400',
+    operator: 'text-zinc-500'
+  }
+
+  return tokens.map(token => {
+    const escaped = token.value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+
+    const colorClass = colorMap[token.type]
+    if (colorClass) {
+      return `<span class="${colorClass}">${escaped}</span>`
+    }
+    return escaped
+  }).join('')
+}
 </script>
 
 <template>
-  <div class="snippets-list">
-    <div class="snippets-header">
-      <h3>Snippets</h3>
-      <button class="btn-icon" @click="showNewForm = !showNewForm" title="New snippet">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M14 7H9V2H7v5H2v2h5v5h2V9h5z"/>
-        </svg>
-      </button>
-    </div>
-
+  <div class="flex flex-col h-full overflow-hidden">
     <!-- Search -->
-    <div class="search-box">
+    <div class="px-3 py-2">
       <input
         type="text"
         placeholder="Search snippets..."
         :value="searchQuery"
         @input="handleSearch"
+        class="w-full px-2.5 py-1.5 text-xs bg-zinc-950 border border-zinc-700 rounded text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-amber-400"
       />
     </div>
 
     <!-- Tag filter -->
-    <div v-if="tags.length > 0" class="tag-filter">
+    <div v-if="tags.length > 0" class="flex flex-wrap gap-1 px-3 pb-2">
       <button
         v-for="tag in tags"
         :key="tag"
-        class="tag"
-        :class="{ active: selectedTag === tag }"
+        class="px-2 py-0.5 text-[10px] rounded-full transition-colors"
+        :class="selectedTag === tag
+          ? 'bg-amber-400 text-zinc-900'
+          : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'"
         @click="handleTagClick(tag)"
       >
         {{ tag }}
       </button>
-      <button v-if="hasFilters" class="clear-filters" @click="clearFilters">
+      <button
+        v-if="hasFilters"
+        class="px-2 py-0.5 text-[10px] rounded-full border border-zinc-700 text-zinc-500 hover:border-zinc-500 transition-colors"
+        @click="clearFilters"
+      >
         Clear
       </button>
     </div>
 
-    <!-- New snippet form -->
-    <div v-if="showNewForm" class="new-snippet-form">
-      <input
-        v-model="newTitle"
-        type="text"
-        placeholder="Title"
-        class="form-input"
-      />
-      <textarea
-        v-model="newCode"
-        placeholder="Code..."
-        class="form-textarea"
-        rows="4"
-      ></textarea>
-      <input
-        v-model="newTags"
-        type="text"
-        placeholder="Tags (comma separated)"
-        class="form-input"
-      />
-      <div class="form-actions">
-        <button class="btn btn-sm btn-secondary" @click="handleCancelNew">Cancel</button>
-        <button class="btn btn-sm btn-primary" @click="handleSave">Save</button>
-      </div>
-    </div>
-
     <!-- Snippets list -->
-    <div v-if="isLoading" class="loading">Loading...</div>
-    <div v-else-if="filteredSnippets.length === 0" class="empty">
-      {{ hasFilters ? 'No matching snippets' : 'No snippets yet' }}
+    <div v-if="isLoading" class="p-6 text-center text-zinc-500 text-sm">
+      Loading...
     </div>
-    <div v-else class="snippets">
-      <div
+    <div v-else-if="filteredSnippets.length === 0" class="flex-1 flex flex-col items-center justify-center p-6 text-center text-zinc-500">
+      <p class="text-sm mb-3">{{ hasFilters ? 'No matching snippets' : 'No snippets yet' }}</p>
+      <button
+        v-if="!hasFilters"
+        class="px-3 py-1.5 text-xs rounded bg-amber-400 text-zinc-900 hover:bg-amber-300 transition-colors"
+        @click="openNewModal"
+      >
+        Create Snippet
+      </button>
+    </div>
+    <ul v-else class="flex-1 overflow-y-auto p-2">
+      <li
         v-for="snippet in filteredSnippets"
         :key="snippet.id"
-        class="snippet-item"
+        class="group py-2 border-b border-zinc-800 hover:bg-zinc-800/50 transition-colors cursor-pointer px-1 -mx-1 rounded"
+        @click="handleInsert(snippet)"
       >
-        <div class="snippet-header">
-          <span class="snippet-title">{{ snippet.title }}</span>
-          <span class="snippet-date">{{ formatDate(snippet.createdAt) }}</span>
+        <div class="flex justify-between items-center gap-2">
+          <span class="text-[12px] font-medium text-zinc-200 truncate">{{ snippet.title }}</span>
+          <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <button
+              class="w-5 h-5 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200 transition-colors"
+              @click.stop="handleInsert(snippet)"
+              title="Insert into editor"
+            >
+              <Code class="w-3 h-3" />
+            </button>
+            <button
+              class="w-5 h-5 flex items-center justify-center rounded text-zinc-400 hover:bg-red-500/20 hover:text-red-400 transition-colors"
+              @click.stop="handleDelete(snippet.id)"
+              title="Delete"
+            >
+              <Trash2 class="w-3 h-3" />
+            </button>
+          </div>
         </div>
-        <pre class="snippet-code">{{ snippet.code.slice(0, 100) }}{{ snippet.code.length > 100 ? '...' : '' }}</pre>
-        <div v-if="snippet.tags.length > 0" class="snippet-tags">
-          <span v-for="tag in snippet.tags" :key="tag" class="tag small">{{ tag }}</span>
-        </div>
-        <div class="snippet-actions">
-          <button class="btn-icon" @click="handleInsert(snippet)" title="Insert into editor">
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M4 8.5v-1h8v1H4zM4 5.5v-1h8v1H4zM4 11.5v-1h8v1H4z"/>
-            </svg>
-          </button>
-          <button class="btn-icon danger" @click="handleDelete(snippet.id)" title="Delete">
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
-              <path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/>
-            </svg>
-          </button>
-        </div>
-      </div>
+        <code
+          class="block text-[11px] font-mono text-zinc-500 truncate mt-0.5"
+          v-html="highlightCode(getFirstLine(snippet.code))"
+        />
+      </li>
+    </ul>
+
+    <!-- Add button -->
+    <div class="p-2 border-t border-zinc-800">
+      <button
+        class="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
+        @click="openNewModal"
+      >
+        <Plus class="w-3.5 h-3.5" />
+        New Snippet
+      </button>
     </div>
+
+    <!-- Modal -->
+    <SnippetModal
+      :show="showModal"
+      :snippet="editingSnippet ?? undefined"
+      @close="closeModal"
+      @save="handleSave"
+    />
   </div>
 </template>
 
-<style scoped>
-.snippets-list {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-}
-
-.snippets-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.snippets-header h3 {
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  margin: 0;
-}
-
-.search-box {
-  padding: 8px 12px;
-}
-
-.search-box input {
-  width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-size: 12px;
-}
-
-.search-box input:focus {
-  outline: none;
-  border-color: var(--accent-color);
-}
-
-.tag-filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 0 12px 8px;
-}
-
-.tag {
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  font-size: 11px;
-  border: none;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.tag:hover {
-  background: var(--border-color);
-}
-
-.tag.active {
-  background: var(--accent-color);
-  color: white;
-}
-
-.tag.small {
-  padding: 1px 6px;
-  font-size: 10px;
-}
-
-.clear-filters {
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 11px;
-  border: 1px solid var(--border-color);
-  cursor: pointer;
-}
-
-.clear-filters:hover {
-  border-color: var(--text-secondary);
-}
-
-.new-snippet-form {
-  padding: 12px;
-  border-bottom: 1px solid var(--border-color);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.form-input {
-  width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-size: 12px;
-}
-
-.form-input:focus {
-  outline: none;
-  border-color: var(--accent-color);
-}
-
-.form-textarea {
-  width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-size: 12px;
-  font-family: 'SF Mono', 'Fira Code', monospace;
-  resize: vertical;
-}
-
-.form-textarea:focus {
-  outline: none;
-  border-color: var(--accent-color);
-}
-
-.form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.btn-sm {
-  padding: 4px 12px;
-  font-size: 12px;
-}
-
-.snippets {
-  flex: 1;
-  overflow-y: auto;
-  padding: 8px 0;
-}
-
-.snippet-item {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border-color);
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.snippet-item:hover {
-  background: var(--bg-tertiary);
-}
-
-.snippet-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 4px;
-}
-
-.snippet-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
-}
-
-.snippet-date {
-  font-size: 10px;
-  color: var(--text-tertiary);
-}
-
-.snippet-code {
-  font-size: 11px;
-  font-family: 'SF Mono', 'Fira Code', monospace;
-  color: var(--text-secondary);
-  background: var(--bg-primary);
-  padding: 6px 8px;
-  border-radius: 4px;
-  margin: 4px 0;
-  overflow: hidden;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-.snippet-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 6px;
-}
-
-.snippet-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-top: 6px;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-
-.snippet-item:hover .snippet-actions {
-  opacity: 1;
-}
-
-.btn-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.btn-icon:hover {
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
-}
-
-.btn-icon.danger:hover {
-  background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
-}
-
-.loading, .empty {
-  padding: 24px;
-  text-align: center;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-</style>
