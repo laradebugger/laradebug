@@ -25,12 +25,12 @@ function handleBackdropClick(e: MouseEvent) {
         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
         @click="handleBackdropClick"
       >
-        <div class="bg-zinc-900 border border-zinc-700 rounded-lg shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+        <div class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
           <!-- Header -->
-          <div class="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
-            <h2 class="text-sm font-semibold text-zinc-200">{{ title }}</h2>
+          <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
+            <h2 class="text-sm font-semibold theme-text-primary">{{ title }}</h2>
             <button
-              class="w-7 h-7 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
+              class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
               @click="emit('close')"
             >
               <X class="w-4 h-4" />
@@ -43,7 +43,7 @@ function handleBackdropClick(e: MouseEvent) {
           </div>
 
           <!-- Footer -->
-          <div v-if="$slots.footer" class="px-4 py-3 border-t border-zinc-800 bg-zinc-900/50">
+          <div v-if="$slots.footer" class="px-4 py-3 border-t theme-border theme-bg-secondary">
             <slot name="footer" />
           </div>
         </div>

@@ -1,0 +1,57 @@
+/**
+ * Theme type definitions
+ */
+
+export type ThemeMode = 'dark' | 'light'
+
+export interface MonacoTokenRule {
+  token: string
+  foreground?: string
+  fontStyle?: string
+}
+
+export interface MonacoTheme {
+  base: 'vs' | 'vs-dark'
+  inherit: boolean
+  rules: MonacoTokenRule[]
+  colors: Record<string, string>
+}
+
+export interface AppThemeColors {
+  // Backgrounds
+  bgPrimary: string
+  bgSecondary: string
+  bgTertiary: string
+  bgHover: string
+  bgActive: string
+
+  // Text
+  textPrimary: string
+  textSecondary: string
+  textMuted: string
+
+  // Borders
+  border: string
+  borderHover: string
+
+  // Accent
+  accent: string
+  accentHover: string
+  accentText: string
+
+  // Status
+  success: string
+  error: string
+  warning: string
+
+  // Scrollbar
+  scrollbarTrack: string
+  scrollbarThumb: string
+  scrollbarThumbHover: string
+}
+
+export interface AppTheme {
+  mode: ThemeMode
+  colors: AppThemeColors
+  monaco: MonacoTheme
+}

@@ -154,7 +154,7 @@ function highlightCode(code: string): string {
         placeholder="Search snippets..."
         :value="searchQuery"
         @input="handleSearch"
-        class="w-full px-2.5 py-1.5 text-xs bg-zinc-950 border border-zinc-700 rounded text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+        class="w-full px-2.5 py-1.5 text-xs theme-bg-primary border theme-border rounded theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-[var(--accent-color)]"
       />
     </div>
 
@@ -165,15 +165,16 @@ function highlightCode(code: string): string {
         :key="tag"
         class="px-2 py-0.5 text-[10px] rounded-full transition-colors"
         :class="selectedTag === tag
-          ? 'bg-amber-400 text-zinc-900'
-          : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'"
+          ? 'theme-accent-bg'
+          : 'theme-bg-tertiary theme-text-secondary hover:theme-bg-hover'"
+        :style="selectedTag === tag ? { color: 'var(--accent-text)' } : {}"
         @click="handleTagClick(tag)"
       >
         {{ tag }}
       </button>
       <button
         v-if="hasFilters"
-        class="px-2 py-0.5 text-[10px] rounded-full border border-zinc-700 text-zinc-500 hover:border-zinc-500 transition-colors"
+        class="px-2 py-0.5 text-[10px] rounded-full border theme-border theme-text-muted hover:theme-border-hover transition-colors"
         @click="clearFilters"
       >
         Clear
@@ -181,14 +182,15 @@ function highlightCode(code: string): string {
     </div>
 
     <!-- Snippets list -->
-    <div v-if="isLoading" class="p-6 text-center text-zinc-500 text-sm">
+    <div v-if="isLoading" class="p-6 text-center theme-text-muted text-sm">
       Loading...
     </div>
-    <div v-else-if="filteredSnippets.length === 0" class="flex-1 flex flex-col items-center justify-center p-6 text-center text-zinc-500">
+    <div v-else-if="filteredSnippets.length === 0" class="flex-1 flex flex-col items-center justify-center p-6 text-center theme-text-muted">
       <p class="text-sm mb-3">{{ hasFilters ? 'No matching snippets' : 'No snippets yet' }}</p>
       <button
         v-if="!hasFilters"
-        class="px-3 py-1.5 text-xs rounded bg-amber-400 text-zinc-900 hover:bg-amber-300 transition-colors"
+        class="px-3 py-1.5 text-xs rounded theme-accent-bg transition-colors"
+        style="color: var(--accent-text)"
         @click="openNewModal"
       >
         Create Snippet
@@ -198,21 +200,21 @@ function highlightCode(code: string): string {
       <li
         v-for="snippet in filteredSnippets"
         :key="snippet.id"
-        class="group py-2 border-b border-zinc-800 hover:bg-zinc-800/50 transition-colors cursor-pointer px-1 -mx-1 rounded"
+        class="group py-2 border-b theme-border hover:theme-bg-hover transition-colors cursor-pointer px-1 -mx-1 rounded"
         @click="handleInsert(snippet)"
       >
         <div class="flex justify-between items-center gap-2">
-          <span class="text-[12px] font-medium text-zinc-200 truncate">{{ snippet.title }}</span>
+          <span class="text-[12px] font-medium theme-text-primary truncate">{{ snippet.title }}</span>
           <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
             <button
-              class="w-5 h-5 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200 transition-colors"
+              class="w-5 h-5 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-tertiary hover:theme-text-primary transition-colors"
               @click.stop="handleInsert(snippet)"
               title="Insert into editor"
             >
               <Code class="w-3 h-3" />
             </button>
             <button
-              class="w-5 h-5 flex items-center justify-center rounded text-zinc-400 hover:bg-red-500/20 hover:text-red-400 transition-colors"
+              class="w-5 h-5 flex items-center justify-center rounded theme-text-secondary hover:bg-red-500/20 hover:text-red-400 transition-colors"
               @click.stop="handleDelete(snippet.id)"
               title="Delete"
             >
@@ -221,16 +223,16 @@ function highlightCode(code: string): string {
           </div>
         </div>
         <code
-          class="block text-[11px] font-mono text-zinc-500 truncate mt-0.5"
+          class="block text-[11px] font-mono theme-text-muted truncate mt-0.5"
           v-html="highlightCode(getFirstLine(snippet.code))"
         />
       </li>
     </ul>
 
     <!-- Add button -->
-    <div class="p-2 border-t border-zinc-800">
+    <div class="p-2 border-t theme-border">
       <button
-        class="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
+        class="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
         @click="openNewModal"
       >
         <Plus class="w-3.5 h-3.5" />

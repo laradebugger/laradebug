@@ -5,6 +5,7 @@ import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useAutocomplete } from '../../composables/useAutocomplete'
 import { createPhpCompletionProvider } from './completionProvider'
+import { monacoThemes, getMonacoThemeName } from '../../themes/monaco'
 
 const props = defineProps<{
   modelValue: string
@@ -69,75 +70,23 @@ const editorOptions = computed(() => ({
   }
 }))
 
-// Define custom PHP dark theme
-function defineCustomTheme(monaco: any) {
-  monaco.editor.defineTheme('tinker-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [
-      // Comments - gray/muted italic
-      { token: 'comment.php', foreground: '6b7280', fontStyle: 'italic' },
+// Computed theme name based on settings
+const editorTheme = computed(() =>
+  settingsStore.theme === 'light' ? 'tinker-light' : 'tinker-dark'
+)
 
-      // Variables - pink/coral (like $user, $wasAdded)
-      { token: 'variable.php', foreground: 'f87171' },  // red-400
-
-      // Classes/Types - sky blue (like User, Mail, Foobar)
-      { token: 'type.identifier.php', foreground: '38bdf8' },  // sky-400
-      { token: 'type.php', foreground: '38bdf8' },
-
-      // Default identifiers - light gray
-      { token: 'identifier.php', foreground: 'e4e4e7' },
-
-      // Function calls - orange
-      { token: 'function.php', foreground: 'fb923c' },  // orange-400
-
-      // Keywords - purple (like new, class, function)
-      { token: 'keyword.php', foreground: 'c084fc' },  // purple-400
-
-      // Numbers - amber
-      { token: 'number.php', foreground: 'fbbf24' },  // amber-400
-      { token: 'number.float.php', foreground: 'fbbf24' },
-      { token: 'number.hex.php', foreground: 'fbbf24' },
-      { token: 'number.binary.php', foreground: 'fbbf24' },
-      { token: 'number.octal.php', foreground: 'fbbf24' },
-
-      // Strings - green
-      { token: 'string.php', foreground: '4ade80' },  // green-400
-      { token: 'string.escape.php', foreground: '86efac' },  // green-300
-
-      // Operators - light gray
-      { token: 'operator.php', foreground: 'a1a1aa' },  // zinc-400
-
-      // Delimiters - subtle gray
-      { token: 'delimiter.php', foreground: '71717a' },  // zinc-500
-      { token: 'delimiter.parenthesis.php', foreground: '71717a' },
-    ],
-    colors: {
-      'editor.background': '#18181b',
-      'editor.foreground': '#e4e4e7',
-      'editor.lineHighlightBackground': '#27272a',
-      'editor.selectionBackground': '#3f3f46',
-      'editor.inactiveSelectionBackground': '#3f3f4680',
-      'editorLineNumber.foreground': '#52525b',
-      'editorLineNumber.activeForeground': '#a1a1aa',
-      'editorCursor.foreground': '#fbbf24',
-      'editorWhitespace.foreground': '#3f3f46',
-      'editorIndentGuide.background': '#27272a',
-      'editorIndentGuide.activeBackground': '#3f3f46',
-      'editor.wordHighlightBackground': '#3f3f4680',
-      'editor.wordHighlightStrongBackground': '#52525b80',
-      'editorBracketMatch.background': '#3f3f46',
-      'editorBracketMatch.border': '#fbbf24',
-    }
-  })
+// Define custom PHP themes from imported theme files
+function defineCustomThemes(monaco: any) {
+  monaco.editor.defineTheme('tinker-dark', monacoThemes.dark)
+  monaco.editor.defineTheme('tinker-light', monacoThemes.light)
 }
 
 // Register completion provider BEFORE the editor mounts
 function handleBeforeMount(monaco: any) {
   monacoRef.value = monaco
 
-  // Define custom theme
-  defineCustomTheme(monaco)
+  // Define custom themes (both dark and light)
+  defineCustomThemes(monaco)
 
   // Configure PHP to not require opening tag
   monaco.languages.setLanguageConfiguration('php', {
@@ -359,6 +308,16 @@ watch(
     }
   }
 )
+
+// Update editor theme when theme setting changes
+watch(
+  () => settingsStore.theme,
+  (theme) => {
+    if (monacoRef.value) {
+      monacoRef.value.editor.setTheme(theme === 'light' ? 'tinker-light' : 'tinker-dark')
+    }
+  }
+)
 </script>
 
 <template>
@@ -366,7 +325,7 @@ watch(
     <VueMonacoEditor
       v-model:value="localValue"
       language="php"
-      theme="tinker-dark"
+      :theme="editorTheme"
       :options="editorOptions"
       @beforeMount="handleBeforeMount"
       @mount="handleEditorMount"
@@ -387,11 +346,12 @@ watch(
   padding-top: 0;
 }
 
+/* Theme-aware backgrounds using CSS variables */
 .code-editor :deep(.monaco-editor .margin) {
-  background: #18181b !important;
+  background: var(--bg-secondary) !important;
 }
 
 .code-editor :deep(.monaco-editor .monaco-editor-background) {
-  background: #18181b !important;
+  background: var(--bg-secondary) !important;
 }
 </style>

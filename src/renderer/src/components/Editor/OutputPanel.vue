@@ -511,22 +511,23 @@ const formatLabel = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col h-full bg-zinc-900">
+  <div class="flex flex-col h-full theme-bg-secondary">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 bg-black border-zinc-800">
+    <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
       <div class="flex items-center gap-2">
-        <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Output</span>
+        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Output</span>
         <span
           v-if="formatLabel"
-          class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-zinc-800 text-zinc-400"
+          class="px-1.5 py-0.5 text-[10px] font-medium rounded theme-bg-tertiary theme-text-secondary"
         >{{ formatLabel }}</span>
       </div>
       <div class="flex items-center gap-2">
         <!-- View Toggle -->
         <div v-if="parsedData" class="flex items-center">
           <button
-            class="w-7 h-6 flex items-center justify-center rounded border border-zinc-700 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
-            :class="{ 'bg-amber-400 border-amber-400 text-zinc-900 hover:bg-amber-300 hover:text-zinc-900': showAsTable }"
+            class="w-7 h-6 flex items-center justify-center rounded border theme-border theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+            :class="{ 'theme-accent-bg !border-transparent': showAsTable }"
+            :style="showAsTable ? { color: 'var(--accent-text)' } : {}"
             @click="viewMode = viewMode === 'raw' ? 'auto' : 'raw'"
             title="Toggle view mode"
           >
@@ -536,14 +537,14 @@ const formatLabel = computed(() => {
         </div>
 
         <!-- Executing Indicator -->
-        <span v-if="isExecuting" class="flex items-center gap-1.5 text-xs text-amber-400">
+        <span v-if="isExecuting" class="flex items-center gap-1.5 text-xs theme-accent">
           <Loader2 class="w-3 h-3 animate-spin" />
           Executing...
         </span>
 
         <!-- Copy Button -->
         <button
-          class="w-6 h-6 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors disabled:opacity-30"
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
           @click="copyOutput"
           :disabled="!output"
           title="Copy output"
@@ -565,27 +566,28 @@ const formatLabel = computed(() => {
         <div
           v-for="block in timelineBlocks"
           :key="block.index"
-          class="rounded-lg border border-zinc-800 overflow-hidden bg-zinc-900/50"
+          class="rounded-lg border theme-border overflow-hidden"
+          style="background: var(--bg-secondary)"
         >
           <!-- Expression Header (clickable) -->
           <button
-            class="w-full px-3 py-2 bg-zinc-800/50 border-b border-zinc-700 flex items-center gap-2 hover:bg-zinc-800 transition-colors cursor-pointer text-left"
+            class="w-full px-3 py-2 theme-bg-tertiary border-b theme-border flex items-center gap-2 hover:theme-bg-hover transition-colors cursor-pointer text-left"
             :class="{ 'border-b-0': isBlockCollapsed(block.index) }"
             @click="toggleBlock(block.index)"
           >
             <component
               :is="isBlockCollapsed(block.index) ? ChevronRight : ChevronDown"
-              class="w-3.5 h-3.5 text-zinc-500 flex-shrink-0"
+              class="w-3.5 h-3.5 theme-text-muted flex-shrink-0"
             />
-            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-400/20 text-amber-400 flex-shrink-0">
+            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded theme-accent flex-shrink-0" style="background: color-mix(in srgb, var(--accent-color) 20%, transparent)">
               {{ block.index }}
             </span>
-            <code class="text-xs text-zinc-400 font-mono truncate flex-1">{{ block.expression }}</code>
+            <code class="text-xs theme-text-secondary font-mono truncate flex-1">{{ block.expression }}</code>
           </button>
           <!-- Output Content (collapsible) -->
           <pre
             v-show="!isBlockCollapsed(block.index)"
-            class="p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0 text-zinc-300"
+            class="p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary"
             v-html="highlightBlockOutput(block.output)"
           ></pre>
         </div>
@@ -594,11 +596,11 @@ const formatLabel = computed(() => {
       <pre
         v-else-if="output"
         class="font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0"
-        :class="error ? 'text-red-400' : 'text-zinc-300'"
+        :class="error ? 'text-red-400' : 'theme-text-primary'"
         v-html="highlightedOutput"
       ></pre>
-      <div v-else class="flex items-center justify-center h-full text-zinc-500 text-sm">
-        <span>Press <kbd class="px-1.5 py-0.5 mx-0.5 font-mono text-xs bg-zinc-800 border border-zinc-700 rounded">Cmd</kbd> + <kbd class="px-1.5 py-0.5 mx-0.5 font-mono text-xs bg-zinc-800 border border-zinc-700 rounded">Enter</kbd> to execute</span>
+      <div v-else class="flex items-center justify-center h-full theme-text-muted text-sm">
+        <span>Press <kbd class="px-1.5 py-0.5 mx-0.5 font-mono text-xs theme-bg-tertiary border theme-border rounded">Cmd</kbd> + <kbd class="px-1.5 py-0.5 mx-0.5 font-mono text-xs theme-bg-tertiary border theme-border rounded">Enter</kbd> to execute</span>
       </div>
     </div>
   </div>

@@ -1,48 +1,57 @@
 @import "tailwindcss";
 
 @theme {
-  /* zinc-950 for app/sidebar background */
-  --color-bg-primary: #09090b;
-  /* zinc-900 for code/output panels */
-  --color-bg-secondary: #18181b;
-  --color-bg-tertiary: #09090b;
-  --color-text-primary: #fafafa;
-  --color-text-secondary: #a1a1aa;
-  --color-text-muted: #71717a;
-  --color-border: #27272a;
-  /* amber-400 for accent/buttons */
-  --color-accent: #fbbf24;
-  --color-accent-hover: #f59e0b;
-  --color-success: #22c55e;
-  --color-error: #ef4444;
-  --color-warning: #f59e0b;
-  /* zinc-900 for editor */
-  --color-editor-bg: #18181b;
-  --color-editor-line-number: #52525b;
-  --color-editor-selection: #3f3f46;
+  /* Theme colors - these will be set dynamically by useTheme composable */
+  --color-bg-primary: var(--bg-primary);
+  --color-bg-secondary: var(--bg-secondary);
+  --color-bg-tertiary: var(--bg-tertiary);
+  --color-bg-hover: var(--bg-hover);
+  --color-bg-active: var(--bg-active);
+
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+
+  --color-border: var(--border-color);
+  --color-border-hover: var(--border-hover);
+
+  --color-accent: var(--accent-color);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-text: var(--accent-text);
+
+  --color-success: var(--success-color);
+  --color-error: var(--error-color);
+  --color-warning: var(--warning-color);
 
   --font-family-mono: 'SF Mono', 'Fira Code', 'JetBrains Mono', Menlo, Monaco, monospace;
 }
 
 :root {
-  /* Dark theme colors */
+  /* Default to dark theme - these will be overridden by useTheme composable */
   --bg-primary: #09090b;
   --bg-secondary: #18181b;
-  --bg-tertiary: #09090b;
+  --bg-tertiary: #27272a;
+  --bg-hover: #27272a;
+  --bg-active: #3f3f46;
+
   --text-primary: #fafafa;
   --text-secondary: #a1a1aa;
   --text-muted: #71717a;
+
   --border-color: #27272a;
+  --border-hover: #3f3f46;
+
   --accent-color: #fbbf24;
-  --accent-hover: #f59e0b;
+  --accent-hover: #fcd34d;
+  --accent-text: #18181b;
+
   --success-color: #22c55e;
   --error-color: #ef4444;
   --warning-color: #f59e0b;
 
-  /* Editor colors */
-  --editor-bg: #18181b;
-  --editor-line-number: #52525b;
-  --editor-selection: #3f3f46;
+  --scrollbar-track: #18181b;
+  --scrollbar-thumb: #3f3f46;
+  --scrollbar-thumb-hover: #52525b;
 
   /* Spacing */
   --sidebar-width: 280px;
@@ -65,7 +74,9 @@
 
   body {
     font-family: var(--font-sans);
-    @apply text-sm text-text-primary bg-bg-primary antialiased;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    @apply text-sm antialiased;
   }
 
   /* Scrollbar styling */
@@ -74,15 +85,16 @@
   }
 
   ::-webkit-scrollbar-track {
-    @apply bg-bg-secondary;
+    background: var(--scrollbar-track);
   }
 
   ::-webkit-scrollbar-thumb {
-    @apply bg-border rounded;
+    background: var(--scrollbar-thumb);
+    @apply rounded;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-text-muted;
+    background: var(--scrollbar-thumb-hover);
   }
 
   button {
@@ -98,15 +110,24 @@
   input, textarea {
     font-family: inherit;
     font-size: inherit;
-    @apply text-text-primary bg-bg-secondary border border-border rounded-md px-3 py-2 outline-none transition-colors;
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    @apply rounded-md px-3 py-2 outline-none transition-colors;
   }
 
   input:focus, textarea:focus {
-    @apply border-accent;
+    border-color: var(--accent-color);
   }
 
   input::placeholder, textarea::placeholder {
-    @apply text-text-muted;
+    color: var(--text-muted);
+  }
+
+  /* Selection styling */
+  ::selection {
+    background-color: var(--accent-color);
+    color: var(--accent-text);
   }
 }
 
@@ -116,15 +137,32 @@
   }
 
   .btn-primary {
-    @apply bg-amber-400 text-zinc-900 hover:bg-amber-300 disabled:hover:bg-amber-400;
+    background-color: var(--accent-color);
+    color: var(--accent-text);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
   }
 
   .btn-secondary {
-    @apply bg-zinc-800 text-zinc-300 hover:bg-zinc-700 disabled:hover:bg-zinc-800;
+    background-color: var(--bg-tertiary);
+    color: var(--text-secondary);
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
   }
 
   .btn-ghost {
-    @apply bg-transparent text-amber-400 hover:bg-zinc-800 hover:text-amber-300;
+    background-color: transparent;
+    color: var(--accent-color);
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    color: var(--accent-hover);
   }
 }
 
@@ -135,5 +173,57 @@
 
   .no-drag {
     -webkit-app-region: no-drag;
+  }
+
+  /* Theme-aware background utilities */
+  .theme-bg-primary {
+    background-color: var(--bg-primary);
+  }
+
+  .theme-bg-secondary {
+    background-color: var(--bg-secondary);
+  }
+
+  .theme-bg-tertiary {
+    background-color: var(--bg-tertiary);
+  }
+
+  .theme-bg-hover {
+    background-color: var(--bg-hover);
+  }
+
+  .theme-bg-active {
+    background-color: var(--bg-active);
+  }
+
+  /* Theme-aware text utilities */
+  .theme-text-primary {
+    color: var(--text-primary);
+  }
+
+  .theme-text-secondary {
+    color: var(--text-secondary);
+  }
+
+  .theme-text-muted {
+    color: var(--text-muted);
+  }
+
+  /* Theme-aware border utilities */
+  .theme-border {
+    border-color: var(--border-color);
+  }
+
+  .theme-border-hover {
+    border-color: var(--border-hover);
+  }
+
+  /* Theme-aware accent utilities */
+  .theme-accent {
+    color: var(--accent-color);
+  }
+
+  .theme-accent-bg {
+    background-color: var(--accent-color);
   }
 }

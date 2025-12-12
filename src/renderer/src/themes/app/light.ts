@@ -1,0 +1,38 @@
+/**
+ * App Light Theme
+ */
+import type { AppThemeColors } from '../types'
+import { zinc, amber, status } from '../colors'
+
+export const lightTheme: AppThemeColors = {
+  // Backgrounds
+  bgPrimary: zinc[100],
+  bgSecondary: zinc[50],
+  bgTertiary: '#ffffff',
+  bgHover: zinc[200],
+  bgActive: zinc[300],
+
+  // Text
+  textPrimary: zinc[900],
+  textSecondary: zinc[600],
+  textMuted: zinc[500],
+
+  // Borders
+  border: zinc[300],
+  borderHover: zinc[400],
+
+  // Accent
+  accent: amber[600],
+  accentHover: amber[500],
+  accentText: '#ffffff',
+
+  // Status
+  success: status.success.light,
+  error: status.error.light,
+  warning: status.warning.light,
+
+  // Scrollbar
+  scrollbarTrack: zinc[200],
+  scrollbarThumb: zinc[400],
+  scrollbarThumbHover: zinc[500],
+}

@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useTheme } from '../../composables/useTheme'
 import ProjectList from '../Sidebar/ProjectList.vue'
 import SnippetsList from '../Sidebar/SnippetsList.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
@@ -10,6 +11,7 @@ import { PanelLeftClose, PanelLeft, FolderCode, CodeXml } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
+const { watchTheme } = useTheme()
 
 const hasActiveProject = computed(() => !!projectStore.activeProject)
 
@@ -34,6 +36,9 @@ onMounted(async () => {
   // Load settings on mount
   await settingsStore.loadSettings()
 
+  // Initialize theme watching (applies current theme and watches for changes)
+  watchTheme()
+
   // Listen for menu:showSettings event
   cleanupSettingsListener = window.electronAPI.onMenuShowSettings(() => {
     settingsStore.openModal()
@@ -46,12 +51,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col h-screen overflow-hidden">
+  <div class="flex flex-col h-screen overflow-hidden theme-bg-primary">
     <!-- Title bar drag region -->
-    <div class="h-9 bg-zinc-950 border-b border-zinc-800 flex items-center pl-20 drag-region">
+    <div class="h-9 theme-bg-primary border-b theme-border flex items-center pl-20 drag-region">
       <div class="flex items-center gap-1 text-[13px] no-drag">
-        <span class="font-semibold text-zinc-100">Laradebug</span>
-        <span v-if="projectStore.activeProject" class="text-zinc-500">
+        <span class="font-semibold theme-text-primary">Laradebug</span>
+        <span v-if="projectStore.activeProject" class="theme-text-muted">
           - {{ projectStore.activeProject.name }}
         </span>
       </div>
@@ -60,42 +65,42 @@ onUnmounted(() => {
     <div class="flex flex-1 overflow-hidden">
       <!-- Sidebar -->
       <aside
-        class="bg-zinc-900 border-r border-zinc-800 flex flex-col overflow-hidden transition-all duration-200 no-drag"
+        class="theme-bg-secondary border-r theme-border flex flex-col overflow-hidden transition-all duration-200 no-drag"
         :class="sidebarCollapsed ? 'w-11' : 'w-60'"
       >
-        <div class="flex border-b border-zinc-800">
+        <div class="flex border-b theme-border">
           <div v-if="!sidebarCollapsed" class="flex flex-1">
             <button
               class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium cursor-pointer transition-all duration-150 relative"
               :class="activeTab === 'projects'
-                ? 'text-amber-400 bg-zinc-950'
-                : 'text-zinc-500 hover:text-zinc-100 hover:bg-zinc-800/30'"
+                ? 'theme-accent theme-bg-primary'
+                : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
               @click="activeTab = 'projects'"
             >
               <FolderCode class="w-3.5 h-3.5" />
               Projects
               <span
                 v-if="activeTab === 'projects'"
-                class="absolute bottom-0 left-2 right-2 h-0.5 bg-amber-400 rounded-full"
+                class="absolute bottom-0 left-2 right-2 h-0.5 theme-accent-bg rounded-full"
               />
             </button>
             <button
               class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium cursor-pointer transition-all duration-150 relative"
               :class="activeTab === 'snippets'
-                ? 'text-amber-400 bg-zinc-950'
-                : 'text-zinc-500 hover:text-zinc-100 hover:bg-zinc-800/30'"
+                ? 'theme-accent theme-bg-primary'
+                : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
               @click="activeTab = 'snippets'"
             >
               <CodeXml class="w-3.5 h-3.5" />
               Snippets
               <span
                 v-if="activeTab === 'snippets'"
-                class="absolute bottom-0 left-2 right-2 h-0.5 bg-amber-400 rounded-full"
+                class="absolute bottom-0 left-2 right-2 h-0.5 theme-accent-bg rounded-full"
               />
             </button>
           </div>
           <button
-            class="flex items-center justify-center w-11 bg-transparent border-none text-zinc-500 cursor-pointer transition-all duration-150 hover:text-zinc-100 hover:bg-zinc-800 flex-shrink-0"
+            class="flex items-center justify-center w-11 bg-transparent border-none theme-text-muted cursor-pointer transition-all duration-150 hover:theme-text-primary hover:theme-bg-hover flex-shrink-0"
             :class="sidebarCollapsed ? 'w-full py-2.5' : ''"
             @click="toggleSidebar"
             :title="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
@@ -114,8 +119,8 @@ onUnmounted(() => {
       <main class="flex-1 flex flex-col overflow-hidden no-drag">
         <div v-if="!hasActiveProject" class="flex-1 flex items-center justify-center p-10">
           <div class="text-center max-w-md">
-            <h1 class="text-2xl font-semibold mb-3 text-zinc-100">Welcome to Laradebug</h1>
-            <p class="text-zinc-500 mb-6 leading-relaxed">Select a Laravel project from the sidebar or add a new one to get started.</p>
+            <h1 class="text-2xl font-semibold mb-3 theme-text-primary">Welcome to Laradebug</h1>
+            <p class="theme-text-muted mb-6 leading-relaxed">Select a Laravel project from the sidebar or add a new one to get started.</p>
             <button class="btn btn-primary" @click="projectStore.selectProject()">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M14 7H9V2H7v5H2v2h5v5h2V9h5z"/>
