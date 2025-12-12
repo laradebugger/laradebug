@@ -41,15 +41,15 @@ async function copyLaradumpsCommand() {
         ></div>
 
         <!-- Modal -->
-        <div class="relative w-full max-w-lg m-4 bg-zinc-900 rounded-lg shadow-xl border border-zinc-700">
+        <div class="relative w-full max-w-lg m-4 theme-bg-secondary rounded-lg shadow-xl border theme-border">
           <!-- Header -->
-          <div class="flex items-center justify-between px-4 py-3 border-b border-zinc-700">
+          <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
             <div class="flex items-center gap-2">
               <Terminal class="w-4 h-4 text-amber-400" />
-              <h2 class="text-sm font-semibold text-zinc-200">Ray / LaraDumps Not Installed</h2>
+              <h2 class="text-sm font-semibold theme-text-primary">Ray / LaraDumps Not Installed</h2>
             </div>
             <button
-              class="w-6 h-6 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
+              class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
               @click="rayStore.closeInstallModal"
             >
               <X class="w-4 h-4" />
@@ -58,21 +58,21 @@ async function copyLaradumpsCommand() {
 
           <!-- Content -->
           <div class="p-4 space-y-4">
-            <p class="text-sm text-zinc-400">
+            <p class="text-sm theme-text-secondary">
               To use Ray debugging in this project, install one of the following packages:
             </p>
 
             <!-- Ray Install Command -->
             <div class="space-y-2">
-              <label class="text-xs font-medium text-zinc-500 uppercase tracking-wider">
+              <label class="text-xs font-medium theme-text-muted uppercase tracking-wider">
                 Option 1: Spatie Ray
               </label>
               <div class="flex items-center gap-2">
-                <code class="flex-1 px-3 py-2 bg-zinc-800 rounded font-mono text-sm text-emerald-400 border border-zinc-700">
+                <code class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm text-emerald-400 border theme-border">
                   {{ rayCommand }}
                 </code>
                 <button
-                  class="px-3 py-2 flex items-center gap-1.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700 transition-colors"
+                  class="px-3 py-2 flex items-center gap-1.5 rounded theme-bg-tertiary border theme-border theme-text-secondary hover:theme-text-primary hover:theme-bg-hover transition-colors"
                   @click="copyRayCommand"
                   :title="copiedRay ? 'Copied!' : 'Copy command'"
                 >
@@ -84,15 +84,15 @@ async function copyLaradumpsCommand() {
 
             <!-- Laradumps Install Command -->
             <div class="space-y-2">
-              <label class="text-xs font-medium text-zinc-500 uppercase tracking-wider">
+              <label class="text-xs font-medium theme-text-muted uppercase tracking-wider">
                 Option 2: LaraDumps (Free)
               </label>
               <div class="flex items-center gap-2">
-                <code class="flex-1 px-3 py-2 bg-zinc-800 rounded font-mono text-sm text-emerald-400 border border-zinc-700">
+                <code class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm text-emerald-400 border theme-border">
                   {{ laradumpsCommand }}
                 </code>
                 <button
-                  class="px-3 py-2 flex items-center gap-1.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700 transition-colors"
+                  class="px-3 py-2 flex items-center gap-1.5 rounded theme-bg-tertiary border theme-border theme-text-secondary hover:theme-text-primary hover:theme-bg-hover transition-colors"
                   @click="copyLaradumpsCommand"
                   :title="copiedLaradumps ? 'Copied!' : 'Copy command'"
                 >
@@ -102,15 +102,15 @@ async function copyLaradumpsCommand() {
               </div>
             </div>
 
-            <div class="pt-2 border-t border-zinc-800">
-              <p class="text-xs text-zinc-500">
+            <div class="pt-2 border-t theme-border">
+              <p class="text-xs theme-text-muted">
                 After installation, calls like <code class="text-amber-400">ray($data)</code> or <code class="text-amber-400">ds($data)</code> will automatically appear in the Ray panel.
               </p>
             </div>
           </div>
 
           <!-- Footer -->
-          <div class="flex justify-end px-4 py-3 border-t border-zinc-700">
+          <div class="flex justify-end px-4 py-3 border-t theme-border">
             <button
               class="px-4 py-1.5 text-sm font-medium rounded bg-amber-500 text-black hover:bg-amber-400 transition-colors"
               @click="rayStore.closeInstallModal"

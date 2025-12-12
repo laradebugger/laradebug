@@ -218,6 +218,17 @@
     border-color: var(--border-hover);
   }
 
+  /* Theme-aware divide utilities */
+  .divide-y.theme-divide > :not([hidden]) ~ :not([hidden]) {
+    --tw-divide-opacity: 1;
+    border-color: var(--border-color);
+  }
+
+  /* Theme-aware border background (for dividers) */
+  .theme-border-bg {
+    background-color: var(--border-color);
+  }
+
   /* Theme-aware accent utilities */
   .theme-accent {
     color: var(--accent-color);

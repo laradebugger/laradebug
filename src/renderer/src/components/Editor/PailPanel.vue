@@ -87,11 +87,11 @@ function handleToggleClearOnRun() {
 </script>
 
 <template>
-  <div class="flex flex-col h-full bg-zinc-900">
+  <div class="flex flex-col h-full theme-bg-secondary">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 bg-black border-b border-zinc-800">
+    <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
       <div class="flex items-center gap-2">
-        <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Logs</span>
+        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Logs</span>
         <span
           v-if="logs.length > 0"
           class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-blue-500/20 text-blue-400"
@@ -105,7 +105,7 @@ function handleToggleClearOnRun() {
           class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] transition-colors"
           :class="pailStore.clearOnRun
             ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
-            : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
+            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'"
           @click="handleToggleClearOnRun"
           title="Toggle clear logs on run"
         >
@@ -115,7 +115,7 @@ function handleToggleClearOnRun() {
 
         <!-- Clear Button -->
         <button
-          class="w-6 h-6 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors disabled:opacity-30"
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
           @click="handleClear"
           :disabled="logs.length === 0"
           title="Clear all logs"
@@ -125,7 +125,7 @@ function handleToggleClearOnRun() {
 
         <!-- Close Button -->
         <button
-          class="w-6 h-6 mr-4 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
+          class="w-6 h-6 mr-4 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
           @click="emit('close')"
           title="Close Logs panel"
         >
@@ -136,10 +136,10 @@ function handleToggleClearOnRun() {
 
     <!-- Content -->
     <div ref="logListRef" class="flex-1 overflow-auto p-2">
-      <div v-if="logs.length === 0" class="flex items-center justify-center h-full text-zinc-500 text-sm">
+      <div v-if="logs.length === 0" class="flex items-center justify-center h-full theme-text-muted text-sm">
         <div class="text-center">
           <p>No logs captured</p>
-          <p class="text-xs text-zinc-600 mt-1">Logs will appear here when code is executed</p>
+          <p class="text-xs theme-text-muted mt-1 opacity-60">Logs will appear here when code is executed</p>
         </div>
       </div>
 
@@ -151,7 +151,7 @@ function handleToggleClearOnRun() {
           :class="getLevelBgColor(log.level)"
         >
           <!-- Timestamp -->
-          <span class="text-zinc-500 flex-shrink-0 tabular-nums">
+          <span class="theme-text-muted flex-shrink-0 tabular-nums">
             {{ formatTimestamp(log.timestamp) }}
           </span>
 
@@ -164,7 +164,7 @@ function handleToggleClearOnRun() {
           </span>
 
           <!-- Message -->
-          <span class="text-zinc-300 break-words whitespace-pre-wrap flex-1">
+          <span class="theme-text-primary break-words whitespace-pre-wrap flex-1">
             {{ log.message }}
           </span>
         </div>
@@ -172,8 +172,8 @@ function handleToggleClearOnRun() {
     </div>
 
     <!-- Status Bar -->
-    <div class="flex items-center justify-between px-3 py-1 bg-zinc-800/50 border-t border-zinc-800 text-[10px]">
-      <span class="text-zinc-500">
+    <div class="flex items-center justify-between px-3 py-1 theme-bg-tertiary/50 border-t theme-border text-[10px]">
+      <span class="theme-text-muted">
         {{ pailStore.isRunning ? 'Listening for logs...' : 'Not running' }}
       </span>
       <span v-if="pailStore.isEnabled" class="flex items-center gap-1 text-blue-400">

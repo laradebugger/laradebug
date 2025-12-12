@@ -265,11 +265,11 @@ function handleClear() {
 </script>
 
 <template>
-  <div class="flex flex-col h-full bg-zinc-900">
+  <div class="flex flex-col h-full theme-bg-secondary">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 bg-black border-b border-zinc-800">
+    <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
       <div class="flex items-center gap-2">
-        <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Requests</span>
+        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Requests</span>
         <span
           v-if="requests.length > 0"
           class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-cyan-500/20 text-cyan-400"
@@ -280,7 +280,7 @@ function handleClear() {
       <div class="flex items-center gap-2">
         <!-- Clear Button -->
         <button
-          class="w-6 h-6 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors disabled:opacity-30"
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
           @click="handleClear"
           :disabled="requests.length === 0"
           title="Clear all requests"
@@ -290,7 +290,7 @@ function handleClear() {
 
         <!-- Close Button -->
         <button
-          class="w-6 h-6 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
           @click="emit('close')"
           title="Close Requests panel"
         >
@@ -301,23 +301,24 @@ function handleClear() {
 
     <!-- Content -->
     <div class="flex-1 overflow-auto">
-      <div v-if="requests.length === 0" class="flex items-center justify-center h-full text-zinc-500 text-sm">
+      <div v-if="requests.length === 0" class="flex items-center justify-center h-full theme-text-muted text-sm">
         <span>No HTTP requests captured</span>
       </div>
 
-      <div v-else class="divide-y divide-zinc-800">
+      <div v-else>
         <div
           v-for="request in requests"
           :key="request.id"
-          class="bg-zinc-900/50"
+          class="theme-bg-secondary/50 border-b"
+          style="border-color: var(--border-color)"
         >
           <!-- Request Summary Row -->
           <div
-            class="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-zinc-800/50 transition-colors"
+            class="flex items-center gap-3 px-3 py-2 cursor-pointer hover:theme-bg-hover transition-colors"
             @click="toggleExpand(request.id)"
           >
             <!-- Expand/Collapse Arrow -->
-            <button class="flex-shrink-0 w-4 h-4 flex items-center justify-center text-zinc-500">
+            <button class="flex-shrink-0 w-4 h-4 flex items-center justify-center theme-text-muted">
               <ChevronDown v-if="isExpanded(request.id)" class="w-3.5 h-3.5" />
               <ChevronRight v-else class="w-3.5 h-3.5" />
             </button>
@@ -332,8 +333,8 @@ function handleClear() {
 
             <!-- URL -->
             <div class="flex-1 min-w-0 flex items-center gap-2">
-              <span class="text-[11px] text-zinc-500 truncate">{{ getHost(request.url) }}</span>
-              <span class="text-xs text-zinc-300 truncate">{{ formatUrl(request.url) }}</span>
+              <span class="text-[11px] theme-text-muted truncate">{{ getHost(request.url) }}</span>
+              <span class="text-xs theme-text-primary truncate">{{ formatUrl(request.url) }}</span>
             </div>
 
             <!-- Status Code -->
@@ -352,7 +353,7 @@ function handleClear() {
             </span>
 
             <!-- Duration -->
-            <span class="flex-shrink-0 flex items-center gap-1 text-[11px] text-zinc-500 font-mono">
+            <span class="flex-shrink-0 flex items-center gap-1 text-[11px] theme-text-muted font-mono">
               <Clock class="w-3 h-3" />
               {{ formatDuration(request.duration) }}
             </span>
@@ -362,46 +363,46 @@ function handleClear() {
           <div v-if="isExpanded(request.id)" class="px-3 pb-3 space-y-2">
             <!-- Full URL -->
             <div>
-              <div class="text-[10px] text-zinc-500 uppercase font-medium mb-1">URL</div>
-              <div class="text-xs text-zinc-300 font-mono break-all bg-zinc-800/50 px-2 py-1.5 rounded">
+              <div class="text-[10px] theme-text-muted uppercase font-medium mb-1">URL</div>
+              <div class="text-xs theme-text-primary font-mono break-all theme-bg-tertiary/50 px-2 py-1.5 rounded">
                 {{ request.url }}
               </div>
             </div>
 
             <!-- Request Headers -->
             <div>
-              <div class="text-[10px] text-zinc-500 uppercase font-medium mb-1">Request Headers</div>
-              <pre class="text-xs text-zinc-300 font-mono bg-zinc-800/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap">{{ formatHeaders(request.requestHeaders) }}</pre>
+              <div class="text-[10px] theme-text-muted uppercase font-medium mb-1">Request Headers</div>
+              <pre class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap">{{ formatHeaders(request.requestHeaders) }}</pre>
             </div>
 
             <!-- Request Body -->
             <div v-if="request.requestBody">
               <div class="flex items-center gap-2 mb-1">
-                <span class="text-[10px] text-zinc-500 uppercase font-medium">Request Body</span>
+                <span class="text-[10px] theme-text-muted uppercase font-medium">Request Body</span>
                 <span
                   v-if="getContentTypeLabel(request.requestHeaders)"
-                  class="px-1.5 py-0.5 text-[9px] font-medium rounded bg-zinc-700 text-zinc-400"
+                  class="px-1.5 py-0.5 text-[9px] font-medium rounded theme-bg-tertiary theme-text-secondary"
                 >{{ getContentTypeLabel(request.requestHeaders) }}</span>
               </div>
-              <pre class="text-xs text-zinc-300 font-mono bg-zinc-800/50 px-2 py-1.5 rounded overflow-auto max-h-48 whitespace-pre-wrap" v-html="formatRequestBody(request)"></pre>
+              <pre class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-48 whitespace-pre-wrap" v-html="formatRequestBody(request)"></pre>
             </div>
 
             <!-- Response Headers -->
             <div v-if="request.statusCode !== null">
-              <div class="text-[10px] text-zinc-500 uppercase font-medium mb-1">Response Headers</div>
-              <pre class="text-xs text-zinc-300 font-mono bg-zinc-800/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap">{{ formatHeaders(request.responseHeaders) }}</pre>
+              <div class="text-[10px] theme-text-muted uppercase font-medium mb-1">Response Headers</div>
+              <pre class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap">{{ formatHeaders(request.responseHeaders) }}</pre>
             </div>
 
             <!-- Response Body -->
             <div v-if="request.responseBody">
               <div class="flex items-center gap-2 mb-1">
-                <span class="text-[10px] text-zinc-500 uppercase font-medium">Response Body</span>
+                <span class="text-[10px] theme-text-muted uppercase font-medium">Response Body</span>
                 <span
                   v-if="getContentTypeLabel(request.responseHeaders)"
-                  class="px-1.5 py-0.5 text-[9px] font-medium rounded bg-zinc-700 text-zinc-400"
+                  class="px-1.5 py-0.5 text-[9px] font-medium rounded theme-bg-tertiary theme-text-secondary"
                 >{{ getContentTypeLabel(request.responseHeaders) }}</span>
               </div>
-              <pre class="text-xs text-zinc-300 font-mono bg-zinc-800/50 px-2 py-1.5 rounded overflow-auto max-h-64 whitespace-pre-wrap" v-html="formatResponseBody(request)"></pre>
+              <pre class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-64 whitespace-pre-wrap" v-html="formatResponseBody(request)"></pre>
             </div>
 
             <!-- Error -->

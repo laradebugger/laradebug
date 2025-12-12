@@ -90,11 +90,11 @@ function handleClear() {
 </script>
 
 <template>
-  <div class="flex flex-col h-full bg-zinc-900">
+  <div class="flex flex-col h-full theme-bg-secondary">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 bg-black border-b border-zinc-800">
+    <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
       <div class="flex items-center gap-2">
-        <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Ray Events</span>
+        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Ray Events</span>
         <span
           v-if="events.length > 0"
           class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-emerald-500/20 text-emerald-400"
@@ -105,7 +105,7 @@ function handleClear() {
       <div class="flex items-center gap-2">
         <!-- Clear Button -->
         <button
-          class="w-6 h-6 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors disabled:opacity-30"
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
           @click="handleClear"
           :disabled="events.length === 0"
           title="Clear all events"
@@ -115,7 +115,7 @@ function handleClear() {
 
         <!-- Close Button -->
         <button
-          class="w-6 h-6 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
           @click="emit('close')"
           title="Close Ray panel"
         >
@@ -126,7 +126,7 @@ function handleClear() {
 
     <!-- Content -->
     <div class="flex-1 overflow-auto p-3">
-      <div v-if="events.length === 0" class="flex items-center justify-center h-full text-zinc-500 text-sm">
+      <div v-if="events.length === 0" class="flex items-center justify-center h-full theme-text-muted text-sm">
         <span>No Ray events captured</span>
       </div>
 
@@ -134,10 +134,10 @@ function handleClear() {
         <div
           v-for="event in events"
           :key="event.id"
-          class="rounded-lg border border-zinc-800 overflow-hidden bg-zinc-900/50"
+          class="rounded-lg border theme-border overflow-hidden theme-bg-secondary/50"
         >
           <!-- Event Header -->
-          <div class="flex items-center justify-between px-3 py-1.5 bg-zinc-800/50 border-b border-zinc-700">
+          <div class="flex items-center justify-between px-3 py-1.5 theme-bg-tertiary/50 border-b theme-border">
             <div class="flex items-center gap-2">
               <component
                 :is="getEventIcon(event.type)"
@@ -151,18 +151,18 @@ function handleClear() {
                 {{ event.label }}
               </span>
             </div>
-            <span class="text-[10px] text-zinc-500 font-mono">
+            <span class="text-[10px] theme-text-muted font-mono">
               {{ formatTimestamp(event.timestamp) }}
             </span>
           </div>
 
           <!-- Event Content -->
-          <pre class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 text-zinc-300 max-h-48 overflow-auto">{{ formatContent(event) }}</pre>
+          <pre class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary max-h-48 overflow-auto">{{ formatContent(event) }}</pre>
 
           <!-- Origin -->
           <div
             v-if="getOriginPath(event)"
-            class="px-3 py-1.5 bg-zinc-800/30 border-t border-zinc-700 text-[10px] text-zinc-500 font-mono"
+            class="px-3 py-1.5 theme-bg-tertiary/30 border-t theme-border text-[10px] theme-text-muted font-mono"
           >
             {{ getOriginPath(event) }}
           </div>

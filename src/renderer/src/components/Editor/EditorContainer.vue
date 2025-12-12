@@ -363,9 +363,9 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flex flex-col h-full overflow-hidden bg-zinc-950">
+  <div class="flex flex-col h-full overflow-hidden theme-bg-primary">
     <!-- Toolbar -->
-    <div class="flex items-center justify-between px-3 py-2 bg-zinc-950 border-b border-zinc-800">
+    <div class="flex items-center justify-between px-3 py-2 theme-bg-primary border-b theme-border">
       <!-- Left: Environment Badge -->
       <div class="flex items-center">
         <div
@@ -384,24 +384,26 @@ defineExpose({
       </div>
 
       <!-- Center: Panel Mode Toggle -->
-      <div class="flex items-center rounded-md border border-black overflow-hidden">
+      <div class="flex items-center rounded-md border overflow-hidden" style="border-color: var(--border-color)">
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold transition-colors"
           :class="panelModeStore.isDynamic
-            ? 'bg-amber-400/20 text-amber-400'
-            : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'"
+            ? 'theme-accent-bg'
+            : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
+          :style="panelModeStore.isDynamic ? { color: 'var(--accent-text)' } : {}"
           @click="panelModeStore.setMode('dynamic')"
           title="Dynamic: Panels open when data arrives"
         >
           <Zap class="w-3.5 h-3.5" />
           Dynamic
         </button>
-        <div class="w-px h-5 bg-black"></div>
+        <div class="w-px h-5 theme-border-bg"></div>
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold transition-colors"
           :class="panelModeStore.isStatic
-            ? 'bg-amber-400/20 text-amber-400'
-            : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'"
+            ? 'theme-accent-bg'
+            : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
+          :style="panelModeStore.isStatic ? { color: 'var(--accent-text)' } : {}"
           @click="panelModeStore.setMode('static')"
           title="Static: All panels always visible"
         >
@@ -443,20 +445,20 @@ defineExpose({
         class="h-full overflow-hidden flex-shrink-0"
         :style="{ width: `${codeWidth}%` }"
       >
-        <div class="h-full flex flex-col min-h-0 bg-zinc-900">
-          <div class="flex items-center justify-between px-3 py-1.5 bg-black border-b border-zinc-800 flex-shrink-0">
+        <div class="h-full flex flex-col min-h-0 theme-bg-secondary">
+          <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border flex-shrink-0">
             <!-- Left: Code label -->
-            <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Code</span>
+            <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Code</span>
 
             <!-- Center: Listening toggles -->
             <div class="flex items-center gap-3">
-              <span class="text-xs font-medium text-zinc-500">Listening:</span>
+              <span class="text-xs font-medium theme-text-muted">Listening:</span>
 
               <!-- SQL Switch -->
               <label class="flex items-center gap-1.5 cursor-pointer group">
                 <div
                   class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="activeTab?.showSqlPanel ? 'bg-amber-500' : 'bg-zinc-700 group-hover:bg-zinc-600'"
+                  :class="activeTab?.showSqlPanel ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
                   @click="handleToggleSql"
                 >
                   <div
@@ -464,9 +466,9 @@ defineExpose({
                     :class="activeTab?.showSqlPanel ? 'translate-x-3.5' : 'translate-x-0.5'"
                   ></div>
                 </div>
-                <span class="text-xs font-medium" :class="activeTab?.showSqlPanel ? 'text-amber-400' : 'text-zinc-500'">
+                <span class="text-xs font-medium" :class="activeTab?.showSqlPanel ? 'theme-accent' : 'theme-text-muted'">
                   SQL
-                  <span v-if="(activeTab?.sqlQueries?.length ?? 0) > 0" class="text-[10px] text-zinc-400">({{ activeTab?.sqlQueries?.length }})</span>
+                  <span v-if="(activeTab?.sqlQueries?.length ?? 0) > 0" class="text-[10px] theme-text-secondary">({{ activeTab?.sqlQueries?.length }})</span>
                 </span>
               </label>
 
@@ -474,7 +476,7 @@ defineExpose({
               <label class="flex items-center gap-1.5 cursor-pointer group">
                 <div
                   class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="rayStore.isListening ? 'bg-amber-500' : 'bg-zinc-700 group-hover:bg-zinc-600'"
+                  :class="rayStore.isListening ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
                   @click="handleToggleRay"
                 >
                   <div
@@ -482,9 +484,9 @@ defineExpose({
                     :class="rayStore.isListening ? 'translate-x-3.5' : 'translate-x-0.5'"
                   ></div>
                 </div>
-                <span class="text-xs font-medium" :class="rayStore.isListening ? 'text-amber-400' : 'text-zinc-500'">
+                <span class="text-xs font-medium" :class="rayStore.isListening ? 'theme-accent' : 'theme-text-muted'">
                   Ray
-                  <span v-if="rayStore.eventCount > 0" class="text-[10px] text-zinc-400">({{ rayStore.eventCount }})</span>
+                  <span v-if="rayStore.eventCount > 0" class="text-[10px] theme-text-secondary">({{ rayStore.eventCount }})</span>
                 </span>
               </label>
 
@@ -492,7 +494,7 @@ defineExpose({
               <label class="flex items-center gap-1.5 cursor-pointer group">
                 <div
                   class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="pailStore.isEnabled ? 'bg-amber-500' : 'bg-zinc-700 group-hover:bg-zinc-600'"
+                  :class="pailStore.isEnabled ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
                   @click="handleTogglePail"
                 >
                   <div
@@ -500,9 +502,9 @@ defineExpose({
                     :class="pailStore.isEnabled ? 'translate-x-3.5' : 'translate-x-0.5'"
                   ></div>
                 </div>
-                <span class="text-xs font-medium" :class="pailStore.isEnabled ? 'text-amber-400' : 'text-zinc-500'">
+                <span class="text-xs font-medium" :class="pailStore.isEnabled ? 'theme-accent' : 'theme-text-muted'">
                   Logs
-                  <span v-if="pailStore.logCount > 0" class="text-[10px] text-zinc-400">({{ pailStore.logCount }})</span>
+                  <span v-if="pailStore.logCount > 0" class="text-[10px] theme-text-secondary">({{ pailStore.logCount }})</span>
                 </span>
               </label>
 
@@ -510,7 +512,7 @@ defineExpose({
               <label class="flex items-center gap-1.5 cursor-pointer group">
                 <div
                   class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="httpStore.isEnabled ? 'bg-amber-500' : 'bg-zinc-700 group-hover:bg-zinc-600'"
+                  :class="httpStore.isEnabled ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
                   @click="handleToggleHttp"
                 >
                   <div
@@ -518,9 +520,9 @@ defineExpose({
                     :class="httpStore.isEnabled ? 'translate-x-3.5' : 'translate-x-0.5'"
                   ></div>
                 </div>
-                <span class="text-xs font-medium" :class="httpStore.isEnabled ? 'text-amber-400' : 'text-zinc-500'">
+                <span class="text-xs font-medium" :class="httpStore.isEnabled ? 'theme-accent' : 'theme-text-muted'">
                   HTTP
-                  <span v-if="httpStore.requestCount > 0" class="text-[10px] text-zinc-400">({{ httpStore.requestCount }})</span>
+                  <span v-if="httpStore.requestCount > 0" class="text-[10px] theme-text-secondary">({{ httpStore.requestCount }})</span>
                 </span>
               </label>
             </div>
@@ -530,7 +532,7 @@ defineExpose({
               class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
               :class="historyStore.isModalOpen
                 ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
-                : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
+                : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'"
               @click="historyStore.toggleModal"
               title="View run history"
             >
@@ -555,7 +557,7 @@ defineExpose({
 
       <!-- Resize Handle -->
       <div
-        class="w-1 bg-zinc-800 hover:bg-amber-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+        class="w-1 theme-border-bg hover:bg-amber-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
         @mousedown="startResize"
       >
         <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-amber-400/20"></div>
@@ -578,7 +580,7 @@ defineExpose({
         <template v-if="showSql">
           <!-- SQL Panel Resize Handle -->
           <div
-            class="w-1 bg-zinc-800 hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+            class="w-1 theme-border-bg hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
             @mousedown="startResizeSql"
           >
             <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
@@ -603,7 +605,7 @@ defineExpose({
         <template v-if="showRay">
           <!-- Ray Panel Resize Handle -->
           <div
-            class="w-1 bg-zinc-800 hover:bg-emerald-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+            class="w-1 theme-border-bg hover:bg-emerald-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
             @mousedown="startResizeRay"
           >
             <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-emerald-400/20"></div>
@@ -625,7 +627,7 @@ defineExpose({
         <template v-if="showPail">
           <!-- Pail Panel Resize Handle -->
           <div
-            class="w-1 bg-zinc-800 hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+            class="w-1 theme-border-bg hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
             @mousedown="startResizePail"
           >
             <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
@@ -644,7 +646,7 @@ defineExpose({
     </div>
 
     <!-- Empty State -->
-    <div v-else class="flex-1 flex items-center justify-center text-zinc-500">
+    <div v-else class="flex-1 flex items-center justify-center theme-text-muted">
       <p>Select a project to start coding</p>
     </div>
 

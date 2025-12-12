@@ -104,20 +104,20 @@ function handleClearHistory() {
         ></div>
 
         <!-- Modal -->
-        <div class="relative w-full max-w-2xl max-h-[80vh] m-4 bg-zinc-900 rounded-lg shadow-xl border border-zinc-700 flex flex-col">
+        <div class="relative w-full max-w-2xl max-h-[80vh] m-4 theme-bg-secondary rounded-lg shadow-xl border theme-border flex flex-col">
           <!-- Header -->
-          <div class="flex items-center justify-between px-4 py-3 border-b border-zinc-700">
+          <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
             <div class="flex items-center gap-2">
-              <Clock class="w-4 h-4 text-zinc-400" />
-              <h2 class="text-sm font-semibold text-zinc-200">Run History</h2>
-              <span class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-zinc-700 text-zinc-400">
+              <Clock class="w-4 h-4 theme-text-secondary" />
+              <h2 class="text-sm font-semibold theme-text-primary">Run History</h2>
+              <span class="px-1.5 py-0.5 text-[10px] font-medium rounded theme-bg-tertiary theme-text-secondary">
                 {{ entries.length }} / 5
               </span>
             </div>
             <div class="flex items-center gap-2">
               <button
                 v-if="entries.length > 0"
-                class="flex items-center gap-1 px-2 py-1 text-xs text-zinc-400 hover:text-red-400 hover:bg-zinc-800 rounded transition-colors"
+                class="flex items-center gap-1 px-2 py-1 text-xs theme-text-secondary hover:text-red-400 hover:theme-bg-hover rounded transition-colors"
                 @click="handleClearHistory"
                 title="Clear history"
               >
@@ -125,7 +125,7 @@ function handleClearHistory() {
                 Clear
               </button>
               <button
-                class="w-6 h-6 flex items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
+                class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
                 @click="historyStore.closeModal"
               >
                 <X class="w-4 h-4" />
@@ -135,7 +135,7 @@ function handleClearHistory() {
 
           <!-- Content -->
           <div class="flex-1 overflow-auto p-4">
-            <div v-if="entries.length === 0" class="flex flex-col items-center justify-center py-12 text-zinc-500">
+            <div v-if="entries.length === 0" class="flex flex-col items-center justify-center py-12 theme-text-muted">
               <Clock class="w-8 h-8 mb-2 opacity-50" />
               <p class="text-sm">No run history yet</p>
               <p class="text-xs mt-1">Run some code to see it here</p>
@@ -145,15 +145,15 @@ function handleClearHistory() {
               <div
                 v-for="entry in entries"
                 :key="entry.id"
-                class="group bg-zinc-800/50 rounded-lg border border-zinc-700/50 hover:border-amber-500/50 hover:bg-zinc-800 transition-all cursor-pointer overflow-hidden"
+                class="group theme-bg-tertiary/50 rounded-lg border theme-border/50 hover:border-amber-500/50 hover:theme-bg-tertiary transition-all cursor-pointer overflow-hidden"
                 @click="loadEntry(entry)"
               >
                 <!-- Entry Header -->
-                <div class="flex items-center justify-between px-3 py-2 bg-zinc-800/80">
-                  <div class="flex items-center gap-2 text-xs text-zinc-400">
+                <div class="flex items-center justify-between px-3 py-2 theme-bg-tertiary/80">
+                  <div class="flex items-center gap-2 text-xs theme-text-secondary">
                     <Clock class="w-3 h-3" />
                     <span>{{ formatTimestamp(entry.timestamp) }}</span>
-                    <span v-if="entry.executionTime" class="text-zinc-500">
+                    <span v-if="entry.executionTime" class="theme-text-muted">
                       ({{ formatExecutionTime(entry.executionTime) }})
                     </span>
                   </div>

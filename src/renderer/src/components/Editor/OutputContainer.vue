@@ -85,7 +85,7 @@ function handleCloseHttpPanel() {
     <!-- Horizontal Resize Handle (between Output and HTTP) -->
     <div
       v-if="showHttpPanel"
-      class="h-1 bg-zinc-800 hover:bg-cyan-400 cursor-row-resize flex-shrink-0 transition-colors relative group"
+      class="h-1 theme-border-bg hover:bg-cyan-400 cursor-row-resize flex-shrink-0 transition-colors relative group"
       @mousedown="startResizeHttp"
     >
       <div class="absolute inset-x-0 -top-1 -bottom-1 group-hover:bg-cyan-400/20"></div>
