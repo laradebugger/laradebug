@@ -80,17 +80,16 @@ export function useRay() {
     try {
       const status = await window.electronAPI.rayStatus()
       rayStore.setListening(status.isRunning)
-
-      if (status.isRunning) {
-        setupEventListener()
-      }
     } catch (e) {
       console.error('Failed to check Ray status:', e)
     }
   }
 
   onMounted(() => {
-    checkStatus()
+    // Always set up event listener - Ray server auto-starts
+    setupEventListener()
+    // Check status after a short delay to allow auto-start to complete
+    setTimeout(checkStatus, 500)
   })
 
   onUnmounted(() => {

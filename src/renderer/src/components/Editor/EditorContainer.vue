@@ -456,7 +456,10 @@ defineExpose({
       >
         <div class="h-full flex flex-col min-h-0 bg-zinc-900">
           <div class="flex items-center justify-between px-3 py-1.5 bg-black border-b border-zinc-800 flex-shrink-0">
+            <!-- Left: Code label -->
             <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Code</span>
+
+            <!-- Center: Listening toggles -->
             <div class="flex items-center gap-3">
               <span class="text-xs font-medium text-zinc-500">Listening:</span>
 
@@ -531,25 +534,25 @@ defineExpose({
                   <span v-if="httpStore.requestCount > 0" class="text-[10px] text-zinc-400">({{ httpStore.requestCount }})</span>
                 </span>
               </label>
-
-              <!-- History button (keep as icon) -->
-              <button
-                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative ml-1"
-                :class="historyStore.isModalOpen
-                  ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
-                  : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
-                @click="historyStore.toggleModal"
-                title="View run history"
-              >
-                <History class="w-3.5 h-3.5" />
-                <span
-                  v-if="historyStore.entries.length > 0"
-                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-amber-500 text-black"
-                >
-                  {{ historyStore.entries.length }}
-                </span>
-              </button>
             </div>
+
+            <!-- Right: History button -->
+            <button
+              class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
+              :class="historyStore.isModalOpen
+                ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
+                : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
+              @click="historyStore.toggleModal"
+              title="View run history"
+            >
+              <History class="w-3.5 h-3.5" />
+              <span
+                v-if="historyStore.entries.length > 0"
+                class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-amber-500 text-black"
+              >
+                {{ historyStore.entries.length }}
+              </span>
+            </button>
           </div>
           <div class="flex-1 min-h-0 overflow-hidden">
             <CodeEditor
