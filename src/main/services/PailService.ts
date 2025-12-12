@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events'
 import { spawn, ChildProcess } from 'child_process'
-import { join } from 'path'
+import { logger } from './LoggerService'
 
 export interface PailLogEntry {
   id: string
@@ -31,11 +31,8 @@ export class PailService extends EventEmitter {
 
     return new Promise((resolve) => {
       try {
-        const phpPath = 'php'
-        const artisanPath = join(projectPath, 'artisan')
-
         // Spawn pail with --timeout=0 for continuous tailing
-        const proc = spawn(phpPath, ['artisan', 'pail', '--timeout=0'], {
+        const proc = spawn('php', ['artisan', 'pail', '--timeout=0'], {
           cwd: projectPath,
           stdio: ['pipe', 'pipe', 'pipe'],
           env: {
@@ -75,7 +72,7 @@ export class PailService extends EventEmitter {
 
         proc.stderr?.on('data', (data: Buffer) => {
           const text = data.toString()
-          console.error('[PailService] stderr:', text)
+          logger.debug('[PailService] stderr:', text)
 
           // Check for common errors
           if (text.includes('not defined') || text.includes('Command "pail"')) {
@@ -87,7 +84,7 @@ export class PailService extends EventEmitter {
         })
 
         proc.on('error', (err) => {
-          console.error('[PailService] Process error:', err)
+          logger.error('[PailService] Process error:', err)
           if (!started) {
             started = true
             resolve({ success: false, error: err.message })
@@ -95,7 +92,7 @@ export class PailService extends EventEmitter {
         })
 
         proc.on('close', (code) => {
-          console.log(`[PailService] Process closed with code ${code}`)
+          logger.debug(`[PailService] Process closed with code ${code}`)
           this.processes.delete(projectPath)
           this.emit('stopped', projectPath)
 

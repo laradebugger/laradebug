@@ -1,0 +1,101 @@
+import { defineStore } from 'pinia'
+import { ref, computed, toRaw } from 'vue'
+import type { AppSettings } from '@shared/types'
+
+const DEFAULT_SETTINGS: AppSettings = {
+  rayAutoStart: true,
+  rayPort: 23517,
+  defaultTimeout: 30000,
+  editorFontSize: 14,
+  theme: 'dark'
+}
+
+export const useSettingsStore = defineStore('settings', () => {
+  const settings = ref<AppSettings>({ ...DEFAULT_SETTINGS })
+  const showModal = ref(false)
+  const isLoading = ref(false)
+
+  // Computed
+  const rayAutoStart = computed(() => settings.value.rayAutoStart)
+  const rayPort = computed(() => settings.value.rayPort)
+  const defaultTimeout = computed(() => settings.value.defaultTimeout)
+  const editorFontSize = computed(() => settings.value.editorFontSize)
+  const theme = computed(() => settings.value.theme)
+
+  // Load settings from main process
+  async function loadSettings(): Promise<void> {
+    isLoading.value = true
+    try {
+      settings.value = await window.electronAPI.getSettings()
+    } catch (error) {
+      console.error('Failed to load settings:', error)
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  // Update a single setting
+  async function updateSetting<K extends keyof AppSettings>(
+    key: K,
+    value: AppSettings[K]
+  ): Promise<void> {
+    try {
+      // Ensure value is a plain value for IPC serialization
+      const plainValue = typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : value
+      await window.electronAPI.setSetting(key, plainValue)
+      settings.value[key] = plainValue
+    } catch (error) {
+      console.error(`Failed to update setting ${key}:`, error)
+      throw error
+    }
+  }
+
+  // Update multiple settings at once
+  async function updateSettings(updates: Partial<AppSettings>): Promise<void> {
+    try {
+      // Convert reactive proxy to plain object for IPC serialization
+      const plainUpdates = JSON.parse(JSON.stringify(toRaw(updates)))
+      await window.electronAPI.updateSettings(plainUpdates)
+      settings.value = { ...settings.value, ...plainUpdates }
+    } catch (error) {
+      console.error('Failed to update settings:', error)
+      throw error
+    }
+  }
+
+  // Reset all settings to defaults
+  async function resetSettings(): Promise<void> {
+    try {
+      await window.electronAPI.resetSettings()
+      settings.value = { ...DEFAULT_SETTINGS }
+    } catch (error) {
+      console.error('Failed to reset settings:', error)
+      throw error
+    }
+  }
+
+  function openModal(): void {
+    showModal.value = true
+  }
+
+  function closeModal(): void {
+    showModal.value = false
+  }
+
+  return {
+    settings,
+    showModal,
+    isLoading,
+    rayAutoStart,
+    rayPort,
+    defaultTimeout,
+    editorFontSize,
+    theme,
+    loadSettings,
+    updateSetting,
+    updateSettings,
+    resetSettings,
+    openModal,
+    closeModal
+  }
+})

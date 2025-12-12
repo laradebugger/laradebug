@@ -10,6 +10,14 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
       submenu: [
         { role: 'about' as const },
         { type: 'separator' as const },
+        {
+          label: 'Preferences...',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => {
+            mainWindow?.webContents.send('menu:showSettings')
+          }
+        },
+        { type: 'separator' as const },
         { role: 'services' as const },
         { type: 'separator' as const },
         { role: 'hide' as const },
@@ -47,6 +55,14 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
           }
         },
         { type: 'separator' },
+        ...(!isMac ? [{
+          label: 'Preferences',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => {
+            mainWindow?.webContents.send('menu:showSettings')
+          }
+        },
+        { type: 'separator' as const }] : []),
         isMac ? { role: 'close' as const } : { role: 'quit' as const }
       ]
     },

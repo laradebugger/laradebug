@@ -8,11 +8,8 @@ const app = createApp(App)
 const pinia = createPinia()
 
 app.use(pinia)
-app.use(VueMonacoEditorPlugin, {
-  paths: {
-    // Use CDN for Monaco workers - this avoids build issues
-    vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.55.0/min/vs'
-  }
-})
+// Monaco workers are bundled locally by vite-plugin-monaco-editor
+// No CDN required - works offline
+app.use(VueMonacoEditorPlugin)
 
 app.mount('#app')

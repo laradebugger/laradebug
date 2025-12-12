@@ -1,37 +1,11 @@
 import { spawn } from 'child_process'
 import { EventEmitter } from 'events'
+import { validateProjectPath } from '../../shared/validation'
+import { settingsService } from './SettingsService'
+import type { OutputFormat, SQLQuery, HttpRequest, ExecutionResult } from '../../shared/types'
 
-export type OutputFormat = 'plain' | 'json' | 'xml' | 'html' | 'php-dump' | 'csv' | 'sql'
-
-export interface SQLQuery {
-  query: string
-  bindings: unknown[]
-  time: number
-}
-
-export interface HttpRequest {
-  id: string
-  timestamp: string
-  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
-  url: string
-  requestHeaders: Record<string, string>
-  requestBody: string | null
-  statusCode: number | null
-  responseHeaders: Record<string, string>
-  responseBody: string | null
-  duration: number | null
-  error: string | null
-}
-
-export interface ExecutionResult {
-  success: boolean
-  output: string
-  error?: string
-  executionTime: number
-  outputFormat: OutputFormat
-  sqlQueries: SQLQuery[]
-  httpRequests: HttpRequest[]
-}
+// Re-export types for backwards compatibility
+export type { OutputFormat, SQLQuery, HttpRequest, ExecutionResult } from '../../shared/types'
 
 interface TinkerSession {
   id: string
@@ -41,12 +15,23 @@ interface TinkerSession {
 
 export class TinkerService extends EventEmitter {
   private sessions: Map<string, TinkerSession> = new Map()
-  private readonly TIMEOUT_MS = 30000
+  private readonly DEFAULT_TIMEOUT_MS = 30000
 
   // SQL query log marker - used to identify query log output
   private readonly SQL_LOG_MARKER = '___LARADEBUG_SQL_LOG___'
   // HTTP request log marker - used to identify HTTP log output
   private readonly HTTP_LOG_MARKER = '___LARADEBUG_HTTP_LOG___'
+
+  // Pre-compiled regex patterns for better performance
+  private readonly sqlLogRegex: RegExp
+  private readonly httpLogRegex: RegExp
+
+  constructor() {
+    super()
+    // Compile regex patterns once in constructor
+    this.sqlLogRegex = new RegExp(`${this.SQL_LOG_MARKER}(.+?)${this.SQL_LOG_MARKER}`, 's')
+    this.httpLogRegex = new RegExp(`${this.HTTP_LOG_MARKER}(.+?)${this.HTTP_LOG_MARKER}`, 's')
+  }
 
   /**
    * Wrap code with query logging setup and teardown
@@ -62,9 +47,7 @@ export class TinkerService extends EventEmitter {
    * Extract SQL queries from output and return cleaned output
    */
   private extractSqlQueries(output: string): { cleanOutput: string; queries: SQLQuery[] } {
-    const marker = this.SQL_LOG_MARKER
-    const regex = new RegExp(`${marker}(.+?)${marker}`, 's')
-    const match = output.match(regex)
+    const match = output.match(this.sqlLogRegex)
 
     if (!match) {
       return { cleanOutput: output, queries: [] }
@@ -84,7 +67,7 @@ export class TinkerService extends EventEmitter {
       }))
 
       // Remove the SQL log from output
-      const cleanOutput = output.replace(regex, '').trim()
+      const cleanOutput = output.replace(this.sqlLogRegex, '').trim()
 
       return { cleanOutput, queries }
     } catch {
@@ -158,9 +141,7 @@ $__laradebug_http_start = [];
    * Extract HTTP requests from output and return cleaned output
    */
   private extractHttpRequests(output: string): { cleanOutput: string; requests: HttpRequest[] } {
-    const marker = this.HTTP_LOG_MARKER
-    const regex = new RegExp(`${marker}(.+?)${marker}`, 's')
-    const match = output.match(regex)
+    const match = output.match(this.httpLogRegex)
 
     if (!match) {
       return { cleanOutput: output, requests: [] }
@@ -170,7 +151,7 @@ $__laradebug_http_start = [];
       const httpLog = JSON.parse(match[1]) as HttpRequest[]
 
       // Remove the HTTP log from output
-      const cleanOutput = output.replace(regex, '').trim()
+      const cleanOutput = output.replace(this.httpLogRegex, '').trim()
 
       return { cleanOutput, requests: httpLog }
     } catch {
@@ -427,6 +408,9 @@ $__laradebug_http_start = [];
   }
 
   async startSession(projectPath: string): Promise<string> {
+    // Validate project path to prevent running arbitrary code in wrong directories
+    validateProjectPath(projectPath)
+
     const sessionId = crypto.randomUUID()
 
     const session: TinkerSession = {
@@ -442,7 +426,7 @@ $__laradebug_http_start = [];
   async execute(
     sessionId: string,
     code: string,
-    options: { interceptHttp?: boolean } = {}
+    options: { interceptHttp?: boolean; timeout?: number } = {}
   ): Promise<ExecutionResult> {
     const session = this.sessions.get(sessionId)
 
@@ -550,7 +534,8 @@ $__laradebug_http_start = [];
         })
       })
 
-      // Timeout handler
+      // Timeout handler - use option, settings, or default
+      const timeout = options.timeout ?? settingsService.get('defaultTimeout') ?? this.DEFAULT_TIMEOUT_MS
       setTimeout(() => {
         if (!childProc.killed) {
           childProc.kill()
@@ -558,14 +543,14 @@ $__laradebug_http_start = [];
           resolve({
             success: false,
             output,
-            error: 'Execution timeout',
+            error: `Execution timeout (${timeout / 1000}s)`,
             executionTime: Date.now() - startTime,
             outputFormat: this.detectOutputFormat(output),
             sqlQueries: [],
             httpRequests: []
           })
         }
-      }, this.TIMEOUT_MS)
+      }, timeout)
     })
   }
 

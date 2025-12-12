@@ -1,12 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { OutputFormat } from '../types'
+import type { OutputFormat, SQLQuery } from '@shared/types'
 
-export interface SQLQuery {
-  query: string
-  bindings: unknown[]
-  time: number
-}
+// Re-export for backwards compatibility
+export type { SQLQuery } from '@shared/types'
 
 export interface Tab {
   id: string
@@ -24,6 +21,17 @@ export interface Tab {
 export const useTabStore = defineStore('tab', () => {
   const tabs = ref<Tab[]>([])
   const activeTabId = ref<string | null>(null)
+
+  // Helper function to get a tab by ID
+  function getTab(tabId: string): Tab | undefined {
+    return tabs.value.find(t => t.id === tabId)
+  }
+
+  // Helper function to apply an update to a tab if it exists
+  function withTab(tabId: string, fn: (tab: Tab) => void): void {
+    const tab = getTab(tabId)
+    if (tab) fn(tab)
+  }
 
   const activeTab = computed(() => {
     return tabs.value.find(t => t.id === activeTabId.value) || null
@@ -78,76 +86,48 @@ export const useTabStore = defineStore('tab', () => {
   }
 
   function updateTabCode(tabId: string, code: string) {
-    const tab = tabs.value.find(t => t.id === tabId)
-    if (tab) {
-      tab.code = code
-    }
+    withTab(tabId, tab => { tab.code = code })
   }
 
   function updateTabOutput(tabId: string, output: string, outputFormat?: OutputFormat) {
-    const tab = tabs.value.find(t => t.id === tabId)
-    if (tab) {
+    withTab(tabId, tab => {
       tab.output = output
       if (outputFormat) {
         tab.outputFormat = outputFormat
       }
-    }
+    })
   }
 
   function setTabOutputFormat(tabId: string, outputFormat: OutputFormat) {
-    const tab = tabs.value.find(t => t.id === tabId)
-    if (tab) {
-      tab.outputFormat = outputFormat
-    }
+    withTab(tabId, tab => { tab.outputFormat = outputFormat })
   }
 
   function appendTabOutput(tabId: string, output: string) {
-    const tab = tabs.value.find(t => t.id === tabId)
-    if (tab) {
-      tab.output += output
-    }
+    withTab(tabId, tab => { tab.output += output })
   }
 
   function setTabSession(tabId: string, sessionId: string | null) {
-    const tab = tabs.value.find(t => t.id === tabId)
-    if (tab) {
-      tab.sessionId = sessionId
-    }
+    withTab(tabId, tab => { tab.sessionId = sessionId })
   }
 
   function setTabExecuting(tabId: string, isExecuting: boolean) {
-    const tab = tabs.value.find(t => t.id === tabId)
-    if (tab) {
-      tab.isExecuting = isExecuting
-    }
+    withTab(tabId, tab => { tab.isExecuting = isExecuting })
   }
 
   function renameTab(tabId: string, name: string) {
-    const tab = tabs.value.find(t => t.id === tabId)
-    if (tab) {
-      tab.name = name
-    }
+    withTab(tabId, tab => { tab.name = name })
   }
 
   function updateTabSqlQueries(tabId: string, queries: SQLQuery[]) {
-    const tab = tabs.value.find(t => t.id === tabId)
-    if (tab) {
-      tab.sqlQueries = queries
-    }
+    withTab(tabId, tab => { tab.sqlQueries = queries })
   }
 
   function toggleSqlPanel(tabId: string) {
-    const tab = tabs.value.find(t => t.id === tabId)
-    if (tab) {
-      tab.showSqlPanel = !tab.showSqlPanel
-    }
+    withTab(tabId, tab => { tab.showSqlPanel = !tab.showSqlPanel })
   }
 
   function setSqlPanelVisible(tabId: string, visible: boolean) {
-    const tab = tabs.value.find(t => t.id === tabId)
-    if (tab) {
-      tab.showSqlPanel = visible
-    }
+    withTab(tabId, tab => { tab.showSqlPanel = visible })
   }
 
   return {

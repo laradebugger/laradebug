@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage } from 'electron'
 import { join } from 'path'
-import { readFileSync } from 'fs'
-import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import { readFile } from 'fs/promises'
+import { electronApp, is } from '@electron-toolkit/utils'
 import { ProjectService } from './services/ProjectService'
 import { TinkerService } from './services/TinkerService'
 import { AutocompleteService } from './services/AutocompleteService'
@@ -9,7 +9,10 @@ import { SnippetsService } from './services/SnippetsService'
 import { RayService } from './services/RayService'
 import { PailService } from './services/PailService'
 import { EditorStateService } from './services/EditorStateService'
+import { logger } from './services/LoggerService'
+import { settingsService } from './services/SettingsService'
 import { createMenu } from './menu'
+import type { AppSettings } from '../shared/types'
 
 // Initialize services
 const projectService = new ProjectService()
@@ -91,6 +94,11 @@ function createWindow(): void {
     icon: iconPath,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      // Sandbox mode evaluation:
+      // - The preload script only uses contextBridge and ipcRenderer (sandbox-compatible)
+      // - All Node.js operations happen in main process via IPC
+      // - Currently disabled because electron-store may have issues in some sandbox configurations
+      // - Can be enabled (sandbox: true) for additional security if needed
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false
@@ -286,10 +294,10 @@ ipcMain.handle('project:checkRay', async (_event, projectPath: string) => {
 })
 
 // Project Environment
-ipcMain.handle('project:getEnv', (_event, projectPath: string) => {
+ipcMain.handle('project:getEnv', async (_event, projectPath: string) => {
   try {
     const envPath = join(projectPath, '.env')
-    const envContent = readFileSync(envPath, 'utf-8')
+    const envContent = await readFile(envPath, 'utf-8')
 
     // Parse APP_ENV from .env file
     const match = envContent.match(/^APP_ENV=(.*)$/m)
@@ -355,6 +363,27 @@ ipcMain.handle('editor:clearHistory', (_event, projectId: string) => {
   editorStateService.clearRunHistory(projectId)
 })
 
+// Settings
+ipcMain.handle('settings:getAll', () => {
+  return settingsService.getAll()
+})
+
+ipcMain.handle('settings:get', (_event, key: keyof AppSettings) => {
+  return settingsService.get(key)
+})
+
+ipcMain.handle('settings:set', (_event, key: keyof AppSettings, value: AppSettings[keyof AppSettings]) => {
+  settingsService.set(key, value)
+})
+
+ipcMain.handle('settings:update', (_event, updates: Partial<AppSettings>) => {
+  settingsService.update(updates)
+})
+
+ipcMain.handle('settings:reset', () => {
+  settingsService.reset()
+})
+
 // ============ App Lifecycle ============
 
 app.whenReady().then(() => {
@@ -375,14 +404,19 @@ app.whenReady().then(() => {
   createWindow()
   createMenu(mainWindow)
 
-  // Auto-start Ray server for testing
-  rayService.startServer().then((result) => {
-    if (result.success) {
-      console.log('Ray server auto-started on port 23517')
-    } else {
-      console.error('Failed to auto-start Ray server:', result.error)
-    }
-  })
+  // Auto-start Ray server based on settings
+  const settings = settingsService.getAll()
+  if (settings.rayAutoStart) {
+    rayService.startServer(settings.rayPort).then((result) => {
+      if (result.success) {
+        logger.info(`Ray server auto-started on port ${settings.rayPort}`)
+      } else {
+        logger.error('Failed to auto-start Ray server:', result.error)
+      }
+    })
+  } else {
+    logger.debug('Ray auto-start disabled in settings')
+  }
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

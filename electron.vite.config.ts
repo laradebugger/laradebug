@@ -1,6 +1,10 @@
 import { resolve } from 'path'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
+import monacoEditorPlugin from 'vite-plugin-monaco-editor'
+
+// Cast the plugin to avoid TypeScript issues with the default export
+const monacoPlugin = (monacoEditorPlugin as unknown as { default: typeof monacoEditorPlugin }).default
 
 export default defineConfig({
   main: {
@@ -22,9 +26,21 @@ export default defineConfig({
   renderer: {
     resolve: {
       alias: {
-        '@renderer': resolve('src/renderer/src')
+        '@renderer': resolve('src/renderer/src'),
+        '@shared': resolve('src/shared')
       }
     },
-    plugins: [vue()]
+    plugins: [
+      vue(),
+      monacoPlugin({
+        languageWorkers: ['editorWorkerService', 'json', 'html', 'css', 'typescript'],
+        customWorkers: [
+          {
+            label: 'php',
+            entry: 'monaco-editor/esm/vs/basic-languages/php/php'
+          }
+        ]
+      })
+    ]
   }
 })

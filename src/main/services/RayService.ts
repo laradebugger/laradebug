@@ -1,36 +1,10 @@
 import { EventEmitter } from 'events'
 import * as http from 'http'
+import type { RayPayload, RayEvent } from '../../shared/types'
+import { logger } from './LoggerService'
 
-export interface RayPayload {
-  uuid: string
-  payloads: Array<{
-    type: string
-    content: Record<string, unknown>
-    origin?: {
-      function_name?: string
-      file?: string
-      line_number?: number
-      hostname?: string
-    }
-  }>
-  meta?: {
-    php_version?: string
-    ray_package_version?: string
-  }
-}
-
-export interface RayEvent {
-  id: string
-  timestamp: string
-  type: string
-  content: unknown
-  label?: string
-  origin?: {
-    file?: string
-    line_number?: number
-    function_name?: string
-  }
-}
+// Re-export types for backwards compatibility
+export type { RayPayload, RayEvent } from '../../shared/types'
 
 export class RayService extends EventEmitter {
   private server: http.Server | null = null
@@ -71,7 +45,7 @@ export class RayService extends EventEmitter {
               res.writeHead(200, { 'Content-Type': 'application/json' })
               res.end(JSON.stringify({ success: true }))
             } catch (error) {
-              console.error('Failed to parse Ray payload:', error)
+              logger.error('Failed to parse Ray payload:', error)
               res.writeHead(400, { 'Content-Type': 'application/json' })
               res.end(JSON.stringify({ success: false, error: 'Invalid JSON' }))
             }
@@ -92,7 +66,7 @@ export class RayService extends EventEmitter {
 
       this.server.listen(port, '127.0.0.1', () => {
         this.isListening = true
-        console.log(`Ray server listening on port ${port}`)
+        logger.info(`Ray server listening on port ${port}`)
         resolve({ success: true })
       })
     })
@@ -111,7 +85,7 @@ export class RayService extends EventEmitter {
         if (err) {
           resolve({ success: false, error: err.message })
         } else {
-          console.log('Ray server stopped')
+          logger.info('Ray server stopped')
           resolve({ success: true })
         }
       })

@@ -1,42 +1,27 @@
 import { spawn } from 'child_process'
-import * as path from 'path'
+import {
+  validateProjectPath,
+  validatePhpClassName,
+  sanitizeProjectPath,
+  sanitizeClassName
+} from '../../shared/validation'
+import type {
+  ClassInfo,
+  MethodInfo,
+  FunctionInfo,
+  FacadeInfo,
+  ModelPropertyInfo
+} from '../../shared/types'
+import { logger } from './LoggerService'
 
-export interface ClassInfo {
-  name: string
-  shortName: string
-  namespace: string
-  filePath: string
-  isVendor: boolean
-}
-
-export interface MethodInfo {
-  name: string
-  parameters: { name: string; type: string | null; hasDefault: boolean }[]
-  returnType: string | null
-  visibility: 'public' | 'protected' | 'private'
-  isStatic: boolean
-}
-
-export interface FunctionInfo {
-  name: string
-  parameters: { name: string; type: string | null; hasDefault: boolean }[]
-  returnType: string | null
-  isUserDefined: boolean
-}
-
-export interface FacadeInfo {
-  name: string
-  fullName: string
-  accessorClass: string | null
-}
-
-export interface ModelPropertyInfo {
-  name: string
-  type: 'attribute' | 'relationship' | 'accessor'
-  dataType?: string
-  relationshipType?: string // hasMany, belongsTo, etc.
-  relatedModel?: string
-}
+// Re-export types for backwards compatibility
+export type {
+  ClassInfo,
+  MethodInfo,
+  FunctionInfo,
+  FacadeInfo,
+  ModelPropertyInfo
+} from '../../shared/types'
 
 export class AutocompleteService {
   private classCache: Map<string, ClassInfo[]> = new Map()
@@ -47,24 +32,27 @@ export class AutocompleteService {
   private modelPropertiesCache: Map<string, ModelPropertyInfo[]> = new Map()
 
   async getProjectClasses(projectPath: string): Promise<ClassInfo[]> {
+    // Validate project path to prevent injection
+    validateProjectPath(projectPath)
+
     // Check cache first
     if (this.classCache.has(projectPath)) {
       return this.classCache.get(projectPath)!
     }
 
-    const classmapPath = path.join(projectPath, 'vendor/composer/autoload_classmap.php')
-    const vendorPath = path.join(projectPath, 'vendor')
+    // Sanitize paths for use in PHP strings
+    const sanitizedPath = sanitizeProjectPath(projectPath)
 
     // Use chr(92) for backslash to avoid escaping issues
     // Note: No <?php tag when using php -r
     const phpScript = `
-      $classmap = @include '${classmapPath}';
+      $classmap = @include '${sanitizedPath}/vendor/composer/autoload_classmap.php';
       if (!is_array($classmap)) {
         echo json_encode([]);
         exit;
       }
 
-      $vendorPath = realpath('${vendorPath}');
+      $vendorPath = realpath('${sanitizedPath}/vendor');
       $result = [];
       $backslash = chr(92);
 
@@ -102,24 +90,32 @@ export class AutocompleteService {
       this.classCache.set(projectPath, classes)
       return classes
     } catch (error) {
-      console.error('Failed to get project classes:', error)
+      logger.error('Failed to get project classes:', error)
       return []
     }
   }
 
   async getClassMethods(className: string, projectPath: string): Promise<MethodInfo[]> {
+    // Validate inputs to prevent injection
+    validateProjectPath(projectPath)
+    validatePhpClassName(className)
+
     const cacheKey = `${projectPath}:${className}`
 
     if (this.methodCache.has(cacheKey)) {
       return this.methodCache.get(cacheKey)!
     }
 
+    // Sanitize for use in PHP strings
+    const sanitizedPath = sanitizeProjectPath(projectPath)
+    const sanitizedClass = sanitizeClassName(className)
+
     // Note: No <?php tag when using php -r
     const phpScript = `
-      require_once '${projectPath}/vendor/autoload.php';
+      require_once '${sanitizedPath}/vendor/autoload.php';
 
       try {
-        $reflection = new ReflectionClass('${className}');
+        $reflection = new ReflectionClass('${sanitizedClass}');
         $methods = [];
 
         foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
@@ -171,7 +167,7 @@ export class AutocompleteService {
       this.methodCache.set(cacheKey, methods)
       return methods
     } catch (error) {
-      console.error('Failed to get class methods:', error)
+      logger.error('Failed to get class methods:', error)
       return []
     }
   }
@@ -203,18 +199,24 @@ export class AutocompleteService {
   }
 
   async getProjectFunctions(projectPath: string): Promise<FunctionInfo[]> {
+    // Validate project path to prevent injection
+    validateProjectPath(projectPath)
+
     // Check cache first
     if (this.functionCache.has(projectPath)) {
       return this.functionCache.get(projectPath)!
     }
 
+    // Sanitize for use in PHP strings
+    const sanitizedPath = sanitizeProjectPath(projectPath)
+
     // This PHP script boots Laravel and gets all defined functions
     // including user-defined helpers from app/helpers.php or similar
     const phpScript = `
-      require_once '${projectPath}/vendor/autoload.php';
+      require_once '${sanitizedPath}/vendor/autoload.php';
 
       // Boot Laravel to load all helpers
-      $app = require_once '${projectPath}/bootstrap/app.php';
+      $app = require_once '${sanitizedPath}/bootstrap/app.php';
       $kernel = $app->make(Illuminate\\Contracts\\Console\\Kernel::class);
       $kernel->bootstrap();
 
@@ -283,23 +285,29 @@ export class AutocompleteService {
       this.functionCache.set(projectPath, functions)
       return functions
     } catch (error) {
-      console.error('Failed to get project functions:', error)
+      logger.error('Failed to get project functions:', error)
       return []
     }
   }
 
   async getProjectFacades(projectPath: string): Promise<FacadeInfo[]> {
+    // Validate project path to prevent injection
+    validateProjectPath(projectPath)
+
     // Check cache first
     if (this.facadeCache.has(projectPath)) {
       return this.facadeCache.get(projectPath)!
     }
 
+    // Sanitize for use in PHP strings
+    const sanitizedPath = sanitizeProjectPath(projectPath)
+
     // This PHP script finds all Facade classes in the project
     const phpScript = `
-      require_once '${projectPath}/vendor/autoload.php';
+      require_once '${sanitizedPath}/vendor/autoload.php';
 
       // Boot Laravel
-      $app = require_once '${projectPath}/bootstrap/app.php';
+      $app = require_once '${sanitizedPath}/bootstrap/app.php';
       $kernel = $app->make(Illuminate\\Contracts\\Console\\Kernel::class);
       $kernel->bootstrap();
 
@@ -483,26 +491,32 @@ export class AutocompleteService {
         return true
       })
 
-      console.log('Loaded facades:', uniqueFacades.map(f => `${f.name} -> ${f.accessorClass}`).join(', '))
+      logger.debug('Loaded facades:', uniqueFacades.map(f => `${f.name} -> ${f.accessorClass}`).join(', '))
 
       this.facadeCache.set(projectPath, uniqueFacades)
       return uniqueFacades
     } catch (error) {
-      console.error('Failed to get project facades:', error)
+      logger.error('Failed to get project facades:', error)
       return []
     }
   }
 
   async getEloquentMethods(projectPath: string): Promise<MethodInfo[]> {
+    // Validate project path to prevent injection
+    validateProjectPath(projectPath)
+
     // Check cache first
     if (this.eloquentMethodsCache.has(projectPath)) {
       return this.eloquentMethodsCache.get(projectPath)!
     }
 
+    // Sanitize for use in PHP strings
+    const sanitizedPath = sanitizeProjectPath(projectPath)
+
     // Get all public methods from Eloquent Builder, Query Builder, and Model
     // These are the methods that can be called statically on Eloquent models via __callStatic
     const phpScript = `
-      require_once '${projectPath}/vendor/autoload.php';
+      require_once '${sanitizedPath}/vendor/autoload.php';
 
       $result = [];
       $seen = [];
@@ -585,29 +599,37 @@ export class AutocompleteService {
       this.eloquentMethodsCache.set(projectPath, methods)
       return methods
     } catch (error) {
-      console.error('Failed to get Eloquent methods:', error)
+      logger.error('Failed to get Eloquent methods:', error)
       return []
     }
   }
 
   async getModelProperties(modelClass: string, projectPath: string): Promise<ModelPropertyInfo[]> {
+    // Validate inputs to prevent injection
+    validateProjectPath(projectPath)
+    validatePhpClassName(modelClass)
+
     const cacheKey = `${projectPath}:${modelClass}`
 
     if (this.modelPropertiesCache.has(cacheKey)) {
       return this.modelPropertiesCache.get(cacheKey)!
     }
 
+    // Sanitize for use in PHP strings
+    const sanitizedPath = sanitizeProjectPath(projectPath)
+    const sanitizedClass = sanitizeClassName(modelClass)
+
     // Get model attributes from $fillable, $casts, database columns, and relationships
     const phpScript = `
-      require_once '${projectPath}/vendor/autoload.php';
+      require_once '${sanitizedPath}/vendor/autoload.php';
 
       // Boot Laravel
-      $app = require_once '${projectPath}/bootstrap/app.php';
+      $app = require_once '${sanitizedPath}/bootstrap/app.php';
       $kernel = $app->make(Illuminate\\Contracts\\Console\\Kernel::class);
       $kernel->bootstrap();
 
       $result = [];
-      $modelClass = '${modelClass}';
+      $modelClass = '${sanitizedClass}';
 
       try {
         if (!class_exists($modelClass)) {
@@ -778,7 +800,7 @@ export class AutocompleteService {
       this.modelPropertiesCache.set(cacheKey, properties)
       return properties
     } catch (error) {
-      console.error('Failed to get model properties:', error)
+      logger.error('Failed to get model properties:', error)
       return []
     }
   }

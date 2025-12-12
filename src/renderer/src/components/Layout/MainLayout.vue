@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
+import { useSettingsStore } from '../../stores/settingsStore'
 import ProjectList from '../Sidebar/ProjectList.vue'
 import SnippetsList from '../Sidebar/SnippetsList.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
+import SettingsModal from '../Settings/SettingsModal.vue'
 import { PanelLeftClose, PanelLeft, FolderCode, CodeXml } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
+const settingsStore = useSettingsStore()
 
 const hasActiveProject = computed(() => !!projectStore.activeProject)
 
@@ -23,6 +26,23 @@ function handleSnippetInsert(code: string): void {
 function toggleSidebar(): void {
   sidebarCollapsed.value = !sidebarCollapsed.value
 }
+
+// Menu event listener for settings
+let cleanupSettingsListener: (() => void) | null = null
+
+onMounted(async () => {
+  // Load settings on mount
+  await settingsStore.loadSettings()
+
+  // Listen for menu:showSettings event
+  cleanupSettingsListener = window.electronAPI.onMenuShowSettings(() => {
+    settingsStore.openModal()
+  })
+})
+
+onUnmounted(() => {
+  cleanupSettingsListener?.()
+})
 </script>
 
 <template>
@@ -108,5 +128,8 @@ function toggleSidebar(): void {
         <EditorContainer v-else ref="editorContainerRef" />
       </main>
     </div>
+
+    <!-- Settings Modal -->
+    <SettingsModal />
   </div>
 </template>

@@ -1,20 +1,42 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
-// Types for the API
-export interface ModelPropertyInfo {
-  name: string
-  type: 'attribute' | 'relationship' | 'accessor'
-  dataType?: string
-  relationshipType?: string
-  relatedModel?: string
-}
+// Import all types from shared module
+import type {
+  ModelPropertyInfo,
+  SaveFileOptions,
+  ValidationResult,
+  Project,
+  ExecutionResult,
+  ClassInfo,
+  MethodInfo,
+  FunctionInfo,
+  FacadeInfo,
+  Snippet,
+  RayEvent,
+  PailLogEntry,
+  EditorState,
+  RunHistoryEntry,
+  AppSettings
+} from '../shared/types'
 
-export interface SaveFileOptions {
-  title: string
-  defaultPath: string
-  filters: { name: string; extensions: string[] }[]
-  content: string
-}
+// Re-export all types for consumers of this module
+export type {
+  ModelPropertyInfo,
+  SaveFileOptions,
+  ValidationResult,
+  Project,
+  ExecutionResult,
+  ClassInfo,
+  MethodInfo,
+  FunctionInfo,
+  FacadeInfo,
+  Snippet,
+  RayEvent,
+  PailLogEntry,
+  EditorState,
+  RunHistoryEntry,
+  AppSettings
+} from '../shared/types'
 
 export interface ElectronAPI {
   // Dialog
@@ -82,125 +104,16 @@ export interface ElectronAPI {
   getRunHistory: (projectId: string) => Promise<RunHistoryEntry[]>
   addRunHistory: (projectId: string, entry: { code: string; output: string; outputFormat: string; executionTime?: number }) => Promise<RunHistoryEntry>
   clearRunHistory: (projectId: string) => Promise<void>
-}
 
-export interface ValidationResult {
-  valid: boolean
-  errors: string[]
-  projectInfo?: {
-    name: string
-    laravelVersion: string
-    phpVersion: string
-    hasRay: boolean
-  }
-}
+  // Settings
+  getSettings: () => Promise<AppSettings>
+  getSetting: <K extends keyof AppSettings>(key: K) => Promise<AppSettings[K]>
+  setSetting: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => Promise<void>
+  updateSettings: (updates: Partial<AppSettings>) => Promise<void>
+  resetSettings: () => Promise<void>
 
-export interface Project {
-  id: string
-  name: string
-  path: string
-  laravelVersion?: string
-  phpVersion?: string
-  lastOpened: string
-}
-
-export type OutputFormat = 'plain' | 'json' | 'xml' | 'html' | 'php-dump' | 'csv' | 'sql'
-
-export interface ExecutionResult {
-  success: boolean
-  output: string
-  error?: string
-  executionTime: number
-  outputFormat: OutputFormat
-  sqlQueries?: Array<{ query: string; bindings: unknown[]; time: number }>
-  httpRequests?: HttpRequest[]
-}
-
-export interface ClassInfo {
-  name: string
-  shortName: string
-  namespace: string
-  filePath: string
-  isVendor: boolean
-}
-
-export interface MethodInfo {
-  name: string
-  parameters: { name: string; type: string | null; hasDefault: boolean }[]
-  returnType: string | null
-  visibility: 'public' | 'protected' | 'private'
-  isStatic: boolean
-}
-
-export interface FunctionInfo {
-  name: string
-  parameters: { name: string; type: string | null; hasDefault: boolean }[]
-  returnType: string | null
-  isUserDefined: boolean
-}
-
-export interface FacadeInfo {
-  name: string
-  fullName: string
-  accessorClass: string | null
-}
-
-export interface Snippet {
-  id: number
-  title: string
-  code: string
-  tags: string[]
-  createdAt: string
-}
-
-export interface RayEvent {
-  id: string
-  timestamp: string
-  type: string
-  content: unknown
-  label?: string
-  origin?: {
-    file?: string
-    line_number?: number
-    function_name?: string
-  }
-}
-
-export interface PailLogEntry {
-  id: string
-  timestamp: string
-  level: 'debug' | 'info' | 'notice' | 'warning' | 'error' | 'critical' | 'alert' | 'emergency'
-  message: string
-  context?: Record<string, unknown>
-  raw: string
-}
-
-export interface HttpRequest {
-  id: string
-  timestamp: string
-  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
-  url: string
-  requestHeaders: Record<string, string>
-  requestBody: string | null
-  statusCode: number | null
-  responseHeaders: Record<string, string>
-  responseBody: string | null
-  duration: number | null
-  error: string | null
-}
-
-export interface EditorState {
-  code: string
-  projectId: string
-}
-
-export interface RunHistoryEntry {
-  id: string
-  code: string
-  output: string
-  outputFormat: string
-  timestamp: string
-  executionTime?: number
+  // Menu Events for Settings
+  onMenuShowSettings: (callback: () => void) => () => void
 }
 
 // Expose the API to the renderer process
@@ -327,7 +240,21 @@ const electronAPI: ElectronAPI = {
   saveEditorState: (projectId: string, code: string) => ipcRenderer.invoke('editor:saveState', projectId, code),
   getRunHistory: (projectId: string) => ipcRenderer.invoke('editor:getHistory', projectId),
   addRunHistory: (projectId: string, entry) => ipcRenderer.invoke('editor:addHistory', projectId, entry),
-  clearRunHistory: (projectId: string) => ipcRenderer.invoke('editor:clearHistory', projectId)
+  clearRunHistory: (projectId: string) => ipcRenderer.invoke('editor:clearHistory', projectId),
+
+  // Settings
+  getSettings: () => ipcRenderer.invoke('settings:getAll'),
+  getSetting: (key) => ipcRenderer.invoke('settings:get', key),
+  setSetting: (key, value) => ipcRenderer.invoke('settings:set', key, value),
+  updateSettings: (updates) => ipcRenderer.invoke('settings:update', updates),
+  resetSettings: () => ipcRenderer.invoke('settings:reset'),
+
+  // Menu Events for Settings
+  onMenuShowSettings: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:showSettings', handler)
+    return () => ipcRenderer.removeListener('menu:showSettings', handler)
+  }
 }
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI)

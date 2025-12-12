@@ -13,7 +13,12 @@
     "build:mac": "npm run build && electron-builder --mac",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "vue-tsc --noEmit -p tsconfig.web.json --composite false",
-    "typecheck": "npm run typecheck:node && npm run typecheck:web"
+    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "test": "vitest run",
+    "test:main": "vitest run --config vitest.config.ts",
+    "test:renderer": "vitest run --config vitest.config.web.ts",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.1",
@@ -31,15 +36,20 @@
     "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^22.10.1",
     "@vitejs/plugin-vue": "^5.0.0",
+    "@vitest/coverage-v8": "^4.0.15",
     "@vue/language-server": "^2.1.10",
+    "@vue/test-utils": "^2.4.6",
     "autoprefixer": "^10.4.22",
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
     "electron-vite": "^2.3.0",
+    "happy-dom": "^20.0.11",
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.17",
     "typescript": "^5.7.2",
     "vite": "^5.4.0",
+    "vite-plugin-monaco-editor": "^1.1.0",
+    "vitest": "^4.0.15",
     "vue": "^3.5.13",
     "vue-tsc": "^2.1.10"
   }
