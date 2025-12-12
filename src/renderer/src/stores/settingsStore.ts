@@ -7,6 +7,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   rayPort: 23517,
   defaultTimeout: 30000,
   editorFontSize: 14,
+  editorLineHeight: 22,
   theme: 'dark'
 }
 
@@ -20,6 +21,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const rayPort = computed(() => settings.value.rayPort)
   const defaultTimeout = computed(() => settings.value.defaultTimeout)
   const editorFontSize = computed(() => settings.value.editorFontSize)
+  const editorLineHeight = computed(() => settings.value.editorLineHeight)
   const theme = computed(() => settings.value.theme)
 
   // Load settings from main process
@@ -90,6 +92,7 @@ export const useSettingsStore = defineStore('settings', () => {
     rayPort,
     defaultTimeout,
     editorFontSize,
+    editorLineHeight,
     theme,
     loadSettings,
     updateSetting,

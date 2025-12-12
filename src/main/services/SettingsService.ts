@@ -14,6 +14,7 @@ export interface AppSettings {
 
   // UI settings
   editorFontSize: number
+  editorLineHeight: number
   theme: 'dark' | 'light'
 }
 
@@ -25,6 +26,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   rayPort: 23517,
   defaultTimeout: 30000,
   editorFontSize: 14,
+  editorLineHeight: 22,
   theme: 'dark'
 }
 

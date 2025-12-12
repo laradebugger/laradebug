@@ -2,6 +2,7 @@
 import { ref, watch, onUnmounted, computed, shallowRef } from 'vue'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import { useProjectStore } from '../../stores/projectStore'
+import { useSettingsStore } from '../../stores/settingsStore'
 import { useAutocomplete } from '../../composables/useAutocomplete'
 import { createPhpCompletionProvider } from './completionProvider'
 
@@ -16,6 +17,7 @@ const emit = defineEmits<{
 }>()
 
 const projectStore = useProjectStore()
+const settingsStore = useSettingsStore()
 const projectPath = computed(() => projectStore.activeProject?.path)
 const { getClasses, getMethods, getFunctions, getFacades, getEloquentMethods, getModelProperties, loadClasses } = useAutocomplete(() => projectPath.value)
 
@@ -34,8 +36,10 @@ watch(() => props.modelValue, (newValue) => {
   }
 })
 
-const editorOptions = {
-  fontSize: 14,
+// Reactive editor options based on settings
+const editorOptions = computed(() => ({
+  fontSize: settingsStore.editorFontSize,
+  lineHeight: settingsStore.editorLineHeight,
   fontFamily: "'SF Mono', 'Fira Code', 'JetBrains Mono', Menlo, Monaco, monospace",
   lineNumbers: 'on' as const,
   minimap: { enabled: false },
@@ -63,7 +67,7 @@ const editorOptions = {
     comments: false,
     strings: true
   }
-}
+}))
 
 // Define custom PHP dark theme
 function defineCustomTheme(monaco: any) {
@@ -342,6 +346,19 @@ watch(projectPath, () => {
     loadClasses().catch(console.error)
   }
 })
+
+// Update editor when font settings change
+watch(
+  () => [settingsStore.editorFontSize, settingsStore.editorLineHeight],
+  ([fontSize, lineHeight]) => {
+    if (editorRef.value) {
+      editorRef.value.updateOptions({
+        fontSize,
+        lineHeight
+      })
+    }
+  }
+)
 </script>
 
 <template>

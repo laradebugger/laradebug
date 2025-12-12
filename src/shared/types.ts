@@ -201,5 +201,6 @@ export interface AppSettings {
 
   // UI settings
   editorFontSize: number
+  editorLineHeight: number
   theme: 'dark' | 'light'
 }

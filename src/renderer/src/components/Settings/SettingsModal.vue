@@ -6,27 +6,36 @@ import { useSettingsStore } from '../../stores/settingsStore'
 
 const settingsStore = useSettingsStore()
 
-// Local form state (to allow editing without immediately saving)
-const form = ref({
+// Default form values
+const defaultForm = {
   rayAutoStart: true,
   rayPort: 23517,
   defaultTimeout: 30000,
   editorFontSize: 14,
+  editorLineHeight: 22,
   theme: 'dark' as 'dark' | 'light'
-})
+}
+
+// Local form state (to allow editing without immediately saving)
+const form = ref({ ...defaultForm })
 
 const isSaving = ref(false)
+
+// Merge settings with defaults to handle missing properties
+function syncFormWithSettings() {
+  form.value = { ...defaultForm, ...settingsStore.settings }
+}
 
 // Sync form with store when modal opens
 watch(() => settingsStore.showModal, (isOpen) => {
   if (isOpen) {
-    form.value = { ...settingsStore.settings }
+    syncFormWithSettings()
   }
 })
 
 onMounted(async () => {
   await settingsStore.loadSettings()
-  form.value = { ...settingsStore.settings }
+  syncFormWithSettings()
 })
 
 async function handleSave() {
@@ -43,7 +52,7 @@ async function handleSave() {
 
 async function handleReset() {
   await settingsStore.resetSettings()
-  form.value = { ...settingsStore.settings }
+  syncFormWithSettings()
 }
 
 function handleClose() {
@@ -163,6 +172,29 @@ function formatTimeout(ms: number): string {
             <span class="w-8 text-center text-sm text-zinc-200 font-mono">{{ form.editorFontSize }}</span>
             <button
               @click="form.editorFontSize = Math.min(24, form.editorFontSize + 1)"
+              class="w-7 h-7 flex items-center justify-center rounded bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200 transition-colors"
+            >
+              +
+            </button>
+          </div>
+        </div>
+
+        <!-- Line height -->
+        <div class="flex items-center justify-between py-2">
+          <div>
+            <label class="text-sm text-zinc-200">Line height</label>
+            <p class="text-xs text-zinc-500 mt-0.5">Editor line height in pixels</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              @click="form.editorLineHeight = Math.max(16, form.editorLineHeight - 2)"
+              class="w-7 h-7 flex items-center justify-center rounded bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200 transition-colors"
+            >
+              -
+            </button>
+            <span class="w-8 text-center text-sm text-zinc-200 font-mono">{{ form.editorLineHeight }}</span>
+            <button
+              @click="form.editorLineHeight = Math.min(40, form.editorLineHeight + 2)"
               class="w-7 h-7 flex items-center justify-center rounded bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200 transition-colors"
             >
               +
