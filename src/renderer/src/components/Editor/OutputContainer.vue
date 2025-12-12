@@ -10,12 +10,6 @@ const props = defineProps<{
   output: string
   outputFormat?: OutputFormat
   isExecuting?: boolean
-  sqlQueryCount?: number
-  showSqlPanel?: boolean
-}>()
-
-const emit = defineEmits<{
-  toggleSql: []
 }>()
 
 const httpStore = useHttpStore()
@@ -85,9 +79,6 @@ function handleCloseHttpPanel() {
         :output="output"
         :output-format="outputFormat"
         :is-executing="isExecuting"
-        :sql-query-count="sqlQueryCount"
-        :show-sql-panel="showSqlPanel"
-        @toggle-sql="emit('toggleSql')"
       />
     </div>
 

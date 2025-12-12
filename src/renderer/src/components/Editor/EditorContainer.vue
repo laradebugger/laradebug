@@ -10,7 +10,7 @@ import SQLPanel from './SQLPanel.vue'
 import RayPanel from './RayPanel.vue'
 import PailPanel from './PailPanel.vue'
 import HistoryModal from './HistoryModal.vue'
-import { Play, Trash2, Code, Antenna, ScrollText, Globe, Zap, LayoutGrid, History } from 'lucide-vue-next'
+import { Play, Trash2, Zap, LayoutGrid, History } from 'lucide-vue-next'
 import { useRayStore } from '../../stores/rayStore'
 import { useRay } from '../../composables/useRay'
 import { usePailStore } from '../../stores/pailStore'
@@ -457,63 +457,86 @@ defineExpose({
         <div class="h-full flex flex-col min-h-0 bg-zinc-900">
           <div class="flex items-center justify-between px-3 py-1.5 bg-black border-b border-zinc-800 flex-shrink-0">
             <span class="text-xs font-medium text-zinc-500 uppercase tracking-wider">Code</span>
-            <div class="flex items-center gap-1">
-              <!-- Antenna toggle button -->
-              <button
-                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
-                :class="rayStore.isListening
-                  ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30'
-                  : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
-                @click="handleToggleRay"
-                :title="rayStore.isListening ? 'Stop listening for Ray events' : 'Start listening for Ray events'"
-              >
-                <Antenna class="w-3.5 h-3.5" />
-                <span
-                  v-if="rayStore.eventCount > 0"
-                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-emerald-500 text-white"
+            <div class="flex items-center gap-3">
+              <span class="text-xs font-medium text-zinc-500">Listening:</span>
+
+              <!-- SQL Switch -->
+              <label class="flex items-center gap-1.5 cursor-pointer group">
+                <div
+                  class="relative w-7 h-4 rounded-full transition-colors"
+                  :class="activeTab?.showSqlPanel ? 'bg-amber-500' : 'bg-zinc-700 group-hover:bg-zinc-600'"
+                  @click="handleToggleSql"
                 >
-                  {{ rayStore.eventCount > 9 ? '9+' : rayStore.eventCount }}
+                  <div
+                    class="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
+                    :class="activeTab?.showSqlPanel ? 'translate-x-3.5' : 'translate-x-0.5'"
+                  ></div>
+                </div>
+                <span class="text-xs font-medium" :class="activeTab?.showSqlPanel ? 'text-amber-400' : 'text-zinc-500'">
+                  SQL
+                  <span v-if="(activeTab?.sqlQueries?.length ?? 0) > 0" class="text-[10px] text-zinc-400">({{ activeTab?.sqlQueries?.length }})</span>
                 </span>
-              </button>
-              <!-- Pail/Logs toggle button -->
-              <button
-                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
-                :class="pailStore.isEnabled
-                  ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
-                  : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
-                @click="handleTogglePail"
-                :title="pailStore.isEnabled ? 'Disable log tailing' : 'Enable log tailing (Laravel Pail)'"
-              >
-                <ScrollText class="w-3.5 h-3.5" />
-                <span
-                  v-if="pailStore.logCount > 0"
-                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-blue-500 text-white"
+              </label>
+
+              <!-- Ray Switch -->
+              <label class="flex items-center gap-1.5 cursor-pointer group">
+                <div
+                  class="relative w-7 h-4 rounded-full transition-colors"
+                  :class="rayStore.isListening ? 'bg-amber-500' : 'bg-zinc-700 group-hover:bg-zinc-600'"
+                  @click="handleToggleRay"
                 >
-                  {{ pailStore.logCount > 9 ? '9+' : pailStore.logCount }}
+                  <div
+                    class="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
+                    :class="rayStore.isListening ? 'translate-x-3.5' : 'translate-x-0.5'"
+                  ></div>
+                </div>
+                <span class="text-xs font-medium" :class="rayStore.isListening ? 'text-amber-400' : 'text-zinc-500'">
+                  Ray
+                  <span v-if="rayStore.eventCount > 0" class="text-[10px] text-zinc-400">({{ rayStore.eventCount }})</span>
                 </span>
-              </button>
-              <!-- HTTP requests toggle button -->
-              <button
-                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
-                :class="httpStore.isEnabled
-                  ? 'bg-cyan-500/20 text-cyan-400 hover:bg-cyan-500/30'
-                  : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
-                @click="handleToggleHttp"
-                :title="httpStore.isEnabled ? 'Disable HTTP interception' : 'Enable HTTP interception'"
-              >
-                <Globe class="w-3.5 h-3.5" />
-                <span
-                  v-if="httpStore.requestCount > 0"
-                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-cyan-500 text-white"
+              </label>
+
+              <!-- Pail/Logs Switch -->
+              <label class="flex items-center gap-1.5 cursor-pointer group">
+                <div
+                  class="relative w-7 h-4 rounded-full transition-colors"
+                  :class="pailStore.isEnabled ? 'bg-amber-500' : 'bg-zinc-700 group-hover:bg-zinc-600'"
+                  @click="handleTogglePail"
                 >
-                  {{ httpStore.requestCount > 9 ? '9+' : httpStore.requestCount }}
+                  <div
+                    class="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
+                    :class="pailStore.isEnabled ? 'translate-x-3.5' : 'translate-x-0.5'"
+                  ></div>
+                </div>
+                <span class="text-xs font-medium" :class="pailStore.isEnabled ? 'text-amber-400' : 'text-zinc-500'">
+                  Logs
+                  <span v-if="pailStore.logCount > 0" class="text-[10px] text-zinc-400">({{ pailStore.logCount }})</span>
                 </span>
-              </button>
-              <!-- History toggle button -->
+              </label>
+
+              <!-- HTTP Switch -->
+              <label class="flex items-center gap-1.5 cursor-pointer group">
+                <div
+                  class="relative w-7 h-4 rounded-full transition-colors"
+                  :class="httpStore.isEnabled ? 'bg-amber-500' : 'bg-zinc-700 group-hover:bg-zinc-600'"
+                  @click="handleToggleHttp"
+                >
+                  <div
+                    class="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
+                    :class="httpStore.isEnabled ? 'translate-x-3.5' : 'translate-x-0.5'"
+                  ></div>
+                </div>
+                <span class="text-xs font-medium" :class="httpStore.isEnabled ? 'text-amber-400' : 'text-zinc-500'">
+                  HTTP
+                  <span v-if="httpStore.requestCount > 0" class="text-[10px] text-zinc-400">({{ httpStore.requestCount }})</span>
+                </span>
+              </label>
+
+              <!-- History button (keep as icon) -->
               <button
-                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
+                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative ml-1"
                 :class="historyStore.isModalOpen
-                  ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
+                  ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
                   : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
                 @click="historyStore.toggleModal"
                 title="View run history"
@@ -521,14 +544,11 @@ defineExpose({
                 <History class="w-3.5 h-3.5" />
                 <span
                   v-if="historyStore.entries.length > 0"
-                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-purple-500 text-white"
+                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-amber-500 text-black"
                 >
                   {{ historyStore.entries.length }}
                 </span>
               </button>
-              <div class="w-6 h-6 flex items-center justify-center">
-                <Code class="w-3.5 h-3.5 text-zinc-500" />
-              </div>
             </div>
           </div>
           <div class="flex-1 min-h-0 overflow-hidden">
@@ -558,9 +578,6 @@ defineExpose({
           :output="activeTab.output"
           :output-format="activeTab.outputFormat"
           :is-executing="activeTab.isExecuting"
-          :sql-query-count="activeTab.sqlQueries.length"
-          :show-sql-panel="activeTab.showSqlPanel"
-          @toggle-sql="handleToggleSql"
         />
       </div>
 

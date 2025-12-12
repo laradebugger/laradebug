@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, computed, reactive } from 'vue'
 import QueryTable from './QueryTable.vue'
-import { Copy, Table, AlignLeft, Loader2, ChevronDown, ChevronRight, Database } from 'lucide-vue-next'
+import { Copy, Table, AlignLeft, Loader2, ChevronDown, ChevronRight } from 'lucide-vue-next'
 import type { OutputFormat } from '../../types'
 
 const props = defineProps<{
@@ -9,12 +9,6 @@ const props = defineProps<{
   isExecuting?: boolean
   error?: string
   outputFormat?: OutputFormat
-  sqlQueryCount?: number
-  showSqlPanel?: boolean
-}>()
-
-const emit = defineEmits<{
-  toggleSql: []
 }>()
 
 const outputRef = ref<HTMLDivElement | null>(null)
@@ -555,24 +549,6 @@ const formatLabel = computed(() => {
           title="Copy output"
         >
           <Copy class="w-3.5 h-3.5" />
-        </button>
-
-        <!-- SQL Panel Toggle -->
-        <button
-          class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
-          :class="showSqlPanel
-            ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
-            : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'"
-          @click="emit('toggleSql')"
-          title="Toggle SQL queries panel"
-        >
-          <Database class="w-3.5 h-3.5" />
-          <span
-            v-if="sqlQueryCount && sqlQueryCount > 0"
-            class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-blue-500 text-white"
-          >
-            {{ sqlQueryCount > 9 ? '9+' : sqlQueryCount }}
-          </span>
         </button>
       </div>
     </div>
