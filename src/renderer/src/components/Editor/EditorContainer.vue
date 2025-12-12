@@ -3,7 +3,6 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useTabStore } from '../../stores/tabStore'
 import { useTinker } from '../../composables/useTinker'
-import TabBar from '../Tabs/TabBar.vue'
 import CodeEditor from './CodeEditor.vue'
 import OutputContainer from './OutputContainer.vue'
 import SQLPanel from './SQLPanel.vue'
@@ -221,12 +220,6 @@ function stopResizePail() {
   document.removeEventListener('mouseup', stopResizePail)
 }
 
-// Get tabs for current project
-const projectTabs = computed(() => {
-  if (!projectStore.activeProject) return []
-  return tabStore.tabsForProject(projectStore.activeProject.id)
-})
-
 const activeTab = computed(() => tabStore.activeTab)
 
 // Create initial tab when project is selected and load saved code
@@ -234,6 +227,14 @@ watch(
   () => projectStore.activeProject,
   async (project) => {
     if (project) {
+      // Clear all panel data when switching projects
+      if (activeTab.value) {
+        clearOutput(activeTab.value.id) // Clears output and SQL queries
+      }
+      httpStore.clearRequests()
+      rayStore.clearEvents()
+      pailStore.clearLogs()
+
       const existingTabs = tabStore.tabsForProject(project.id)
       if (existingTabs.length === 0) {
         tabStore.createTab(project.id)
@@ -274,25 +275,6 @@ watch(
     }
   }
 )
-
-function handleNewTab() {
-  if (projectStore.activeProject) {
-    tabStore.createTab(projectStore.activeProject.id)
-  }
-}
-
-function handleCloseTab(tabId: string) {
-  tabStore.closeTab(tabId)
-
-  // Create new tab if all closed
-  if (projectStore.activeProject && projectTabs.value.length === 0) {
-    tabStore.createTab(projectStore.activeProject.id)
-  }
-}
-
-function handleSelectTab(tabId: string) {
-  tabStore.setActiveTab(tabId)
-}
 
 function handleCodeChange(code: string) {
   if (activeTab.value) {
@@ -382,15 +364,6 @@ defineExpose({
 
 <template>
   <div class="flex flex-col h-full overflow-hidden bg-zinc-950">
-    <!-- Tab Bar (hidden) -->
-    <!-- <TabBar
-      :tabs="projectTabs"
-      :active-tab-id="tabStore.activeTabId"
-      @select="handleSelectTab"
-      @close="handleCloseTab"
-      @new="handleNewTab"
-    /> -->
-
     <!-- Toolbar -->
     <div class="flex items-center justify-between px-3 py-2 bg-zinc-950 border-b border-zinc-800">
       <!-- Left: Environment Badge -->
