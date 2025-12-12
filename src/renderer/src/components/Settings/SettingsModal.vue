@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue'
+import { ref, watch, onMounted, computed } from 'vue'
 import { Settings, RefreshCw } from 'lucide-vue-next'
 import Modal from '../UI/Modal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
@@ -20,6 +20,25 @@ const defaultForm = {
 const form = ref({ ...defaultForm })
 
 const isSaving = ref(false)
+
+// Timeout slider configuration
+const timeoutConfig = {
+  min: 5000,
+  max: 120000,
+  step: 5000,
+  ticks: [5000, 120000] // Values to show as labels (min and max only)
+}
+
+// Calculate tick positions as percentages
+const timeoutTicks = computed(() => {
+  const { min, max, ticks } = timeoutConfig
+  const range = max - min
+  return ticks.map(value => ({
+    value,
+    label: `${value / 1000}s`,
+    position: ((value - min) / range) * 100
+  }))
+})
 
 // Merge settings with defaults to handle missing properties
 function syncFormWithSettings() {
@@ -136,16 +155,19 @@ function formatTimeout(ms: number): string {
           <input
             v-model.number="form.defaultTimeout"
             type="range"
-            min="5000"
-            max="120000"
-            step="5000"
-            class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)]"
+            :min="timeoutConfig.min"
+            :max="timeoutConfig.max"
+            :step="timeoutConfig.step"
+            class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0"
+            style="-webkit-appearance: none; outline: none;"
           />
-          <div class="flex justify-between text-[10px] theme-text-muted mt-1">
-            <span>5s</span>
-            <span>30s</span>
-            <span>60s</span>
-            <span>120s</span>
+          <div class="relative h-4 text-[10px] theme-text-muted mt-1 px-[6px]">
+            <span
+              v-for="tick in timeoutTicks"
+              :key="tick.value"
+              class="absolute -translate-x-1/2"
+              :style="{ left: `${tick.position}%` }"
+            >{{ tick.label }}</span>
           </div>
         </div>
       </div>

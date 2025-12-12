@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted, computed, shallowRef } from 'vue'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
-import { useProjectStore } from '../../stores/projectStore'
-import { useSettingsStore } from '../../stores/settingsStore'
-import { useAutocomplete } from '../../composables/useAutocomplete'
+import { useProjectStore } from '@renderer/stores/projectStore'
+import { useSettingsStore } from '@renderer/stores/settingsStore'
+import { useAutocomplete } from '@renderer/composables/useAutocomplete'
 import { createPhpCompletionProvider } from './completionProvider'
-import { monacoThemes, getMonacoThemeName } from '../../themes/monaco'
+import { monacoThemes } from '@renderer/themes'
 
 const props = defineProps<{
   modelValue: string
