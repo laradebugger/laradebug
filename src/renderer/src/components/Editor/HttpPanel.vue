@@ -361,7 +361,7 @@ function handleClear() {
           <!-- Expanded Details -->
           <div v-if="isExpanded(request.id)" class="px-3 pb-3 space-y-2">
             <!-- Full URL -->
-            <div class="ml-7">
+            <div>
               <div class="text-[10px] text-zinc-500 uppercase font-medium mb-1">URL</div>
               <div class="text-xs text-zinc-300 font-mono break-all bg-zinc-800/50 px-2 py-1.5 rounded">
                 {{ request.url }}
@@ -369,13 +369,13 @@ function handleClear() {
             </div>
 
             <!-- Request Headers -->
-            <div class="ml-7">
+            <div>
               <div class="text-[10px] text-zinc-500 uppercase font-medium mb-1">Request Headers</div>
               <pre class="text-xs text-zinc-300 font-mono bg-zinc-800/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap">{{ formatHeaders(request.requestHeaders) }}</pre>
             </div>
 
             <!-- Request Body -->
-            <div v-if="request.requestBody" class="ml-7">
+            <div v-if="request.requestBody">
               <div class="flex items-center gap-2 mb-1">
                 <span class="text-[10px] text-zinc-500 uppercase font-medium">Request Body</span>
                 <span
@@ -387,13 +387,13 @@ function handleClear() {
             </div>
 
             <!-- Response Headers -->
-            <div v-if="request.statusCode !== null" class="ml-7">
+            <div v-if="request.statusCode !== null">
               <div class="text-[10px] text-zinc-500 uppercase font-medium mb-1">Response Headers</div>
               <pre class="text-xs text-zinc-300 font-mono bg-zinc-800/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap">{{ formatHeaders(request.responseHeaders) }}</pre>
             </div>
 
             <!-- Response Body -->
-            <div v-if="request.responseBody" class="ml-7">
+            <div v-if="request.responseBody">
               <div class="flex items-center gap-2 mb-1">
                 <span class="text-[10px] text-zinc-500 uppercase font-medium">Response Body</span>
                 <span
@@ -405,7 +405,7 @@ function handleClear() {
             </div>
 
             <!-- Error -->
-            <div v-if="request.error" class="ml-7">
+            <div v-if="request.error">
               <div class="text-[10px] text-red-400 uppercase font-medium mb-1">Error</div>
               <div class="text-xs text-red-400 font-mono bg-red-500/10 px-2 py-1.5 rounded">
                 {{ request.error }}
