@@ -45,10 +45,10 @@ onMounted(() => {
       <li
         v-for="project in projectStore.projects"
         :key="project.id"
-        class="group flex items-center gap-2.5 px-3 py-2.5 rounded-md cursor-pointer transition-colors"
+        class="group flex items-center gap-2.5 px-3 py-2.5 rounded-md cursor-pointer transition-all duration-150"
         :class="projectStore.activeProject?.id === project.id
           ? 'theme-accent-bg'
-          : 'hover:theme-bg-hover'"
+          : 'hover:theme-bg-active'"
         :style="projectStore.activeProject?.id === project.id ? { color: 'var(--accent-text)' } : {}"
         @click="projectStore.setActiveProject(project)"
       >

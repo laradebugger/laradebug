@@ -196,11 +196,11 @@ function highlightCode(code: string): string {
         Create Snippet
       </button>
     </div>
-    <ul v-else class="flex-1 overflow-y-auto p-2">
+    <ul v-else class="flex-1 overflow-y-auto p-2 space-y-0.5">
       <li
         v-for="snippet in filteredSnippets"
         :key="snippet.id"
-        class="group py-2 border-b theme-border hover:theme-bg-hover transition-colors cursor-pointer px-1 -mx-1 rounded"
+        class="group py-2 px-2 rounded-md hover:theme-bg-active transition-all duration-150 cursor-pointer"
         @click="handleInsert(snippet)"
       >
         <div class="flex justify-between items-center gap-2">

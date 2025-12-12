@@ -196,6 +196,23 @@
     background-color: var(--bg-active);
   }
 
+  /* Hover state utilities */
+  .hover\:theme-bg-hover:hover {
+    background-color: var(--bg-hover);
+  }
+
+  .hover\:theme-bg-active:hover {
+    background-color: var(--bg-active);
+  }
+
+  .hover\:theme-bg-tertiary:hover {
+    background-color: var(--bg-tertiary);
+  }
+
+  .hover\:theme-text-primary:hover {
+    color: var(--text-primary);
+  }
+
   /* Theme-aware text utilities */
   .theme-text-primary {
     color: var(--text-primary);
@@ -236,5 +253,45 @@
 
   .theme-accent-bg {
     background-color: var(--accent-color);
+  }
+
+  /* Range input styling - remove all focus/active outlines */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    outline: none !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  input[type="range"]:focus,
+  input[type="range"]:active {
+    outline: none !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 8px;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+    border: none;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    background: var(--accent-color);
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    margin-top: -4px;
+    box-shadow: none;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    background: var(--accent-hover);
   }
 }
