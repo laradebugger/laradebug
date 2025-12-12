@@ -107,13 +107,14 @@ export class PailService extends EventEmitter {
 
         this.processes.set(projectPath, proc)
 
-        // If we haven't received any output after 3 seconds, assume started
+        // Resolve quickly - process is spawned and ready to capture logs
+        // Don't wait for output, just confirm the process started
         setTimeout(() => {
           if (!started) {
             started = true
             resolve({ success: true })
           }
-        }, 3000)
+        }, 200)
 
       } catch (err) {
         resolve({ success: false, error: err instanceof Error ? err.message : String(err) })
@@ -128,20 +129,39 @@ export class PailService extends EventEmitter {
     }
 
     return new Promise((resolve) => {
-      proc.once('close', () => {
-        this.processes.delete(projectPath)
-        resolve({ success: true })
-      })
+      let resolved = false
+
+      const cleanup = () => {
+        if (!resolved) {
+          resolved = true
+          this.processes.delete(projectPath)
+          resolve({ success: true })
+        }
+      }
+
+      proc.once('close', cleanup)
 
       // Try graceful shutdown first
-      proc.kill('SIGTERM')
+      try {
+        proc.kill('SIGTERM')
+      } catch {
+        // Process might already be dead
+        cleanup()
+        return
+      }
 
-      // Force kill after 2 seconds if still running
+      // Force kill after 500ms if still running
       setTimeout(() => {
         if (this.processes.has(projectPath)) {
-          proc.kill('SIGKILL')
+          try {
+            proc.kill('SIGKILL')
+          } catch {
+            // Ignore
+          }
         }
-      }, 2000)
+        // Ensure we resolve even if close event doesn't fire
+        setTimeout(cleanup, 100)
+      }, 500)
     })
   }
 

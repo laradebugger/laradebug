@@ -43,16 +43,23 @@ export function useTinker(getProjectPath: () => string) {
 
     const projectPath = getProjectPath()
 
-    // Handle Pail (log tailing) if enabled
+    // Handle Pail (log tailing) if enabled - start fresh each time
+    // Must await to ensure Pail is running before code execution
     if (pailStore.isEnabled && projectPath) {
       // Clear logs if clearOnRun is enabled
       if (pailStore.clearOnRun) {
         pailStore.clearLogs()
       }
-      // Start pail before execution (don't await - let it run in parallel)
-      window.electronAPI.pailStart(projectPath).then(() => {
-        pailStore.setRunning(true)
-      })
+      // PailService.start() internally calls stop() first if a process exists
+      // We need to await this to ensure Pail is ready to capture logs
+      try {
+        const result = await window.electronAPI.pailStart(projectPath)
+        if (result.success) {
+          pailStore.setRunning(true)
+        }
+      } catch (e) {
+        console.error('Failed to start Pail:', e)
+      }
     }
 
     // Clear HTTP requests if clearOnRun is enabled
@@ -91,8 +98,8 @@ export function useTinker(getProjectPath: () => string) {
       )
       tabStore.updateTabSqlQueries(tabId, [])
     } finally {
-      // Stop pail after execution completes (don't await)
-      if (pailStore.isEnabled && projectPath) {
+      // Stop pail after execution completes (don't block)
+      if (pailStore.isEnabled && pailStore.isRunning && projectPath) {
         window.electronAPI.pailStop(projectPath).then(() => {
           pailStore.setRunning(false)
         })
