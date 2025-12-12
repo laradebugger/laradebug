@@ -90,6 +90,20 @@ export interface HttpRequest {
   error: string | null
 }
 
+export interface EditorState {
+  code: string
+  projectId: string
+}
+
+export interface RunHistoryEntry {
+  id: string
+  code: string
+  output: string
+  outputFormat: string
+  timestamp: string
+  executionTime?: number
+}
+
 export interface ElectronAPI {
   // Dialog
   selectDirectory: () => Promise<string | null>

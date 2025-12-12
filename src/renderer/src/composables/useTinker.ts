@@ -2,11 +2,15 @@ import { ref, onUnmounted } from 'vue'
 import { useTabStore } from '../stores/tabStore'
 import { usePailStore } from '../stores/pailStore'
 import { useHttpStore } from '../stores/httpStore'
+import { useHistoryStore } from '../stores/historyStore'
+import { useProjectStore } from '../stores/projectStore'
 
 export function useTinker(getProjectPath: () => string) {
   const tabStore = useTabStore()
   const pailStore = usePailStore()
   const httpStore = useHttpStore()
+  const historyStore = useHistoryStore()
+  const projectStore = useProjectStore()
   const isConnected = ref(false)
   const error = ref<string | null>(null)
 
@@ -84,6 +88,16 @@ export function useTinker(getProjectPath: () => string) {
 
       if (result.success) {
         tabStore.updateTabOutput(tabId, result.output, result.outputFormat)
+
+        // Save to history
+        if (projectStore.activeProject) {
+          historyStore.addEntry(projectStore.activeProject.id, {
+            code: tab.code,
+            output: result.output,
+            outputFormat: result.outputFormat,
+            executionTime: result.executionTime
+          })
+        }
       } else {
         const errorOutput = result.error
           ? `Error: ${result.error}\n${result.output}`

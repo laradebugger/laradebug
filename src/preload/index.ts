@@ -74,6 +74,13 @@ export interface ElectronAPI {
   pailStatus: (projectPath: string) => Promise<{ isRunning: boolean }>
   onPailLog: (callback: (projectPath: string, entry: PailLogEntry) => void) => () => void
   onPailStopped: (callback: (projectPath: string) => void) => () => void
+
+  // Editor State & History
+  getEditorState: (projectId: string) => Promise<EditorState | null>
+  saveEditorState: (projectId: string, code: string) => Promise<void>
+  getRunHistory: (projectId: string) => Promise<RunHistoryEntry[]>
+  addRunHistory: (projectId: string, entry: { code: string; output: string; outputFormat: string; executionTime?: number }) => Promise<RunHistoryEntry>
+  clearRunHistory: (projectId: string) => Promise<void>
 }
 
 export interface ValidationResult {
@@ -178,6 +185,20 @@ export interface HttpRequest {
   responseBody: string | null
   duration: number | null
   error: string | null
+}
+
+export interface EditorState {
+  code: string
+  projectId: string
+}
+
+export interface RunHistoryEntry {
+  id: string
+  code: string
+  output: string
+  outputFormat: string
+  timestamp: string
+  executionTime?: number
 }
 
 // Expose the API to the renderer process
@@ -296,7 +317,14 @@ const electronAPI: ElectronAPI = {
     }
     ipcRenderer.on('pail:stopped', handler)
     return () => ipcRenderer.removeListener('pail:stopped', handler)
-  }
+  },
+
+  // Editor State & History
+  getEditorState: (projectId: string) => ipcRenderer.invoke('editor:getState', projectId),
+  saveEditorState: (projectId: string, code: string) => ipcRenderer.invoke('editor:saveState', projectId, code),
+  getRunHistory: (projectId: string) => ipcRenderer.invoke('editor:getHistory', projectId),
+  addRunHistory: (projectId: string, entry) => ipcRenderer.invoke('editor:addHistory', projectId, entry),
+  clearRunHistory: (projectId: string) => ipcRenderer.invoke('editor:clearHistory', projectId)
 }
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI)

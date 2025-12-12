@@ -8,6 +8,7 @@ import { AutocompleteService } from './services/AutocompleteService'
 import { SnippetsService } from './services/SnippetsService'
 import { RayService } from './services/RayService'
 import { PailService } from './services/PailService'
+import { EditorStateService } from './services/EditorStateService'
 import { createMenu } from './menu'
 
 // Initialize services
@@ -17,6 +18,7 @@ const autocompleteService = new AutocompleteService()
 const snippetsService = new SnippetsService()
 const rayService = new RayService()
 const pailService = new PailService()
+const editorStateService = new EditorStateService()
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -325,6 +327,27 @@ pailService.on('stopped', (projectPath) => {
   if (mainWindow) {
     mainWindow.webContents.send('pail:stopped', projectPath)
   }
+})
+
+// Editor State
+ipcMain.handle('editor:getState', (_event, projectId: string) => {
+  return editorStateService.getEditorState(projectId)
+})
+
+ipcMain.handle('editor:saveState', (_event, projectId: string, code: string) => {
+  editorStateService.saveEditorState(projectId, code)
+})
+
+ipcMain.handle('editor:getHistory', (_event, projectId: string) => {
+  return editorStateService.getRunHistory(projectId)
+})
+
+ipcMain.handle('editor:addHistory', (_event, projectId: string, entry: { code: string; output: string; outputFormat: string; executionTime?: number }) => {
+  return editorStateService.addRunHistoryEntry(projectId, entry)
+})
+
+ipcMain.handle('editor:clearHistory', (_event, projectId: string) => {
+  editorStateService.clearRunHistory(projectId)
 })
 
 // ============ App Lifecycle ============

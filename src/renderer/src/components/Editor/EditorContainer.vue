@@ -9,13 +9,15 @@ import OutputContainer from './OutputContainer.vue'
 import SQLPanel from './SQLPanel.vue'
 import RayPanel from './RayPanel.vue'
 import PailPanel from './PailPanel.vue'
-import { Play, Trash2, Code, Antenna, ScrollText, Globe, Zap, LayoutGrid } from 'lucide-vue-next'
+import HistoryModal from './HistoryModal.vue'
+import { Play, Trash2, Code, Antenna, ScrollText, Globe, Zap, LayoutGrid, History } from 'lucide-vue-next'
 import { useRayStore } from '../../stores/rayStore'
 import { useRay } from '../../composables/useRay'
 import { usePailStore } from '../../stores/pailStore'
 import { usePail } from '../../composables/usePail'
 import { useHttpStore } from '../../stores/httpStore'
 import { usePanelModeStore } from '../../stores/panelModeStore'
+import { useHistoryStore } from '../../stores/historyStore'
 
 const projectStore = useProjectStore()
 const tabStore = useTabStore()
@@ -23,6 +25,7 @@ const rayStore = useRayStore()
 const pailStore = usePailStore()
 const httpStore = useHttpStore()
 const panelModeStore = usePanelModeStore()
+const historyStore = useHistoryStore()
 const { toggleServer } = useRay()
 const { toggle: togglePail } = usePail(() => projectPath.value)
 
@@ -215,10 +218,10 @@ const projectTabs = computed(() => {
 
 const activeTab = computed(() => tabStore.activeTab)
 
-// Create initial tab when project is selected
+// Create initial tab when project is selected and load saved code
 watch(
   () => projectStore.activeProject,
-  (project) => {
+  async (project) => {
     if (project) {
       const existingTabs = tabStore.tabsForProject(project.id)
       if (existingTabs.length === 0) {
@@ -229,9 +232,36 @@ watch(
           tabStore.setActiveTab(existingTabs[0].id)
         }
       }
+
+      // Load saved editor state
+      try {
+        const savedState = await window.electronAPI.getEditorState(project.id)
+        if (savedState?.code && tabStore.activeTab) {
+          tabStore.updateTabCode(tabStore.activeTab.id, savedState.code)
+        }
+      } catch (e) {
+        console.error('Failed to load editor state:', e)
+      }
+
+      // Load history
+      historyStore.loadHistory(project.id)
     }
   },
   { immediate: true }
+)
+
+// Save code to persistence when it changes (debounced)
+let saveTimeout: ReturnType<typeof setTimeout> | null = null
+watch(
+  () => activeTab.value?.code,
+  (code) => {
+    if (code !== undefined && projectStore.activeProject) {
+      if (saveTimeout) clearTimeout(saveTimeout)
+      saveTimeout = setTimeout(() => {
+        window.electronAPI.saveEditorState(projectStore.activeProject!.id, code)
+      }, 1000)
+    }
+  }
 )
 
 function handleNewTab() {
@@ -479,6 +509,23 @@ defineExpose({
                   {{ httpStore.requestCount > 9 ? '9+' : httpStore.requestCount }}
                 </span>
               </button>
+              <!-- History toggle button -->
+              <button
+                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
+                :class="historyStore.isModalOpen
+                  ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
+                  : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'"
+                @click="historyStore.toggleModal"
+                title="View run history"
+              >
+                <History class="w-3.5 h-3.5" />
+                <span
+                  v-if="historyStore.entries.length > 0"
+                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-purple-500 text-white"
+                >
+                  {{ historyStore.entries.length }}
+                </span>
+              </button>
               <div class="w-6 h-6 flex items-center justify-center">
                 <Code class="w-3.5 h-3.5 text-zinc-500" />
               </div>
@@ -591,6 +638,9 @@ defineExpose({
     <div v-else class="flex-1 flex items-center justify-center text-zinc-500">
       <p>Select a project to start coding</p>
     </div>
+
+    <!-- History Modal -->
+    <HistoryModal />
   </div>
 </template>
 
