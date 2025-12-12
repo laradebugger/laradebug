@@ -19,6 +19,7 @@ export interface ValidationResult {
     name: string
     laravelVersion: string
     phpVersion: string
+    hasRay: boolean
   }
 }
 
@@ -104,6 +105,13 @@ export class ProjectService {
     const laravelVersion = composerJson.require?.['laravel/framework'] || 'unknown'
     const phpVersion = await this.getPhpVersion(projectPath)
 
+    // Check for Ray (spatie/laravel-ray or laradumps/laradumps)
+    const hasRay =
+      !!composerJson.require?.['spatie/laravel-ray'] ||
+      !!composerJson['require-dev']?.['spatie/laravel-ray'] ||
+      !!composerJson.require?.['laradumps/laradumps'] ||
+      !!composerJson['require-dev']?.['laradumps/laradumps']
+
     // Use directory name, capitalized (e.g., "laravel" -> "Laravel")
     const dirName = path.basename(projectPath)
     const projectName = dirName.charAt(0).toUpperCase() + dirName.slice(1)
@@ -114,8 +122,27 @@ export class ProjectService {
       projectInfo: {
         name: projectName,
         laravelVersion,
-        phpVersion
+        phpVersion,
+        hasRay
       }
+    }
+  }
+
+  async checkRayInstalled(projectPath: string): Promise<boolean> {
+    try {
+      const composerContent = await fs.readFile(
+        path.join(projectPath, 'composer.json'),
+        'utf-8'
+      )
+      const composerJson = JSON.parse(composerContent)
+      return (
+        !!composerJson.require?.['spatie/laravel-ray'] ||
+        !!composerJson['require-dev']?.['spatie/laravel-ray'] ||
+        !!composerJson.require?.['laradumps/laradumps'] ||
+        !!composerJson['require-dev']?.['laradumps/laradumps']
+      )
+    } catch {
+      return false
     }
   }
 

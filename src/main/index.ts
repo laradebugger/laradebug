@@ -280,6 +280,11 @@ ipcMain.handle('ray:status', () => {
   return { isRunning: rayService.isRunning() }
 })
 
+// Check Ray Installation
+ipcMain.handle('project:checkRay', async (_event, projectPath: string) => {
+  return await projectService.checkRayInstalled(projectPath)
+})
+
 // Project Environment
 ipcMain.handle('project:getEnv', (_event, projectPath: string) => {
   try {

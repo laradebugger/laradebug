@@ -16,8 +16,10 @@ export interface RayEvent {
 
 export const useRayStore = defineStore('ray', () => {
   const events = ref<RayEvent[]>([])
-  const isListening = ref(true)  // Ray server starts automatically
+  const isListening = ref(false) // Will be set based on installation status
   const showPanel = ref(true)    // Open by default, user can close
+  const isInstalled = ref(false) // Whether spatie/laravel-ray or laradumps is installed
+  const showInstallModal = ref(false)
 
   const eventCount = computed(() => events.value.length)
 
@@ -41,15 +43,32 @@ export const useRayStore = defineStore('ray', () => {
     isListening.value = listening
   }
 
+  function setInstalled(installed: boolean) {
+    isInstalled.value = installed
+  }
+
+  function openInstallModal() {
+    showInstallModal.value = true
+  }
+
+  function closeInstallModal() {
+    showInstallModal.value = false
+  }
+
   return {
     events,
     isListening,
     showPanel,
+    isInstalled,
+    showInstallModal,
     eventCount,
     addEvent,
     clearEvents,
     togglePanel,
     setPanelVisible,
-    setListening
+    setListening,
+    setInstalled,
+    openInstallModal,
+    closeInstallModal
   }
 })

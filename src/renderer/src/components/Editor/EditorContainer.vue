@@ -10,6 +10,7 @@ import SQLPanel from './SQLPanel.vue'
 import RayPanel from './RayPanel.vue'
 import PailPanel from './PailPanel.vue'
 import HistoryModal from './HistoryModal.vue'
+import RayInstallModal from './RayInstallModal.vue'
 import { Play, Trash2, Zap, LayoutGrid, History } from 'lucide-vue-next'
 import { useRayStore } from '../../stores/rayStore'
 import { useRay } from '../../composables/useRay'
@@ -42,9 +43,19 @@ async function loadProjectEnv() {
   }
 }
 
-// Reload environment when project changes
+async function checkRayInstallation() {
+  if (projectPath.value) {
+    const hasRay = await window.electronAPI.checkRayInstalled(projectPath.value)
+    rayStore.setInstalled(hasRay)
+    // Auto-enable Ray listening if package is installed
+    rayStore.setListening(hasRay)
+  }
+}
+
+// Reload environment and check Ray when project changes
 watch(projectPath, () => {
   loadProjectEnv()
+  checkRayInstallation()
 }, { immediate: true })
 
 const isProduction = computed(() => projectEnv.value === 'production')
@@ -318,6 +329,11 @@ function handleCloseSqlPanel() {
 }
 
 async function handleToggleRay() {
+  // If trying to enable Ray and it's not installed, show modal
+  if (!rayStore.isListening && !rayStore.isInstalled) {
+    rayStore.openInstallModal()
+    return
+  }
   await toggleServer()
 }
 
@@ -661,6 +677,7 @@ defineExpose({
 
     <!-- History Modal -->
     <HistoryModal />
+    <RayInstallModal />
   </div>
 </template>
 
