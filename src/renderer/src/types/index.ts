@@ -7,7 +7,7 @@ export interface ValidationResult {
     name: string
     laravelVersion: string
     phpVersion: string
-    hasRay: boolean
+    hasDebugger: boolean
   }
 }
 

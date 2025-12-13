@@ -61,7 +61,7 @@ export interface ValidationResult {
     name: string
     laravelVersion: string
     phpVersion: string
-    hasRay: boolean
+    hasDebugger: boolean
   }
 }
 
@@ -114,9 +114,9 @@ export interface Snippet {
   createdAt: string
 }
 
-// ============ Ray Types ============
+// ============ Debugger Types ============
 
-export interface RayPayload {
+export interface DebuggerPayload {
   uuid: string
   payloads: Array<{
     type: string
@@ -134,7 +134,7 @@ export interface RayPayload {
   }
 }
 
-export interface RayEvent {
+export interface DebuggerEvent {
   id: string
   timestamp: string
   type: string
@@ -192,7 +192,7 @@ export interface SaveFileResult {
 // ============ Settings Types ============
 
 export interface AppSettings {
-  // Ray server settings
+  // Debugger server settings
   rayAutoStart: boolean
   rayPort: number
 

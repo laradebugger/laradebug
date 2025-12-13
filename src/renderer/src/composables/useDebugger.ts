@@ -1,8 +1,8 @@
 import { ref, onMounted, onUnmounted } from 'vue'
-import { useRayStore } from '../stores/rayStore'
+import { useDebuggerStore } from '../stores/debuggerStore'
 
-export function useRay() {
-  const rayStore = useRayStore()
+export function useDebugger() {
+  const debuggerStore = useDebuggerStore()
   const error = ref<string | null>(null)
 
   let cleanupListener: (() => void) | null = null
@@ -10,18 +10,18 @@ export function useRay() {
   async function startServer(port?: number): Promise<boolean> {
     try {
       error.value = null
-      const result = await window.electronAPI.rayStart(port)
+      const result = await window.electronAPI.debuggerStart(port)
 
       if (result.success) {
-        rayStore.setListening(true)
+        debuggerStore.setListening(true)
         setupEventListener()
         return true
       } else {
-        error.value = result.error || 'Failed to start Ray server'
+        error.value = result.error || 'Failed to start Debugger server'
         return false
       }
     } catch (e) {
-      error.value = e instanceof Error ? e.message : 'Failed to start Ray server'
+      error.value = e instanceof Error ? e.message : 'Failed to start Debugger server'
       return false
     }
   }
@@ -29,33 +29,33 @@ export function useRay() {
   async function stopServer(): Promise<boolean> {
     try {
       error.value = null
-      const result = await window.electronAPI.rayStop()
+      const result = await window.electronAPI.debuggerStop()
 
       if (result.success) {
-        rayStore.setListening(false)
+        debuggerStore.setListening(false)
         cleanupEventListener()
         return true
       } else {
-        error.value = result.error || 'Failed to stop Ray server'
+        error.value = result.error || 'Failed to stop Debugger server'
         return false
       }
     } catch (e) {
-      error.value = e instanceof Error ? e.message : 'Failed to stop Ray server'
+      error.value = e instanceof Error ? e.message : 'Failed to stop Debugger server'
       return false
     }
   }
 
   async function toggleServer(): Promise<boolean> {
-    if (rayStore.isListening) {
+    if (debuggerStore.isListening) {
       const stopped = await stopServer()
       if (stopped) {
-        rayStore.setPanelVisible(false)
+        debuggerStore.setPanelVisible(false)
       }
       return stopped
     } else {
       const started = await startServer()
       if (started) {
-        rayStore.setPanelVisible(true)
+        debuggerStore.setPanelVisible(true)
       }
       return started
     }
@@ -64,8 +64,8 @@ export function useRay() {
   function setupEventListener() {
     if (cleanupListener) return
 
-    cleanupListener = window.electronAPI.onRayEvent((event) => {
-      rayStore.addEvent(event)
+    cleanupListener = window.electronAPI.onDebuggerEvent((event) => {
+      debuggerStore.addEvent(event)
     })
   }
 
@@ -78,16 +78,16 @@ export function useRay() {
 
   async function checkServerStatus(): Promise<boolean> {
     try {
-      const status = await window.electronAPI.rayStatus()
+      const status = await window.electronAPI.debuggerStatus()
       return status.isRunning
     } catch (e) {
-      console.error('Failed to check Ray status:', e)
+      console.error('Failed to check Debugger status:', e)
       return false
     }
   }
 
   onMounted(() => {
-    // Always set up event listener - Ray server auto-starts in main process
+    // Always set up event listener - Debugger server auto-starts in main process
     // isListening state is controlled by installation check, not server status
     setupEventListener()
   })

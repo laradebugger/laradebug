@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { X, Trash2, MessageSquare, Code, Table, AlertTriangle, Timer, Palette, FileText } from 'lucide-vue-next'
-import { useRayStore, type RayEvent } from '../../stores/rayStore'
+import { useDebuggerStore, type DebuggerEvent } from '../../stores/debuggerStore'
 
-const rayStore = useRayStore()
+const debuggerStore = useDebuggerStore()
 
 const emit = defineEmits<{
   close: []
 }>()
 
-const events = computed(() => rayStore.events)
+const events = computed(() => debuggerStore.events)
 
 function getEventIcon(type: string) {
   switch (type) {
@@ -61,7 +61,7 @@ function formatTimestamp(timestamp: string): string {
   })
 }
 
-function formatContent(event: RayEvent): string {
+function formatContent(event: DebuggerEvent): string {
   const content = event.content
   if (content === null) return 'null'
   if (content === undefined) return 'undefined'
@@ -74,7 +74,7 @@ function formatContent(event: RayEvent): string {
   }
 }
 
-function getOriginPath(event: RayEvent): string | null {
+function getOriginPath(event: DebuggerEvent): string | null {
   if (!event.origin?.file) return null
   const file = event.origin.file
   const line = event.origin.line_number
@@ -85,7 +85,7 @@ function getOriginPath(event: RayEvent): string | null {
 }
 
 function handleClear() {
-  rayStore.clearEvents()
+  debuggerStore.clearEvents()
 }
 </script>
 
@@ -94,7 +94,7 @@ function handleClear() {
     <!-- Header -->
     <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
       <div class="flex items-center gap-2">
-        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Ray Events</span>
+        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Debugger</span>
         <span
           v-if="events.length > 0"
           class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-emerald-500/20 text-emerald-400"
@@ -117,7 +117,7 @@ function handleClear() {
         <button
           class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
           @click="emit('close')"
-          title="Close Ray panel"
+          title="Close Debugger panel"
         >
           <X class="w-3.5 h-3.5" />
         </button>
@@ -127,7 +127,7 @@ function handleClear() {
     <!-- Content -->
     <div class="flex-1 overflow-auto p-3">
       <div v-if="events.length === 0" class="flex items-center justify-center h-full theme-text-muted text-sm">
-        <span>No Ray events captured</span>
+        <span>No debugger events captured</span>
       </div>
 
       <div v-else class="space-y-2">

@@ -92,18 +92,18 @@ function formatTimeout(ms: number): string {
     @close="handleClose"
   >
     <div class="space-y-6">
-      <!-- Ray Server Section -->
+      <!-- Debugger Server Section -->
       <div class="space-y-3">
         <div class="flex items-center gap-2 text-xs font-semibold theme-text-secondary uppercase tracking-wide">
           <Settings class="w-3.5 h-3.5" />
-          Ray Server
+          Debugger Server
         </div>
 
         <!-- Auto-start toggle -->
         <div class="flex items-center justify-between py-2">
           <div>
-            <label class="text-sm theme-text-primary">Auto-start Ray server</label>
-            <p class="text-xs theme-text-muted mt-0.5">Start Ray server automatically when the app launches</p>
+            <label class="text-sm theme-text-primary">Auto-start Debugger server</label>
+            <p class="text-xs theme-text-muted mt-0.5">Start Debugger server automatically when the app launches</p>
           </div>
           <button
             @click="form.rayAutoStart = !form.rayAutoStart"
@@ -124,8 +124,8 @@ function formatTimeout(ms: number): string {
         <!-- Port input -->
         <div class="flex items-center justify-between py-2">
           <div>
-            <label class="text-sm theme-text-primary">Ray port</label>
-            <p class="text-xs theme-text-muted mt-0.5">Port for Ray server to listen on</p>
+            <label class="text-sm theme-text-primary">Debugger port</label>
+            <p class="text-xs theme-text-muted mt-0.5">Port for Debugger server to listen on</p>
           </div>
           <input
             v-model.number="form.rayPort"

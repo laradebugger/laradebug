@@ -19,7 +19,7 @@ export interface ValidationResult {
     name: string
     laravelVersion: string
     phpVersion: string
-    hasRay: boolean
+    hasDebugger: boolean
   }
 }
 
@@ -105,8 +105,8 @@ export class ProjectService {
     const laravelVersion = composerJson.require?.['laravel/framework'] || 'unknown'
     const phpVersion = await this.getPhpVersion(projectPath)
 
-    // Check for Ray (spatie/laravel-ray or laradumps/laradumps)
-    const hasRay =
+    // Check for debugger packages (spatie/laravel-ray or laradumps/laradumps)
+    const hasDebugger =
       !!composerJson.require?.['spatie/laravel-ray'] ||
       !!composerJson['require-dev']?.['spatie/laravel-ray'] ||
       !!composerJson.require?.['laradumps/laradumps'] ||
@@ -123,12 +123,12 @@ export class ProjectService {
         name: projectName,
         laravelVersion,
         phpVersion,
-        hasRay
+        hasDebugger
       }
     }
   }
 
-  async checkRayInstalled(projectPath: string): Promise<boolean> {
+  async checkDebuggerInstalled(projectPath: string): Promise<boolean> {
     try {
       const composerContent = await fs.readFile(
         path.join(projectPath, 'composer.json'),

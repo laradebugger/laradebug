@@ -6,13 +6,13 @@ import { useTinker } from '../../composables/useTinker'
 import CodeEditor from './CodeEditor.vue'
 import OutputContainer from './OutputContainer.vue'
 import SQLPanel from './SQLPanel.vue'
-import RayPanel from './RayPanel.vue'
+import DebuggerPanel from './DebuggerPanel.vue'
 import PailPanel from './PailPanel.vue'
 import HistoryModal from './HistoryModal.vue'
-import RayInstallModal from './RayInstallModal.vue'
+import DebuggerInstallModal from './DebuggerInstallModal.vue'
 import { Play, Trash2, Zap, LayoutGrid, History } from 'lucide-vue-next'
-import { useRayStore } from '../../stores/rayStore'
-import { useRay } from '../../composables/useRay'
+import { useDebuggerStore } from '../../stores/debuggerStore'
+import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
 import { usePail } from '../../composables/usePail'
 import { useHttpStore } from '../../stores/httpStore'
@@ -21,12 +21,12 @@ import { useHistoryStore } from '../../stores/historyStore'
 
 const projectStore = useProjectStore()
 const tabStore = useTabStore()
-const rayStore = useRayStore()
+const debuggerStore = useDebuggerStore()
 const pailStore = usePailStore()
 const httpStore = useHttpStore()
 const panelModeStore = usePanelModeStore()
 const historyStore = useHistoryStore()
-const { toggleServer } = useRay()
+const { toggleServer } = useDebugger()
 const { toggle: togglePail } = usePail(() => projectPath.value)
 
 const projectPath = computed(() => projectStore.activeProject?.path || '')
@@ -42,33 +42,33 @@ async function loadProjectEnv() {
   }
 }
 
-async function checkRayInstallation() {
+async function checkDebuggerInstallation() {
   if (projectPath.value) {
-    const hasRay = await window.electronAPI.checkRayInstalled(projectPath.value)
-    rayStore.setInstalled(hasRay)
-    // Auto-enable Ray listening if package is installed
-    rayStore.setListening(hasRay)
+    const hasDebugger = await window.electronAPI.checkDebuggerInstalled(projectPath.value)
+    debuggerStore.setInstalled(hasDebugger)
+    // Auto-enable Debugger listening if package is installed
+    debuggerStore.setListening(hasDebugger)
   }
 }
 
-// Reload environment and check Ray when project changes
+// Reload environment and check debugger packages when project changes
 watch(projectPath, () => {
   loadProjectEnv()
-  checkRayInstallation()
+  checkDebuggerInstallation()
 }, { immediate: true })
 
 const isProduction = computed(() => projectEnv.value === 'production')
 const envLabel = computed(() => projectEnv.value.toUpperCase())
 
 // Resizable split pane - all values in percentages
-// Default: Code 40%, Output 30%, SQL 15%, Ray 15%
+// Default: Code 40%, Output 30%, SQL 15%, Debugger 15%
 const codeWidth = ref(40) // percentage
 const sqlPanelWidth = ref(15) // percentage
-const rayPanelWidth = ref(15) // percentage
+const debuggerPanelWidth = ref(15) // percentage
 const pailPanelWidth = ref(15) // percentage
 const isResizing = ref(false)
 const isResizingSql = ref(false)
-const isResizingRay = ref(false)
+const isResizingDebugger = ref(false)
 const isResizingPail = ref(false)
 const containerRef = ref<HTMLDivElement | null>(null)
 
@@ -83,10 +83,10 @@ const showSql = computed(() => {
   return (activeTab.value?.sqlQueries?.length ?? 0) > 0
 })
 
-const showRay = computed(() => {
+const showDebugger = computed(() => {
   if (panelModeStore.isStatic) return true
-  // In dynamic mode, only show if there are Ray events
-  return rayStore.eventCount > 0
+  // In dynamic mode, only show if there are debugger events
+  return debuggerStore.eventCount > 0
 })
 
 const showPail = computed(() => {
@@ -100,7 +100,7 @@ const hasDataToClear = computed(() => {
   return !!(
     activeTab.value?.output ||
     (activeTab.value?.sqlQueries?.length ?? 0) > 0 ||
-    rayStore.eventCount > 0 ||
+    debuggerStore.eventCount > 0 ||
     pailStore.logCount > 0 ||
     httpStore.requestCount > 0
   )
@@ -109,9 +109,9 @@ const hasDataToClear = computed(() => {
 // Compute output width (remaining space after other panels)
 const outputWidth = computed(() => {
   const sqlWidth = showSql.value ? sqlPanelWidth.value : 0
-  const rayWidth = showRay.value ? rayPanelWidth.value : 0
+  const debuggerWidth = showDebugger.value ? debuggerPanelWidth.value : 0
   const pailWidth = showPail.value ? pailPanelWidth.value : 0
-  return 100 - codeWidth.value - sqlWidth - rayWidth - pailWidth
+  return 100 - codeWidth.value - sqlWidth - debuggerWidth - pailWidth
 })
 
 function startResize(e: MouseEvent) {
@@ -129,7 +129,7 @@ function onResize(e: MouseEvent) {
   // Ensure code panel stays within bounds and leaves room for output
   const maxCodeWidth = 100 - MIN_PANEL_WIDTH -
     (showSql.value ? sqlPanelWidth.value : 0) -
-    (showRay.value ? rayPanelWidth.value : 0) -
+    (showDebugger.value ? debuggerPanelWidth.value : 0) -
     (showPail.value ? pailPanelWidth.value : 0)
   codeWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxCodeWidth, newPosition))
 }
@@ -151,13 +151,13 @@ function onResizeSql(e: MouseEvent) {
   if (!isResizingSql.value || !containerRef.value) return
 
   const rect = containerRef.value.getBoundingClientRect()
-  // Calculate percentage from right edge (accounting for Ray and Pail panels)
-  const rayWidth = showRay.value ? rayPanelWidth.value : 0
+  // Calculate percentage from right edge (accounting for Debugger and Pail panels)
+  const debuggerWidth = showDebugger.value ? debuggerPanelWidth.value : 0
   const pailWidth = showPail.value ? pailPanelWidth.value : 0
   const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
-  const newWidth = posFromRight - rayWidth - pailWidth
+  const newWidth = posFromRight - debuggerWidth - pailWidth
   // Ensure SQL panel stays within bounds
-  const maxSqlWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - rayWidth - pailWidth
+  const maxSqlWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - debuggerWidth - pailWidth
   sqlPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxSqlWidth, newWidth))
 }
 
@@ -167,31 +167,31 @@ function stopResizeSql() {
   document.removeEventListener('mouseup', stopResizeSql)
 }
 
-function startResizeRay(e: MouseEvent) {
-  isResizingRay.value = true
-  document.addEventListener('mousemove', onResizeRay)
-  document.addEventListener('mouseup', stopResizeRay)
+function startResizeDebugger(e: MouseEvent) {
+  isResizingDebugger.value = true
+  document.addEventListener('mousemove', onResizeDebugger)
+  document.addEventListener('mouseup', stopResizeDebugger)
   e.preventDefault()
 }
 
-function onResizeRay(e: MouseEvent) {
-  if (!isResizingRay.value || !containerRef.value) return
+function onResizeDebugger(e: MouseEvent) {
+  if (!isResizingDebugger.value || !containerRef.value) return
 
   const rect = containerRef.value.getBoundingClientRect()
   // Calculate percentage from right edge (accounting for Pail panel)
   const pailWidth = showPail.value ? pailPanelWidth.value : 0
   const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
   const newWidth = posFromRight - pailWidth
-  // Ensure Ray panel stays within bounds
+  // Ensure Debugger panel stays within bounds
   const sqlWidth = showSql.value ? sqlPanelWidth.value : 0
-  const maxRayWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth - pailWidth
-  rayPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxRayWidth, newWidth))
+  const maxDebuggerWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth - pailWidth
+  debuggerPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxDebuggerWidth, newWidth))
 }
 
-function stopResizeRay() {
-  isResizingRay.value = false
-  document.removeEventListener('mousemove', onResizeRay)
-  document.removeEventListener('mouseup', stopResizeRay)
+function stopResizeDebugger() {
+  isResizingDebugger.value = false
+  document.removeEventListener('mousemove', onResizeDebugger)
+  document.removeEventListener('mouseup', stopResizeDebugger)
 }
 
 function startResizePail(e: MouseEvent) {
@@ -209,8 +209,8 @@ function onResizePail(e: MouseEvent) {
   const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
   // Ensure Pail panel stays within bounds
   const sqlWidth = showSql.value ? sqlPanelWidth.value : 0
-  const rayWidth = showRay.value ? rayPanelWidth.value : 0
-  const maxPailWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth - rayWidth
+  const debuggerWidth = showDebugger.value ? debuggerPanelWidth.value : 0
+  const maxPailWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth - debuggerWidth
   pailPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxPailWidth, posFromRight))
 }
 
@@ -232,7 +232,7 @@ watch(
         clearOutput(activeTab.value.id) // Clears output and SQL queries
       }
       httpStore.clearRequests()
-      rayStore.clearEvents()
+      debuggerStore.clearEvents()
       pailStore.clearLogs()
 
       const existingTabs = tabStore.tabsForProject(project.id)
@@ -294,7 +294,7 @@ function handleClear() {
   }
   // Also clear all panel data
   httpStore.clearRequests()
-  rayStore.clearEvents()
+  debuggerStore.clearEvents()
   pailStore.clearLogs()
 }
 
@@ -310,17 +310,17 @@ function handleCloseSqlPanel() {
   }
 }
 
-async function handleToggleRay() {
-  // If trying to enable Ray and it's not installed, show modal
-  if (!rayStore.isListening && !rayStore.isInstalled) {
-    rayStore.openInstallModal()
+async function handleToggleDebugger() {
+  // If trying to enable debugger and packages not installed, show modal
+  if (!debuggerStore.isListening && !debuggerStore.isInstalled) {
+    debuggerStore.openInstallModal()
     return
   }
   await toggleServer()
 }
 
-function handleCloseRayPanel() {
-  rayStore.setPanelVisible(false)
+function handleCloseDebuggerPanel() {
+  debuggerStore.setPanelVisible(false)
 }
 
 async function handleTogglePail() {
@@ -438,7 +438,7 @@ defineExpose({
       v-if="activeTab"
       ref="containerRef"
       class="flex-1 flex overflow-hidden"
-      :class="{ 'select-none': isResizing || isResizingSql || isResizingRay || isResizingPail }"
+      :class="{ 'select-none': isResizing || isResizingSql || isResizingDebugger || isResizingPail }"
     >
       <!-- Code Editor Pane -->
       <div
@@ -472,21 +472,21 @@ defineExpose({
                 </span>
               </label>
 
-              <!-- Ray Switch -->
+              <!-- Debugger Switch -->
               <label class="flex items-center gap-1.5 cursor-pointer group">
                 <div
                   class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="rayStore.isListening ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
-                  @click="handleToggleRay"
+                  :class="debuggerStore.isListening ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
+                  @click="handleToggleDebugger"
                 >
                   <div
                     class="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
-                    :class="rayStore.isListening ? 'translate-x-3.5' : 'translate-x-0.5'"
+                    :class="debuggerStore.isListening ? 'translate-x-3.5' : 'translate-x-0.5'"
                   ></div>
                 </div>
-                <span class="text-xs font-medium" :class="rayStore.isListening ? 'theme-accent' : 'theme-text-muted'">
-                  Ray
-                  <span v-if="rayStore.eventCount > 0" class="text-[10px] theme-text-secondary">({{ rayStore.eventCount }})</span>
+                <span class="text-xs font-medium" :class="debuggerStore.isListening ? 'theme-accent' : 'theme-text-muted'">
+                  Debugger
+                  <span v-if="debuggerStore.eventCount > 0" class="text-[10px] theme-text-secondary">({{ debuggerStore.eventCount }})</span>
                 </span>
               </label>
 
@@ -600,13 +600,13 @@ defineExpose({
         </div>
       </Transition>
 
-      <!-- Ray Panel (slides in from right) -->
+      <!-- Debugger Panel (slides in from right) -->
       <Transition name="slide">
-        <template v-if="showRay">
-          <!-- Ray Panel Resize Handle -->
+        <template v-if="showDebugger">
+          <!-- Debugger Panel Resize Handle -->
           <div
             class="w-1 theme-border-bg hover:bg-emerald-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
-            @mousedown="startResizeRay"
+            @mousedown="startResizeDebugger"
           >
             <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-emerald-400/20"></div>
           </div>
@@ -614,11 +614,11 @@ defineExpose({
       </Transition>
       <Transition name="slide">
         <div
-          v-if="showRay"
+          v-if="showDebugger"
           class="h-full overflow-hidden flex-shrink-0"
-          :style="{ width: `${rayPanelWidth}%` }"
+          :style="{ width: `${debuggerPanelWidth}%` }"
         >
-          <RayPanel @close="handleCloseRayPanel" />
+          <DebuggerPanel @close="handleCloseDebuggerPanel" />
         </div>
       </Transition>
 
@@ -652,7 +652,7 @@ defineExpose({
 
     <!-- History Modal -->
     <HistoryModal />
-    <RayInstallModal />
+    <DebuggerInstallModal />
   </div>
 </template>
 

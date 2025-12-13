@@ -1,12 +1,12 @@
 import { EventEmitter } from 'events'
 import * as http from 'http'
-import type { RayPayload, RayEvent } from '../../shared/types'
+import type { DebuggerPayload, DebuggerEvent } from '../../shared/types'
 import { logger } from './LoggerService'
 
 // Re-export types for backwards compatibility
-export type { RayPayload, RayEvent } from '../../shared/types'
+export type { DebuggerPayload, DebuggerEvent } from '../../shared/types'
 
-export class RayService extends EventEmitter {
+export class DebuggerService extends EventEmitter {
   private server: http.Server | null = null
   private isListening = false
   private readonly DEFAULT_PORT = 23517
@@ -39,13 +39,13 @@ export class RayService extends EventEmitter {
 
           req.on('end', () => {
             try {
-              const payload = JSON.parse(body) as RayPayload
-              this.processRayPayload(payload)
+              const payload = JSON.parse(body) as DebuggerPayload
+              this.processDebuggerPayload(payload)
 
               res.writeHead(200, { 'Content-Type': 'application/json' })
               res.end(JSON.stringify({ success: true }))
             } catch (error) {
-              logger.error('Failed to parse Ray payload:', error)
+              logger.error('Failed to parse debugger payload:', error)
               res.writeHead(400, { 'Content-Type': 'application/json' })
               res.end(JSON.stringify({ success: false, error: 'Invalid JSON' }))
             }
@@ -66,7 +66,7 @@ export class RayService extends EventEmitter {
 
       this.server.listen(port, '127.0.0.1', () => {
         this.isListening = true
-        logger.info(`Ray server listening on port ${port}`)
+        logger.info(`Debugger server listening on port ${port}`)
         resolve({ success: true })
       })
     })
@@ -85,7 +85,7 @@ export class RayService extends EventEmitter {
         if (err) {
           resolve({ success: false, error: err.message })
         } else {
-          logger.info('Ray server stopped')
+          logger.info('Debugger server stopped')
           resolve({ success: true })
         }
       })
@@ -96,14 +96,14 @@ export class RayService extends EventEmitter {
     return this.isListening
   }
 
-  private processRayPayload(payload: RayPayload): void {
+  private processDebuggerPayload(payload: DebuggerPayload): void {
     if (!payload.payloads || !Array.isArray(payload.payloads)) {
       return
     }
 
     for (const item of payload.payloads) {
-      const event: RayEvent = {
-        id: payload.uuid || `ray_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      const event: DebuggerEvent = {
+        id: payload.uuid || `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         timestamp: new Date().toISOString(),
         type: item.type || 'log',
         content: this.extractContent(item),
@@ -121,7 +121,7 @@ export class RayService extends EventEmitter {
     }
   }
 
-  private extractContent(item: RayPayload['payloads'][0]): unknown {
+  private extractContent(item: DebuggerPayload['payloads'][0]): unknown {
     const content = item.content
 
     // Check if clipboard_data is available in meta - it contains clean text
@@ -130,7 +130,7 @@ export class RayService extends EventEmitter {
       return meta[0].clipboard_data
     }
 
-    // Handle different Ray payload types
+    // Handle different debugger payload types
     switch (item.type) {
       case 'log':
       case 'custom':
@@ -178,7 +178,7 @@ export class RayService extends EventEmitter {
    * We extract the text content from the <pre> tag.
    */
   private parseVarDumperHtml(value: unknown): unknown {
-    // Handle arrays - Ray sometimes sends content as an array
+    // Handle arrays - debugger sometimes sends content as an array
     if (Array.isArray(value)) {
       if (value.length === 1) {
         return this.parseVarDumperHtml(value[0])
@@ -258,7 +258,7 @@ export class RayService extends EventEmitter {
       .replace(/&nbsp;/g, ' ')
   }
 
-  private extractLabel(item: RayPayload['payloads'][0]): string | undefined {
+  private extractLabel(item: DebuggerPayload['payloads'][0]): string | undefined {
     const content = item.content
     if (content.label && typeof content.label === 'string') {
       return content.label

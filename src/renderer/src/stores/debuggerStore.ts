@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
-export interface RayEvent {
+export interface DebuggerEvent {
   id: string
   timestamp: string
   type: string
@@ -14,16 +14,16 @@ export interface RayEvent {
   }
 }
 
-export const useRayStore = defineStore('ray', () => {
-  const events = ref<RayEvent[]>([])
+export const useDebuggerStore = defineStore('debugger', () => {
+  const events = ref<DebuggerEvent[]>([])
   const isListening = ref(false) // Will be set based on installation status
   const showPanel = ref(true)    // Open by default, user can close
-  const isInstalled = ref(false) // Whether spatie/laravel-ray or laradumps is installed
+  const isInstalled = ref(false) // Whether debugger packages are installed
   const showInstallModal = ref(false)
 
   const eventCount = computed(() => events.value.length)
 
-  function addEvent(event: RayEvent) {
+  function addEvent(event: DebuggerEvent) {
     events.value.push(event)
   }
 

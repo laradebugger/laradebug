@@ -12,7 +12,7 @@ import type {
   FunctionInfo,
   FacadeInfo,
   Snippet,
-  RayEvent,
+  DebuggerEvent,
   PailLogEntry,
   EditorState,
   RunHistoryEntry,
@@ -31,7 +31,7 @@ export type {
   FunctionInfo,
   FacadeInfo,
   Snippet,
-  RayEvent,
+  DebuggerEvent,
   PailLogEntry,
   EditorState,
   RunHistoryEntry,
@@ -49,7 +49,7 @@ export interface ElectronAPI {
   addProject: (project: Project) => Promise<void>
   removeProject: (id: string) => Promise<void>
   getProjectEnv: (projectPath: string) => Promise<{ env: string }>
-  checkRayInstalled: (projectPath: string) => Promise<boolean>
+  checkDebuggerInstalled: (projectPath: string) => Promise<boolean>
 
   // Tinker Execution
   startSession: (projectPath: string) => Promise<string>
@@ -85,11 +85,11 @@ export interface ElectronAPI {
   onMenuSaveSnippet: (callback: () => void) => () => void
   onMenuShowShortcuts: (callback: () => void) => () => void
 
-  // Ray Server
-  rayStart: (port?: number) => Promise<{ success: boolean; error?: string }>
-  rayStop: () => Promise<{ success: boolean; error?: string }>
-  rayStatus: () => Promise<{ isRunning: boolean }>
-  onRayEvent: (callback: (event: RayEvent) => void) => () => void
+  // Debugger Server
+  debuggerStart: (port?: number) => Promise<{ success: boolean; error?: string }>
+  debuggerStop: () => Promise<{ success: boolean; error?: string }>
+  debuggerStatus: () => Promise<{ isRunning: boolean }>
+  onDebuggerEvent: (callback: (event: DebuggerEvent) => void) => () => void
 
   // Pail (Laravel log tailing)
   pailStart: (projectPath: string) => Promise<{ success: boolean; error?: string }>
@@ -128,7 +128,7 @@ const electronAPI: ElectronAPI = {
   addProject: (project) => ipcRenderer.invoke('project:add', project),
   removeProject: (id) => ipcRenderer.invoke('project:remove', id),
   getProjectEnv: (projectPath) => ipcRenderer.invoke('project:getEnv', projectPath),
-  checkRayInstalled: (projectPath) => ipcRenderer.invoke('project:checkRay', projectPath),
+  checkDebuggerInstalled: (projectPath) => ipcRenderer.invoke('project:checkRay', projectPath),
 
   // Tinker Execution
   startSession: (projectPath) => ipcRenderer.invoke('tinker:start', projectPath),
@@ -204,13 +204,13 @@ const electronAPI: ElectronAPI = {
     return () => ipcRenderer.removeListener('menu:showShortcuts', handler)
   },
 
-  // Ray Server
-  rayStart: (port?: number) => ipcRenderer.invoke('ray:start', port),
-  rayStop: () => ipcRenderer.invoke('ray:stop'),
-  rayStatus: () => ipcRenderer.invoke('ray:status'),
-  onRayEvent: (callback) => {
-    const handler = (_event: Electron.IpcRendererEvent, rayEvent: RayEvent) => {
-      callback(rayEvent)
+  // Debugger Server
+  debuggerStart: (port?: number) => ipcRenderer.invoke('ray:start', port),
+  debuggerStop: () => ipcRenderer.invoke('ray:stop'),
+  debuggerStatus: () => ipcRenderer.invoke('ray:status'),
+  onDebuggerEvent: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, debuggerEvent: DebuggerEvent) => {
+      callback(debuggerEvent)
     }
     ipcRenderer.on('ray:event', handler)
     return () => ipcRenderer.removeListener('ray:event', handler)

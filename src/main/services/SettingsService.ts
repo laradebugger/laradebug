@@ -5,7 +5,7 @@ import { logger } from './LoggerService'
  * Application settings interface
  */
 export interface AppSettings {
-  // Ray server settings
+  // Debugger server settings
   rayAutoStart: boolean
   rayPort: number
 

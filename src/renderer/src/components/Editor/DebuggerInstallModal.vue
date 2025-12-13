@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { X, Copy, Check, Terminal } from 'lucide-vue-next'
 import { ref } from 'vue'
-import { useRayStore } from '../../stores/rayStore'
+import { useDebuggerStore } from '../../stores/debuggerStore'
 
-const rayStore = useRayStore()
-const copiedRay = ref(false)
+const debuggerStore = useDebuggerStore()
+const copiedSpatieRay = ref(false)
 const copiedLaradumps = ref(false)
 
-const rayCommand = 'composer require spatie/laravel-ray --dev'
+const spatieRayCommand = 'composer require spatie/laravel-ray --dev'
 const laradumpsCommand = 'composer require laradumps/laradumps --dev'
 
-async function copyRayCommand() {
-  await navigator.clipboard.writeText(rayCommand)
-  copiedRay.value = true
+async function copySpatieRayCommand() {
+  await navigator.clipboard.writeText(spatieRayCommand)
+  copiedSpatieRay.value = true
   setTimeout(() => {
-    copiedRay.value = false
+    copiedSpatieRay.value = false
   }, 2000)
 }
 
@@ -31,13 +31,13 @@ async function copyLaradumpsCommand() {
   <Teleport to="body">
     <Transition name="modal">
       <div
-        v-if="rayStore.showInstallModal"
+        v-if="debuggerStore.showInstallModal"
         class="fixed inset-0 z-50 flex items-center justify-center"
       >
         <!-- Backdrop -->
         <div
           class="absolute inset-0 bg-black/60 backdrop-blur-sm"
-          @click="rayStore.closeInstallModal"
+          @click="debuggerStore.closeInstallModal"
         ></div>
 
         <!-- Modal -->
@@ -46,11 +46,11 @@ async function copyLaradumpsCommand() {
           <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
             <div class="flex items-center gap-2">
               <Terminal class="w-4 h-4 text-amber-400" />
-              <h2 class="text-sm font-semibold theme-text-primary">Ray / LaraDumps Not Installed</h2>
+              <h2 class="text-sm font-semibold theme-text-primary">Debug Packages Not Installed</h2>
             </div>
             <button
               class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-              @click="rayStore.closeInstallModal"
+              @click="debuggerStore.closeInstallModal"
             >
               <X class="w-4 h-4" />
             </button>
@@ -59,24 +59,24 @@ async function copyLaradumpsCommand() {
           <!-- Content -->
           <div class="p-4 space-y-4">
             <p class="text-sm theme-text-secondary">
-              To use Ray debugging in this project, install one of the following packages:
+              To use debugging features in this project, install one of the following packages:
             </p>
 
-            <!-- Ray Install Command -->
+            <!-- Spatie Ray Install Command -->
             <div class="space-y-2">
               <label class="text-xs font-medium theme-text-muted uppercase tracking-wider">
                 Option 1: Spatie Ray
               </label>
               <div class="flex items-center gap-2">
                 <code class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm text-emerald-400 border theme-border">
-                  {{ rayCommand }}
+                  {{ spatieRayCommand }}
                 </code>
                 <button
                   class="px-3 py-2 flex items-center gap-1.5 rounded theme-bg-tertiary border theme-border theme-text-secondary hover:theme-text-primary hover:theme-bg-hover transition-colors"
-                  @click="copyRayCommand"
-                  :title="copiedRay ? 'Copied!' : 'Copy command'"
+                  @click="copySpatieRayCommand"
+                  :title="copiedSpatieRay ? 'Copied!' : 'Copy command'"
                 >
-                  <Check v-if="copiedRay" class="w-4 h-4 text-emerald-400" />
+                  <Check v-if="copiedSpatieRay" class="w-4 h-4 text-emerald-400" />
                   <Copy v-else class="w-4 h-4" />
                 </button>
               </div>
@@ -104,7 +104,7 @@ async function copyLaradumpsCommand() {
 
             <div class="pt-2 border-t theme-border">
               <p class="text-xs theme-text-muted">
-                After installation, calls like <code class="text-amber-400">ray($data)</code> or <code class="text-amber-400">ds($data)</code> will automatically appear in the Ray panel.
+                After installation, calls like <code class="text-amber-400">ray($data)</code> or <code class="text-amber-400">ds($data)</code> will automatically appear in the Debugger panel.
               </p>
             </div>
           </div>
@@ -113,7 +113,7 @@ async function copyLaradumpsCommand() {
           <div class="flex justify-end px-4 py-3 border-t theme-border">
             <button
               class="px-4 py-1.5 text-sm font-medium rounded bg-amber-500 text-black hover:bg-amber-400 transition-colors"
-              @click="rayStore.closeInstallModal"
+              @click="debuggerStore.closeInstallModal"
             >
               Got it
             </button>

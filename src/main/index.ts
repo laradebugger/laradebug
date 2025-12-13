@@ -6,7 +6,7 @@ import { ProjectService } from './services/ProjectService'
 import { TinkerService } from './services/TinkerService'
 import { AutocompleteService } from './services/AutocompleteService'
 import { SnippetsService } from './services/SnippetsService'
-import { RayService } from './services/RayService'
+import { DebuggerService } from './services/DebuggerService'
 import { PailService } from './services/PailService'
 import { EditorStateService } from './services/EditorStateService'
 import { logger } from './services/LoggerService'
@@ -19,7 +19,7 @@ const projectService = new ProjectService()
 const tinkerService = new TinkerService()
 const autocompleteService = new AutocompleteService()
 const snippetsService = new SnippetsService()
-const rayService = new RayService()
+const debuggerService = new DebuggerService()
 const pailService = new PailService()
 const editorStateService = new EditorStateService()
 
@@ -273,24 +273,24 @@ ipcMain.handle('snippets:getTags', () => {
   return snippetsService.getAllTags()
 })
 
-// Ray Server
+// Debugger Server
 ipcMain.handle('ray:start', async (_event, port?: number) => {
-  const result = await rayService.startServer(port)
+  const result = await debuggerService.startServer(port)
   return result
 })
 
 ipcMain.handle('ray:stop', async () => {
-  const result = await rayService.stopServer()
+  const result = await debuggerService.stopServer()
   return result
 })
 
 ipcMain.handle('ray:status', () => {
-  return { isRunning: rayService.isRunning() }
+  return { isRunning: debuggerService.isRunning() }
 })
 
-// Check Ray Installation
+// Check Debugger Installation
 ipcMain.handle('project:checkRay', async (_event, projectPath: string) => {
-  return await projectService.checkRayInstalled(projectPath)
+  return await projectService.checkDebuggerInstalled(projectPath)
 })
 
 // Project Environment
@@ -309,8 +309,8 @@ ipcMain.handle('project:getEnv', async (_event, projectPath: string) => {
   }
 })
 
-// Forward Ray events to renderer
-rayService.on('rayEvent', (event) => {
+// Forward Debugger events to renderer
+debuggerService.on('rayEvent', (event) => {
   if (mainWindow) {
     mainWindow.webContents.send('ray:event', event)
   }
@@ -404,18 +404,18 @@ app.whenReady().then(() => {
   createWindow()
   createMenu(mainWindow)
 
-  // Auto-start Ray server based on settings
+  // Auto-start Debugger server based on settings
   const settings = settingsService.getAll()
   if (settings.rayAutoStart) {
-    rayService.startServer(settings.rayPort).then((result) => {
+    debuggerService.startServer(settings.rayPort).then((result) => {
       if (result.success) {
-        logger.info(`Ray server auto-started on port ${settings.rayPort}`)
+        logger.info(`Debugger server auto-started on port ${settings.rayPort}`)
       } else {
-        logger.error('Failed to auto-start Ray server:', result.error)
+        logger.error('Failed to auto-start Debugger server:', result.error)
       }
     })
   } else {
-    logger.debug('Ray auto-start disabled in settings')
+    logger.debug('Debugger auto-start disabled in settings')
   }
 
   app.on('activate', function () {
@@ -435,6 +435,6 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   tinkerService.stopAllSessions()
-  rayService.stopServer()
+  debuggerService.stopServer()
   pailService.stopAll()
 })
