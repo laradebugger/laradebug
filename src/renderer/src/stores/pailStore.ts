@@ -15,7 +15,7 @@ export const usePailStore = defineStore('pail', () => {
   const isEnabled = ref(true)
   const isRunning = ref(false)
   const showPanel = ref(true)
-  const clearOnRun = ref(true)
+  const clearOnRun = ref(false)
 
   const logCount = computed(() => logs.value.length)
 

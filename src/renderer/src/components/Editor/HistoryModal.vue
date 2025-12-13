@@ -5,10 +5,14 @@ import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import { useHistoryStore } from '../../stores/historyStore'
 import { useTabStore } from '../../stores/tabStore'
 import { useProjectStore } from '../../stores/projectStore'
+import { useSettingsStore } from '../../stores/settingsStore'
 
 const historyStore = useHistoryStore()
 const tabStore = useTabStore()
 const projectStore = useProjectStore()
+const settingsStore = useSettingsStore()
+
+const editorTheme = computed(() => settingsStore.theme === 'light' ? 'vs' : 'vs-dark')
 
 const entries = computed(() => historyStore.entries)
 
@@ -145,7 +149,7 @@ function handleClearHistory() {
               <div
                 v-for="entry in entries"
                 :key="entry.id"
-                class="group theme-bg-tertiary/50 rounded-lg border theme-border/50 hover:border-amber-500/50 hover:theme-bg-tertiary transition-all cursor-pointer overflow-hidden"
+                class="group theme-bg-tertiary/50 rounded-lg border theme-border hover:border-amber-500/50 hover:theme-bg-tertiary transition-all cursor-pointer overflow-hidden"
                 @click="loadEntry(entry)"
               >
                 <!-- Entry Header -->
@@ -167,7 +171,7 @@ function handleClearHistory() {
                   <VueMonacoEditor
                     :value="entry.code"
                     language="php"
-                    theme="vs-dark"
+                    :theme="editorTheme"
                     :options="editorOptions"
                   />
                 </div>
