@@ -10,7 +10,7 @@ import DebuggerPanel from './DebuggerPanel.vue'
 import PailPanel from './PailPanel.vue'
 import HistoryModal from './HistoryModal.vue'
 import DebuggerInstallModal from './DebuggerInstallModal.vue'
-import { Play, Trash2, Zap, LayoutGrid, History } from 'lucide-vue-next'
+import { Play, Trash2, Zap, LayoutGrid, History, Loader2 } from 'lucide-vue-next'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
@@ -79,20 +79,20 @@ const MIN_PANEL_WIDTH = 10 // minimum percentage
 // Static: always show all panels
 const showSql = computed(() => {
   if (panelModeStore.isStatic) return true
-  // In dynamic mode, only show if there are SQL queries
-  return (activeTab.value?.sqlQueries?.length ?? 0) > 0
+  // In dynamic mode, show if there are SQL queries OR if panel was previously shown (stays open until manually closed)
+  return (activeTab.value?.sqlQueries?.length ?? 0) > 0 || hasShownSql.value
 })
 
 const showDebugger = computed(() => {
   if (panelModeStore.isStatic) return true
-  // In dynamic mode, only show if there are debugger events
-  return debuggerStore.eventCount > 0
+  // In dynamic mode, show if there are debugger events OR if panel was previously shown
+  return debuggerStore.eventCount > 0 || hasShownDebugger.value
 })
 
 const showPail = computed(() => {
   if (panelModeStore.isStatic) return true
-  // In dynamic mode, only show if there are Pail logs
-  return pailStore.logCount > 0
+  // In dynamic mode, show if there are Pail logs OR if panel was previously shown
+  return pailStore.logCount > 0 || hasShownPail.value
 })
 
 // Track first-time visibility for accordion animation
@@ -374,10 +374,7 @@ function handleClear() {
   httpStore.clearRequests()
   debuggerStore.clearEvents()
   pailStore.clearLogs()
-  // Reset first-time tracking for accordion animation
-  hasShownSql.value = false
-  hasShownDebugger.value = false
-  hasShownPail.value = false
+  // Note: Don't reset hasShown* flags - panels stay open until manually closed
 }
 
 function handleToggleSql() {
@@ -390,6 +387,8 @@ function handleCloseSqlPanel() {
   if (activeTab.value) {
     tabStore.setSqlPanelVisible(activeTab.value.id, false)
   }
+  // Reset so panel won't auto-reopen until new data arrives
+  hasShownSql.value = false
 }
 
 async function handleToggleDebugger() {
@@ -403,6 +402,8 @@ async function handleToggleDebugger() {
 
 function handleCloseDebuggerPanel() {
   debuggerStore.setPanelVisible(false)
+  // Reset so panel won't auto-reopen until new data arrives
+  hasShownDebugger.value = false
 }
 
 async function handleTogglePail() {
@@ -411,6 +412,8 @@ async function handleTogglePail() {
 
 function handleClosePailPanel() {
   pailStore.setPanelVisible(false)
+  // Reset so panel won't auto-reopen until new data arrives
+  hasShownPail.value = false
 }
 
 function handleToggleHttp() {
@@ -509,8 +512,9 @@ defineExpose({
           @click="handleExecute"
           :disabled="!activeTab?.code.trim() || activeTab?.isExecuting"
         >
-          <Play class="w-3.5 h-3.5" />
-          Run
+          <Loader2 v-if="activeTab?.isExecuting" class="w-3.5 h-3.5 animate-spin" />
+          <Play v-else class="w-3.5 h-3.5" />
+          {{ activeTab?.isExecuting ? 'Running...' : 'Run' }}
         </button>
       </div>
     </div>
@@ -653,7 +657,6 @@ defineExpose({
         <OutputContainer
           :output="activeTab.output"
           :output-format="activeTab.outputFormat"
-          :is-executing="activeTab.isExecuting"
         />
       </div>
 

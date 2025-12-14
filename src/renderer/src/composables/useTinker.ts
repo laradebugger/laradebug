@@ -2,6 +2,7 @@ import { ref, onUnmounted } from 'vue'
 import { useTabStore } from '../stores/tabStore'
 import { usePailStore } from '../stores/pailStore'
 import { useHttpStore } from '../stores/httpStore'
+import { useDebuggerStore } from '../stores/debuggerStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { useProjectStore } from '../stores/projectStore'
 
@@ -9,6 +10,7 @@ export function useTinker(getProjectPath: () => string) {
   const tabStore = useTabStore()
   const pailStore = usePailStore()
   const httpStore = useHttpStore()
+  const debuggerStore = useDebuggerStore()
   const historyStore = useHistoryStore()
   const projectStore = useProjectStore()
   const isConnected = ref(false)
@@ -69,6 +71,11 @@ export function useTinker(getProjectPath: () => string) {
     // Clear HTTP requests if clearOnRun is enabled
     if (httpStore.isEnabled && httpStore.clearOnRun) {
       httpStore.clearRequests()
+    }
+
+    // Clear debugger events if clearOnRun is enabled
+    if (debuggerStore.isListening && debuggerStore.clearOnRun) {
+      debuggerStore.clearEvents()
     }
 
     tabStore.setTabExecuting(tabId, true)

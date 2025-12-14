@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, computed, reactive } from 'vue'
 import QueryTable from './QueryTable.vue'
-import { Copy, Table, AlignLeft, Loader2, ChevronDown, ChevronRight, Maximize2 } from 'lucide-vue-next'
+import { Copy, Table, AlignLeft, ChevronDown, ChevronRight, Maximize2 } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
 import type { OutputFormat } from '../../types'
 
@@ -9,7 +9,6 @@ const { pushDetailModal } = useModalStack()
 
 const props = defineProps<{
   output: string
-  isExecuting?: boolean
   error?: string
   outputFormat?: OutputFormat
 }>()
@@ -566,12 +565,6 @@ function openBlockDetailModal(block: ExpressionBlock) {
             <AlignLeft v-else class="w-3.5 h-3.5" />
           </button>
         </div>
-
-        <!-- Executing Indicator -->
-        <span v-if="isExecuting" class="flex items-center gap-1.5 text-xs theme-accent">
-          <Loader2 class="w-3 h-3 animate-spin" />
-          Executing...
-        </span>
 
         <!-- Copy Button -->
         <button

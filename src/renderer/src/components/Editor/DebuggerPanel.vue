@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { X, Trash2, MessageSquare, Code, Table, AlertTriangle, Timer, Palette, FileText, Search } from 'lucide-vue-next'
+import { X, Trash2, MessageSquare, Code, Table, AlertTriangle, Timer, Palette, FileText, Search, RotateCcw } from 'lucide-vue-next'
 import { useDebuggerStore, type DebuggerEvent } from '../../stores/debuggerStore'
 import { useModalStack } from '../../composables/useModalStack'
 
@@ -90,6 +90,10 @@ function handleClear() {
   debuggerStore.clearEvents()
 }
 
+function handleToggleClearOnRun() {
+  debuggerStore.toggleClearOnRun()
+}
+
 function openSearchModal() {
   pushSearchModal('debugger', events.value, 'Debugger Events')
 }
@@ -123,6 +127,19 @@ function openDetailModal(event: DebuggerEvent) {
         </span>
       </div>
       <div class="flex items-center gap-2">
+        <!-- Clear on Run Toggle -->
+        <button
+          class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] transition-colors"
+          :class="debuggerStore.clearOnRun
+            ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
+            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'"
+          @click="handleToggleClearOnRun"
+          title="Toggle clear events on run"
+        >
+          <RotateCcw class="w-3 h-3" />
+          <span>Auto-clear</span>
+        </button>
+
         <!-- Clear Button -->
         <button
           class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"

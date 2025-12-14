@@ -9,7 +9,6 @@ import type { OutputFormat } from '../../types'
 const props = defineProps<{
   output: string
   outputFormat?: OutputFormat
-  isExecuting?: boolean
 }>()
 
 const httpStore = useHttpStore()
@@ -78,7 +77,6 @@ function handleCloseHttpPanel() {
       <OutputPanel
         :output="output"
         :output-format="outputFormat"
-        :is-executing="isExecuting"
       />
     </div>
 
