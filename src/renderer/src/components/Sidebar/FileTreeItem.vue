@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronRight, Folder, FolderOpen } from 'lucide-vue-next'
+import { ChevronRight } from 'lucide-vue-next'
 import { useFileStore } from '../../stores/fileStore'
 import type { FileEntry } from '@shared/types'
-// @ts-ignore - file-icons-js doesn't have types
-import { getClassWithColor } from 'file-icons-js'
-import 'file-icons-js/css/style.css'
+import { getFileIconPath, getFolderIconPath } from '../../utils/fileIcons'
 
 const props = defineProps<{
   entry: FileEntry
@@ -24,10 +22,12 @@ const indentStyle = computed(() => ({
   paddingLeft: `${(props.depth * 12) + 8}px`
 }))
 
-// Get file icon class from file-icons-js
-const fileIconClass = computed(() => {
-  if (props.entry.isDirectory) return ''
-  return getClassWithColor(props.entry.name) || 'icon default-icon'
+// Get icon path from Atom Material Icons
+const iconPath = computed(() => {
+  if (props.entry.isDirectory) {
+    return getFolderIconPath(props.entry.name, isExpanded.value)
+  }
+  return getFileIconPath(props.entry.name)
 })
 
 function handleClick(event: MouseEvent) {
@@ -62,19 +62,11 @@ function handleClick(event: MouseEvent) {
       </div>
 
       <!-- Icon -->
-      <template v-if="entry.isDirectory">
-        <component
-          :is="isExpanded ? FolderOpen : Folder"
-          class="w-4 h-4 flex-shrink-0"
-          :style="{ color: isActiveFile ? 'var(--accent-text)' : 'var(--text-muted)' }"
-        />
-      </template>
-      <template v-else>
-        <i
-          :class="[fileIconClass, 'file-icon']"
-          :style="isActiveFile ? { color: 'var(--accent-text) !important' } : {}"
-        />
-      </template>
+      <img
+        :src="iconPath"
+        class="file-icon"
+        alt=""
+      />
 
       <!-- Name -->
       <span
@@ -99,18 +91,9 @@ function handleClick(event: MouseEvent) {
 
 <style scoped>
 .file-icon {
-  font-size: 16px;
-  font-style: normal;
-  line-height: 1;
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.file-icon::before {
-  display: block;
+  object-fit: contain;
 }
 </style>

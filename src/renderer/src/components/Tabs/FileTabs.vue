@@ -1,15 +1,9 @@
 <script setup lang="ts">
 import { useFileStore } from '../../stores/fileStore'
 import { X } from 'lucide-vue-next'
-// @ts-ignore - file-icons-js doesn't have types
-import { getClassWithColor } from 'file-icons-js'
-import 'file-icons-js/css/style.css'
+import { getFileIconPath } from '../../utils/fileIcons'
 
 const fileStore = useFileStore()
-
-function getFileIconClass(fileName: string): string {
-  return getClassWithColor(fileName) || 'icon default-icon'
-}
 
 async function handleCloseFile(fileId: string) {
   const file = fileStore.openFiles.find(f => f.id === fileId)
@@ -31,9 +25,10 @@ async function handleCloseFile(fileId: string) {
         @click="fileStore.setActiveFile(file.id)"
       >
         <!-- File Icon -->
-        <i
-          :class="[getFileIconClass(file.name), 'tab-file-icon']"
-          :style="file.id === fileStore.activeFileId ? { color: 'var(--text-primary) !important' } : {}"
+        <img
+          :src="getFileIconPath(file.name)"
+          class="tab-file-icon"
+          alt=""
         />
 
         <!-- File Name -->
@@ -167,18 +162,9 @@ async function handleCloseFile(fileId: string) {
 }
 
 .tab-file-icon {
-  font-size: 14px;
-  font-style: normal;
-  line-height: 1;
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.tab-file-icon::before {
-  display: block;
+  object-fit: contain;
 }
 </style>
