@@ -95,6 +95,61 @@ const showPail = computed(() => {
   return pailStore.logCount > 0
 })
 
+// Track first-time visibility for accordion animation
+const hasShownSql = ref(false)
+const hasShownDebugger = ref(false)
+const hasShownPail = ref(false)
+
+// Computed delays for accordion effect (staggered entrance) in milliseconds
+const ACCORDION_DELAY = 450 // delay between each panel
+
+const sqlDelayMs = computed(() => {
+  if (hasShownSql.value) return 0
+  return 0 // SQL is always first
+})
+const debuggerDelayMs = computed(() => {
+  if (hasShownDebugger.value) return 0
+  // If SQL is also appearing for first time, stagger this panel
+  if (showSql.value && !hasShownSql.value) return ACCORDION_DELAY
+  return 0
+})
+const pailDelayMs = computed(() => {
+  if (hasShownPail.value) return 0
+  // Stagger based on how many other panels are also appearing for first time
+  let delay = 0
+  if (showSql.value && !hasShownSql.value) delay += ACCORDION_DELAY
+  if (showDebugger.value && !hasShownDebugger.value) delay += ACCORDION_DELAY
+  return delay
+})
+
+// JavaScript transition hooks for accordion effect
+function onBeforeEnterSql(el: Element) {
+  const htmlEl = el as HTMLElement
+  htmlEl.style.transitionDelay = `${sqlDelayMs.value}ms`
+}
+function onAfterEnterSql(el: Element) {
+  const htmlEl = el as HTMLElement
+  htmlEl.style.transitionDelay = '0ms'
+}
+
+function onBeforeEnterDebugger(el: Element) {
+  const htmlEl = el as HTMLElement
+  htmlEl.style.transitionDelay = `${debuggerDelayMs.value}ms`
+}
+function onAfterEnterDebugger(el: Element) {
+  const htmlEl = el as HTMLElement
+  htmlEl.style.transitionDelay = '0ms'
+}
+
+function onBeforeEnterPail(el: Element) {
+  const htmlEl = el as HTMLElement
+  htmlEl.style.transitionDelay = `${pailDelayMs.value}ms`
+}
+function onAfterEnterPail(el: Element) {
+  const htmlEl = el as HTMLElement
+  htmlEl.style.transitionDelay = '0ms'
+}
+
 // Check if there's any data to clear
 const hasDataToClear = computed(() => {
   return !!(
@@ -222,6 +277,25 @@ function stopResizePail() {
 
 const activeTab = computed(() => tabStore.activeTab)
 
+// Watch panels to track when they've been shown (for accordion animation)
+watch(showSql, (visible) => {
+  if (visible && !hasShownSql.value) {
+    hasShownSql.value = true
+  }
+})
+
+watch(showDebugger, (visible) => {
+  if (visible && !hasShownDebugger.value) {
+    hasShownDebugger.value = true
+  }
+})
+
+watch(showPail, (visible) => {
+  if (visible && !hasShownPail.value) {
+    hasShownPail.value = true
+  }
+})
+
 // Create initial tab when project is selected and load saved code
 watch(
   () => projectStore.activeProject,
@@ -234,6 +308,10 @@ watch(
       httpStore.clearRequests()
       debuggerStore.clearEvents()
       pailStore.clearLogs()
+      // Reset accordion animation tracking
+      hasShownSql.value = false
+      hasShownDebugger.value = false
+      hasShownPail.value = false
 
       const existingTabs = tabStore.tabsForProject(project.id)
       if (existingTabs.length === 0) {
@@ -296,6 +374,10 @@ function handleClear() {
   httpStore.clearRequests()
   debuggerStore.clearEvents()
   pailStore.clearLogs()
+  // Reset first-time tracking for accordion animation
+  hasShownSql.value = false
+  hasShownDebugger.value = false
+  hasShownPail.value = false
 }
 
 function handleToggleSql() {
@@ -576,7 +658,11 @@ defineExpose({
       </div>
 
       <!-- SQL Panel (slides in from right) -->
-      <Transition name="slide">
+      <Transition
+        name="slide"
+        @before-enter="onBeforeEnterSql"
+        @after-enter="onAfterEnterSql"
+      >
         <template v-if="showSql">
           <!-- SQL Panel Resize Handle -->
           <div
@@ -587,7 +673,11 @@ defineExpose({
           </div>
         </template>
       </Transition>
-      <Transition name="slide">
+      <Transition
+        name="slide"
+        @before-enter="onBeforeEnterSql"
+        @after-enter="onAfterEnterSql"
+      >
         <div
           v-if="showSql"
           class="h-full overflow-hidden flex-shrink-0"
@@ -601,7 +691,11 @@ defineExpose({
       </Transition>
 
       <!-- Debugger Panel (slides in from right) -->
-      <Transition name="slide">
+      <Transition
+        name="slide"
+        @before-enter="onBeforeEnterDebugger"
+        @after-enter="onAfterEnterDebugger"
+      >
         <template v-if="showDebugger">
           <!-- Debugger Panel Resize Handle -->
           <div
@@ -612,7 +706,11 @@ defineExpose({
           </div>
         </template>
       </Transition>
-      <Transition name="slide">
+      <Transition
+        name="slide"
+        @before-enter="onBeforeEnterDebugger"
+        @after-enter="onAfterEnterDebugger"
+      >
         <div
           v-if="showDebugger"
           class="h-full overflow-hidden flex-shrink-0"
@@ -623,7 +721,11 @@ defineExpose({
       </Transition>
 
       <!-- Pail Panel (slides in from right) -->
-      <Transition name="slide">
+      <Transition
+        name="slide"
+        @before-enter="onBeforeEnterPail"
+        @after-enter="onAfterEnterPail"
+      >
         <template v-if="showPail">
           <!-- Pail Panel Resize Handle -->
           <div
@@ -634,7 +736,11 @@ defineExpose({
           </div>
         </template>
       </Transition>
-      <Transition name="slide">
+      <Transition
+        name="slide"
+        @before-enter="onBeforeEnterPail"
+        @after-enter="onAfterEnterPail"
+      >
         <div
           v-if="showPail"
           class="h-full overflow-hidden flex-shrink-0"
@@ -657,12 +763,20 @@ defineExpose({
 </template>
 
 <style scoped>
-.slide-enter-active,
-.slide-leave-active {
-  transition: all 0.2s ease-out;
+.slide-enter-active {
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
 }
 
-.slide-enter-from,
+.slide-leave-active {
+  transition: transform 0.2s ease-out, opacity 0.2s ease-out;
+}
+
+.slide-enter-from {
+  transform: translateX(40%);
+  opacity: 0;
+}
+
 .slide-leave-to {
   transform: translateX(100%);
   opacity: 0;
