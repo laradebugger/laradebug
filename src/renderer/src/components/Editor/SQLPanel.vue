@@ -11,9 +11,12 @@ interface Token {
   type: 'keyword' | 'string' | 'number' | 'placeholder' | 'identifier' | 'plain'
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   queries: SQLQuery[]
-}>()
+  showClose?: boolean
+}>(), {
+  showClose: true
+})
 
 const emit = defineEmits<{
   close: []
@@ -227,6 +230,7 @@ function tokenize(query: string): Token[] {
 
         <!-- Close Button -->
         <button
+          v-if="showClose"
           class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
           @click="emit('close')"
           title="Close SQL panel"

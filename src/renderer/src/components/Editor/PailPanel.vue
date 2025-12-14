@@ -7,6 +7,12 @@ import { useModalStack } from '../../composables/useModalStack'
 const pailStore = usePailStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
 
+const props = withDefaults(defineProps<{
+  showClose?: boolean
+}>(), {
+  showClose: true
+})
+
 const emit = defineEmits<{
   close: []
 }>()
@@ -144,6 +150,7 @@ function openDetailModal(log: PailLogEntry) {
 
         <!-- Close Button -->
         <button
+          v-if="showClose"
           class="w-6 h-6 mr-4 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
           @click="emit('close')"
           title="Close Logs panel"

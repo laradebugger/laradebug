@@ -7,6 +7,12 @@ import { useModalStack } from '../../composables/useModalStack'
 const httpStore = useHttpStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
 
+const props = withDefaults(defineProps<{
+  showClose?: boolean
+}>(), {
+  showClose: true
+})
+
 const emit = defineEmits<{
   close: []
 }>()
@@ -315,6 +321,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
 
         <!-- Close Button -->
         <button
+          v-if="showClose"
           class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
           @click="emit('close')"
           title="Close Requests panel"

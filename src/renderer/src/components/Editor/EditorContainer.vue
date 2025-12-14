@@ -4,10 +4,9 @@ import { useProjectStore } from '../../stores/projectStore'
 import { useTabStore } from '../../stores/tabStore'
 import { useTinker } from '../../composables/useTinker'
 import CodeEditor from './CodeEditor.vue'
-import OutputContainer from './OutputContainer.vue'
-import SQLPanel from './SQLPanel.vue'
-import DebuggerPanel from './DebuggerPanel.vue'
-import PailPanel from './PailPanel.vue'
+import OutputPanel from './OutputPanel.vue'
+import DataPanel from './DataPanel.vue'
+import EventsPanel from './EventsPanel.vue'
 import HistoryModal from './HistoryModal.vue'
 import DebuggerInstallModal from './DebuggerInstallModal.vue'
 import { Play, Trash2, Zap, LayoutGrid, History, Loader2 } from 'lucide-vue-next'
@@ -61,15 +60,13 @@ const isProduction = computed(() => projectEnv.value === 'production')
 const envLabel = computed(() => projectEnv.value.toUpperCase())
 
 // Resizable split pane - all values in percentages
-// Default: Code 40%, Output 30%, SQL 15%, Debugger 15%
-const codeWidth = ref(40) // percentage
-const sqlPanelWidth = ref(15) // percentage
-const debuggerPanelWidth = ref(15) // percentage
-const pailPanelWidth = ref(15) // percentage
+// Default: Code 40%, Output 30%, Data 15%, Events 15%
+const codeWidth = ref(40)
+const dataPanelWidth = ref(15)
+const eventsPanelWidth = ref(15)
 const isResizing = ref(false)
-const isResizingSql = ref(false)
-const isResizingDebugger = ref(false)
-const isResizingPail = ref(false)
+const isResizingData = ref(false)
+const isResizingEvents = ref(false)
 const containerRef = ref<HTMLDivElement | null>(null)
 
 const MIN_PANEL_WIDTH = 10 // minimum percentage
@@ -77,75 +74,53 @@ const MIN_PANEL_WIDTH = 10 // minimum percentage
 // Computed panel visibility (respects Static/Dynamic mode)
 // Dynamic: only show panels when they have data
 // Static: always show all panels
-const showSql = computed(() => {
+const showData = computed(() => {
   if (panelModeStore.isStatic) return true
-  // In dynamic mode, show if there are SQL queries OR if panel was previously shown (stays open until manually closed)
-  return (activeTab.value?.sqlQueries?.length ?? 0) > 0 || hasShownSql.value
+  // Show if SQL OR HTTP has data, OR if panel was previously shown
+  const hasSqlData = (activeTab.value?.sqlQueries?.length ?? 0) > 0
+  const hasHttpData = httpStore.requestCount > 0
+  return hasSqlData || hasHttpData || hasShownData.value
 })
 
-const showDebugger = computed(() => {
+const showEvents = computed(() => {
   if (panelModeStore.isStatic) return true
-  // In dynamic mode, show if there are debugger events OR if panel was previously shown
-  return debuggerStore.eventCount > 0 || hasShownDebugger.value
-})
-
-const showPail = computed(() => {
-  if (panelModeStore.isStatic) return true
-  // In dynamic mode, show if there are Pail logs OR if panel was previously shown
-  return pailStore.logCount > 0 || hasShownPail.value
+  // Show if Debugger OR Pail has data, OR if panel was previously shown
+  return debuggerStore.eventCount > 0 || pailStore.logCount > 0 || hasShownEvents.value
 })
 
 // Track first-time visibility for accordion animation
-const hasShownSql = ref(false)
-const hasShownDebugger = ref(false)
-const hasShownPail = ref(false)
+const hasShownData = ref(false)
+const hasShownEvents = ref(false)
 
-// Computed delays for accordion effect (staggered entrance) in milliseconds
-const ACCORDION_DELAY = 450 // delay between each panel
+// Computed delays for accordion effect (staggered entrance)
+const ACCORDION_DELAY = 450
 
-const sqlDelayMs = computed(() => {
-  if (hasShownSql.value) return 0
-  return 0 // SQL is always first
+const dataDelayMs = computed(() => {
+  if (hasShownData.value) return 0
+  return 0 // Data panel is always first
 })
-const debuggerDelayMs = computed(() => {
-  if (hasShownDebugger.value) return 0
-  // If SQL is also appearing for first time, stagger this panel
-  if (showSql.value && !hasShownSql.value) return ACCORDION_DELAY
+
+const eventsDelayMs = computed(() => {
+  if (hasShownEvents.value) return 0
+  if (showData.value && !hasShownData.value) return ACCORDION_DELAY
   return 0
-})
-const pailDelayMs = computed(() => {
-  if (hasShownPail.value) return 0
-  // Stagger based on how many other panels are also appearing for first time
-  let delay = 0
-  if (showSql.value && !hasShownSql.value) delay += ACCORDION_DELAY
-  if (showDebugger.value && !hasShownDebugger.value) delay += ACCORDION_DELAY
-  return delay
 })
 
 // JavaScript transition hooks for accordion effect
-function onBeforeEnterSql(el: Element) {
+function onBeforeEnterData(el: Element) {
   const htmlEl = el as HTMLElement
-  htmlEl.style.transitionDelay = `${sqlDelayMs.value}ms`
+  htmlEl.style.transitionDelay = `${dataDelayMs.value}ms`
 }
-function onAfterEnterSql(el: Element) {
-  const htmlEl = el as HTMLElement
-  htmlEl.style.transitionDelay = '0ms'
-}
-
-function onBeforeEnterDebugger(el: Element) {
-  const htmlEl = el as HTMLElement
-  htmlEl.style.transitionDelay = `${debuggerDelayMs.value}ms`
-}
-function onAfterEnterDebugger(el: Element) {
+function onAfterEnterData(el: Element) {
   const htmlEl = el as HTMLElement
   htmlEl.style.transitionDelay = '0ms'
 }
 
-function onBeforeEnterPail(el: Element) {
+function onBeforeEnterEvents(el: Element) {
   const htmlEl = el as HTMLElement
-  htmlEl.style.transitionDelay = `${pailDelayMs.value}ms`
+  htmlEl.style.transitionDelay = `${eventsDelayMs.value}ms`
 }
-function onAfterEnterPail(el: Element) {
+function onAfterEnterEvents(el: Element) {
   const htmlEl = el as HTMLElement
   htmlEl.style.transitionDelay = '0ms'
 }
@@ -163,12 +138,12 @@ const hasDataToClear = computed(() => {
 
 // Compute output width (remaining space after other panels)
 const outputWidth = computed(() => {
-  const sqlWidth = showSql.value ? sqlPanelWidth.value : 0
-  const debuggerWidth = showDebugger.value ? debuggerPanelWidth.value : 0
-  const pailWidth = showPail.value ? pailPanelWidth.value : 0
-  return 100 - codeWidth.value - sqlWidth - debuggerWidth - pailWidth
+  const dataWidth = showData.value ? dataPanelWidth.value : 0
+  const eventsWidth = showEvents.value ? eventsPanelWidth.value : 0
+  return 100 - codeWidth.value - dataWidth - eventsWidth
 })
 
+// Code ↔ Output resize
 function startResize(e: MouseEvent) {
   isResizing.value = true
   document.addEventListener('mousemove', onResize)
@@ -181,11 +156,9 @@ function onResize(e: MouseEvent) {
 
   const rect = containerRef.value.getBoundingClientRect()
   const newPosition = ((e.clientX - rect.left) / rect.width) * 100
-  // Ensure code panel stays within bounds and leaves room for output
   const maxCodeWidth = 100 - MIN_PANEL_WIDTH -
-    (showSql.value ? sqlPanelWidth.value : 0) -
-    (showDebugger.value ? debuggerPanelWidth.value : 0) -
-    (showPail.value ? pailPanelWidth.value : 0)
+    (showData.value ? dataPanelWidth.value : 0) -
+    (showEvents.value ? eventsPanelWidth.value : 0)
   codeWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxCodeWidth, newPosition))
 }
 
@@ -195,104 +168,67 @@ function stopResize() {
   document.removeEventListener('mouseup', stopResize)
 }
 
-function startResizeSql(e: MouseEvent) {
-  isResizingSql.value = true
-  document.addEventListener('mousemove', onResizeSql)
-  document.addEventListener('mouseup', stopResizeSql)
+// Output ↔ Data resize
+function startResizeData(e: MouseEvent) {
+  isResizingData.value = true
+  document.addEventListener('mousemove', onResizeData)
+  document.addEventListener('mouseup', stopResizeData)
   e.preventDefault()
 }
 
-function onResizeSql(e: MouseEvent) {
-  if (!isResizingSql.value || !containerRef.value) return
+function onResizeData(e: MouseEvent) {
+  if (!isResizingData.value || !containerRef.value) return
 
   const rect = containerRef.value.getBoundingClientRect()
-  // Calculate percentage from right edge (accounting for Debugger and Pail panels)
-  const debuggerWidth = showDebugger.value ? debuggerPanelWidth.value : 0
-  const pailWidth = showPail.value ? pailPanelWidth.value : 0
+  const eventsWidth = showEvents.value ? eventsPanelWidth.value : 0
   const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
-  const newWidth = posFromRight - debuggerWidth - pailWidth
-  // Ensure SQL panel stays within bounds
-  const maxSqlWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - debuggerWidth - pailWidth
-  sqlPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxSqlWidth, newWidth))
+  const newWidth = posFromRight - eventsWidth
+  const maxDataWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - eventsWidth
+  dataPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxDataWidth, newWidth))
 }
 
-function stopResizeSql() {
-  isResizingSql.value = false
-  document.removeEventListener('mousemove', onResizeSql)
-  document.removeEventListener('mouseup', stopResizeSql)
+function stopResizeData() {
+  isResizingData.value = false
+  document.removeEventListener('mousemove', onResizeData)
+  document.removeEventListener('mouseup', stopResizeData)
 }
 
-function startResizeDebugger(e: MouseEvent) {
-  isResizingDebugger.value = true
-  document.addEventListener('mousemove', onResizeDebugger)
-  document.addEventListener('mouseup', stopResizeDebugger)
+// Data ↔ Events resize
+function startResizeEvents(e: MouseEvent) {
+  isResizingEvents.value = true
+  document.addEventListener('mousemove', onResizeEvents)
+  document.addEventListener('mouseup', stopResizeEvents)
   e.preventDefault()
 }
 
-function onResizeDebugger(e: MouseEvent) {
-  if (!isResizingDebugger.value || !containerRef.value) return
+function onResizeEvents(e: MouseEvent) {
+  if (!isResizingEvents.value || !containerRef.value) return
 
   const rect = containerRef.value.getBoundingClientRect()
-  // Calculate percentage from right edge (accounting for Pail panel)
-  const pailWidth = showPail.value ? pailPanelWidth.value : 0
   const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
-  const newWidth = posFromRight - pailWidth
-  // Ensure Debugger panel stays within bounds
-  const sqlWidth = showSql.value ? sqlPanelWidth.value : 0
-  const maxDebuggerWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth - pailWidth
-  debuggerPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxDebuggerWidth, newWidth))
+  const dataWidth = showData.value ? dataPanelWidth.value : 0
+  const maxEventsWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - dataWidth
+  eventsPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxEventsWidth, posFromRight))
 }
 
-function stopResizeDebugger() {
-  isResizingDebugger.value = false
-  document.removeEventListener('mousemove', onResizeDebugger)
-  document.removeEventListener('mouseup', stopResizeDebugger)
-}
-
-function startResizePail(e: MouseEvent) {
-  isResizingPail.value = true
-  document.addEventListener('mousemove', onResizePail)
-  document.addEventListener('mouseup', stopResizePail)
-  e.preventDefault()
-}
-
-function onResizePail(e: MouseEvent) {
-  if (!isResizingPail.value || !containerRef.value) return
-
-  const rect = containerRef.value.getBoundingClientRect()
-  // Calculate percentage from right edge
-  const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
-  // Ensure Pail panel stays within bounds
-  const sqlWidth = showSql.value ? sqlPanelWidth.value : 0
-  const debuggerWidth = showDebugger.value ? debuggerPanelWidth.value : 0
-  const maxPailWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - sqlWidth - debuggerWidth
-  pailPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxPailWidth, posFromRight))
-}
-
-function stopResizePail() {
-  isResizingPail.value = false
-  document.removeEventListener('mousemove', onResizePail)
-  document.removeEventListener('mouseup', stopResizePail)
+function stopResizeEvents() {
+  isResizingEvents.value = false
+  document.removeEventListener('mousemove', onResizeEvents)
+  document.removeEventListener('mouseup', stopResizeEvents)
 }
 
 const activeTab = computed(() => tabStore.activeTab)
 
 // Watch panels to track when they've been shown (for accordion animation)
-watch(showSql, (visible) => {
-  if (visible && !hasShownSql.value) {
-    hasShownSql.value = true
+watch(showData, (visible) => {
+  if (visible && !hasShownData.value) {
+    hasShownData.value = true
   }
 })
 
-watch(showDebugger, (visible) => {
-  if (visible && !hasShownDebugger.value) {
-    hasShownDebugger.value = true
-  }
-})
-
-watch(showPail, (visible) => {
-  if (visible && !hasShownPail.value) {
-    hasShownPail.value = true
+watch(showEvents, (visible) => {
+  if (visible && !hasShownEvents.value) {
+    hasShownEvents.value = true
   }
 })
 
@@ -303,21 +239,19 @@ watch(
     if (project) {
       // Clear all panel data when switching projects
       if (activeTab.value) {
-        clearOutput(activeTab.value.id) // Clears output and SQL queries
+        clearOutput(activeTab.value.id)
       }
       httpStore.clearRequests()
       debuggerStore.clearEvents()
       pailStore.clearLogs()
       // Reset accordion animation tracking
-      hasShownSql.value = false
-      hasShownDebugger.value = false
-      hasShownPail.value = false
+      hasShownData.value = false
+      hasShownEvents.value = false
 
       const existingTabs = tabStore.tabsForProject(project.id)
       if (existingTabs.length === 0) {
         tabStore.createTab(project.id)
       } else {
-        // Select first tab if none selected
         if (!tabStore.activeTabId || !existingTabs.find(t => t.id === tabStore.activeTabId)) {
           tabStore.setActiveTab(existingTabs[0].id)
         }
@@ -370,11 +304,9 @@ function handleClear() {
   if (activeTab.value) {
     clearOutput(activeTab.value.id)
   }
-  // Also clear all panel data
   httpStore.clearRequests()
   debuggerStore.clearEvents()
   pailStore.clearLogs()
-  // Note: Don't reset hasShown* flags - panels stay open until manually closed
 }
 
 function handleToggleSql() {
@@ -383,16 +315,7 @@ function handleToggleSql() {
   }
 }
 
-function handleCloseSqlPanel() {
-  if (activeTab.value) {
-    tabStore.setSqlPanelVisible(activeTab.value.id, false)
-  }
-  // Reset so panel won't auto-reopen until new data arrives
-  hasShownSql.value = false
-}
-
 async function handleToggleDebugger() {
-  // If trying to enable debugger and packages not installed, show modal
   if (!debuggerStore.isListening && !debuggerStore.isInstalled) {
     debuggerStore.openInstallModal()
     return
@@ -400,24 +323,20 @@ async function handleToggleDebugger() {
   await toggleServer()
 }
 
-function handleCloseDebuggerPanel() {
-  debuggerStore.setPanelVisible(false)
-  // Reset so panel won't auto-reopen until new data arrives
-  hasShownDebugger.value = false
-}
-
 async function handleTogglePail() {
   await togglePail()
 }
 
-function handleClosePailPanel() {
-  pailStore.setPanelVisible(false)
-  // Reset so panel won't auto-reopen until new data arrives
-  hasShownPail.value = false
-}
-
 function handleToggleHttp() {
   httpStore.toggleEnabled()
+}
+
+function handleCloseDataPanel() {
+  hasShownData.value = false
+}
+
+function handleCloseEventsPanel() {
+  hasShownEvents.value = false
 }
 
 function insertCode(code: string) {
@@ -441,7 +360,6 @@ onUnmounted(() => {
   unsubscribeExecute?.()
 })
 
-// Expose insertCode method to parent
 defineExpose({
   insertCode
 })
@@ -524,7 +442,7 @@ defineExpose({
       v-if="activeTab"
       ref="containerRef"
       class="flex-1 flex overflow-hidden"
-      :class="{ 'select-none': isResizing || isResizingSql || isResizingDebugger || isResizingPail }"
+      :class="{ 'select-none': isResizing || isResizingData || isResizingEvents }"
     >
       <!-- Code Editor Pane -->
       <div
@@ -557,6 +475,26 @@ defineExpose({
                   <span v-if="(activeTab?.sqlQueries?.length ?? 0) > 0" class="text-[10px] theme-text-secondary">({{ activeTab?.sqlQueries?.length }})</span>
                 </span>
               </label>
+
+              <!-- HTTP Switch -->
+              <label class="flex items-center gap-1.5 cursor-pointer group">
+                <div
+                  class="relative w-7 h-4 rounded-full transition-colors"
+                  :class="httpStore.isEnabled ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
+                  @click="handleToggleHttp"
+                >
+                  <div
+                    class="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
+                    :class="httpStore.isEnabled ? 'translate-x-3.5' : 'translate-x-0.5'"
+                  ></div>
+                </div>
+                <span class="text-xs font-medium" :class="httpStore.isEnabled ? 'theme-accent' : 'theme-text-muted'">
+                  HTTP
+                  <span v-if="httpStore.requestCount > 0" class="text-[10px] theme-text-secondary">({{ httpStore.requestCount }})</span>
+                </span>
+              </label>
+
+              <div class="w-px h-4 theme-border-bg"></div>
 
               <!-- Debugger Switch -->
               <label class="flex items-center gap-1.5 cursor-pointer group">
@@ -593,24 +531,6 @@ defineExpose({
                   <span v-if="pailStore.logCount > 0" class="text-[10px] theme-text-secondary">({{ pailStore.logCount }})</span>
                 </span>
               </label>
-
-              <!-- HTTP Switch -->
-              <label class="flex items-center gap-1.5 cursor-pointer group">
-                <div
-                  class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="httpStore.isEnabled ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
-                  @click="handleToggleHttp"
-                >
-                  <div
-                    class="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
-                    :class="httpStore.isEnabled ? 'translate-x-3.5' : 'translate-x-0.5'"
-                  ></div>
-                </div>
-                <span class="text-xs font-medium" :class="httpStore.isEnabled ? 'theme-accent' : 'theme-text-muted'">
-                  HTTP
-                  <span v-if="httpStore.requestCount > 0" class="text-[10px] theme-text-secondary">({{ httpStore.requestCount }})</span>
-                </span>
-              </label>
             </div>
 
             <!-- Right: History button -->
@@ -641,7 +561,7 @@ defineExpose({
         </div>
       </div>
 
-      <!-- Resize Handle -->
+      <!-- Resize Handle (Code ↔ Output) -->
       <div
         class="w-1 theme-border-bg hover:bg-amber-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
         @mousedown="startResize"
@@ -649,28 +569,28 @@ defineExpose({
         <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-amber-400/20"></div>
       </div>
 
-      <!-- Output Pane (with HTTP split) -->
+      <!-- Output Pane -->
       <div
         class="h-full overflow-hidden flex-shrink-0"
         :style="{ width: `${outputWidth}%` }"
       >
-        <OutputContainer
+        <OutputPanel
           :output="activeTab.output"
           :output-format="activeTab.outputFormat"
         />
       </div>
 
-      <!-- SQL Panel (slides in from right) -->
+      <!-- Data Panel (SQL + HTTP) -->
       <Transition
         name="slide"
-        @before-enter="onBeforeEnterSql"
-        @after-enter="onAfterEnterSql"
+        @before-enter="onBeforeEnterData"
+        @after-enter="onAfterEnterData"
       >
-        <template v-if="showSql">
-          <!-- SQL Panel Resize Handle -->
+        <template v-if="showData">
+          <!-- Data Panel Resize Handle -->
           <div
             class="w-1 theme-border-bg hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
-            @mousedown="startResizeSql"
+            @mousedown="startResizeData"
           >
             <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
           </div>
@@ -678,32 +598,32 @@ defineExpose({
       </Transition>
       <Transition
         name="slide"
-        @before-enter="onBeforeEnterSql"
-        @after-enter="onAfterEnterSql"
+        @before-enter="onBeforeEnterData"
+        @after-enter="onAfterEnterData"
       >
         <div
-          v-if="showSql"
+          v-if="showData"
           class="h-full overflow-hidden flex-shrink-0"
-          :style="{ width: `${sqlPanelWidth}%` }"
+          :style="{ width: `${dataPanelWidth}%` }"
         >
-          <SQLPanel
+          <DataPanel
             :queries="activeTab.sqlQueries"
-            @close="handleCloseSqlPanel"
+            @close="handleCloseDataPanel"
           />
         </div>
       </Transition>
 
-      <!-- Debugger Panel (slides in from right) -->
+      <!-- Events Panel (Debugger + Pail) -->
       <Transition
         name="slide"
-        @before-enter="onBeforeEnterDebugger"
-        @after-enter="onAfterEnterDebugger"
+        @before-enter="onBeforeEnterEvents"
+        @after-enter="onAfterEnterEvents"
       >
-        <template v-if="showDebugger">
-          <!-- Debugger Panel Resize Handle -->
+        <template v-if="showEvents">
+          <!-- Events Panel Resize Handle -->
           <div
             class="w-1 theme-border-bg hover:bg-emerald-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
-            @mousedown="startResizeDebugger"
+            @mousedown="startResizeEvents"
           >
             <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-emerald-400/20"></div>
           </div>
@@ -711,45 +631,15 @@ defineExpose({
       </Transition>
       <Transition
         name="slide"
-        @before-enter="onBeforeEnterDebugger"
-        @after-enter="onAfterEnterDebugger"
+        @before-enter="onBeforeEnterEvents"
+        @after-enter="onAfterEnterEvents"
       >
         <div
-          v-if="showDebugger"
+          v-if="showEvents"
           class="h-full overflow-hidden flex-shrink-0"
-          :style="{ width: `${debuggerPanelWidth}%` }"
+          :style="{ width: `${eventsPanelWidth}%` }"
         >
-          <DebuggerPanel @close="handleCloseDebuggerPanel" />
-        </div>
-      </Transition>
-
-      <!-- Pail Panel (slides in from right) -->
-      <Transition
-        name="slide"
-        @before-enter="onBeforeEnterPail"
-        @after-enter="onAfterEnterPail"
-      >
-        <template v-if="showPail">
-          <!-- Pail Panel Resize Handle -->
-          <div
-            class="w-1 theme-border-bg hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
-            @mousedown="startResizePail"
-          >
-            <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
-          </div>
-        </template>
-      </Transition>
-      <Transition
-        name="slide"
-        @before-enter="onBeforeEnterPail"
-        @after-enter="onAfterEnterPail"
-      >
-        <div
-          v-if="showPail"
-          class="h-full overflow-hidden flex-shrink-0"
-          :style="{ width: `${pailPanelWidth}%` }"
-        >
-          <PailPanel @close="handleClosePailPanel" />
+          <EventsPanel @close="handleCloseEventsPanel" />
         </div>
       </Transition>
     </div>
