@@ -58,7 +58,7 @@ export interface ElectronAPI {
 
   // Tinker Execution
   startSession: (projectPath: string) => Promise<string>
-  executeCode: (sessionId: string, code: string, options?: { interceptHttp?: boolean }) => Promise<ExecutionResult>
+  executeCode: (sessionId: string, code: string, options?: { interceptHttp?: boolean; interceptSql?: boolean }) => Promise<ExecutionResult>
   stopSession: (sessionId: string) => Promise<void>
 
   // Autocomplete

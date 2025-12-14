@@ -426,7 +426,7 @@ $__laradebug_http_start = [];
   async execute(
     sessionId: string,
     code: string,
-    options: { interceptHttp?: boolean; timeout?: number } = {}
+    options: { interceptHttp?: boolean; interceptSql?: boolean; timeout?: number } = {}
   ): Promise<ExecutionResult> {
     const session = this.sessions.get(sessionId)
 
@@ -452,8 +452,10 @@ $__laradebug_http_start = [];
       preparedCode = this.wrapWithHttpLogging(preparedCode)
     }
 
-    // Wrap with query logging
-    const codeWithQueryLog = this.wrapWithQueryLogging(preparedCode)
+    // Wrap with query logging if enabled
+    const codeWithQueryLog = options.interceptSql !== false
+      ? this.wrapWithQueryLogging(preparedCode)
+      : preparedCode
 
     return new Promise((resolve) => {
       // Use --execute flag for simpler, more reliable execution

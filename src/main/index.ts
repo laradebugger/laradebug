@@ -217,7 +217,7 @@ ipcMain.handle('tinker:start', async (_event, projectPath: string) => {
 
 ipcMain.handle(
   'tinker:execute',
-  async (_event, sessionId: string, code: string, options?: { interceptHttp?: boolean }) => {
+  async (_event, sessionId: string, code: string, options?: { interceptHttp?: boolean; interceptSql?: boolean }) => {
     return await tinkerService.execute(sessionId, code, options)
   }
 )

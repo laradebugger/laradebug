@@ -82,11 +82,14 @@ export function useTinker(getProjectPath: () => string) {
 
     try {
       const result = await window.electronAPI.executeCode(tab.sessionId!, tab.code, {
-        interceptHttp: httpStore.isEnabled
+        interceptHttp: httpStore.isEnabled,
+        interceptSql: tab.showSqlPanel
       })
 
-      // Update SQL queries
-      tabStore.updateTabSqlQueries(tabId, result.sqlQueries || [])
+      // Update SQL queries only if SQL listening is enabled
+      if (tab.showSqlPanel) {
+        tabStore.updateTabSqlQueries(tabId, result.sqlQueries || [])
+      }
 
       // Update HTTP requests
       if (result.httpRequests && result.httpRequests.length > 0) {
