@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { X, Trash2, MessageSquare, Code, Table, AlertTriangle, Timer, Palette, FileText } from 'lucide-vue-next'
+import { X, Trash2, MessageSquare, Code, Table, AlertTriangle, Timer, Palette, FileText, Search } from 'lucide-vue-next'
 import { useDebuggerStore, type DebuggerEvent } from '../../stores/debuggerStore'
+import { useModalStack } from '../../composables/useModalStack'
 
 const debuggerStore = useDebuggerStore()
+const { pushDetailModal, pushSearchModal } = useModalStack()
 
 const emit = defineEmits<{
   close: []
@@ -87,6 +89,15 @@ function getOriginPath(event: DebuggerEvent): string | null {
 function handleClear() {
   debuggerStore.clearEvents()
 }
+
+function openSearchModal() {
+  pushSearchModal('debugger', events.value, 'Debugger Events')
+}
+
+function openDetailModal(event: DebuggerEvent) {
+  const title = `Debug: ${event.type}${event.label ? ` (${event.label})` : ''}`
+  pushDetailModal('debugger', event, title)
+}
 </script>
 
 <template>
@@ -95,6 +106,15 @@ function handleClear() {
     <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
       <div class="flex items-center gap-2">
         <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Debugger</span>
+        <!-- Search Icon -->
+        <button
+          class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
+          @click="openSearchModal"
+          :disabled="events.length === 0"
+          title="Search events"
+        >
+          <Search class="w-3 h-3" />
+        </button>
         <span
           v-if="events.length > 0"
           class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-emerald-500/20 text-emerald-400"
@@ -134,7 +154,8 @@ function handleClear() {
         <div
           v-for="event in events"
           :key="event.id"
-          class="rounded-lg border theme-border overflow-hidden theme-bg-secondary/50"
+          class="rounded-lg border theme-border overflow-hidden theme-bg-secondary/50 cursor-pointer hover:border-accent/50 transition-colors"
+          @click="openDetailModal(event)"
         >
           <!-- Event Header -->
           <div class="flex items-center justify-between px-3 py-1.5 theme-bg-tertiary/50 border-b theme-border">

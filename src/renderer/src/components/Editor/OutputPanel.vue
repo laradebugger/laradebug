@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, computed, reactive } from 'vue'
 import QueryTable from './QueryTable.vue'
-import { Copy, Table, AlignLeft, Loader2, ChevronDown, ChevronRight } from 'lucide-vue-next'
+import { Copy, Table, AlignLeft, Loader2, ChevronDown, ChevronRight, Maximize2 } from 'lucide-vue-next'
+import { useModalStack } from '../../composables/useModalStack'
 import type { OutputFormat } from '../../types'
+
+const { pushDetailModal } = useModalStack()
 
 const props = defineProps<{
   output: string
@@ -508,6 +511,25 @@ const formatLabel = computed(() => {
   }
   return labels[format] || ''
 })
+
+// Open output in detail modal
+function openDetailModal() {
+  if (!props.output) return
+
+  pushDetailModal('output', {
+    content: props.output,
+    format: props.outputFormat || 'plain'
+  }, 'Output')
+}
+
+// Open a specific timeline block in detail modal
+function openBlockDetailModal(block: ExpressionBlock) {
+  pushDetailModal('output', {
+    content: block.output,
+    format: props.outputFormat || 'plain',
+    expressionIndex: block.index
+  }, `Output #${block.index}`)
+}
 </script>
 
 <template>
@@ -516,6 +538,15 @@ const formatLabel = computed(() => {
     <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
       <div class="flex items-center gap-2">
         <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Output</span>
+        <!-- Expand Icon -->
+        <button
+          class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
+          @click="openDetailModal"
+          :disabled="!output"
+          title="Open in modal"
+        >
+          <Maximize2 class="w-3 h-3" />
+        </button>
         <span
           v-if="formatLabel"
           class="px-1.5 py-0.5 text-[10px] font-medium rounded theme-bg-tertiary theme-text-secondary"
@@ -587,18 +618,24 @@ const formatLabel = computed(() => {
           <!-- Output Content (collapsible) -->
           <pre
             v-show="!isBlockCollapsed(block.index)"
-            class="p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary"
+            class="p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary cursor-pointer hover:bg-white/5 transition-colors"
             v-html="highlightBlockOutput(block.output)"
+            @click="openBlockDetailModal(block)"
           ></pre>
         </div>
       </div>
       <!-- Single output (non-timeline) -->
-      <pre
+      <div
         v-else-if="output"
-        class="font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0"
-        :class="error ? 'text-red-400' : 'theme-text-primary'"
-        v-html="highlightedOutput"
-      ></pre>
+        class="cursor-pointer"
+        @click="openDetailModal"
+      >
+        <pre
+          class="font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0"
+          :class="error ? 'text-red-400' : 'theme-text-primary'"
+          v-html="highlightedOutput"
+        ></pre>
+      </div>
       <div v-else class="flex items-center justify-center h-full theme-text-muted text-sm">
         <span>Press <kbd class="px-1.5 py-0.5 mx-0.5 font-mono text-xs theme-bg-tertiary border theme-border rounded">Cmd</kbd> + <kbd class="px-1.5 py-0.5 mx-0.5 font-mono text-xs theme-bg-tertiary border theme-border rounded">Enter</kbd> to execute</span>
       </div>

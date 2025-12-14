@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { X, Trash2, ChevronRight, ChevronDown, Clock } from 'lucide-vue-next'
+import { X, Trash2, ChevronRight, ChevronDown, Clock, Search, Maximize2 } from 'lucide-vue-next'
 import { useHttpStore, type HttpRequest } from '../../stores/httpStore'
+import { useModalStack } from '../../composables/useModalStack'
 
 const httpStore = useHttpStore()
+const { pushDetailModal, pushSearchModal } = useModalStack()
 
 const emit = defineEmits<{
   close: []
@@ -262,6 +264,20 @@ function getContentTypeLabel(headers: Record<string, string | string[]>): string
 function handleClear() {
   httpStore.clearRequests()
 }
+
+function openSearchModal() {
+  pushSearchModal('http', requests.value, 'HTTP Requests')
+}
+
+function openDetailModal(request: HttpRequest, e: MouseEvent) {
+  e.stopPropagation()
+  try {
+    const url = new URL(request.url)
+    pushDetailModal('http', request, `${request.method} ${url.pathname}`)
+  } catch {
+    pushDetailModal('http', request, `${request.method} ${request.url}`)
+  }
+}
 </script>
 
 <template>
@@ -270,6 +286,15 @@ function handleClear() {
     <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
       <div class="flex items-center gap-2">
         <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Requests</span>
+        <!-- Search Icon -->
+        <button
+          class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
+          @click="openSearchModal"
+          :disabled="requests.length === 0"
+          title="Search requests"
+        >
+          <Search class="w-3 h-3" />
+        </button>
         <span
           v-if="requests.length > 0"
           class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-cyan-500/20 text-cyan-400"
@@ -357,6 +382,15 @@ function handleClear() {
               <Clock class="w-3 h-3" />
               {{ formatDuration(request.duration) }}
             </span>
+
+            <!-- Expand to Modal Button -->
+            <button
+              class="flex-shrink-0 w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-tertiary hover:theme-text-primary transition-colors"
+              @click="openDetailModal(request, $event)"
+              title="Open in modal"
+            >
+              <Maximize2 class="w-3 h-3" />
+            </button>
           </div>
 
           <!-- Expanded Details -->

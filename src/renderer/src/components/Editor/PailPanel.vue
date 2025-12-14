@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, nextTick, watch } from 'vue'
-import { X, Trash2, RotateCcw } from 'lucide-vue-next'
+import { X, Trash2, RotateCcw, Search } from 'lucide-vue-next'
 import { usePailStore, type PailLogEntry } from '../../stores/pailStore'
+import { useModalStack } from '../../composables/useModalStack'
 
 const pailStore = usePailStore()
+const { pushDetailModal, pushSearchModal } = useModalStack()
 
 const emit = defineEmits<{
   close: []
@@ -84,6 +86,14 @@ function handleClear() {
 function handleToggleClearOnRun() {
   pailStore.toggleClearOnRun()
 }
+
+function openSearchModal() {
+  pushSearchModal('pail', logs.value, 'Application Logs')
+}
+
+function openDetailModal(log: PailLogEntry) {
+  pushDetailModal('pail', log, `Log: ${log.level.toUpperCase()}`)
+}
 </script>
 
 <template>
@@ -92,6 +102,15 @@ function handleToggleClearOnRun() {
     <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
       <div class="flex items-center gap-2">
         <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Logs</span>
+        <!-- Search Icon -->
+        <button
+          class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
+          @click="openSearchModal"
+          :disabled="logs.length === 0"
+          title="Search logs"
+        >
+          <Search class="w-3 h-3" />
+        </button>
         <span
           v-if="logs.length > 0"
           class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-blue-500/20 text-blue-400"
@@ -147,8 +166,9 @@ function handleToggleClearOnRun() {
         <div
           v-for="log in logs"
           :key="log.id"
-          class="flex items-start gap-2 px-2 py-1 rounded font-mono text-xs"
+          class="flex items-start gap-2 px-2 py-1 rounded font-mono text-xs cursor-pointer hover:ring-1 hover:ring-accent/50 transition-all"
           :class="getLevelBgColor(log.level)"
+          @click="openDetailModal(log)"
         >
           <!-- Timestamp -->
           <span class="theme-text-muted flex-shrink-0 tabular-nums">

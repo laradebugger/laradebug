@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { X, Copy, Clock } from 'lucide-vue-next'
+import { X, Copy, Clock, Search } from 'lucide-vue-next'
+import { useModalStack } from '../../composables/useModalStack'
 import type { SQLQuery } from '../../stores/tabStore'
+
+const { pushDetailModal, pushSearchModal } = useModalStack()
 
 interface Token {
   text: string
@@ -42,6 +45,14 @@ function copyAllQueries() {
     })
     .join(';\n\n')
   navigator.clipboard.writeText(allSql)
+}
+
+function openSearchModal() {
+  pushSearchModal('sql', props.queries, 'SQL Queries')
+}
+
+function openDetailModal(query: SQLQuery, index: number) {
+  pushDetailModal('sql', query, `SQL Query #${index + 1}`, index)
 }
 
 const keywords = new Set([
@@ -181,6 +192,15 @@ function tokenize(query: string): Token[] {
     <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
       <div class="flex items-center gap-2">
         <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">SQL Queries</span>
+        <!-- Search Icon -->
+        <button
+          class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
+          @click="openSearchModal"
+          :disabled="queries.length === 0"
+          title="Search queries"
+        >
+          <Search class="w-3 h-3" />
+        </button>
         <span
           v-if="queries.length > 0"
           class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-blue-500/20 text-blue-400"
@@ -226,7 +246,8 @@ function tokenize(query: string): Token[] {
         <div
           v-for="(query, index) in queries"
           :key="index"
-          class="rounded-lg border theme-border overflow-hidden theme-bg-secondary/50"
+          class="rounded-lg border theme-border overflow-hidden theme-bg-secondary/50 cursor-pointer hover:border-accent/50 transition-colors"
+          @click="openDetailModal(query, index)"
         >
           <!-- Query Header -->
           <div class="flex items-center justify-between px-3 py-1.5 theme-bg-tertiary/50 border-b theme-border">
@@ -241,7 +262,7 @@ function tokenize(query: string): Token[] {
             </div>
             <button
               class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors"
-              @click="copyQuery(query)"
+              @click.stop="copyQuery(query)"
               title="Copy query"
             >
               <Copy class="w-3 h-3" />

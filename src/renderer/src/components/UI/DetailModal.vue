@@ -1,0 +1,552 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, nextTick } from 'vue'
+import { X, Copy, Download, Search, MessageSquare, Code, Table, AlertTriangle, Timer, Palette, FileText } from 'lucide-vue-next'
+import { useModalStack } from '../../composables/useModalStack'
+import type {
+  ModalInstance,
+  SQLQuery,
+  DebuggerEvent,
+  PailLogEntry,
+  HttpRequest,
+  OutputData
+} from '../../../../shared/types'
+
+const props = defineProps<{
+  modal: ModalInstance
+}>()
+
+const { popModal, getZIndex, isTopModal } = useModalStack()
+
+const searchQuery = ref('')
+const searchInputRef = ref<HTMLInputElement | null>(null)
+const copied = ref(false)
+
+const zIndex = computed(() => getZIndex(props.modal.id))
+
+// SQL tokenization keywords
+const sqlKeywords = new Set([
+  'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER',
+  'ON', 'ORDER', 'BY', 'GROUP', 'HAVING', 'LIMIT', 'OFFSET', 'INSERT', 'INTO', 'VALUES',
+  'UPDATE', 'SET', 'DELETE', 'CREATE', 'ALTER', 'DROP', 'TABLE', 'INDEX', 'AS', 'IN',
+  'NOT', 'NULL', 'IS', 'LIKE', 'BETWEEN', 'EXISTS', 'DISTINCT', 'COUNT', 'SUM', 'AVG',
+  'MIN', 'MAX', 'ASC', 'DESC'
+])
+
+// Get raw text content for copying/searching
+const rawContent = computed(() => {
+  const { panelType, data } = props.modal
+
+  switch (panelType) {
+    case 'sql': {
+      const query = data as SQLQuery
+      let sql = query.query
+      query.bindings.forEach((binding) => {
+        const value = typeof binding === 'string' ? `'${binding}'` : String(binding)
+        sql = sql.replace('?', value)
+      })
+      return sql
+    }
+    case 'debugger': {
+      const event = data as DebuggerEvent
+      const content = event.content
+      if (content === null) return 'null'
+      if (content === undefined) return 'undefined'
+      if (typeof content === 'string') return content
+      try {
+        return JSON.stringify(content, null, 2)
+      } catch {
+        return String(content)
+      }
+    }
+    case 'pail': {
+      const entry = data as PailLogEntry
+      let result = entry.message
+      if (entry.context && Object.keys(entry.context).length > 0) {
+        result += '\n\nContext:\n' + JSON.stringify(entry.context, null, 2)
+      }
+      return result
+    }
+    case 'http': {
+      const request = data as HttpRequest
+      return JSON.stringify({
+        method: request.method,
+        url: request.url,
+        requestHeaders: request.requestHeaders,
+        requestBody: request.requestBody ? JSON.parse(request.requestBody) : null,
+        statusCode: request.statusCode,
+        responseHeaders: request.responseHeaders,
+        responseBody: request.responseBody ? JSON.parse(request.responseBody) : null,
+        duration: request.duration,
+        error: request.error
+      }, null, 2)
+    }
+    case 'output': {
+      const output = data as OutputData
+      return output.content
+    }
+    default:
+      return ''
+  }
+})
+
+// Count search matches
+const matchCount = computed(() => {
+  if (!searchQuery.value.trim()) return 0
+  const regex = new RegExp(escapeRegex(searchQuery.value), 'gi')
+  const matches = rawContent.value.match(regex)
+  return matches ? matches.length : 0
+})
+
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+// Highlight search matches in text
+function highlightSearchMatches(text: string): string {
+  if (!searchQuery.value.trim()) return escapeHtml(text)
+  const escaped = escapeHtml(text)
+  const searchEscaped = escapeHtml(searchQuery.value)
+  const regex = new RegExp(`(${escapeRegex(searchEscaped)})`, 'gi')
+  return escaped.replace(regex, '<mark class="bg-amber-400/40 text-amber-200 rounded px-0.5">$1</mark>')
+}
+
+// Format SQL with syntax highlighting and search highlights
+function formatSql(query: string): string {
+  let formatted = query.replace(/\s+/g, ' ').trim()
+
+  // Add newlines
+  const clauses = ['FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN',
+                   'OUTER JOIN', 'ORDER BY', 'GROUP BY', 'HAVING', 'LIMIT', 'OFFSET', 'SET', 'VALUES']
+  for (const clause of clauses) {
+    const regex = new RegExp(`\\s+(${clause})\\b`, 'gi')
+    const indent = ['AND', 'OR', 'ON'].includes(clause.toUpperCase()) ? '    ' : ''
+    formatted = formatted.replace(regex, `\n${indent}$1`)
+  }
+  formatted = formatted.replace(/\s+ON\b/gi, '\n    ON')
+
+  // Tokenize and highlight
+  let result = ''
+  let i = 0
+
+  while (i < formatted.length) {
+    if (/\s/.test(formatted[i])) {
+      let ws = ''
+      while (i < formatted.length && /\s/.test(formatted[i])) {
+        ws += formatted[i]
+        i++
+      }
+      result += ws
+      continue
+    }
+
+    if (formatted[i] === '`') {
+      let ident = '`'
+      i++
+      while (i < formatted.length && formatted[i] !== '`') {
+        ident += formatted[i]
+        i++
+      }
+      if (i < formatted.length) { ident += '`'; i++ }
+      result += `<span class="text-cyan-400">${highlightSearchMatches(ident)}</span>`
+      continue
+    }
+
+    if (formatted[i] === "'") {
+      let str = "'"
+      i++
+      while (i < formatted.length && formatted[i] !== "'") {
+        if (formatted[i] === '\\' && i + 1 < formatted.length) {
+          str += formatted[i] + formatted[i + 1]
+          i += 2
+        } else {
+          str += formatted[i]
+          i++
+        }
+      }
+      if (i < formatted.length) { str += "'"; i++ }
+      result += `<span class="text-emerald-400">${highlightSearchMatches(str)}</span>`
+      continue
+    }
+
+    if (formatted[i] === '?') {
+      result += '<span class="text-amber-400 font-bold">?</span>'
+      i++
+      continue
+    }
+
+    if (/\d/.test(formatted[i])) {
+      let num = ''
+      while (i < formatted.length && /[\d.]/.test(formatted[i])) {
+        num += formatted[i]
+        i++
+      }
+      result += `<span class="text-orange-400">${highlightSearchMatches(num)}</span>`
+      continue
+    }
+
+    if (/[a-zA-Z_]/.test(formatted[i])) {
+      let word = ''
+      while (i < formatted.length && /[a-zA-Z_0-9]/.test(formatted[i])) {
+        word += formatted[i]
+        i++
+      }
+      const isKeyword = sqlKeywords.has(word.toUpperCase())
+      if (isKeyword) {
+        result += `<span class="text-blue-400 font-semibold">${highlightSearchMatches(word)}</span>`
+      } else {
+        result += highlightSearchMatches(word)
+      }
+      continue
+    }
+
+    result += escapeHtml(formatted[i])
+    i++
+  }
+
+  return result
+}
+
+// Format JSON with syntax highlighting
+function formatJson(str: string): string {
+  let result = highlightSearchMatches(str)
+
+  // Highlight keys
+  result = result.replace(
+    /(&quot;[^&]*&quot;)(\s*:)/g,
+    '<span class="text-amber-400">$1</span><span class="text-zinc-500">$2</span>'
+  )
+
+  // Highlight string values
+  result = result.replace(
+    /:\s*(&quot;[^&]*&quot;)/g,
+    ': <span class="text-emerald-400">$1</span>'
+  )
+
+  // Highlight numbers
+  result = result.replace(
+    /:\s*(-?\d+(?:\.\d+)?)\b/g,
+    ': <span class="text-orange-400">$1</span>'
+  )
+
+  // Highlight booleans and null
+  result = result.replace(
+    /:\s*(true|false|null)\b/gi,
+    ': <span class="text-red-400">$1</span>'
+  )
+
+  // Highlight brackets
+  result = result.replace(
+    /([\[\]{}])/g,
+    '<span class="text-zinc-500">$1</span>'
+  )
+
+  return result
+}
+
+// Get formatted HTML content for display
+const formattedContent = computed(() => {
+  const { panelType, data } = props.modal
+
+  switch (panelType) {
+    case 'sql': {
+      const query = data as SQLQuery
+      let sql = query.query
+      query.bindings.forEach((binding) => {
+        const value = typeof binding === 'string' ? `'${binding}'` : String(binding)
+        sql = sql.replace('?', value)
+      })
+      return formatSql(sql)
+    }
+    case 'debugger':
+    case 'http':
+      return formatJson(rawContent.value)
+    case 'pail':
+    case 'output':
+    default:
+      return highlightSearchMatches(rawContent.value)
+  }
+})
+
+// Get additional metadata for display
+const metadata = computed(() => {
+  const { panelType, data } = props.modal
+
+  switch (panelType) {
+    case 'sql': {
+      const query = data as SQLQuery
+      return {
+        time: `${query.time.toFixed(2)}ms`,
+        bindings: query.bindings
+      }
+    }
+    case 'debugger': {
+      const event = data as DebuggerEvent
+      return {
+        type: event.type,
+        timestamp: new Date(event.timestamp).toLocaleTimeString(),
+        label: event.label,
+        origin: event.origin ? `${event.origin.file?.split('/').slice(-2).join('/')}:${event.origin.line_number}` : null
+      }
+    }
+    case 'pail': {
+      const entry = data as PailLogEntry
+      return {
+        level: entry.level,
+        timestamp: new Date(entry.timestamp).toLocaleTimeString()
+      }
+    }
+    case 'http': {
+      const request = data as HttpRequest
+      return {
+        method: request.method,
+        status: request.statusCode,
+        duration: request.duration ? `${request.duration}ms` : '-'
+      }
+    }
+    default:
+      return null
+  }
+})
+
+// Get file extension for download
+const fileExtension = computed(() => {
+  switch (props.modal.panelType) {
+    case 'sql': return '.sql'
+    case 'debugger':
+    case 'http': return '.json'
+    default: return '.txt'
+  }
+})
+
+function handleClose() {
+  popModal(props.modal.id)
+}
+
+async function handleCopy() {
+  await navigator.clipboard.writeText(rawContent.value)
+  copied.value = true
+  setTimeout(() => { copied.value = false }, 2000)
+}
+
+async function handleDownload() {
+  const filename = `${props.modal.panelType}-${Date.now()}${fileExtension.value}`
+  const result = await window.electronAPI.saveFile({
+    title: 'Save Content',
+    defaultPath: filename,
+    filters: [{ name: 'All Files', extensions: ['*'] }],
+    content: rawContent.value
+  })
+
+  if (!result.success && result.error) {
+    console.error('Failed to save file:', result.error)
+  }
+}
+
+function handleKeyDown(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
+    e.preventDefault()
+    searchInputRef.value?.focus()
+  }
+}
+
+function getLevelColor(level: string): string {
+  switch (level) {
+    case 'debug': return 'bg-zinc-500/20 text-zinc-400'
+    case 'info': return 'bg-blue-500/20 text-blue-400'
+    case 'notice': return 'bg-cyan-500/20 text-cyan-400'
+    case 'warning': return 'bg-yellow-500/20 text-yellow-400'
+    case 'error': return 'bg-red-500/20 text-red-400'
+    case 'critical': return 'bg-red-600/20 text-red-500'
+    case 'alert': return 'bg-orange-500/20 text-orange-500'
+    case 'emergency': return 'bg-red-700/20 text-red-600'
+    default: return 'bg-zinc-500/20 text-zinc-400'
+  }
+}
+
+function getMethodColor(method: string): string {
+  switch (method.toUpperCase()) {
+    case 'GET': return 'bg-emerald-500/20 text-emerald-400'
+    case 'POST': return 'bg-blue-500/20 text-blue-400'
+    case 'PUT':
+    case 'PATCH': return 'bg-amber-500/20 text-amber-400'
+    case 'DELETE': return 'bg-red-500/20 text-red-400'
+    default: return 'bg-zinc-500/20 text-zinc-400'
+  }
+}
+
+function getStatusColor(status: number | null): string {
+  if (status === null) return 'text-zinc-500'
+  if (status >= 200 && status < 300) return 'text-emerald-400'
+  if (status >= 300 && status < 400) return 'text-blue-400'
+  if (status >= 400 && status < 500) return 'text-amber-400'
+  if (status >= 500) return 'text-red-400'
+  return 'text-zinc-400'
+}
+
+function getEventIcon(type: string) {
+  switch (type) {
+    case 'log':
+    case 'custom': return MessageSquare
+    case 'dump': return Code
+    case 'table': return Table
+    case 'exception': return AlertTriangle
+    case 'measure': return Timer
+    case 'color': return Palette
+    case 'caller':
+    case 'trace': return FileText
+    default: return MessageSquare
+  }
+}
+
+function getEventColor(type: string): string {
+  switch (type) {
+    case 'exception': return 'text-red-400'
+    case 'dump': return 'text-cyan-400'
+    case 'table': return 'text-purple-400'
+    case 'measure': return 'text-orange-400'
+    case 'color': return 'text-pink-400'
+    default: return 'text-emerald-400'
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('keydown', handleKeyDown)
+  nextTick(() => {
+    searchInputRef.value?.focus()
+  })
+})
+</script>
+
+<template>
+  <div
+    class="fixed inset-0 flex items-center justify-center p-4"
+    :style="{ zIndex }"
+    @click.self="handleClose"
+  >
+    <div class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-4xl max-h-[80vh] flex flex-col overflow-hidden">
+      <!-- Header -->
+      <div class="flex items-center justify-between px-4 py-3 border-b theme-border theme-bg-primary">
+        <div class="flex items-center gap-3">
+          <h2 class="text-sm font-semibold theme-text-primary">{{ modal.title }}</h2>
+
+          <!-- Metadata badges -->
+          <div v-if="metadata" class="flex items-center gap-2">
+            <!-- SQL metadata -->
+            <template v-if="modal.panelType === 'sql'">
+              <span class="text-xs theme-text-muted">{{ metadata.time }}</span>
+            </template>
+
+            <!-- Debugger metadata -->
+            <template v-else-if="modal.panelType === 'debugger'">
+              <component
+                :is="getEventIcon(metadata.type)"
+                class="w-3.5 h-3.5"
+                :class="getEventColor(metadata.type)"
+              />
+              <span class="text-[10px] font-medium uppercase" :class="getEventColor(metadata.type)">
+                {{ metadata.type }}
+              </span>
+              <span v-if="metadata.label" class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-500/20 text-amber-400">
+                {{ metadata.label }}
+              </span>
+            </template>
+
+            <!-- Pail metadata -->
+            <template v-else-if="modal.panelType === 'pail'">
+              <span class="px-1.5 py-0.5 text-[10px] font-medium rounded uppercase" :class="getLevelColor(metadata.level)">
+                {{ metadata.level }}
+              </span>
+            </template>
+
+            <!-- HTTP metadata -->
+            <template v-else-if="modal.panelType === 'http'">
+              <span class="px-1.5 py-0.5 text-[10px] font-medium rounded" :class="getMethodColor(metadata.method)">
+                {{ metadata.method }}
+              </span>
+              <span class="text-xs font-medium" :class="getStatusColor(metadata.status)">
+                {{ metadata.status || '-' }}
+              </span>
+              <span class="text-xs theme-text-muted">{{ metadata.duration }}</span>
+            </template>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <!-- Search -->
+          <div class="relative flex items-center">
+            <Search class="absolute left-2 w-3.5 h-3.5 theme-text-muted" />
+            <input
+              ref="searchInputRef"
+              v-model="searchQuery"
+              type="text"
+              placeholder="Search..."
+              class="w-48 pl-7 pr-3 py-1 text-xs rounded theme-bg-tertiary border theme-border theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-accent"
+            />
+            <span v-if="searchQuery && matchCount > 0" class="absolute right-2 text-[10px] theme-text-muted">
+              {{ matchCount }} match{{ matchCount !== 1 ? 'es' : '' }}
+            </span>
+          </div>
+
+          <!-- Copy Button -->
+          <button
+            class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+            :class="{ 'text-emerald-400': copied }"
+            @click="handleCopy"
+            :title="copied ? 'Copied!' : 'Copy content'"
+          >
+            <Copy class="w-4 h-4" />
+          </button>
+
+          <!-- Download Button -->
+          <button
+            class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+            @click="handleDownload"
+            title="Download content"
+          >
+            <Download class="w-4 h-4" />
+          </button>
+
+          <!-- Close Button -->
+          <button
+            class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+            @click="handleClose"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <!-- Content -->
+      <div class="flex-1 overflow-auto p-4 theme-bg-secondary">
+        <pre
+          class="font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary"
+          v-html="formattedContent"
+        ></pre>
+      </div>
+
+      <!-- Footer with origin/bindings if applicable -->
+      <div v-if="modal.panelType === 'sql' && metadata?.bindings?.length > 0" class="px-4 py-2 border-t theme-border theme-bg-tertiary/50 text-xs">
+        <span class="theme-text-muted">Bindings: </span>
+        <span
+          v-for="(binding, bIndex) in metadata.bindings"
+          :key="bIndex"
+          class="inline-block px-1.5 py-0.5 mr-1 mb-1 rounded theme-bg-tertiary theme-text-primary font-mono"
+        >
+          {{ typeof binding === 'string' ? `"${binding}"` : binding }}
+        </span>
+      </div>
+
+      <div v-if="modal.panelType === 'debugger' && metadata?.origin" class="px-4 py-2 border-t theme-border theme-bg-tertiary/50 text-xs theme-text-muted font-mono">
+        {{ metadata.origin }}
+      </div>
+    </div>
+  </div>
+</template>

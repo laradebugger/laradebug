@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import MainLayout from './components/Layout/MainLayout.vue'
+import ModalContainer from './components/UI/ModalContainer.vue'
 
 const isLoading = ref(true)
 
@@ -14,7 +15,10 @@ onMounted(() => {
   <div v-if="isLoading" class="loading">
     <div class="loading-spinner"></div>
   </div>
-  <MainLayout v-else />
+  <template v-else>
+    <MainLayout />
+    <ModalContainer />
+  </template>
 </template>
 
 <style scoped>
