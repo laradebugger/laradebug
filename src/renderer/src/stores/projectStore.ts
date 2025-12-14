@@ -26,10 +26,6 @@ export const useProjectStore = defineStore('project', () => {
 
     try {
       projects.value = await window.electronAPI.getRecentProjects()
-      // Auto-select first project for testing
-      if (projects.value.length > 0 && !activeProjectId.value) {
-        activeProjectId.value = projects.value[0].id
-      }
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Failed to load projects'
       console.error('Failed to load projects:', e)
@@ -77,6 +73,10 @@ export const useProjectStore = defineStore('project', () => {
     activeProjectId.value = project.id
   }
 
+  function clearActiveProject() {
+    activeProjectId.value = null
+  }
+
   async function removeProject(id: string) {
     try {
       await window.electronAPI.removeProject(id)
@@ -100,6 +100,7 @@ export const useProjectStore = defineStore('project', () => {
     loadProjects,
     selectProject,
     setActiveProject,
+    clearActiveProject,
     removeProject
   }
 })

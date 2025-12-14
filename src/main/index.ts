@@ -10,6 +10,7 @@ import { DebuggerService } from './services/DebuggerService'
 import { PailService } from './services/PailService'
 import { EditorStateService } from './services/EditorStateService'
 import { StatusCheckService } from './services/StatusCheckService'
+import { FileService } from './services/FileService'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
 import { createMenu } from './menu'
@@ -24,6 +25,7 @@ const debuggerService = new DebuggerService()
 const pailService = new PailService()
 const editorStateService = new EditorStateService()
 const statusCheckService = new StatusCheckService()
+const fileService = new FileService()
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -390,6 +392,19 @@ ipcMain.handle('settings:update', (_event, updates: Partial<AppSettings>) => {
 
 ipcMain.handle('settings:reset', () => {
   settingsService.reset()
+})
+
+// File System Operations
+ipcMain.handle('fs:readDirectory', async (_event, dirPath: string) => {
+  return await fileService.readDirectory(dirPath)
+})
+
+ipcMain.handle('fs:readFile', async (_event, filePath: string) => {
+  return await fileService.readFile(filePath)
+})
+
+ipcMain.handle('fs:writeFile', async (_event, filePath: string, content: string) => {
+  return await fileService.writeFile(filePath, content)
 })
 
 // ============ App Lifecycle ============

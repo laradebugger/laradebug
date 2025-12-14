@@ -6,14 +6,17 @@ import { useServiceStatusStore } from '../../stores/serviceStatusStore'
 import { useTheme } from '../../composables/useTheme'
 import ProjectList from '../Sidebar/ProjectList.vue'
 import SnippetsList from '../Sidebar/SnippetsList.vue'
+import FileBrowser from '../Sidebar/FileBrowser.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
 import SettingsModal from '../Settings/SettingsModal.vue'
 import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
+import { useFileStore } from '../../stores/fileStore'
 import { PanelLeftClose, PanelLeft, FolderCode, CodeXml } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
 const serviceStatusStore = useServiceStatusStore()
+const fileStore = useFileStore()
 const { watchTheme } = useTheme()
 
 const hasActiveProject = computed(() => !!projectStore.activeProject)
@@ -51,6 +54,12 @@ function handleSnippetInsert(code: string): void {
 
 function toggleSidebar(): void {
   sidebarCollapsed.value = !sidebarCollapsed.value
+}
+
+// Handle going back from file browser to project list
+function handleFileBrowserBack(): void {
+  fileStore.reset()
+  projectStore.clearActiveProject()
 }
 
 // Menu event listener for settings
@@ -141,7 +150,10 @@ onUnmounted(() => {
           </button>
         </div>
         <div v-if="!sidebarCollapsed" class="flex-1 overflow-hidden flex flex-col">
-          <ProjectList v-if="activeTab === 'projects'" />
+          <template v-if="activeTab === 'projects'">
+            <FileBrowser v-if="hasActiveProject" @back="handleFileBrowserBack" />
+            <ProjectList v-else />
+          </template>
           <SnippetsList v-else @insert="handleSnippetInsert" />
         </div>
       </aside>

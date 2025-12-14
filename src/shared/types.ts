@@ -256,3 +256,33 @@ export interface SearchModalData {
   title: string
   items: Array<SQLQuery | DebuggerEvent | PailLogEntry | HttpRequest>
 }
+
+// ============ File Browser Types ============
+
+export interface FileEntry {
+  name: string
+  path: string
+  isDirectory: boolean
+  children?: FileEntry[]
+}
+
+export interface FileReadResult {
+  content: string
+  encoding: string
+  size: number
+}
+
+export interface FileWriteResult {
+  success: boolean
+  error?: string
+}
+
+export interface OpenFile {
+  id: string
+  path: string
+  name: string
+  content: string
+  originalContent: string
+  language: string
+  isDirty: boolean
+}

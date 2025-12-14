@@ -17,7 +17,10 @@ import type {
   EditorState,
   RunHistoryEntry,
   AppSettings,
-  ServiceCheckResult
+  ServiceCheckResult,
+  FileEntry,
+  FileReadResult,
+  FileWriteResult
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -37,7 +40,10 @@ export type {
   EditorState,
   RunHistoryEntry,
   AppSettings,
-  ServiceCheckResult
+  ServiceCheckResult,
+  FileEntry,
+  FileReadResult,
+  FileWriteResult
 } from '../shared/types'
 
 export interface ElectronAPI {
@@ -119,6 +125,11 @@ export interface ElectronAPI {
 
   // Menu Events for Settings
   onMenuShowSettings: (callback: () => void) => () => void
+
+  // File System Operations
+  readDirectory: (dirPath: string) => Promise<FileEntry[]>
+  readFile: (filePath: string) => Promise<FileReadResult>
+  writeFile: (filePath: string, content: string) => Promise<FileWriteResult>
 }
 
 // Expose the API to the renderer process
@@ -262,7 +273,12 @@ const electronAPI: ElectronAPI = {
     const handler = () => callback()
     ipcRenderer.on('menu:showSettings', handler)
     return () => ipcRenderer.removeListener('menu:showSettings', handler)
-  }
+  },
+
+  // File System Operations
+  readDirectory: (dirPath) => ipcRenderer.invoke('fs:readDirectory', dirPath),
+  readFile: (filePath) => ipcRenderer.invoke('fs:readFile', filePath),
+  writeFile: (filePath, content) => ipcRenderer.invoke('fs:writeFile', filePath, content)
 }
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI)

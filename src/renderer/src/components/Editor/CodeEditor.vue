@@ -7,14 +7,18 @@ import { useAutocomplete } from '@renderer/composables/useAutocomplete'
 import { createPhpCompletionProvider } from './completionProvider'
 import { monacoThemes } from '@renderer/themes'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   modelValue: string
   disabled?: boolean
-}>()
+  language?: string
+}>(), {
+  language: 'php'
+})
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
   (e: 'execute'): void
+  (e: 'save'): void
 }>()
 
 const projectStore = useProjectStore()
@@ -256,6 +260,14 @@ function handleEditorMount(editor: any, monaco: any) {
     }
   )
 
+  // Add Cmd+S shortcut to save
+  editor.addCommand(
+    monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
+    () => {
+      emit('save')
+    }
+  )
+
   // Log model information for debugging
   const model = editor.getModel()
   console.log('[CodeEditor] Model URI:', model?.uri?.toString())
@@ -324,7 +336,7 @@ watch(
   <div class="code-editor no-drag">
     <VueMonacoEditor
       v-model:value="localValue"
-      language="php"
+      :language="props.language"
       :theme="editorTheme"
       :options="editorOptions"
       @beforeMount="handleBeforeMount"

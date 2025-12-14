@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useTabStore } from '../../stores/tabStore'
+import { useFileStore } from '../../stores/fileStore'
 import { useTinker } from '../../composables/useTinker'
 import CodeEditor from './CodeEditor.vue'
 import OutputPanel from './OutputPanel.vue'
@@ -9,7 +10,8 @@ import DataPanel from './DataPanel.vue'
 import EventsPanel from './EventsPanel.vue'
 import HistoryModal from './HistoryModal.vue'
 import DebuggerInstallModal from './DebuggerInstallModal.vue'
-import { Play, Trash2, Zap, LayoutGrid, History, Loader2 } from 'lucide-vue-next'
+import FileTabs from '../Tabs/FileTabs.vue'
+import { Play, Trash2, Zap, LayoutGrid, History, Loader2, Save } from 'lucide-vue-next'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
@@ -20,11 +22,16 @@ import { useHistoryStore } from '../../stores/historyStore'
 
 const projectStore = useProjectStore()
 const tabStore = useTabStore()
+const fileStore = useFileStore()
 const debuggerStore = useDebuggerStore()
 const pailStore = usePailStore()
 const httpStore = useHttpStore()
 const panelModeStore = usePanelModeStore()
 const historyStore = useHistoryStore()
+
+// Computed for file editing mode
+const isFileEditMode = computed(() => !!fileStore.activeFileId)
+const activeOpenFile = computed(() => fileStore.activeFile)
 const { toggleServer } = useDebugger()
 const { toggle: togglePail } = usePail(() => projectPath.value)
 
@@ -347,6 +354,24 @@ function insertCode(code: string) {
   }
 }
 
+// File editing handlers
+function handleFileContentChange(content: string) {
+  if (fileStore.activeFileId) {
+    fileStore.updateFileContent(fileStore.activeFileId, content)
+  }
+}
+
+async function handleFileSave() {
+  if (fileStore.activeFileId) {
+    await fileStore.saveFile(fileStore.activeFileId)
+  }
+}
+
+// Switch back to Tinker mode (deselect file)
+function handleBackToTinker() {
+  fileStore.clearActiveFile()
+}
+
 // Listen for menu execute command (Cmd+R)
 let unsubscribeExecute: (() => void) | null = null
 
@@ -415,31 +440,46 @@ defineExpose({
         </button>
       </div>
 
-      <!-- Right: Clear and Run buttons -->
+      <!-- Right: Clear and Run buttons (Tinker mode) / Save button (File mode) -->
       <div class="flex gap-2 flex-shrink-0">
-        <button
-          class="btn btn-ghost text-sm"
-          @click="handleClear"
-          :disabled="!hasDataToClear"
-        >
-          <Trash2 class="w-3.5 h-3.5" />
-          Clear
-        </button>
-        <button
-          class="btn btn-primary text-sm"
-          @click="handleExecute"
-          :disabled="!activeTab?.code.trim() || activeTab?.isExecuting"
-        >
-          <Loader2 v-if="activeTab?.isExecuting" class="w-3.5 h-3.5 animate-spin" />
-          <Play v-else class="w-3.5 h-3.5" />
-          {{ activeTab?.isExecuting ? 'Running...' : 'Run' }}
-        </button>
+        <template v-if="isFileEditMode">
+          <button
+            class="btn btn-primary text-sm"
+            @click="handleFileSave"
+            :disabled="!activeOpenFile?.isDirty"
+          >
+            <Save class="w-3.5 h-3.5" />
+            {{ activeOpenFile?.isDirty ? 'Save' : 'Saved' }}
+          </button>
+        </template>
+        <template v-else>
+          <button
+            class="btn btn-ghost text-sm"
+            @click="handleClear"
+            :disabled="!hasDataToClear"
+          >
+            <Trash2 class="w-3.5 h-3.5" />
+            Clear
+          </button>
+          <button
+            class="btn btn-primary text-sm"
+            @click="handleExecute"
+            :disabled="!activeTab?.code.trim() || activeTab?.isExecuting"
+          >
+            <Loader2 v-if="activeTab?.isExecuting" class="w-3.5 h-3.5 animate-spin" />
+            <Play v-else class="w-3.5 h-3.5" />
+            {{ activeTab?.isExecuting ? 'Running...' : 'Run' }}
+          </button>
+        </template>
       </div>
     </div>
 
+    <!-- File Tabs (shown when files are open) -->
+    <FileTabs />
+
     <!-- Split Pane Editor -->
     <div
-      v-if="activeTab"
+      v-if="activeTab || isFileEditMode"
       ref="containerRef"
       class="flex-1 flex overflow-hidden"
       :class="{ 'select-none': isResizing || isResizingData || isResizingEvents }"
@@ -451,11 +491,24 @@ defineExpose({
       >
         <div class="h-full flex flex-col min-h-0 theme-bg-secondary">
           <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border flex-shrink-0">
-            <!-- Left: Code label -->
-            <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Code</span>
+            <!-- Left: Code/File label -->
+            <template v-if="isFileEditMode">
+              <div class="flex items-center gap-2">
+                <button
+                  class="text-xs theme-text-muted hover:theme-text-primary transition-colors"
+                  @click="handleBackToTinker"
+                  title="Back to Tinker"
+                >
+                  ← Tinker
+                </button>
+                <span class="text-xs font-medium theme-text-primary">{{ activeOpenFile?.name }}</span>
+                <span v-if="activeOpenFile?.isDirty" class="text-amber-400 text-xs">●</span>
+              </div>
+            </template>
+            <span v-else class="text-xs font-medium theme-text-muted uppercase tracking-wider">Code</span>
 
-            <!-- Center: Listening toggles -->
-            <div class="flex items-center gap-3">
+            <!-- Center: Listening toggles (only for Tinker mode) -->
+            <div v-if="!isFileEditMode" class="flex items-center gap-3">
               <span class="text-xs font-medium theme-text-muted">Listening:</span>
 
               <!-- SQL Switch -->
@@ -533,8 +586,22 @@ defineExpose({
               </label>
             </div>
 
-            <!-- Right: History button -->
+            <!-- Right: History button (Tinker mode) or Save button (File mode) -->
+            <template v-if="isFileEditMode">
+              <button
+                class="text-xs px-2 py-1 rounded transition-colors"
+                :class="activeOpenFile?.isDirty
+                  ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
+                  : 'theme-text-muted'"
+                :disabled="!activeOpenFile?.isDirty"
+                @click="handleFileSave"
+                title="Save file (Cmd+S)"
+              >
+                Save
+              </button>
+            </template>
             <button
+              v-else
               class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
               :class="historyStore.isModalOpen
                 ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
@@ -552,7 +619,19 @@ defineExpose({
             </button>
           </div>
           <div class="flex-1 min-h-0 overflow-hidden">
+            <!-- File Editor (when file is active) -->
             <CodeEditor
+              v-if="isFileEditMode && activeOpenFile"
+              key="file-editor"
+              :model-value="activeOpenFile.content"
+              :language="activeOpenFile.language"
+              @update:model-value="handleFileContentChange"
+              @save="handleFileSave"
+            />
+            <!-- Tinker Editor (default) -->
+            <CodeEditor
+              v-else-if="activeTab"
+              key="tinker-editor"
               :model-value="activeTab.code"
               @update:model-value="handleCodeChange"
               @execute="handleExecute"
@@ -575,8 +654,8 @@ defineExpose({
         :style="{ width: `${outputWidth}%` }"
       >
         <OutputPanel
-          :output="activeTab.output"
-          :output-format="activeTab.outputFormat"
+          :output="activeTab?.output || ''"
+          :output-format="activeTab?.outputFormat || 'plain'"
         />
       </div>
 
@@ -607,7 +686,7 @@ defineExpose({
           :style="{ width: `${dataPanelWidth}%` }"
         >
           <DataPanel
-            :queries="activeTab.sqlQueries"
+            :queries="activeTab?.sqlQueries || []"
             @close="handleCloseDataPanel"
           />
         </div>
