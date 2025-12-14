@@ -1,0 +1,246 @@
+import * as fs from 'fs/promises'
+import * as path from 'path'
+import * as net from 'net'
+import { exec } from 'child_process'
+import { promisify } from 'util'
+import type { EnvConfig, ServiceCheckResult, ServiceStatus } from '../../shared/types'
+
+const execAsync = promisify(exec)
+
+export class StatusCheckService {
+  /**
+   * Parse .env file and extract relevant configuration
+   */
+  async parseEnvFile(projectPath: string): Promise<EnvConfig> {
+    const defaultConfig: EnvConfig = {
+      dbConnection: null,
+      dbHost: null,
+      dbPort: null,
+      cacheDriver: null,
+      redisHost: null,
+      redisPort: null,
+      queueConnection: null
+    }
+
+    try {
+      const envPath = path.join(projectPath, '.env')
+      const envContent = await fs.readFile(envPath, 'utf-8')
+
+      const getValue = (key: string): string | null => {
+        const match = envContent.match(new RegExp(`^${key}=(.*)$`, 'm'))
+        if (!match) return null
+        // Remove quotes and trim
+        return match[1].trim().replace(/^["']|["']$/g, '')
+      }
+
+      const dbPort = getValue('DB_PORT')
+      const redisPort = getValue('REDIS_PORT')
+
+      return {
+        dbConnection: getValue('DB_CONNECTION'),
+        dbHost: getValue('DB_HOST') || '127.0.0.1',
+        dbPort: dbPort ? parseInt(dbPort, 10) : null,
+        // Laravel 11+ uses CACHE_STORE, older versions use CACHE_DRIVER
+        cacheDriver: getValue('CACHE_STORE') || getValue('CACHE_DRIVER') || 'file',
+        redisHost: getValue('REDIS_HOST') || '127.0.0.1',
+        redisPort: redisPort ? parseInt(redisPort, 10) : 6379,
+        queueConnection: getValue('QUEUE_CONNECTION') || 'sync'
+      }
+    } catch {
+      return defaultConfig
+    }
+  }
+
+  /**
+   * Check if Nginx process is running
+   * Note: nginx process names include "nginx: master process" and "nginx: worker process"
+   * so we use pgrep -f to match any process with "nginx" in the command
+   */
+  async checkNginx(): Promise<ServiceStatus> {
+    try {
+      const { stdout } = await execAsync('pgrep -f "nginx"')
+      return stdout.trim() ? 'running' : 'stopped'
+    } catch {
+      return 'stopped'
+    }
+  }
+
+  /**
+   * Check if a port is open using TCP socket
+   */
+  private checkPort(host: string, port: number, timeout = 2000): Promise<boolean> {
+    return new Promise((resolve) => {
+      const socket = new net.Socket()
+
+      socket.setTimeout(timeout)
+
+      socket.on('connect', () => {
+        socket.destroy()
+        resolve(true)
+      })
+
+      socket.on('timeout', () => {
+        socket.destroy()
+        resolve(false)
+      })
+
+      socket.on('error', () => {
+        socket.destroy()
+        resolve(false)
+      })
+
+      socket.connect(port, host)
+    })
+  }
+
+  /**
+   * Check database connectivity based on driver
+   */
+  async checkDatabase(config: EnvConfig): Promise<ServiceStatus> {
+    if (!config.dbConnection) return 'unknown'
+
+    // SQLite is always "running" - it's file-based
+    if (config.dbConnection === 'sqlite') {
+      return 'running'
+    }
+
+    const portMap: Record<string, number> = {
+      mysql: 3306,
+      mariadb: 3306,
+      pgsql: 5432,
+      sqlsrv: 1433
+    }
+
+    const defaultPort = portMap[config.dbConnection] || 3306
+    const port = config.dbPort || defaultPort
+    const host = config.dbHost || '127.0.0.1'
+
+    const isOpen = await this.checkPort(host, port)
+    return isOpen ? 'running' : 'stopped'
+  }
+
+  /**
+   * Check queue worker status (Horizon or queue:work/listen)
+   * Checks if Horizon is running for this project by examining the process's working directory,
+   * or falls back to checking for any queue:work/listen processes
+   */
+  async checkQueueWorker(projectPath: string): Promise<ServiceStatus> {
+    try {
+      // Check for Horizon processes and get their PIDs
+      const { stdout: horizonPids } = await execAsync(
+        `pgrep -f "artisan horizon$" 2>/dev/null || pgrep -f "artisan horizon " 2>/dev/null`
+      ).catch(() => ({ stdout: '' }))
+
+      if (horizonPids.trim()) {
+        // Check if any Horizon process is running from the project directory
+        const pids = horizonPids.trim().split('\n')
+        for (const pid of pids) {
+          if (!pid) continue
+          // Get the working directory of the process using lsof
+          const { stdout: cwdOutput } = await execAsync(
+            `lsof -p ${pid} 2>/dev/null | grep cwd | awk '{print $NF}'`
+          ).catch(() => ({ stdout: '' }))
+
+          if (cwdOutput.trim() === projectPath) {
+            return 'running'
+          }
+        }
+      }
+
+      // Fall back to queue:work or queue:listen
+      const { stdout: queuePids } = await execAsync(
+        `pgrep -f "artisan queue:(work|listen)" 2>/dev/null`
+      ).catch(() => ({ stdout: '' }))
+
+      if (queuePids.trim()) {
+        const pids = queuePids.trim().split('\n')
+        for (const pid of pids) {
+          if (!pid) continue
+          const { stdout: cwdOutput } = await execAsync(
+            `lsof -p ${pid} 2>/dev/null | grep cwd | awk '{print $NF}'`
+          ).catch(() => ({ stdout: '' }))
+
+          if (cwdOutput.trim() === projectPath) {
+            return 'running'
+          }
+        }
+      }
+
+      return 'stopped'
+    } catch {
+      return 'stopped'
+    }
+  }
+
+  /**
+   * Check cache driver status
+   */
+  async checkCache(config: EnvConfig, projectPath: string): Promise<ServiceStatus> {
+    if (!config.cacheDriver) return 'unknown'
+
+    switch (config.cacheDriver) {
+      case 'file':
+        // File cache - check if cache directory exists
+        try {
+          await fs.access(path.join(projectPath, 'storage/framework/cache'))
+          return 'running'
+        } catch {
+          return 'stopped'
+        }
+
+      case 'array':
+        // Array cache is always available (in-memory, no external dependency)
+        return 'running'
+
+      case 'redis': {
+        const redisHost = config.redisHost || '127.0.0.1'
+        const redisPort = config.redisPort || 6379
+        const isOpen = await this.checkPort(redisHost, redisPort)
+        return isOpen ? 'running' : 'stopped'
+      }
+
+      case 'memcached': {
+        // Default memcached port is 11211
+        const isMemcachedOpen = await this.checkPort('127.0.0.1', 11211)
+        return isMemcachedOpen ? 'running' : 'stopped'
+      }
+
+      case 'database':
+        // Database cache depends on database being available
+        return await this.checkDatabase(config)
+
+      case 'dynamodb':
+        // DynamoDB is AWS managed - assume configured correctly
+        return 'running'
+
+      default:
+        return 'unknown'
+    }
+  }
+
+  /**
+   * Run all status checks for a project
+   */
+  async checkAllStatuses(projectPath: string): Promise<ServiceCheckResult> {
+    const envConfig = await this.parseEnvFile(projectPath)
+
+    // Run checks in parallel for better performance
+    const [nginx, database, queue, cache] = await Promise.all([
+      this.checkNginx(),
+      this.checkDatabase(envConfig),
+      this.checkQueueWorker(projectPath),
+      this.checkCache(envConfig, projectPath)
+    ])
+
+    return {
+      statuses: {
+        nginx,
+        database,
+        queue,
+        cache,
+        lastChecked: new Date().toISOString()
+      },
+      envConfig
+    }
+  }
+}

@@ -9,6 +9,7 @@ import { SnippetsService } from './services/SnippetsService'
 import { DebuggerService } from './services/DebuggerService'
 import { PailService } from './services/PailService'
 import { EditorStateService } from './services/EditorStateService'
+import { StatusCheckService } from './services/StatusCheckService'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
 import { createMenu } from './menu'
@@ -22,6 +23,7 @@ const snippetsService = new SnippetsService()
 const debuggerService = new DebuggerService()
 const pailService = new PailService()
 const editorStateService = new EditorStateService()
+const statusCheckService = new StatusCheckService()
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -307,6 +309,11 @@ ipcMain.handle('project:getEnv', async (_event, projectPath: string) => {
   } catch {
     return { env: 'unknown' }
   }
+})
+
+// Service Status Checks
+ipcMain.handle('status:checkAll', async (_event, projectPath: string) => {
+  return await statusCheckService.checkAllStatuses(projectPath)
 })
 
 // Forward Debugger events to renderer

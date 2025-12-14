@@ -1,19 +1,43 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useServiceStatusStore } from '../../stores/serviceStatusStore'
 import { useTheme } from '../../composables/useTheme'
 import ProjectList from '../Sidebar/ProjectList.vue'
 import SnippetsList from '../Sidebar/SnippetsList.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
 import SettingsModal from '../Settings/SettingsModal.vue'
+import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
 import { PanelLeftClose, PanelLeft, FolderCode, CodeXml } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
+const serviceStatusStore = useServiceStatusStore()
 const { watchTheme } = useTheme()
 
 const hasActiveProject = computed(() => !!projectStore.activeProject)
+const activeProjectPath = computed(() => projectStore.activeProject?.path || null)
+
+// Watch for project changes and check service statuses
+watch(
+  activeProjectPath,
+  async (newPath) => {
+    if (newPath) {
+      await serviceStatusStore.checkStatuses(newPath)
+    } else {
+      serviceStatusStore.resetStatuses()
+    }
+  },
+  { immediate: true }
+)
+
+// Refresh handler for manual refresh
+async function refreshServiceStatus() {
+  if (activeProjectPath.value) {
+    await serviceStatusStore.checkStatuses(activeProjectPath.value)
+  }
+}
 
 type SidebarTab = 'projects' | 'snippets'
 const activeTab = ref<SidebarTab>('projects')
@@ -53,13 +77,20 @@ onUnmounted(() => {
 <template>
   <div class="flex flex-col h-screen overflow-hidden theme-bg-primary">
     <!-- Title bar drag region -->
-    <div class="h-9 theme-bg-primary border-b theme-border flex items-center pl-20 drag-region">
+    <div class="h-9 theme-bg-primary border-b theme-border flex items-center justify-between pl-20 pr-3 drag-region">
       <div class="flex items-center gap-1 text-[13px] no-drag">
         <span class="font-semibold theme-text-primary">Laradebug</span>
         <span v-if="projectStore.activeProject" class="theme-text-muted">
           - {{ projectStore.activeProject.name }}
         </span>
       </div>
+
+      <!-- Service Status Indicators (far right) -->
+      <ServiceStatusIndicators
+        :project-path="activeProjectPath"
+        @refresh="refreshServiceStatus"
+        class="no-drag"
+      />
     </div>
 
     <div class="flex flex-1 overflow-hidden">

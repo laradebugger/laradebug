@@ -204,3 +204,30 @@ export interface AppSettings {
   editorLineHeight: number
   theme: 'dark' | 'light'
 }
+
+// ============ Service Status Types ============
+
+export type ServiceStatus = 'running' | 'stopped' | 'unknown' | 'checking'
+
+export interface EnvConfig {
+  dbConnection: string | null
+  dbHost: string | null
+  dbPort: number | null
+  cacheDriver: string | null
+  redisHost: string | null
+  redisPort: number | null
+  queueConnection: string | null
+}
+
+export interface ServiceStatuses {
+  nginx: ServiceStatus
+  database: ServiceStatus
+  queue: ServiceStatus
+  cache: ServiceStatus
+  lastChecked: string | null
+}
+
+export interface ServiceCheckResult {
+  statuses: ServiceStatuses
+  envConfig: EnvConfig
+}

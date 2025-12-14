@@ -1,0 +1,105 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useServiceStatusStore } from '../../stores/serviceStatusStore'
+import { RefreshCw } from 'lucide-vue-next'
+import type { ServiceStatus } from '../../../../shared/types'
+
+const props = defineProps<{
+  projectPath: string | null
+}>()
+
+const emit = defineEmits<{
+  (e: 'refresh'): void
+}>()
+
+const statusStore = useServiceStatusStore()
+
+// Color classes based on status
+function getStatusColor(status: ServiceStatus): string {
+  switch (status) {
+    case 'running':
+      return 'bg-emerald-400'
+    case 'stopped':
+      return 'bg-red-400'
+    case 'checking':
+      return 'bg-amber-400 animate-pulse'
+    case 'unknown':
+    default:
+      return 'bg-zinc-500'
+  }
+}
+
+const indicators = computed(() => [
+  {
+    key: 'nginx',
+    label: 'Nginx',
+    status: statusStore.statuses.nginx,
+    tooltip: statusStore.nginxTooltip
+  },
+  {
+    key: 'database',
+    label: 'DB',
+    status: statusStore.statuses.database,
+    tooltip: statusStore.databaseTooltip
+  },
+  {
+    key: 'queue',
+    label: 'Queue',
+    status: statusStore.statuses.queue,
+    tooltip: statusStore.queueTooltip
+  },
+  {
+    key: 'cache',
+    label: 'Cache',
+    status: statusStore.statuses.cache,
+    tooltip: statusStore.cacheTooltip
+  }
+])
+
+function handleRefresh() {
+  if (props.projectPath) {
+    emit('refresh')
+  }
+}
+</script>
+
+<template>
+  <div v-if="projectPath" class="flex items-center gap-2">
+    <!-- Status Dots -->
+    <div class="flex items-center gap-1.5">
+      <div
+        v-for="indicator in indicators"
+        :key="indicator.key"
+        class="flex items-center gap-1 group relative"
+      >
+        <div
+          class="w-2 h-2 rounded-full transition-all duration-200"
+          :class="getStatusColor(indicator.status)"
+        ></div>
+        <span class="text-[10px] font-medium theme-text-muted">{{ indicator.label }}</span>
+
+        <!-- Tooltip -->
+        <div
+          class="absolute top-full left-1/2 -translate-x-1/2 mt-2 px-2 py-1 rounded text-[10px]
+                 theme-bg-tertiary theme-text-primary whitespace-pre-line
+                 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50
+                 border theme-border shadow-lg min-w-max"
+        >
+          {{ indicator.tooltip }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Refresh Button -->
+    <button
+      class="w-5 h-5 flex items-center justify-center rounded theme-text-muted
+             hover:theme-bg-hover hover:theme-text-primary transition-colors"
+      :class="{ 'animate-spin': statusStore.isChecking }"
+      :disabled="statusStore.isChecking"
+      @click="handleRefresh"
+      title="Refresh service status"
+    >
+      <RefreshCw class="w-3 h-3" />
+    </button>
+  </div>
+</template>

@@ -16,7 +16,8 @@ import type {
   PailLogEntry,
   EditorState,
   RunHistoryEntry,
-  AppSettings
+  AppSettings,
+  ServiceCheckResult
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -35,7 +36,8 @@ export type {
   PailLogEntry,
   EditorState,
   RunHistoryEntry,
-  AppSettings
+  AppSettings,
+  ServiceCheckResult
 } from '../shared/types'
 
 export interface ElectronAPI {
@@ -50,6 +52,9 @@ export interface ElectronAPI {
   removeProject: (id: string) => Promise<void>
   getProjectEnv: (projectPath: string) => Promise<{ env: string }>
   checkDebuggerInstalled: (projectPath: string) => Promise<boolean>
+
+  // Service Status
+  checkServiceStatus: (projectPath: string) => Promise<ServiceCheckResult>
 
   // Tinker Execution
   startSession: (projectPath: string) => Promise<string>
@@ -129,6 +134,9 @@ const electronAPI: ElectronAPI = {
   removeProject: (id) => ipcRenderer.invoke('project:remove', id),
   getProjectEnv: (projectPath) => ipcRenderer.invoke('project:getEnv', projectPath),
   checkDebuggerInstalled: (projectPath) => ipcRenderer.invoke('project:checkRay', projectPath),
+
+  // Service Status
+  checkServiceStatus: (projectPath) => ipcRenderer.invoke('status:checkAll', projectPath),
 
   // Tinker Execution
   startSession: (projectPath) => ipcRenderer.invoke('tinker:start', projectPath),
