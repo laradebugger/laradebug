@@ -95,7 +95,7 @@ async function handleCloseFile(fileId: string) {
   border: none;
   border-right: 1px solid var(--border-color);
   color: var(--text-primary);
-  font-size: 11px;
+  font-size: 13px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -113,6 +113,8 @@ async function handleCloseFile(fileId: string) {
 .tab-name {
   flex: 1;
   text-align: left;
+  font-family: 'Geist Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 600;
 }
 
 .dirty-indicator {

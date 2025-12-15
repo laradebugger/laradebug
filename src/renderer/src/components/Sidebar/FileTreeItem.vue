@@ -48,7 +48,7 @@ function handleClick(event: MouseEvent) {
 </script>
 
 <template>
-  <div>
+  <div class="file-tree-item">
     <!-- Tree Item -->
     <div
       class="flex items-center gap-1.5 py-1.5 pr-2 cursor-pointer transition-colors duration-100 group"
@@ -102,5 +102,10 @@ function handleClick(event: MouseEvent) {
   height: 16px;
   flex-shrink: 0;
   object-fit: contain;
+}
+
+.file-tree-item {
+  user-select: none;
+  -webkit-user-select: none;
 }
 </style>

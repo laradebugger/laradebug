@@ -490,19 +490,22 @@ defineExpose({
         :style="{ width: `${codeWidth}%` }"
       >
         <div class="h-full flex flex-col min-h-0 theme-bg-secondary">
-          <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border flex-shrink-0">
+          <div class="flex items-center justify-between theme-bg-primary border-b theme-border flex-shrink-0" :class="isFileEditMode ? '' : 'px-3 py-1.5'">
             <!-- Left: Code/File label -->
             <template v-if="isFileEditMode">
-              <div class="flex items-center gap-2">
+              <div class="flex items-center flex-1">
                 <button
-                  class="text-xs theme-text-muted hover:theme-text-primary transition-colors"
+                  class="text-xs font-medium px-4 py-1.5 theme-accent-bg hover:brightness-110 transition-all self-stretch"
+                  style="color: var(--accent-text)"
                   @click="handleBackToTinker"
                   title="Back to Tinker"
                 >
                   ← Tinker
                 </button>
-                <span class="text-xs font-medium theme-text-primary">{{ activeOpenFile?.name }}</span>
-                <span v-if="activeOpenFile?.isDirty" class="text-amber-400 text-xs">●</span>
+                <div class="flex items-center gap-2 px-3">
+                  <span class="text-xs font-medium theme-text-primary">{{ activeOpenFile?.name }}</span>
+                  <span v-if="activeOpenFile?.isDirty" class="text-amber-400 text-xs">●</span>
+                </div>
               </div>
             </template>
             <span v-else class="text-xs font-medium theme-text-muted uppercase tracking-wider">Code</span>
