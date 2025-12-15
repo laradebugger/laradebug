@@ -300,16 +300,26 @@ function optimizePanels() {
 const activeTab = computed(() => tabStore.activeTab)
 
 // Watch panels to track when they've been shown (for accordion animation)
+// and optimize layout when panels open/close
 watch(showData, (visible) => {
   if (visible && !hasShownData.value) {
     hasShownData.value = true
   }
+  // Optimize layout when panel visibility changes
+  nextTick(() => optimizePanels())
 })
 
 watch(showEvents, (visible) => {
   if (visible && !hasShownEvents.value) {
     hasShownEvents.value = true
   }
+  // Optimize layout when panel visibility changes
+  nextTick(() => optimizePanels())
+})
+
+// Optimize layout when AI panel is toggled
+watch(showAIAssistant, () => {
+  nextTick(() => optimizePanels())
 })
 
 // Create initial tab when project is selected and load saved code
