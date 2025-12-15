@@ -66,6 +66,11 @@ function handleFileBrowserBack(): void {
 // File search modal
 const showFileSearch = ref(false)
 
+// Fullscreen detection
+const isFullscreen = ref(false)
+let cleanupFullscreenListener: (() => void) | null = null
+
+
 // Keyboard shortcut handler for Cmd+F
 function handleKeydown(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
@@ -94,10 +99,20 @@ onMounted(async () => {
 
   // Register keyboard shortcut
   window.addEventListener('keydown', handleKeydown)
+
+  // Listen for fullscreen changes via Electron API
+  cleanupFullscreenListener = window.electronAPI.onFullscreenChange((fullscreen) => {
+    isFullscreen.value = fullscreen
+  })
+  // Get initial fullscreen state
+  window.electronAPI.isFullscreen().then((fullscreen) => {
+    isFullscreen.value = fullscreen
+  })
 })
 
 onUnmounted(() => {
   cleanupSettingsListener?.()
+  cleanupFullscreenListener?.()
   window.removeEventListener('keydown', handleKeydown)
 })
 </script>
@@ -105,7 +120,7 @@ onUnmounted(() => {
 <template>
   <div class="flex flex-col h-screen overflow-hidden theme-bg-primary">
     <!-- Title bar drag region -->
-    <div class="h-9 theme-bg-primary border-b theme-border flex items-center justify-between pl-20 pr-3 drag-region">
+    <div class="h-9 theme-bg-primary border-b theme-border flex items-center justify-between pr-3 drag-region" :class="isFullscreen ? 'pl-3' : 'pl-20'">
       <div class="flex items-center gap-1 text-[13px] no-drag">
         <span class="font-semibold theme-text-primary">Laradebug</span>
         <span v-if="projectStore.activeProject" class="theme-text-muted">

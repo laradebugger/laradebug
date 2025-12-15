@@ -114,6 +114,15 @@ function createWindow(): void {
     mainWindow?.show()
   })
 
+  // Fullscreen change events
+  mainWindow.on('enter-full-screen', () => {
+    mainWindow?.webContents.send('window:fullscreenChange', true)
+  })
+
+  mainWindow.on('leave-full-screen', () => {
+    mainWindow?.webContents.send('window:fullscreenChange', false)
+  })
+
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
@@ -409,6 +418,11 @@ ipcMain.handle('fs:writeFile', async (_event, filePath: string, content: string)
 
 ipcMain.handle('fs:searchFiles', async (_event, baseDir: string, query: string) => {
   return await fileService.searchFiles(baseDir, query)
+})
+
+// Window State
+ipcMain.handle('window:isFullscreen', () => {
+  return mainWindow?.isFullScreen() ?? false
 })
 
 // ============ App Lifecycle ============

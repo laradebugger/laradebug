@@ -181,6 +181,34 @@
     background-color: var(--bg-hover);
     color: var(--accent-hover);
   }
+
+  .dark .btn-success {
+    background-color: #fff;
+    color: #000;
+  }
+
+  .dark .btn-success:hover:not(:disabled) {
+    background-color: #e4e4e7;
+  }
+
+  .light .btn-success {
+    background-color: #000;
+    color: #fff;
+  }
+
+  .light .btn-success:hover:not(:disabled) {
+    background-color: #27272a;
+  }
+
+  .btn-danger {
+    background-color: transparent;
+    color: #ef4444;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background-color: rgba(239, 68, 68, 0.1);
+    color: #dc2626;
+  }
 }
 
 @layer utilities {

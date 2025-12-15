@@ -131,6 +131,10 @@ export interface ElectronAPI {
   readFile: (filePath: string) => Promise<FileReadResult>
   writeFile: (filePath: string, content: string) => Promise<FileWriteResult>
   searchFiles: (baseDir: string, query: string) => Promise<{ name: string; path: string }[]>
+
+  // Window State
+  isFullscreen: () => Promise<boolean>
+  onFullscreenChange: (callback: (isFullscreen: boolean) => void) => () => void
 }
 
 // Expose the API to the renderer process
@@ -280,7 +284,17 @@ const electronAPI: ElectronAPI = {
   readDirectory: (dirPath) => ipcRenderer.invoke('fs:readDirectory', dirPath),
   readFile: (filePath) => ipcRenderer.invoke('fs:readFile', filePath),
   writeFile: (filePath, content) => ipcRenderer.invoke('fs:writeFile', filePath, content),
-  searchFiles: (baseDir, query) => ipcRenderer.invoke('fs:searchFiles', baseDir, query)
+  searchFiles: (baseDir, query) => ipcRenderer.invoke('fs:searchFiles', baseDir, query),
+
+  // Window State
+  isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),
+  onFullscreenChange: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, isFullscreen: boolean) => {
+      callback(isFullscreen)
+    }
+    ipcRenderer.on('window:fullscreenChange', handler)
+    return () => ipcRenderer.removeListener('window:fullscreenChange', handler)
+  }
 }
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI)

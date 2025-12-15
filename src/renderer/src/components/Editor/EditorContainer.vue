@@ -10,8 +10,9 @@ import DataPanel from './DataPanel.vue'
 import EventsPanel from './EventsPanel.vue'
 import HistoryModal from './HistoryModal.vue'
 import DebuggerInstallModal from './DebuggerInstallModal.vue'
+import InfoModal from '../UI/InfoModal.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
-import { Play, Trash2, Zap, LayoutGrid, History, Loader2, Save } from 'lucide-vue-next'
+import { Play, Trash2, Zap, LayoutGrid, History, Loader2, Save, Info } from 'lucide-vue-next'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
@@ -44,6 +45,9 @@ const { execute, clearOutput } = useTinker(() => projectPath.value)
 
 // Environment badge
 const projectEnv = ref<string>('unknown')
+
+// Info modal
+const showInfo = ref(false)
 
 async function loadProjectEnv() {
   if (projectPath.value) {
@@ -378,15 +382,20 @@ function handleBackToTinker() {
 
 // Listen for menu execute command (Cmd+R)
 let unsubscribeExecute: (() => void) | null = null
+let unsubscribeShowShortcuts: (() => void) | null = null
 
 onMounted(() => {
   unsubscribeExecute = window.electronAPI.onMenuExecute(() => {
     handleExecute()
   })
+  unsubscribeShowShortcuts = window.electronAPI.onMenuShowShortcuts(() => {
+    showInfo.value = true
+  })
 })
 
 onUnmounted(() => {
   unsubscribeExecute?.()
+  unsubscribeShowShortcuts?.()
 })
 
 defineExpose({
@@ -458,7 +467,14 @@ defineExpose({
         </template>
         <template v-else>
           <button
-            class="btn btn-ghost text-sm"
+            class="px-2 py-1 text-xs theme-text-muted hover:text-blue-400 transition-colors"
+            @click="showInfo = true"
+            title="App info & shortcuts"
+          >
+            <Info class="w-3.5 h-3.5" />
+          </button>
+          <button
+            class="btn btn-danger text-sm"
             @click="handleClear"
             :disabled="!hasDataToClear"
           >
@@ -466,7 +482,7 @@ defineExpose({
             Clear
           </button>
           <button
-            class="btn btn-primary text-sm"
+            class="btn btn-success text-sm"
             @click="handleExecute"
             :disabled="!activeTab?.code.trim() || activeTab?.isExecuting"
           >
@@ -740,6 +756,9 @@ defineExpose({
     <!-- History Modal -->
     <HistoryModal />
     <DebuggerInstallModal />
+
+    <!-- Info Modal -->
+    <InfoModal :show="showInfo" @close="showInfo = false" />
   </div>
 </template>
 
