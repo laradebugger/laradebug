@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useTabStore } from '../../stores/tabStore'
 import { useFileStore } from '../../stores/fileStore'
@@ -50,6 +50,9 @@ const showInfo = ref(false)
 
 // AI Assistant panel
 const showAIAssistant = ref(true) // Default to visible for testing
+
+// Loading overlay for project transitions
+const isLoadingProject = ref(false)
 
 async function loadProjectEnv() {
   if (projectPath.value) {
@@ -314,6 +317,10 @@ watch(
   () => projectStore.activeProject,
   async (project) => {
     if (project) {
+      // Show loading overlay to hide layout shift
+      isLoadingProject.value = true
+      const loadingStart = Date.now()
+
       // Clear all panel data when switching projects
       if (activeTab.value) {
         clearOutput(activeTab.value.id)
@@ -346,6 +353,18 @@ watch(
 
       // Load history
       historyStore.loadHistory(project.id)
+
+      // Optimize panel layout after project loads
+      nextTick(() => {
+        optimizePanels()
+
+        // Hide loading overlay after minimum 500ms
+        const elapsed = Date.now() - loadingStart
+        const remaining = Math.max(0, 500 - elapsed)
+        setTimeout(() => {
+          isLoadingProject.value = false
+        }, remaining)
+      })
     }
   },
   { immediate: true }
@@ -466,7 +485,20 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flex flex-col h-full overflow-hidden theme-bg-primary">
+  <div class="flex flex-col h-full overflow-hidden theme-bg-primary relative">
+    <!-- Loading overlay for project transitions -->
+    <Transition name="fade">
+      <div
+        v-if="isLoadingProject"
+        class="absolute inset-0 z-50 flex items-center justify-center theme-bg-primary"
+      >
+        <div class="flex flex-col items-center gap-3">
+          <Loader2 class="w-8 h-8 animate-spin text-accent" />
+          <span class="text-sm theme-text-muted">Loading project...</span>
+        </div>
+      </div>
+    </Transition>
+
     <!-- Toolbar -->
     <div class="flex items-center justify-between px-3 py-2 theme-bg-primary border-b theme-border">
       <!-- Left: Environment Badge -->
@@ -862,6 +894,17 @@ defineExpose({
 </template>
 
 <style scoped>
+/* Loading overlay fade transition */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
 .slide-enter-active {
   transition:
     transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
