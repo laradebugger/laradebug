@@ -190,7 +190,15 @@ export class AutocompleteService {
         if (code === 0) {
           resolve(stdout)
         } else {
-          reject(new Error(stderr || `PHP exited with code ${code}`))
+          // Include both stdout and stderr for debugging
+          const errorDetails = [
+            `PHP exited with code ${code}`,
+            stderr ? `stderr: ${stderr}` : '',
+            stdout ? `stdout: ${stdout}` : ''
+          ]
+            .filter(Boolean)
+            .join('\n')
+          reject(new Error(errorDetails))
         }
       })
 
@@ -314,90 +322,40 @@ export class AutocompleteService {
       $result = [];
       $backslash = chr(92);
 
-      // Explicitly load common facade classes so they appear in get_declared_classes()
-      $facadeClasses = [
-        'Illuminate\\Support\\Facades\\App',
-        'Illuminate\\Support\\Facades\\Artisan',
-        'Illuminate\\Support\\Facades\\Auth',
-        'Illuminate\\Support\\Facades\\Blade',
-        'Illuminate\\Support\\Facades\\Broadcast',
-        'Illuminate\\Support\\Facades\\Bus',
-        'Illuminate\\Support\\Facades\\Cache',
-        'Illuminate\\Support\\Facades\\Config',
-        'Illuminate\\Support\\Facades\\Cookie',
-        'Illuminate\\Support\\Facades\\Crypt',
-        'Illuminate\\Support\\Facades\\DB',
-        'Illuminate\\Support\\Facades\\Event',
-        'Illuminate\\Support\\Facades\\File',
-        'Illuminate\\Support\\Facades\\Gate',
-        'Illuminate\\Support\\Facades\\Hash',
-        'Illuminate\\Support\\Facades\\Http',
-        'Illuminate\\Support\\Facades\\Lang',
-        'Illuminate\\Support\\Facades\\Log',
-        'Illuminate\\Support\\Facades\\Mail',
-        'Illuminate\\Support\\Facades\\Notification',
-        'Illuminate\\Support\\Facades\\Password',
-        'Illuminate\\Support\\Facades\\Queue',
-        'Illuminate\\Support\\Facades\\RateLimiter',
-        'Illuminate\\Support\\Facades\\Redirect',
-        'Illuminate\\Support\\Facades\\Redis',
-        'Illuminate\\Support\\Facades\\Request',
-        'Illuminate\\Support\\Facades\\Response',
-        'Illuminate\\Support\\Facades\\Route',
-        'Illuminate\\Support\\Facades\\Schema',
-        'Illuminate\\Support\\Facades\\Session',
-        'Illuminate\\Support\\Facades\\Storage',
-        'Illuminate\\Support\\Facades\\URL',
-        'Illuminate\\Support\\Facades\\Validator',
-        'Illuminate\\Support\\Facades\\View',
-      ];
-
-      // Touch each facade class to ensure it's loaded
-      foreach ($facadeClasses as $facadeClass) {
-        if (class_exists($facadeClass)) {
-          // Just checking existence loads the class
+      // === DYNAMIC FACADE DISCOVERY ===
+      // 1. Load facades from AliasLoader (works for Laravel 11+ and earlier versions)
+      $aliasLoader = Illuminate\\Foundation\\AliasLoader::getInstance();
+      $aliases = $aliasLoader->getAliases();
+      foreach ($aliases as $alias => $facadeClass) {
+        if (is_string($facadeClass) && class_exists($facadeClass)) {
+          // Loading the class makes it available in get_declared_classes()
         }
       }
 
-      // Known facade to accessor class mappings (Laravel doesn't always resolve these in console)
-      $knownFacades = [
-        'Illuminate\\Support\\Facades\\App' => 'Illuminate\\Foundation\\Application',
-        'Illuminate\\Support\\Facades\\Artisan' => 'Illuminate\\Contracts\\Console\\Kernel',
-        'Illuminate\\Support\\Facades\\Auth' => 'Illuminate\\Auth\\AuthManager',
-        'Illuminate\\Support\\Facades\\Blade' => 'Illuminate\\View\\Compilers\\BladeCompiler',
-        'Illuminate\\Support\\Facades\\Broadcast' => 'Illuminate\\Contracts\\Broadcasting\\Factory',
-        'Illuminate\\Support\\Facades\\Bus' => 'Illuminate\\Bus\\Dispatcher',
-        'Illuminate\\Support\\Facades\\Cache' => 'Illuminate\\Cache\\CacheManager',
-        'Illuminate\\Support\\Facades\\Config' => 'Illuminate\\Config\\Repository',
-        'Illuminate\\Support\\Facades\\Cookie' => 'Illuminate\\Cookie\\CookieJar',
-        'Illuminate\\Support\\Facades\\Crypt' => 'Illuminate\\Encryption\\Encrypter',
-        'Illuminate\\Support\\Facades\\DB' => 'Illuminate\\Database\\Connection',
-        'Illuminate\\Support\\Facades\\Event' => 'Illuminate\\Events\\Dispatcher',
-        'Illuminate\\Support\\Facades\\File' => 'Illuminate\\Filesystem\\Filesystem',
-        'Illuminate\\Support\\Facades\\Gate' => 'Illuminate\\Contracts\\Auth\\Access\\Gate',
-        'Illuminate\\Support\\Facades\\Hash' => 'Illuminate\\Hashing\\HashManager',
-        'Illuminate\\Support\\Facades\\Http' => 'Illuminate\\Http\\Client\\Factory',
-        'Illuminate\\Support\\Facades\\Lang' => 'Illuminate\\Translation\\Translator',
-        'Illuminate\\Support\\Facades\\Log' => 'Illuminate\\Log\\LogManager',
-        'Illuminate\\Support\\Facades\\Mail' => 'Illuminate\\Mail\\Mailer',
-        'Illuminate\\Support\\Facades\\Notification' => 'Illuminate\\Notifications\\ChannelManager',
-        'Illuminate\\Support\\Facades\\Password' => 'Illuminate\\Auth\\Passwords\\PasswordBrokerManager',
-        'Illuminate\\Support\\Facades\\Queue' => 'Illuminate\\Queue\\QueueManager',
-        'Illuminate\\Support\\Facades\\RateLimiter' => 'Illuminate\\Cache\\RateLimiter',
-        'Illuminate\\Support\\Facades\\Redirect' => 'Illuminate\\Routing\\Redirector',
-        'Illuminate\\Support\\Facades\\Redis' => 'Illuminate\\Redis\\RedisManager',
-        'Illuminate\\Support\\Facades\\Request' => 'Illuminate\\Http\\Request',
-        'Illuminate\\Support\\Facades\\Response' => 'Illuminate\\Contracts\\Routing\\ResponseFactory',
-        'Illuminate\\Support\\Facades\\Route' => 'Illuminate\\Routing\\Router',
-        'Illuminate\\Support\\Facades\\Schema' => 'Illuminate\\Database\\Schema\\Builder',
-        'Illuminate\\Support\\Facades\\Session' => 'Illuminate\\Session\\SessionManager',
-        'Illuminate\\Support\\Facades\\Storage' => 'Illuminate\\Filesystem\\FilesystemManager',
-        'Illuminate\\Support\\Facades\\URL' => 'Illuminate\\Routing\\UrlGenerator',
-        'Illuminate\\Support\\Facades\\Validator' => 'Illuminate\\Validation\\Factory',
-        'Illuminate\\Support\\Facades\\View' => 'Illuminate\\View\\Factory',
+      // 2. Scan facade directories (catches unregistered facades)
+      $facadePaths = [
+        base_path('vendor/laravel/framework/src/Illuminate/Support/Facades'),
+        app_path('Facades'),
       ];
 
-      // Get all declared classes
+      foreach ($facadePaths as $facadePath) {
+        if (is_dir($facadePath)) {
+          foreach (glob($facadePath . '/*.php') as $file) {
+            $filename = basename($file, '.php');
+            // Determine namespace based on path
+            if (strpos($facadePath, 'vendor/laravel') !== false) {
+              $className = 'Illuminate\\\\Support\\\\Facades\\\\' . $filename;
+            } else {
+              $className = 'App\\\\Facades\\\\' . $filename;
+            }
+            if (class_exists($className)) {
+              // Loading the class makes it available in get_declared_classes()
+            }
+          }
+        }
+      }
+
+      // 3. Now scan all declared classes for Facade subclasses
       foreach (get_declared_classes() as $class) {
         try {
           $reflection = new ReflectionClass($class);
@@ -407,34 +365,52 @@ export class AutocompleteService {
             $parts = explode($backslash, $class);
             $shortName = end($parts);
 
-            // Try to get the accessor class
+            // Dynamically resolve the accessor class
             $accessorClass = null;
 
-            // First check our known mappings
-            if (isset($knownFacades[$class])) {
-              $accessorClass = $knownFacades[$class];
-            } else {
-              // Try dynamic resolution
+            try {
+              // Method 1: Try getFacadeRoot() which returns the resolved instance
+              $root = $class::getFacadeRoot();
+              if (is_object($root)) {
+                $accessorClass = get_class($root);
+
+                // For Manager classes (MailManager, CacheManager, etc.), get the default driver
+                // because methods like to(), send() are on the driver, not the manager
+                // Check if class has driver() method (Manager pattern)
+                if (method_exists($root, 'driver')) {
+                  try {
+                    $driver = $root->driver();
+                    if (is_object($driver)) {
+                      $accessorClass = get_class($driver);
+                    }
+                  } catch (Exception $driverEx) {}
+                }
+              }
+            } catch (Exception $e) {
+              // Method 2: Fall back to getFacadeAccessor() + container resolution
               try {
                 if (method_exists($class, 'getFacadeAccessor')) {
                   $method = $reflection->getMethod('getFacadeAccessor');
                   $method->setAccessible(true);
                   $accessor = $method->invoke(null);
                   if (is_string($accessor)) {
+                    // Try to resolve from container
                     try {
                       $resolved = app($accessor);
                       if (is_object($resolved)) {
                         $accessorClass = get_class($resolved);
                       }
-                    } catch (Exception $e) {
-                      // Keep accessor as string if it looks like a class name
+                    } catch (Exception $e2) {
+                      // If accessor looks like a class name, use it directly
                       if (class_exists($accessor)) {
                         $accessorClass = $accessor;
                       }
                     }
+                  } elseif (is_object($accessor)) {
+                    $accessorClass = get_class($accessor);
                   }
                 }
-              } catch (Exception $e) {}
+              } catch (Exception $e2) {}
             }
 
             $result[] = [

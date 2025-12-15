@@ -592,12 +592,6 @@ export function createPhpCompletionProvider(
             if (isAfterDoubleColon) {
               const accessorClass = getFacadeAccessor(shortClassName)
               if (accessorClass) {
-                console.log(
-                  '[CompletionProvider] Adding Facade accessor methods for:',
-                  shortClassName,
-                  '->',
-                  accessorClass
-                )
 
                 // Get methods from the accessor class
                 let accessorMethods = methodCache.get(accessorClass)
@@ -646,23 +640,6 @@ export function createPhpCompletionProvider(
 
             // Return early with just methods if we're in method context
             if (suggestions.length > 0) {
-              console.log(
-                '[CompletionProvider] Returning',
-                suggestions.length,
-                'method suggestions'
-              )
-              console.log(
-                '[CompletionProvider] First few:',
-                suggestions
-                  .slice(0, 3)
-                  .map((s) => ({
-                    label: s.label,
-                    filterText: s.filterText,
-                    range: s.range,
-                    insertText: s.insertText
-                  }))
-              )
-              console.log('[CompletionProvider] Looking for methods starting with:', word.word)
               // Mark as incomplete to force Monaco to show all results
               return { suggestions, incomplete: true }
             }
