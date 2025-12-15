@@ -13,13 +13,12 @@ import DebuggerInstallModal from './DebuggerInstallModal.vue'
 import InfoModal from '../UI/InfoModal.vue'
 import AIAssistantPanel from './AIAssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
-import { Play, Trash2, Zap, LayoutGrid, History, Loader2, Save, Info, Bot } from 'lucide-vue-next'
+import { Play, Trash2, PanelsLeftBottom, History, Loader2, Save, Info, Bot } from 'lucide-vue-next'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
 import { usePail } from '../../composables/usePail'
 import { useHttpStore } from '../../stores/httpStore'
-import { usePanelModeStore } from '../../stores/panelModeStore'
 import { useHistoryStore } from '../../stores/historyStore'
 
 const emit = defineEmits<{
@@ -32,7 +31,6 @@ const fileStore = useFileStore()
 const debuggerStore = useDebuggerStore()
 const pailStore = usePailStore()
 const httpStore = useHttpStore()
-const panelModeStore = usePanelModeStore()
 const historyStore = useHistoryStore()
 
 // Computed for file editing mode
@@ -92,20 +90,14 @@ const containerRef = ref<HTMLDivElement | null>(null)
 
 const MIN_PANEL_WIDTH = 10 // minimum percentage
 
-// Computed panel visibility (respects Static/Dynamic mode)
-// Dynamic: only show panels when they have data
-// Static: always show all panels
+// Computed panel visibility - show when they have data or were previously shown
 const showData = computed(() => {
-  if (panelModeStore.isStatic) return true
-  // Show if SQL OR HTTP has data, OR if panel was previously shown
   const hasSqlData = (activeTab.value?.sqlQueries?.length ?? 0) > 0
   const hasHttpData = httpStore.requestCount > 0
   return hasSqlData || hasHttpData || hasShownData.value
 })
 
 const showEvents = computed(() => {
-  if (panelModeStore.isStatic) return true
-  // Show if Debugger OR Pail has data, OR if panel was previously shown
   return debuggerStore.eventCount > 0 || pailStore.logCount > 0 || hasShownEvents.value
 })
 
@@ -262,6 +254,35 @@ function stopResizeEvents() {
   isResizingEvents.value = false
   document.removeEventListener('mousemove', onResizeEvents)
   document.removeEventListener('mouseup', stopResizeEvents)
+}
+
+// Optimize panels: cap side panels at 350px, allocate 60% to editor, 40% to output
+function optimizePanels() {
+  if (!containerRef.value) return
+
+  const containerWidth = containerRef.value.getBoundingClientRect().width
+  const maxPanelPx = 350
+  const maxPanelPercent = (maxPanelPx / containerWidth) * 100
+
+  // Cap side panels at 350px
+  if (showAIAssistant.value) {
+    aiPanelWidth.value = Math.min(aiPanelWidth.value, maxPanelPercent)
+  }
+  if (showData.value) {
+    dataPanelWidth.value = Math.min(dataPanelWidth.value, maxPanelPercent)
+  }
+  if (showEvents.value) {
+    eventsPanelWidth.value = Math.min(eventsPanelWidth.value, maxPanelPercent)
+  }
+
+  // Calculate remaining space
+  const aiWidth = showAIAssistant.value ? aiPanelWidth.value : 0
+  const dataWidth = showData.value ? dataPanelWidth.value : 0
+  const eventsWidth = showEvents.value ? eventsPanelWidth.value : 0
+  const remaining = 100 - aiWidth - dataWidth - eventsWidth
+
+  // 60% code, 40% output (output is flex-1 so automatic)
+  codeWidth.value = remaining * 0.6
 }
 
 const activeTab = computed(() => tabStore.activeTab)
@@ -456,34 +477,16 @@ defineExpose({
         </div>
       </div>
 
-      <!-- Center: Panel Mode Toggle -->
-      <div class="flex items-center rounded-md border overflow-hidden" style="border-color: var(--border-color)">
-        <button
-          class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold transition-colors"
-          :class="panelModeStore.isDynamic
-            ? 'theme-accent-bg'
-            : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
-          :style="panelModeStore.isDynamic ? { color: 'var(--accent-text)' } : {}"
-          @click="panelModeStore.setMode('dynamic')"
-          title="Dynamic: Panels open when data arrives"
-        >
-          <Zap class="w-3.5 h-3.5" />
-          Dynamic
-        </button>
-        <div class="w-px h-5 theme-border-bg"></div>
-        <button
-          class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold transition-colors"
-          :class="panelModeStore.isStatic
-            ? 'theme-accent-bg'
-            : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
-          :style="panelModeStore.isStatic ? { color: 'var(--accent-text)' } : {}"
-          @click="panelModeStore.setMode('static')"
-          title="Static: All panels always visible"
-        >
-          <LayoutGrid class="w-3.5 h-3.5" />
-          Static
-        </button>
-      </div>
+      <!-- Center: Optimize Panels Button -->
+      <button
+        class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
+        style="border-color: var(--border-color)"
+        @click="optimizePanels"
+        title="Optimize panel sizes (350px max for side panels, 60/40 editor/output)"
+      >
+        <PanelsLeftBottom class="w-3.5 h-3.5" />
+        Optimize
+      </button>
 
       <!-- Right: Clear and Run buttons (Tinker mode) / Save button (File mode) -->
       <div class="flex gap-2 flex-shrink-0">
