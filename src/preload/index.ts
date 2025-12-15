@@ -130,6 +130,7 @@ export interface ElectronAPI {
   readDirectory: (dirPath: string) => Promise<FileEntry[]>
   readFile: (filePath: string) => Promise<FileReadResult>
   writeFile: (filePath: string, content: string) => Promise<FileWriteResult>
+  searchFiles: (baseDir: string, query: string) => Promise<{ name: string; path: string }[]>
 }
 
 // Expose the API to the renderer process
@@ -278,7 +279,8 @@ const electronAPI: ElectronAPI = {
   // File System Operations
   readDirectory: (dirPath) => ipcRenderer.invoke('fs:readDirectory', dirPath),
   readFile: (filePath) => ipcRenderer.invoke('fs:readFile', filePath),
-  writeFile: (filePath, content) => ipcRenderer.invoke('fs:writeFile', filePath, content)
+  writeFile: (filePath, content) => ipcRenderer.invoke('fs:writeFile', filePath, content),
+  searchFiles: (baseDir, query) => ipcRenderer.invoke('fs:searchFiles', baseDir, query)
 }
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI)

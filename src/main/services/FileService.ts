@@ -153,4 +153,68 @@ export class FileService {
     const normalizedBase = path.normalize(baseDir)
     return normalizedPath.startsWith(normalizedBase)
   }
+
+  /**
+   * Search for files matching a query (recursive)
+   * Skips node_modules, vendor, .git, and hidden directories
+   * Results are sorted by relevance: exact match > starts with > contains
+   */
+  async searchFiles(
+    baseDir: string,
+    query: string,
+    maxResults: number = 100
+  ): Promise<{ name: string; path: string }[]> {
+    const results: { name: string; path: string }[] = []
+    const lowerQuery = query.toLowerCase()
+
+    // Directories to skip
+    const skipDirs = new Set(['node_modules', 'vendor', '.git', '.idea', '.vscode', 'storage', 'bootstrap/cache'])
+
+    const search = async (dir: string): Promise<void> => {
+      try {
+        const entries = await fs.readdir(dir, { withFileTypes: true })
+
+        for (const entry of entries) {
+          // Skip hidden files/directories (except .env)
+          if (entry.name.startsWith('.') && entry.name !== '.env') continue
+
+          const fullPath = path.join(dir, entry.name)
+          const relativePath = path.relative(baseDir, fullPath)
+
+          // Skip certain directories
+          if (entry.isDirectory()) {
+            if (skipDirs.has(entry.name) || skipDirs.has(relativePath)) continue
+            await search(fullPath)
+          } else {
+            // Check if filename matches query
+            if (entry.name.toLowerCase().includes(lowerQuery)) {
+              results.push({
+                name: entry.name,
+                path: fullPath
+              })
+            }
+          }
+        }
+      } catch (error) {
+        // Ignore errors for inaccessible directories
+      }
+    }
+
+    // Calculate relevance score (lower is better)
+    const getRelevanceScore = (filename: string, filePath: string): number => {
+      const lowerName = filename.toLowerCase()
+      const depth = filePath.split('/').length
+
+      if (lowerName === lowerQuery) return depth // Exact match
+      if (lowerName.startsWith(lowerQuery)) return 100 + depth // Starts with
+      return 200 + depth // Contains
+    }
+
+    await search(baseDir)
+
+    // Sort by relevance and limit results
+    return results
+      .sort((a, b) => getRelevanceScore(a.name, a.path) - getRelevanceScore(b.name, b.path))
+      .slice(0, maxResults)
+  }
 }

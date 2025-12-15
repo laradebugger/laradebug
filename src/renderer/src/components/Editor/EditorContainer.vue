@@ -20,6 +20,10 @@ import { useHttpStore } from '../../stores/httpStore'
 import { usePanelModeStore } from '../../stores/panelModeStore'
 import { useHistoryStore } from '../../stores/historyStore'
 
+const emit = defineEmits<{
+  (e: 'openFileSearch'): void
+}>()
+
 const projectStore = useProjectStore()
 const tabStore = useTabStore()
 const fileStore = useFileStore()
@@ -630,6 +634,7 @@ defineExpose({
               :language="activeOpenFile.language"
               @update:model-value="handleFileContentChange"
               @save="handleFileSave"
+              @open-file-search="emit('openFileSearch')"
             />
             <!-- Tinker Editor (default) -->
             <CodeEditor
@@ -638,6 +643,7 @@ defineExpose({
               :model-value="activeTab.code"
               @update:model-value="handleCodeChange"
               @execute="handleExecute"
+              @open-file-search="emit('openFileSearch')"
             />
           </div>
         </div>

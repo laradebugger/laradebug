@@ -407,6 +407,10 @@ ipcMain.handle('fs:writeFile', async (_event, filePath: string, content: string)
   return await fileService.writeFile(filePath, content)
 })
 
+ipcMain.handle('fs:searchFiles', async (_event, baseDir: string, query: string) => {
+  return await fileService.searchFiles(baseDir, query)
+})
+
 // ============ App Lifecycle ============
 
 app.whenReady().then(() => {

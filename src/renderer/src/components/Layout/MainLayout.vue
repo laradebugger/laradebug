@@ -9,6 +9,7 @@ import SnippetsList from '../Sidebar/SnippetsList.vue'
 import FileBrowser from '../Sidebar/FileBrowser.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
 import SettingsModal from '../Settings/SettingsModal.vue'
+import FileSearchModal from '../UI/FileSearchModal.vue'
 import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
 import { useFileStore } from '../../stores/fileStore'
 import { PanelLeftClose, PanelLeft, FolderCode, CodeXml } from 'lucide-vue-next'
@@ -62,6 +63,20 @@ function handleFileBrowserBack(): void {
   projectStore.clearActiveProject()
 }
 
+// File search modal
+const showFileSearch = ref(false)
+
+// Keyboard shortcut handler for Cmd+F
+function handleKeydown(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
+    // Only trigger if we have an active project
+    if (hasActiveProject.value) {
+      e.preventDefault()
+      showFileSearch.value = true
+    }
+  }
+}
+
 // Menu event listener for settings
 let cleanupSettingsListener: (() => void) | null = null
 
@@ -76,10 +91,14 @@ onMounted(async () => {
   cleanupSettingsListener = window.electronAPI.onMenuShowSettings(() => {
     settingsStore.openModal()
   })
+
+  // Register keyboard shortcut
+  window.addEventListener('keydown', handleKeydown)
 })
 
 onUnmounted(() => {
   cleanupSettingsListener?.()
+  window.removeEventListener('keydown', handleKeydown)
 })
 </script>
 
@@ -173,11 +192,14 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <EditorContainer v-else ref="editorContainerRef" />
+        <EditorContainer v-else ref="editorContainerRef" @open-file-search="showFileSearch = true" />
       </main>
     </div>
 
     <!-- Settings Modal -->
     <SettingsModal />
+
+    <!-- File Search Modal -->
+    <FileSearchModal :show="showFileSearch" @close="showFileSearch = false" />
   </div>
 </template>

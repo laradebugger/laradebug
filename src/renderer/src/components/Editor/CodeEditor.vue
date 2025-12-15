@@ -20,6 +20,7 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
   (e: 'execute'): void
   (e: 'save'): void
+  (e: 'openFileSearch'): void
 }>()
 
 const projectStore = useProjectStore()
@@ -264,6 +265,14 @@ function handleEditorMount(editor: any, monaco: any) {
     monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
     () => {
       emit('save')
+    }
+  )
+
+  // Override Cmd+F to open file search instead of Monaco's find
+  editor.addCommand(
+    monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyF,
+    () => {
+      emit('openFileSearch')
     }
   )
 
