@@ -26,7 +26,10 @@ const nameStyle = computed(() => ({
   color: isActiveFile.value ? 'var(--accent-text)' : 'var(--text-primary)',
   fontFamily: "'Geist Sans', -apple-system, BlinkMacSystemFont, sans-serif",
   fontWeight: 500,
-  opacity: isActiveFile.value ? 1 : 0.8
+  opacity: isActiveFile.value ? 1 : 0.8,
+  lineHeight: 1,
+  display: 'flex',
+  alignItems: 'center'
 }))
 
 // Get icon path from Atom Material Icons
