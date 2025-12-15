@@ -91,18 +91,17 @@ async function handleCloseFile(fileId: string) {
   padding: 0 10px;
   min-width: 80px;
   max-width: 180px;
-  background: transparent;
+  background: var(--bg-secondary);
   border: none;
   border-right: 1px solid var(--border-color);
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-size: 11px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .tab:hover {
-  background: var(--bg-secondary);
-  color: var(--text-primary);
+  background: var(--bg-hover);
 }
 
 .tab.active {
@@ -130,18 +129,12 @@ async function handleCloseFile(fileId: string) {
   align-items: center;
   justify-content: center;
   border-radius: 3px;
-  opacity: 0;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   transition: all 0.15s ease;
 }
 
-.tab:hover .tab-close {
-  opacity: 0.6;
-}
-
 .tab-close:hover {
-  opacity: 1 !important;
-  background: var(--border-color);
+  background: var(--bg-active);
   color: var(--text-primary);
 }
 
