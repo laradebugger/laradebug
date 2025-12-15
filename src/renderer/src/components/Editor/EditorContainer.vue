@@ -11,8 +11,9 @@ import EventsPanel from './EventsPanel.vue'
 import HistoryModal from './HistoryModal.vue'
 import DebuggerInstallModal from './DebuggerInstallModal.vue'
 import InfoModal from '../UI/InfoModal.vue'
+import AIAssistantPanel from './AIAssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
-import { Play, Trash2, Zap, LayoutGrid, History, Loader2, Save, Info } from 'lucide-vue-next'
+import { Play, Trash2, Zap, LayoutGrid, History, Loader2, Save, Info, Bot } from 'lucide-vue-next'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
@@ -49,6 +50,9 @@ const projectEnv = ref<string>('unknown')
 // Info modal
 const showInfo = ref(false)
 
+// AI Assistant panel
+const showAIAssistant = ref(true) // Default to visible for testing
+
 async function loadProjectEnv() {
   if (projectPath.value) {
     const result = await window.electronAPI.getProjectEnv(projectPath.value)
@@ -77,9 +81,11 @@ const envLabel = computed(() => projectEnv.value.toUpperCase())
 // Resizable split pane - all values in percentages
 // Default: Code 40%, Output 30%, Data 15%, Events 15%
 const codeWidth = ref(40)
+const aiPanelWidth = ref(25)
 const dataPanelWidth = ref(15)
 const eventsPanelWidth = ref(15)
 const isResizing = ref(false)
+const isResizingAI = ref(false)
 const isResizingData = ref(false)
 const isResizingEvents = ref(false)
 const containerRef = ref<HTMLDivElement | null>(null)
@@ -181,6 +187,32 @@ function stopResize() {
   isResizing.value = false
   document.removeEventListener('mousemove', onResize)
   document.removeEventListener('mouseup', stopResize)
+}
+
+// Code ↔ AI resize
+function startResizeAI(e: MouseEvent) {
+  isResizingAI.value = true
+  document.addEventListener('mousemove', onResizeAI)
+  document.addEventListener('mouseup', stopResizeAI)
+  e.preventDefault()
+}
+
+function onResizeAI(e: MouseEvent) {
+  if (!isResizingAI.value || !containerRef.value) return
+
+  const rect = containerRef.value.getBoundingClientRect()
+  const posFromLeft = ((e.clientX - rect.left) / rect.width) * 100
+  const newWidth = posFromLeft - codeWidth.value
+  const maxAIWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH -
+    (showData.value ? dataPanelWidth.value : 0) -
+    (showEvents.value ? eventsPanelWidth.value : 0)
+  aiPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxAIWidth, newWidth))
+}
+
+function stopResizeAI() {
+  isResizingAI.value = false
+  document.removeEventListener('mousemove', onResizeAI)
+  document.removeEventListener('mouseup', stopResizeAI)
 }
 
 // Output ↔ Data resize
@@ -501,8 +533,8 @@ defineExpose({
     <div
       v-if="activeTab || isFileEditMode"
       ref="containerRef"
-      class="flex-1 flex overflow-hidden"
-      :class="{ 'select-none': isResizing || isResizingData || isResizingEvents }"
+      class="flex-1 flex overflow-hidden relative"
+      :class="{ 'select-none': isResizing || isResizingAI || isResizingData || isResizingEvents }"
     >
       <!-- Code Editor Pane -->
       <div
@@ -665,7 +697,7 @@ defineExpose({
         </div>
       </div>
 
-      <!-- Resize Handle (Code ↔ Output) -->
+      <!-- Resize Handle (Code ↔ AI/Output) -->
       <div
         class="w-1 theme-border-bg hover:bg-amber-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
         @mousedown="startResize"
@@ -673,10 +705,27 @@ defineExpose({
         <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-amber-400/20"></div>
       </div>
 
+      <!-- AI Assistant Panel (between code and output) -->
+      <template v-if="showAIAssistant">
+        <div
+          class="h-full overflow-hidden flex-shrink-0"
+          :style="{ width: `${aiPanelWidth}%` }"
+        >
+          <AIAssistantPanel :show="showAIAssistant" @close="showAIAssistant = false" />
+        </div>
+
+        <!-- Resize Handle (AI ↔ Output) -->
+        <div
+          class="w-1 theme-border-bg hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+          @mousedown="startResizeAI"
+        >
+          <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
+        </div>
+      </template>
+
       <!-- Output Pane -->
       <div
-        class="h-full overflow-hidden flex-shrink-0"
-        :style="{ width: `${outputWidth}%` }"
+        class="h-full overflow-hidden flex-1 min-w-0"
       >
         <OutputPanel
           :output="activeTab?.output || ''"
@@ -746,12 +795,23 @@ defineExpose({
           <EventsPanel @close="handleCloseEventsPanel" />
         </div>
       </Transition>
-    </div>
+
+      </div>
 
     <!-- Empty State -->
     <div v-else class="flex-1 flex items-center justify-center theme-text-muted">
       <p>Select a project to start coding</p>
     </div>
+
+    <!-- AI Assistant Floating Button -->
+    <button
+      v-if="(activeTab || isFileEditMode) && !showAIAssistant"
+      class="fixed bottom-6 right-6 w-12 h-12 rounded-full bg-blue-500 hover:bg-blue-400 text-white shadow-lg flex items-center justify-center transition-all hover:scale-105 z-40"
+      title="AI Assistant"
+      @click="showAIAssistant = true"
+    >
+      <Bot class="w-5 h-5" />
+    </button>
 
     <!-- History Modal -->
     <HistoryModal />
@@ -780,5 +840,18 @@ defineExpose({
 .slide-leave-to {
   transform: translateX(100%);
   opacity: 0;
+}
+
+.slide-right-enter-active {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.slide-right-leave-active {
+  transition: transform 0.2s ease-out;
+}
+
+.slide-right-enter-from,
+.slide-right-leave-to {
+  transform: translateX(100%);
 }
 </style>
