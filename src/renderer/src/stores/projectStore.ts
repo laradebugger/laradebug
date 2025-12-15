@@ -17,7 +17,7 @@ export const useProjectStore = defineStore('project', () => {
   const error = ref<string | null>(null)
 
   const activeProject = computed(() => {
-    return projects.value.find(p => p.id === activeProjectId.value) || null
+    return projects.value.find((p) => p.id === activeProjectId.value) || null
   })
 
   async function loadProjects() {
@@ -80,7 +80,7 @@ export const useProjectStore = defineStore('project', () => {
   async function removeProject(id: string) {
     try {
       await window.electronAPI.removeProject(id)
-      projects.value = projects.value.filter(p => p.id !== id)
+      projects.value = projects.value.filter((p) => p.id !== id)
 
       if (activeProjectId.value === id) {
         activeProjectId.value = projects.value[0]?.id || null

@@ -50,14 +50,8 @@ watch(hasModals, (has) => {
     <!-- Modal Stack -->
     <TransitionGroup name="modal-stack">
       <template v-for="modal in modalStack" :key="modal.id">
-        <DetailModal
-          v-if="modal.type === 'detail'"
-          :modal="modal"
-        />
-        <EventSearchModal
-          v-else-if="modal.type === 'search'"
-          :modal="modal"
-        />
+        <DetailModal v-if="modal.type === 'detail'" :modal="modal" />
+        <EventSearchModal v-else-if="modal.type === 'search'" :modal="modal" />
       </template>
     </TransitionGroup>
   </Teleport>

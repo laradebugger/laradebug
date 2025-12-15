@@ -21,14 +21,14 @@ const shortcutGroups: ShortcutGroup[] = [
     shortcuts: [
       { keys: ['⌘', ','], description: 'Open Settings' },
       { keys: ['⌘', 'F'], description: 'Search Files' },
-      { keys: ['⌘', 'O'], description: 'Open Project' },
+      { keys: ['⌘', 'O'], description: 'Open Project' }
     ]
   },
   {
     title: 'Tabs',
     shortcuts: [
       { keys: ['⌘', 'T'], description: 'New Tab' },
-      { keys: ['⌘', 'W'], description: 'Close Tab' },
+      { keys: ['⌘', 'W'], description: 'Close Tab' }
     ]
   },
   {
@@ -36,7 +36,7 @@ const shortcutGroups: ShortcutGroup[] = [
     shortcuts: [
       { keys: ['⌘', 'Enter'], description: 'Run Code' },
       { keys: ['⌘', 'R'], description: 'Run Code (alternative)' },
-      { keys: ['⌘', 'K'], description: 'Clear Output' },
+      { keys: ['⌘', 'K'], description: 'Clear Output' }
     ]
   },
   {
@@ -44,7 +44,7 @@ const shortcutGroups: ShortcutGroup[] = [
     shortcuts: [
       { keys: ['⌘', 'S'], description: 'Save File / Save Snippet' },
       { keys: ['⌘', 'Z'], description: 'Undo' },
-      { keys: ['⌘', '⇧', 'Z'], description: 'Redo' },
+      { keys: ['⌘', '⇧', 'Z'], description: 'Redo' }
     ]
   }
 ]
@@ -62,13 +62,16 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 // Add/remove keyboard listener when modal opens/closes
-watch(() => props.show, (isOpen) => {
-  if (isOpen) {
-    window.addEventListener('keydown', handleKeydown)
-  } else {
-    window.removeEventListener('keydown', handleKeydown)
+watch(
+  () => props.show,
+  (isOpen) => {
+    if (isOpen) {
+      window.addEventListener('keydown', handleKeydown)
+    } else {
+      window.removeEventListener('keydown', handleKeydown)
+    }
   }
-})
+)
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown)
@@ -83,7 +86,9 @@ onUnmounted(() => {
         class="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] p-4 bg-black/70 backdrop-blur-sm"
         @click="handleBackdropClick"
       >
-        <div class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-2xl overflow-hidden">
+        <div
+          class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-2xl overflow-hidden"
+        >
           <!-- Header -->
           <div class="flex items-center justify-between px-5 py-4 border-b theme-border">
             <div>
@@ -105,7 +110,9 @@ onUnmounted(() => {
 
             <div class="grid grid-cols-2 gap-4">
               <div v-for="group in shortcutGroups" :key="group.title">
-                <h4 class="text-xs font-medium theme-text-muted uppercase tracking-wider mb-2">{{ group.title }}</h4>
+                <h4 class="text-xs font-medium theme-text-muted uppercase tracking-wider mb-2">
+                  {{ group.title }}
+                </h4>
                 <div class="space-y-1.5">
                   <div
                     v-for="shortcut in group.shortcuts"

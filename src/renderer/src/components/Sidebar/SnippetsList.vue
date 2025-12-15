@@ -95,7 +95,10 @@ function highlightCode(code: string): string {
     [/^('[^']*')/, 'string'],
     [/^("[^"]*")/, 'string'],
     [/^(->|::)/, 'operator'],
-    [/^\b(new|return|if|else|foreach|for|while|class|function|public|private|protected|static|use|namespace|extends|implements|true|false|null)\b/, 'keyword'],
+    [
+      /^\b(new|return|if|else|foreach|for|while|class|function|public|private|protected|static|use|namespace|extends|implements|true|false|null)\b/,
+      'keyword'
+    ],
     [/^([A-Z][a-zA-Z0-9_]*)/, 'class'],
     [/^(\d+)/, 'number'],
     [/^([a-z_][a-zA-Z0-9_]*)/, 'identifier'],
@@ -130,18 +133,17 @@ function highlightCode(code: string): string {
     operator: 'text-zinc-500'
   }
 
-  return tokens.map(token => {
-    const escaped = token.value
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
+  return tokens
+    .map((token) => {
+      const escaped = token.value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-    const colorClass = colorMap[token.type]
-    if (colorClass) {
-      return `<span class="${colorClass}">${escaped}</span>`
-    }
-    return escaped
-  }).join('')
+      const colorClass = colorMap[token.type]
+      if (colorClass) {
+        return `<span class="${colorClass}">${escaped}</span>`
+      }
+      return escaped
+    })
+    .join('')
 }
 </script>
 
@@ -164,9 +166,11 @@ function highlightCode(code: string): string {
         v-for="tag in tags"
         :key="tag"
         class="px-2 py-0.5 text-[10px] rounded-full transition-colors"
-        :class="selectedTag === tag
-          ? 'theme-accent-bg'
-          : 'theme-bg-tertiary theme-text-secondary hover:theme-bg-hover'"
+        :class="
+          selectedTag === tag
+            ? 'theme-accent-bg'
+            : 'theme-bg-tertiary theme-text-secondary hover:theme-bg-hover'
+        "
         :style="selectedTag === tag ? { color: 'var(--accent-text)' } : {}"
         @click="handleTagClick(tag)"
       >
@@ -182,10 +186,11 @@ function highlightCode(code: string): string {
     </div>
 
     <!-- Snippets list -->
-    <div v-if="isLoading" class="p-6 text-center theme-text-muted text-sm">
-      Loading...
-    </div>
-    <div v-else-if="filteredSnippets.length === 0" class="flex-1 flex flex-col items-center justify-center p-6 text-center theme-text-muted">
+    <div v-if="isLoading" class="p-6 text-center theme-text-muted text-sm">Loading...</div>
+    <div
+      v-else-if="filteredSnippets.length === 0"
+      class="flex-1 flex flex-col items-center justify-center p-6 text-center theme-text-muted"
+    >
       <p class="text-sm mb-3">{{ hasFilters ? 'No matching snippets' : 'No snippets yet' }}</p>
       <button
         v-if="!hasFilters"
@@ -204,7 +209,9 @@ function highlightCode(code: string): string {
         @click="handleInsert(snippet)"
       >
         <div class="flex justify-between items-center gap-2">
-          <span class="text-[12px] font-medium theme-text-primary truncate">{{ snippet.title }}</span>
+          <span class="text-[12px] font-medium theme-text-primary truncate">{{
+            snippet.title
+          }}</span>
           <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
             <button
               class="w-5 h-5 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-tertiary hover:theme-text-primary transition-colors"
@@ -249,4 +256,3 @@ function highlightCode(code: string): string {
     />
   </div>
 </template>
-

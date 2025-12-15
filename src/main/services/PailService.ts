@@ -78,7 +78,10 @@ export class PailService extends EventEmitter {
           if (text.includes('not defined') || text.includes('Command "pail"')) {
             if (!started) {
               started = true
-              resolve({ success: false, error: 'Laravel Pail is not installed. Run: composer require laravel/pail --dev' })
+              resolve({
+                success: false,
+                error: 'Laravel Pail is not installed. Run: composer require laravel/pail --dev'
+              })
             }
           }
         })
@@ -112,7 +115,6 @@ export class PailService extends EventEmitter {
             resolve({ success: true })
           }
         }, 200)
-
       } catch (err) {
         resolve({ success: false, error: err instanceof Error ? err.message : String(err) })
       }
@@ -274,7 +276,10 @@ export class PailService extends EventEmitter {
     for (let i = 1; i < lines.length - 1; i++) {
       const contentLine = lines[i]
       // Remove box characters │ from start and end
-      const content = contentLine.replace(/^│\s*/, '').replace(/\s*│\s*$/, '').trim()
+      const content = contentLine
+        .replace(/^│\s*/, '')
+        .replace(/\s*│\s*$/, '')
+        .trim()
       if (content) {
         messageLines.push(content)
       }

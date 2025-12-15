@@ -43,11 +43,7 @@ export class ProjectService {
     const errors: string[] = []
 
     // Check required files
-    const requiredFiles = [
-      'artisan',
-      'composer.json',
-      'vendor/autoload.php'
-    ]
+    const requiredFiles = ['artisan', 'composer.json', 'vendor/autoload.php']
 
     for (const file of requiredFiles) {
       const filePath = path.join(projectPath, file)
@@ -73,10 +69,7 @@ export class ProjectService {
     // Read composer.json for project info
     let composerJson: any = {}
     try {
-      const composerContent = await fs.readFile(
-        path.join(projectPath, 'composer.json'),
-        'utf-8'
-      )
+      const composerContent = await fs.readFile(path.join(projectPath, 'composer.json'), 'utf-8')
       composerJson = JSON.parse(composerContent)
     } catch (e) {
       errors.push('Failed to read composer.json')
@@ -84,8 +77,7 @@ export class ProjectService {
 
     // Check for Laravel Tinker
     const hasTinker =
-      composerJson.require?.['laravel/tinker'] ||
-      composerJson['require-dev']?.['laravel/tinker']
+      composerJson.require?.['laravel/tinker'] || composerJson['require-dev']?.['laravel/tinker']
 
     if (!hasTinker) {
       // Check if it's in vendor anyway
@@ -130,10 +122,7 @@ export class ProjectService {
 
   async checkDebuggerInstalled(projectPath: string): Promise<boolean> {
     try {
-      const composerContent = await fs.readFile(
-        path.join(projectPath, 'composer.json'),
-        'utf-8'
-      )
+      const composerContent = await fs.readFile(path.join(projectPath, 'composer.json'), 'utf-8')
       const composerJson = JSON.parse(composerContent)
       return (
         !!composerJson.require?.['spatie/laravel-ray'] ||

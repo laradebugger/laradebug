@@ -12,7 +12,7 @@ const tabStore = useTabStore()
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
 
-const editorTheme = computed(() => settingsStore.theme === 'light' ? 'vs' : 'vs-dark')
+const editorTheme = computed(() => (settingsStore.theme === 'light' ? 'vs' : 'vs-dark'))
 
 const entries = computed(() => historyStore.entries)
 
@@ -63,7 +63,11 @@ function formatTimestamp(timestamp: string): string {
     return `${hours}h ago`
   }
 
-  return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return (
+    date.toLocaleDateString() +
+    ' ' +
+    date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  )
 }
 
 function formatExecutionTime(ms?: number): string {
@@ -108,13 +112,17 @@ function handleClearHistory() {
         ></div>
 
         <!-- Modal -->
-        <div class="relative w-full max-w-2xl max-h-[80vh] m-4 theme-bg-secondary rounded-lg shadow-xl border theme-border flex flex-col">
+        <div
+          class="relative w-full max-w-2xl max-h-[80vh] m-4 theme-bg-secondary rounded-lg shadow-xl border theme-border flex flex-col"
+        >
           <!-- Header -->
           <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
             <div class="flex items-center gap-2">
               <Clock class="w-4 h-4 theme-text-secondary" />
               <h2 class="text-sm font-semibold theme-text-primary">Run History</h2>
-              <span class="px-1.5 py-0.5 text-[10px] font-medium rounded theme-bg-tertiary theme-text-secondary">
+              <span
+                class="px-1.5 py-0.5 text-[10px] font-medium rounded theme-bg-tertiary theme-text-secondary"
+              >
                 {{ entries.length }} / 5
               </span>
             </div>
@@ -139,7 +147,10 @@ function handleClearHistory() {
 
           <!-- Content -->
           <div class="flex-1 overflow-auto p-4">
-            <div v-if="entries.length === 0" class="flex flex-col items-center justify-center py-12 theme-text-muted">
+            <div
+              v-if="entries.length === 0"
+              class="flex flex-col items-center justify-center py-12 theme-text-muted"
+            >
               <Clock class="w-8 h-8 mb-2 opacity-50" />
               <p class="text-sm">No run history yet</p>
               <p class="text-xs mt-1">Run some code to see it here</p>
@@ -161,13 +172,18 @@ function handleClearHistory() {
                       ({{ formatExecutionTime(entry.executionTime) }})
                     </span>
                   </div>
-                  <span class="px-2 py-0.5 text-[10px] font-semibold bg-amber-500 text-black rounded opacity-0 group-hover:opacity-100 transition-opacity">
+                  <span
+                    class="px-2 py-0.5 text-[10px] font-semibold bg-amber-500 text-black rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
                     Click to load
                   </span>
                 </div>
 
                 <!-- Code Preview with Syntax Highlighting -->
-                <div class="code-preview px-3" :style="{ height: getCodeHeight(entry.code) + 'px' }">
+                <div
+                  class="code-preview px-3"
+                  :style="{ height: getCodeHeight(entry.code) + 'px' }"
+                >
                   <VueMonacoEditor
                     :value="entry.code"
                     language="php"

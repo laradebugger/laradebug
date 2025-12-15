@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue'
-import { X, Copy, Download, Search, MessageSquare, Code, Table, AlertTriangle, Timer, Palette, FileText } from 'lucide-vue-next'
+import {
+  X,
+  Copy,
+  Download,
+  Search,
+  MessageSquare,
+  Code,
+  Table,
+  AlertTriangle,
+  Timer,
+  Palette,
+  FileText
+} from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
 import type {
   ModalInstance,
@@ -23,13 +35,14 @@ const copied = ref(false)
 
 const zIndex = computed(() => getZIndex(props.modal.id))
 
-// SQL tokenization keywords
+// prettier-ignore
 const sqlKeywords = new Set([
-  'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER',
-  'ON', 'ORDER', 'BY', 'GROUP', 'HAVING', 'LIMIT', 'OFFSET', 'INSERT', 'INTO', 'VALUES',
-  'UPDATE', 'SET', 'DELETE', 'CREATE', 'ALTER', 'DROP', 'TABLE', 'INDEX', 'AS', 'IN',
-  'NOT', 'NULL', 'IS', 'LIKE', 'BETWEEN', 'EXISTS', 'DISTINCT', 'COUNT', 'SUM', 'AVG',
-  'MIN', 'MAX', 'ASC', 'DESC'
+  'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER', 'ON',
+  'ORDER', 'BY', 'GROUP', 'HAVING', 'LIMIT', 'OFFSET',
+  'INSERT', 'INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE',
+  'CREATE', 'ALTER', 'DROP', 'TABLE', 'INDEX',
+  'AS', 'IN', 'NOT', 'NULL', 'IS', 'LIKE', 'BETWEEN', 'EXISTS', 'DISTINCT',
+  'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'ASC', 'DESC'
 ])
 
 // Get raw text content for copying/searching
@@ -68,17 +81,21 @@ const rawContent = computed(() => {
     }
     case 'http': {
       const request = data as HttpRequest
-      return JSON.stringify({
-        method: request.method,
-        url: request.url,
-        requestHeaders: request.requestHeaders,
-        requestBody: request.requestBody ? JSON.parse(request.requestBody) : null,
-        statusCode: request.statusCode,
-        responseHeaders: request.responseHeaders,
-        responseBody: request.responseBody ? JSON.parse(request.responseBody) : null,
-        duration: request.duration,
-        error: request.error
-      }, null, 2)
+      return JSON.stringify(
+        {
+          method: request.method,
+          url: request.url,
+          requestHeaders: request.requestHeaders,
+          requestBody: request.requestBody ? JSON.parse(request.requestBody) : null,
+          statusCode: request.statusCode,
+          responseHeaders: request.responseHeaders,
+          responseBody: request.responseBody ? JSON.parse(request.responseBody) : null,
+          duration: request.duration,
+          error: request.error
+        },
+        null,
+        2
+      )
     }
     case 'output': {
       const output = data as OutputData
@@ -115,7 +132,10 @@ function highlightSearchMatches(text: string): string {
   const escaped = escapeHtml(text)
   const searchEscaped = escapeHtml(searchQuery.value)
   const regex = new RegExp(`(${escapeRegex(searchEscaped)})`, 'gi')
-  return escaped.replace(regex, '<mark class="bg-amber-400/40 text-amber-200 rounded px-0.5">$1</mark>')
+  return escaped.replace(
+    regex,
+    '<mark class="bg-amber-400/40 text-amber-200 rounded px-0.5">$1</mark>'
+  )
 }
 
 // Format SQL with syntax highlighting and search highlights
@@ -123,8 +143,24 @@ function formatSql(query: string): string {
   let formatted = query.replace(/\s+/g, ' ').trim()
 
   // Add newlines
-  const clauses = ['FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN',
-                   'OUTER JOIN', 'ORDER BY', 'GROUP BY', 'HAVING', 'LIMIT', 'OFFSET', 'SET', 'VALUES']
+  const clauses = [
+    'FROM',
+    'WHERE',
+    'AND',
+    'OR',
+    'JOIN',
+    'LEFT JOIN',
+    'RIGHT JOIN',
+    'INNER JOIN',
+    'OUTER JOIN',
+    'ORDER BY',
+    'GROUP BY',
+    'HAVING',
+    'LIMIT',
+    'OFFSET',
+    'SET',
+    'VALUES'
+  ]
   for (const clause of clauses) {
     const regex = new RegExp(`\\s+(${clause})\\b`, 'gi')
     const indent = ['AND', 'OR', 'ON'].includes(clause.toUpperCase()) ? '    ' : ''
@@ -154,7 +190,10 @@ function formatSql(query: string): string {
         ident += formatted[i]
         i++
       }
-      if (i < formatted.length) { ident += '`'; i++ }
+      if (i < formatted.length) {
+        ident += '`'
+        i++
+      }
       result += `<span class="text-cyan-400">${highlightSearchMatches(ident)}</span>`
       continue
     }
@@ -171,7 +210,10 @@ function formatSql(query: string): string {
           i++
         }
       }
-      if (i < formatted.length) { str += "'"; i++ }
+      if (i < formatted.length) {
+        str += "'"
+        i++
+      }
       result += `<span class="text-emerald-400">${highlightSearchMatches(str)}</span>`
       continue
     }
@@ -225,28 +267,16 @@ function formatJson(str: string): string {
   )
 
   // Highlight string values
-  result = result.replace(
-    /:\s*(&quot;[^&]*&quot;)/g,
-    ': <span class="text-emerald-400">$1</span>'
-  )
+  result = result.replace(/:\s*(&quot;[^&]*&quot;)/g, ': <span class="text-emerald-400">$1</span>')
 
   // Highlight numbers
-  result = result.replace(
-    /:\s*(-?\d+(?:\.\d+)?)\b/g,
-    ': <span class="text-orange-400">$1</span>'
-  )
+  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-orange-400">$1</span>')
 
   // Highlight booleans and null
-  result = result.replace(
-    /:\s*(true|false|null)\b/gi,
-    ': <span class="text-red-400">$1</span>'
-  )
+  result = result.replace(/:\s*(true|false|null)\b/gi, ': <span class="text-red-400">$1</span>')
 
   // Highlight brackets
-  result = result.replace(
-    /([\[\]{}])/g,
-    '<span class="text-zinc-500">$1</span>'
-  )
+  result = result.replace(/([\[\]{}])/g, '<span class="text-zinc-500">$1</span>')
 
   return result
 }
@@ -293,7 +323,9 @@ const metadata = computed(() => {
         type: event.type,
         timestamp: new Date(event.timestamp).toLocaleTimeString(),
         label: event.label,
-        origin: event.origin ? `${event.origin.file?.split('/').slice(-2).join('/')}:${event.origin.line_number}` : null
+        origin: event.origin
+          ? `${event.origin.file?.split('/').slice(-2).join('/')}:${event.origin.line_number}`
+          : null
       }
     }
     case 'pail': {
@@ -319,10 +351,13 @@ const metadata = computed(() => {
 // Get file extension for download
 const fileExtension = computed(() => {
   switch (props.modal.panelType) {
-    case 'sql': return '.sql'
+    case 'sql':
+      return '.sql'
     case 'debugger':
-    case 'http': return '.json'
-    default: return '.txt'
+    case 'http':
+      return '.json'
+    default:
+      return '.txt'
   }
 })
 
@@ -333,7 +368,9 @@ function handleClose() {
 async function handleCopy() {
   await navigator.clipboard.writeText(rawContent.value)
   copied.value = true
-  setTimeout(() => { copied.value = false }, 2000)
+  setTimeout(() => {
+    copied.value = false
+  }, 2000)
 }
 
 async function handleDownload() {
@@ -359,26 +396,40 @@ function handleKeyDown(e: KeyboardEvent) {
 
 function getLevelColor(level: string): string {
   switch (level) {
-    case 'debug': return 'bg-zinc-500/20 text-zinc-400'
-    case 'info': return 'bg-blue-500/20 text-blue-400'
-    case 'notice': return 'bg-cyan-500/20 text-cyan-400'
-    case 'warning': return 'bg-yellow-500/20 text-yellow-400'
-    case 'error': return 'bg-red-500/20 text-red-400'
-    case 'critical': return 'bg-red-600/20 text-red-500'
-    case 'alert': return 'bg-orange-500/20 text-orange-500'
-    case 'emergency': return 'bg-red-700/20 text-red-600'
-    default: return 'bg-zinc-500/20 text-zinc-400'
+    case 'debug':
+      return 'bg-zinc-500/20 text-zinc-400'
+    case 'info':
+      return 'bg-blue-500/20 text-blue-400'
+    case 'notice':
+      return 'bg-cyan-500/20 text-cyan-400'
+    case 'warning':
+      return 'bg-yellow-500/20 text-yellow-400'
+    case 'error':
+      return 'bg-red-500/20 text-red-400'
+    case 'critical':
+      return 'bg-red-600/20 text-red-500'
+    case 'alert':
+      return 'bg-orange-500/20 text-orange-500'
+    case 'emergency':
+      return 'bg-red-700/20 text-red-600'
+    default:
+      return 'bg-zinc-500/20 text-zinc-400'
   }
 }
 
 function getMethodColor(method: string): string {
   switch (method.toUpperCase()) {
-    case 'GET': return 'bg-emerald-500/20 text-emerald-400'
-    case 'POST': return 'bg-blue-500/20 text-blue-400'
+    case 'GET':
+      return 'bg-emerald-500/20 text-emerald-400'
+    case 'POST':
+      return 'bg-blue-500/20 text-blue-400'
     case 'PUT':
-    case 'PATCH': return 'bg-amber-500/20 text-amber-400'
-    case 'DELETE': return 'bg-red-500/20 text-red-400'
-    default: return 'bg-zinc-500/20 text-zinc-400'
+    case 'PATCH':
+      return 'bg-amber-500/20 text-amber-400'
+    case 'DELETE':
+      return 'bg-red-500/20 text-red-400'
+    default:
+      return 'bg-zinc-500/20 text-zinc-400'
   }
 }
 
@@ -394,26 +445,40 @@ function getStatusColor(status: number | null): string {
 function getEventIcon(type: string) {
   switch (type) {
     case 'log':
-    case 'custom': return MessageSquare
-    case 'dump': return Code
-    case 'table': return Table
-    case 'exception': return AlertTriangle
-    case 'measure': return Timer
-    case 'color': return Palette
+    case 'custom':
+      return MessageSquare
+    case 'dump':
+      return Code
+    case 'table':
+      return Table
+    case 'exception':
+      return AlertTriangle
+    case 'measure':
+      return Timer
+    case 'color':
+      return Palette
     case 'caller':
-    case 'trace': return FileText
-    default: return MessageSquare
+    case 'trace':
+      return FileText
+    default:
+      return MessageSquare
   }
 }
 
 function getEventColor(type: string): string {
   switch (type) {
-    case 'exception': return 'text-red-400'
-    case 'dump': return 'text-cyan-400'
-    case 'table': return 'text-purple-400'
-    case 'measure': return 'text-orange-400'
-    case 'color': return 'text-pink-400'
-    default: return 'text-emerald-400'
+    case 'exception':
+      return 'text-red-400'
+    case 'dump':
+      return 'text-cyan-400'
+    case 'table':
+      return 'text-purple-400'
+    case 'measure':
+      return 'text-orange-400'
+    case 'color':
+      return 'text-pink-400'
+    default:
+      return 'text-emerald-400'
   }
 }
 
@@ -431,9 +496,13 @@ onMounted(() => {
     :style="{ zIndex }"
     @click.self="handleClose"
   >
-    <div class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-4xl max-h-[80vh] flex flex-col overflow-hidden">
+    <div
+      class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-4xl max-h-[80vh] flex flex-col overflow-hidden"
+    >
       <!-- Header -->
-      <div class="flex items-center justify-between px-4 py-3 border-b theme-border theme-bg-primary">
+      <div
+        class="flex items-center justify-between px-4 py-3 border-b theme-border theme-bg-primary"
+      >
         <div class="flex items-center gap-3">
           <h2 class="text-sm font-semibold theme-text-primary">{{ modal.title }}</h2>
 
@@ -454,21 +523,30 @@ onMounted(() => {
               <span class="text-[10px] font-medium uppercase" :class="getEventColor(metadata.type)">
                 {{ metadata.type }}
               </span>
-              <span v-if="metadata.label" class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-500/20 text-amber-400">
+              <span
+                v-if="metadata.label"
+                class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-500/20 text-amber-400"
+              >
                 {{ metadata.label }}
               </span>
             </template>
 
             <!-- Pail metadata -->
             <template v-else-if="modal.panelType === 'pail'">
-              <span class="px-1.5 py-0.5 text-[10px] font-medium rounded uppercase" :class="getLevelColor(metadata.level)">
+              <span
+                class="px-1.5 py-0.5 text-[10px] font-medium rounded uppercase"
+                :class="getLevelColor(metadata.level)"
+              >
                 {{ metadata.level }}
               </span>
             </template>
 
             <!-- HTTP metadata -->
             <template v-else-if="modal.panelType === 'http'">
-              <span class="px-1.5 py-0.5 text-[10px] font-medium rounded" :class="getMethodColor(metadata.method)">
+              <span
+                class="px-1.5 py-0.5 text-[10px] font-medium rounded"
+                :class="getMethodColor(metadata.method)"
+              >
                 {{ metadata.method }}
               </span>
               <span class="text-xs font-medium" :class="getStatusColor(metadata.status)">
@@ -490,7 +568,10 @@ onMounted(() => {
               placeholder="Search..."
               class="w-48 pl-7 pr-3 py-1 text-xs rounded theme-bg-tertiary border theme-border theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-accent"
             />
-            <span v-if="searchQuery && matchCount > 0" class="absolute right-2 text-[10px] theme-text-muted">
+            <span
+              v-if="searchQuery && matchCount > 0"
+              class="absolute right-2 text-[10px] theme-text-muted"
+            >
               {{ matchCount }} match{{ matchCount !== 1 ? 'es' : '' }}
             </span>
           </div>
@@ -533,7 +614,10 @@ onMounted(() => {
       </div>
 
       <!-- Footer with origin/bindings if applicable -->
-      <div v-if="modal.panelType === 'sql' && metadata?.bindings?.length > 0" class="px-4 py-2 border-t theme-border theme-bg-tertiary/50 text-xs">
+      <div
+        v-if="modal.panelType === 'sql' && metadata?.bindings?.length > 0"
+        class="px-4 py-2 border-t theme-border theme-bg-tertiary/50 text-xs"
+      >
         <span class="theme-text-muted">Bindings: </span>
         <span
           v-for="(binding, bIndex) in metadata.bindings"
@@ -544,7 +628,10 @@ onMounted(() => {
         </span>
       </div>
 
-      <div v-if="modal.panelType === 'debugger' && metadata?.origin" class="px-4 py-2 border-t theme-border theme-bg-tertiary/50 text-xs theme-text-muted font-mono">
+      <div
+        v-if="modal.panelType === 'debugger' && metadata?.origin"
+        class="px-4 py-2 border-t theme-border theme-bg-tertiary/50 text-xs theme-text-muted font-mono"
+      >
         {{ metadata.origin }}
       </div>
     </div>

@@ -80,10 +80,7 @@ function handleRefresh() {
 
         <!-- Tooltip -->
         <div
-          class="absolute top-full left-1/2 -translate-x-1/2 mt-2 px-2 py-1 rounded text-[10px]
-                 theme-bg-tertiary theme-text-primary whitespace-pre-line
-                 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50
-                 border theme-border shadow-lg min-w-max"
+          class="absolute top-full left-1/2 -translate-x-1/2 mt-2 px-2 py-1 rounded text-[10px] theme-bg-tertiary theme-text-primary whitespace-pre-line opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 border theme-border shadow-lg min-w-max"
         >
           {{ indicator.tooltip }}
         </div>
@@ -92,8 +89,7 @@ function handleRefresh() {
 
     <!-- Refresh Button -->
     <button
-      class="w-5 h-5 flex items-center justify-center rounded theme-text-muted
-             hover:theme-bg-hover hover:theme-text-primary transition-colors"
+      class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors"
       :class="{ 'animate-spin': statusStore.isChecking }"
       :disabled="statusStore.isChecking"
       @click="handleRefresh"

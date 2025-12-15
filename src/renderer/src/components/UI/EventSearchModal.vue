@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { X, Search, Clock, MessageSquare, Code, Table, AlertTriangle, Timer, Palette, FileText } from 'lucide-vue-next'
+import {
+  X,
+  Search,
+  Clock,
+  MessageSquare,
+  Code,
+  Table,
+  AlertTriangle,
+  Timer,
+  Palette,
+  FileText
+} from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
 import type {
   ModalInstance,
@@ -118,7 +129,10 @@ function getTimestamp(item: SQLQuery | DebuggerEvent | PailLogEntry | HttpReques
   }
 }
 
-function getTitle(item: SQLQuery | DebuggerEvent | PailLogEntry | HttpRequest, index: number): string {
+function getTitle(
+  item: SQLQuery | DebuggerEvent | PailLogEntry | HttpRequest,
+  index: number
+): string {
   switch (panelType.value) {
     case 'sql':
       return `SQL Query #${index + 1}`
@@ -144,7 +158,10 @@ function getTitle(item: SQLQuery | DebuggerEvent | PailLogEntry | HttpRequest, i
   }
 }
 
-function handleItemClick(item: SQLQuery | DebuggerEvent | PailLogEntry | HttpRequest, index: number) {
+function handleItemClick(
+  item: SQLQuery | DebuggerEvent | PailLogEntry | HttpRequest,
+  index: number
+) {
   const title = getTitle(item, index)
   pushDetailModal(panelType.value, item, title, index)
 }
@@ -156,26 +173,40 @@ function handleClose() {
 // Badge/icon helpers
 function getLevelColor(level: string): string {
   switch (level) {
-    case 'debug': return 'bg-zinc-500/20 text-zinc-400'
-    case 'info': return 'bg-blue-500/20 text-blue-400'
-    case 'notice': return 'bg-cyan-500/20 text-cyan-400'
-    case 'warning': return 'bg-yellow-500/20 text-yellow-400'
-    case 'error': return 'bg-red-500/20 text-red-400'
-    case 'critical': return 'bg-red-600/20 text-red-500'
-    case 'alert': return 'bg-orange-500/20 text-orange-500'
-    case 'emergency': return 'bg-red-700/20 text-red-600'
-    default: return 'bg-zinc-500/20 text-zinc-400'
+    case 'debug':
+      return 'bg-zinc-500/20 text-zinc-400'
+    case 'info':
+      return 'bg-blue-500/20 text-blue-400'
+    case 'notice':
+      return 'bg-cyan-500/20 text-cyan-400'
+    case 'warning':
+      return 'bg-yellow-500/20 text-yellow-400'
+    case 'error':
+      return 'bg-red-500/20 text-red-400'
+    case 'critical':
+      return 'bg-red-600/20 text-red-500'
+    case 'alert':
+      return 'bg-orange-500/20 text-orange-500'
+    case 'emergency':
+      return 'bg-red-700/20 text-red-600'
+    default:
+      return 'bg-zinc-500/20 text-zinc-400'
   }
 }
 
 function getMethodColor(method: string): string {
   switch (method.toUpperCase()) {
-    case 'GET': return 'bg-emerald-500/20 text-emerald-400'
-    case 'POST': return 'bg-blue-500/20 text-blue-400'
+    case 'GET':
+      return 'bg-emerald-500/20 text-emerald-400'
+    case 'POST':
+      return 'bg-blue-500/20 text-blue-400'
     case 'PUT':
-    case 'PATCH': return 'bg-amber-500/20 text-amber-400'
-    case 'DELETE': return 'bg-red-500/20 text-red-400'
-    default: return 'bg-zinc-500/20 text-zinc-400'
+    case 'PATCH':
+      return 'bg-amber-500/20 text-amber-400'
+    case 'DELETE':
+      return 'bg-red-500/20 text-red-400'
+    default:
+      return 'bg-zinc-500/20 text-zinc-400'
   }
 }
 
@@ -191,26 +222,40 @@ function getStatusColor(status: number | null): string {
 function getEventIcon(type: string) {
   switch (type) {
     case 'log':
-    case 'custom': return MessageSquare
-    case 'dump': return Code
-    case 'table': return Table
-    case 'exception': return AlertTriangle
-    case 'measure': return Timer
-    case 'color': return Palette
+    case 'custom':
+      return MessageSquare
+    case 'dump':
+      return Code
+    case 'table':
+      return Table
+    case 'exception':
+      return AlertTriangle
+    case 'measure':
+      return Timer
+    case 'color':
+      return Palette
     case 'caller':
-    case 'trace': return FileText
-    default: return MessageSquare
+    case 'trace':
+      return FileText
+    default:
+      return MessageSquare
   }
 }
 
 function getEventColor(type: string): string {
   switch (type) {
-    case 'exception': return 'text-red-400'
-    case 'dump': return 'text-cyan-400'
-    case 'table': return 'text-purple-400'
-    case 'measure': return 'text-orange-400'
-    case 'color': return 'text-pink-400'
-    default: return 'text-emerald-400'
+    case 'exception':
+      return 'text-red-400'
+    case 'dump':
+      return 'text-cyan-400'
+    case 'table':
+      return 'text-purple-400'
+    case 'measure':
+      return 'text-orange-400'
+    case 'color':
+      return 'text-pink-400'
+    default:
+      return 'text-emerald-400'
   }
 }
 </script>
@@ -221,9 +266,13 @@ function getEventColor(type: string): string {
     :style="{ zIndex }"
     @click.self="handleClose"
   >
-    <div class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
+    <div
+      class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden"
+    >
       <!-- Header -->
-      <div class="flex items-center justify-between px-4 py-3 border-b theme-border theme-bg-primary">
+      <div
+        class="flex items-center justify-between px-4 py-3 border-b theme-border theme-bg-primary"
+      >
         <div class="flex items-center gap-3">
           <h2 class="text-sm font-semibold theme-text-primary">{{ modal.title }}</h2>
           <span class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-blue-500/20 text-blue-400">
@@ -256,7 +305,10 @@ function getEventColor(type: string): string {
 
       <!-- Content -->
       <div class="flex-1 overflow-auto">
-        <div v-if="filteredItems.length === 0" class="flex items-center justify-center h-40 theme-text-muted text-sm">
+        <div
+          v-if="filteredItems.length === 0"
+          class="flex items-center justify-center h-40 theme-text-muted text-sm"
+        >
           <span v-if="searchQuery">No results for "{{ searchQuery }}"</span>
           <span v-else>No events</span>
         </div>
@@ -272,7 +324,10 @@ function getEventColor(type: string): string {
               <!-- Index/Badge -->
               <div class="flex-shrink-0 pt-0.5">
                 <!-- SQL -->
-                <span v-if="panelType === 'sql'" class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-500/20 text-blue-400">
+                <span
+                  v-if="panelType === 'sql'"
+                  class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-500/20 text-blue-400"
+                >
                   {{ index + 1 }}
                 </span>
 

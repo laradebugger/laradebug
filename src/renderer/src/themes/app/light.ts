@@ -34,5 +34,5 @@ export const lightTheme: AppThemeColors = {
   // Scrollbar
   scrollbarTrack: zinc[200],
   scrollbarThumb: zinc[400],
-  scrollbarThumbHover: zinc[500],
+  scrollbarThumbHover: zinc[500]
 }

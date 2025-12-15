@@ -1,17 +1,32 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { X, Trash2, MessageSquare, Code, Table, AlertTriangle, Timer, Palette, FileText, Search, RotateCcw } from 'lucide-vue-next'
+import {
+  X,
+  Trash2,
+  MessageSquare,
+  Code,
+  Table,
+  AlertTriangle,
+  Timer,
+  Palette,
+  FileText,
+  Search,
+  RotateCcw
+} from 'lucide-vue-next'
 import { useDebuggerStore, type DebuggerEvent } from '../../stores/debuggerStore'
 import { useModalStack } from '../../composables/useModalStack'
 
 const debuggerStore = useDebuggerStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
 
-const props = withDefaults(defineProps<{
-  showClose?: boolean
-}>(), {
-  showClose: true
-})
+const props = withDefaults(
+  defineProps<{
+    showClose?: boolean
+  }>(),
+  {
+    showClose: true
+  }
+)
 
 const emit = defineEmits<{
   close: []
@@ -113,7 +128,9 @@ function openDetailModal(event: DebuggerEvent) {
 <template>
   <div class="flex flex-col h-full theme-bg-secondary">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
+    <div
+      class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border"
+    >
       <div class="flex items-center gap-2">
         <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Debugger</span>
         <!-- Search Icon -->
@@ -136,9 +153,11 @@ function openDetailModal(event: DebuggerEvent) {
         <!-- Clear on Run Toggle -->
         <button
           class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] transition-colors"
-          :class="debuggerStore.clearOnRun
-            ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
-            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'"
+          :class="
+            debuggerStore.clearOnRun
+              ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
+              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+          "
           @click="handleToggleClearOnRun"
           title="Toggle clear events on run"
         >
@@ -170,7 +189,10 @@ function openDetailModal(event: DebuggerEvent) {
 
     <!-- Content -->
     <div class="flex-1 overflow-auto p-3">
-      <div v-if="events.length === 0" class="flex items-center justify-center h-full theme-text-muted text-sm">
+      <div
+        v-if="events.length === 0"
+        class="flex items-center justify-center h-full theme-text-muted text-sm"
+      >
         <span>No debugger events captured</span>
       </div>
 
@@ -182,7 +204,9 @@ function openDetailModal(event: DebuggerEvent) {
           @click="openDetailModal(event)"
         >
           <!-- Event Header -->
-          <div class="flex items-center justify-between px-3 py-1.5 theme-bg-tertiary/50 border-b theme-border">
+          <div
+            class="flex items-center justify-between px-3 py-1.5 theme-bg-tertiary/50 border-b theme-border"
+          >
             <div class="flex items-center gap-2">
               <component
                 :is="getEventIcon(event.type)"
@@ -192,7 +216,10 @@ function openDetailModal(event: DebuggerEvent) {
               <span class="text-[10px] font-medium uppercase" :class="getEventColor(event.type)">
                 {{ event.type }}
               </span>
-              <span v-if="event.label" class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-500/20 text-amber-400">
+              <span
+                v-if="event.label"
+                class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-500/20 text-amber-400"
+              >
                 {{ event.label }}
               </span>
             </div>
@@ -202,7 +229,10 @@ function openDetailModal(event: DebuggerEvent) {
           </div>
 
           <!-- Event Content -->
-          <pre class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary max-h-48 overflow-auto">{{ formatContent(event) }}</pre>
+          <pre
+            class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary max-h-48 overflow-auto"
+            >{{ formatContent(event) }}</pre
+          >
 
           <!-- Origin -->
           <div

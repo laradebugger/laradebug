@@ -5,28 +5,32 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
 
   const template: MenuItemConstructorOptions[] = [
     // App menu (macOS only)
-    ...(isMac ? [{
-      label: app.name,
-      submenu: [
-        { role: 'about' as const },
-        { type: 'separator' as const },
-        {
-          label: 'Preferences...',
-          accelerator: 'CmdOrCtrl+,',
-          click: () => {
-            mainWindow?.webContents.send('menu:showSettings')
+    ...(isMac
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' as const },
+              { type: 'separator' as const },
+              {
+                label: 'Preferences...',
+                accelerator: 'CmdOrCtrl+,',
+                click: () => {
+                  mainWindow?.webContents.send('menu:showSettings')
+                }
+              },
+              { type: 'separator' as const },
+              { role: 'services' as const },
+              { type: 'separator' as const },
+              { role: 'hide' as const },
+              { role: 'hideOthers' as const },
+              { role: 'unhide' as const },
+              { type: 'separator' as const },
+              { role: 'quit' as const }
+            ]
           }
-        },
-        { type: 'separator' as const },
-        { role: 'services' as const },
-        { type: 'separator' as const },
-        { role: 'hide' as const },
-        { role: 'hideOthers' as const },
-        { role: 'unhide' as const },
-        { type: 'separator' as const },
-        { role: 'quit' as const }
-      ]
-    }] : []),
+        ]
+      : []),
 
     // File menu
     {
@@ -55,14 +59,18 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
           }
         },
         { type: 'separator' },
-        ...(!isMac ? [{
-          label: 'Preferences',
-          accelerator: 'CmdOrCtrl+,',
-          click: () => {
-            mainWindow?.webContents.send('menu:showSettings')
-          }
-        },
-        { type: 'separator' as const }] : []),
+        ...(!isMac
+          ? [
+              {
+                label: 'Preferences',
+                accelerator: 'CmdOrCtrl+,',
+                click: () => {
+                  mainWindow?.webContents.send('menu:showSettings')
+                }
+              },
+              { type: 'separator' as const }
+            ]
+          : []),
         isMac ? { role: 'close' as const } : { role: 'quit' as const }
       ]
     },
@@ -77,15 +85,17 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
         { role: 'cut' as const },
         { role: 'copy' as const },
         { role: 'paste' as const },
-        ...(isMac ? [
-          { role: 'pasteAndMatchStyle' as const },
-          { role: 'delete' as const },
-          { role: 'selectAll' as const }
-        ] : [
-          { role: 'delete' as const },
-          { type: 'separator' as const },
-          { role: 'selectAll' as const }
-        ])
+        ...(isMac
+          ? [
+              { role: 'pasteAndMatchStyle' as const },
+              { role: 'delete' as const },
+              { role: 'selectAll' as const }
+            ]
+          : [
+              { role: 'delete' as const },
+              { type: 'separator' as const },
+              { role: 'selectAll' as const }
+            ])
       ]
     },
 
@@ -138,12 +148,9 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
       submenu: [
         { role: 'minimize' as const },
         { role: 'zoom' as const },
-        ...(isMac ? [
-          { type: 'separator' as const },
-          { role: 'front' as const }
-        ] : [
-          { role: 'close' as const }
-        ])
+        ...(isMac
+          ? [{ type: 'separator' as const }, { role: 'front' as const }]
+          : [{ role: 'close' as const }])
       ]
     },
 

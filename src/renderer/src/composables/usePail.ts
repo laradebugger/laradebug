@@ -87,12 +87,14 @@ export function usePail(projectPath: Ref<string | undefined> | (() => string | u
   function setupEventListeners() {
     if (cleanupLogListener) return
 
-    cleanupLogListener = window.electronAPI.onPailLog((eventProjectPath: string, entry: PailLogEntry) => {
-      const currentPath = getProjectPath()
-      if (currentPath === eventProjectPath) {
-        pailStore.addLog(entry)
+    cleanupLogListener = window.electronAPI.onPailLog(
+      (eventProjectPath: string, entry: PailLogEntry) => {
+        const currentPath = getProjectPath()
+        if (currentPath === eventProjectPath) {
+          pailStore.addLog(entry)
+        }
       }
-    })
+    )
 
     cleanupStoppedListener = window.electronAPI.onPailStopped((eventProjectPath: string) => {
       const currentPath = getProjectPath()

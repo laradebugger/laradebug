@@ -69,7 +69,9 @@ function stopResize() {
 <template>
   <div class="flex flex-col h-full theme-bg-secondary">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border flex-shrink-0">
+    <div
+      class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border flex-shrink-0"
+    >
       <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Data</span>
       <button
         class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
@@ -92,10 +94,7 @@ function stopResize() {
         class="overflow-hidden flex-shrink-0"
         :style="{ height: `${sqlHeight}%` }"
       >
-        <SQLPanel
-          :queries="queries"
-          :show-close="false"
-        />
+        <SQLPanel :queries="queries" :show-close="false" />
       </div>
 
       <!-- Resize Handle (between SQL and HTTP) -->

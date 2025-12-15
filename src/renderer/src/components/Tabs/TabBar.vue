@@ -24,26 +24,21 @@ const emit = defineEmits<{
         @click="emit('select', tab.id)"
       >
         <span class="tab-name truncate">{{ tab.name }}</span>
-        <span
-          v-if="tab.isExecuting"
-          class="tab-status executing"
-        >
+        <span v-if="tab.isExecuting" class="tab-status executing">
           <span class="spinner"></span>
         </span>
-        <button
-          class="tab-close"
-          @click.stop="emit('close', tab.id)"
-          title="Close tab"
-        >
+        <button class="tab-close" @click.stop="emit('close', tab.id)" title="Close tab">
           <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
+            <path
+              d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"
+            />
           </svg>
         </button>
       </div>
     </div>
     <button class="new-tab-btn" @click="emit('new')" title="New tab">
       <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-        <path d="M14 7H9V2H7v5H2v2h5v5h2V9h5z"/>
+        <path d="M14 7H9V2H7v5H2v2h5v5h2V9h5z" />
       </svg>
     </button>
   </div>
@@ -115,7 +110,9 @@ const emit = defineEmits<{
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .tab-close {

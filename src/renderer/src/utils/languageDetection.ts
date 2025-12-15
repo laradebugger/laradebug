@@ -72,8 +72,8 @@ const FILENAME_TO_LANGUAGE: Record<string, string> = {
   'jsconfig.json': 'json',
 
   // Other configs
-  'dockerfile': 'dockerfile',
-  'makefile': 'makefile'
+  dockerfile: 'dockerfile',
+  makefile: 'makefile'
 }
 
 /**

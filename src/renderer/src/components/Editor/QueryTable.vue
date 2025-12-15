@@ -31,15 +31,17 @@ function formatValue(value: unknown): string {
 
 function generateCSV(): string {
   const header = columns.value.join(',')
-  const rows = props.data.map(row =>
-    columns.value.map(col => {
-      const val = formatValue(row[col])
-      // Escape quotes and wrap in quotes if contains comma
-      if (val.includes(',') || val.includes('"') || val.includes('\n')) {
-        return `"${val.replace(/"/g, '""')}"`
-      }
-      return val
-    }).join(',')
+  const rows = props.data.map((row) =>
+    columns.value
+      .map((col) => {
+        const val = formatValue(row[col])
+        // Escape quotes and wrap in quotes if contains comma
+        if (val.includes(',') || val.includes('"') || val.includes('\n')) {
+          return `"${val.replace(/"/g, '""')}"`
+        }
+        return val
+      })
+      .join(',')
   )
   return [header, ...rows].join('\n')
 }

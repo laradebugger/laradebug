@@ -61,15 +61,18 @@ watch(searchResults, () => {
 })
 
 // Focus input when modal opens
-watch(() => props.show, async (isOpen) => {
-  if (isOpen) {
-    searchQuery.value = ''
-    searchResults.value = []
-    selectedIndex.value = 0
-    await nextTick()
-    inputRef.value?.focus()
+watch(
+  () => props.show,
+  async (isOpen) => {
+    if (isOpen) {
+      searchQuery.value = ''
+      searchResults.value = []
+      selectedIndex.value = 0
+      await nextTick()
+      inputRef.value?.focus()
+    }
   }
-})
+)
 
 function handleSelect(file: SearchResult) {
   fileStore.openFile(file.path)
@@ -124,7 +127,9 @@ function getRelativePath(fullPath: string): string {
         class="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] p-4 bg-black/70 backdrop-blur-sm"
         @click="handleBackdropClick"
       >
-        <div class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-xl overflow-hidden">
+        <div
+          class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-xl overflow-hidden"
+        >
           <!-- Search Input -->
           <div class="flex items-center gap-3 px-4 py-3 border-b theme-border">
             <Search class="w-4 h-4 theme-text-muted flex-shrink-0" />
@@ -143,7 +148,10 @@ function getRelativePath(fullPath: string): string {
             <div v-if="isSearching" class="px-4 py-8 text-center theme-text-muted text-sm">
               Searching...
             </div>
-            <div v-else-if="searchQuery && searchResults.length === 0" class="px-4 py-8 text-center theme-text-muted text-sm">
+            <div
+              v-else-if="searchQuery && searchResults.length === 0"
+              class="px-4 py-8 text-center theme-text-muted text-sm"
+            >
               No files found
             </div>
             <div v-else-if="!searchQuery" class="px-4 py-8 text-center theme-text-muted text-sm">
@@ -153,18 +161,19 @@ function getRelativePath(fullPath: string): string {
               v-for="(file, index) in searchResults"
               :key="file.path"
               class="file-result flex items-center gap-3 px-4 py-2 cursor-pointer transition-colors"
-              :class="{ 'selected theme-bg-active': index === selectedIndex, 'hover:theme-bg-hover': index !== selectedIndex }"
+              :class="{
+                'selected theme-bg-active': index === selectedIndex,
+                'hover:theme-bg-hover': index !== selectedIndex
+              }"
               @click="handleSelect(file)"
               @mouseenter="selectedIndex = index"
             >
-              <img
-                :src="getFileIconPath(file.name)"
-                class="w-4 h-4 flex-shrink-0"
-                alt=""
-              />
+              <img :src="getFileIconPath(file.name)" class="w-4 h-4 flex-shrink-0" alt="" />
               <div class="flex-1 min-w-0">
                 <div class="text-sm font-medium theme-text-primary truncate">{{ file.name }}</div>
-                <div class="text-xs theme-text-muted truncate">{{ getRelativePath(file.path) }}</div>
+                <div class="text-xs theme-text-muted truncate">
+                  {{ getRelativePath(file.path) }}
+                </div>
               </div>
             </div>
           </div>

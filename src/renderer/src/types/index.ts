@@ -1,5 +1,14 @@
 // Types for the API - matching preload definitions
 
+import {
+  ClassInfo,
+  FacadeInfo,
+  FunctionInfo,
+  MethodInfo,
+  ModelPropertyInfo,
+  Snippet
+} from '../../../shared/types'
+
 export interface ValidationResult {
   valid: boolean
   errors: string[]
@@ -30,51 +39,6 @@ export interface ExecutionResult {
   outputFormat: OutputFormat
   sqlQueries?: Array<{ query: string; bindings: unknown[]; time: number }>
   httpRequests?: HttpRequest[]
-}
-
-export interface ClassInfo {
-  name: string
-  shortName: string
-  namespace: string
-  filePath: string
-  isVendor: boolean
-}
-
-export interface MethodInfo {
-  name: string
-  parameters: { name: string; type: string | null; hasDefault: boolean }[]
-  returnType: string | null
-  visibility: 'public' | 'protected' | 'private'
-  isStatic: boolean
-}
-
-export interface FunctionInfo {
-  name: string
-  parameters: { name: string; type: string | null; hasDefault: boolean }[]
-  returnType: string | null
-  isUserDefined: boolean
-}
-
-export interface FacadeInfo {
-  name: string
-  fullName: string
-  accessorClass: string | null
-}
-
-export interface ModelPropertyInfo {
-  name: string
-  type: 'attribute' | 'relationship' | 'accessor'
-  dataType?: string
-  relationshipType?: string
-  relatedModel?: string
-}
-
-export interface Snippet {
-  id: number
-  title: string
-  code: string
-  tags: string[]
-  createdAt: string
 }
 
 export interface HttpRequest {
@@ -131,7 +95,10 @@ export interface ElectronAPI {
   // Snippets
   getSnippets: () => Promise<Snippet[]>
   saveSnippet: (snippet: Omit<Snippet, 'id' | 'createdAt'>) => Promise<Snippet>
-  updateSnippet: (id: number, snippet: Partial<Omit<Snippet, 'id' | 'createdAt'>>) => Promise<Snippet | null>
+  updateSnippet: (
+    id: number,
+    snippet: Partial<Omit<Snippet, 'id' | 'createdAt'>>
+  ) => Promise<Snippet | null>
   deleteSnippet: (id: number) => Promise<void>
   searchSnippets: (query: string) => Promise<Snippet[]>
   getSnippetTags: () => Promise<string[]>

@@ -168,9 +168,7 @@ class ChildLogger {
 }
 
 // Export a singleton instance
-export const logger = new LoggerService(
-  process.env.NODE_ENV === 'development' ? 'debug' : 'info'
-)
+export const logger = new LoggerService(process.env.NODE_ENV === 'development' ? 'debug' : 'info')
 
 // Export the class for testing or creating additional instances
 export { LoggerService, ChildLogger }

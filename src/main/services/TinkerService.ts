@@ -258,12 +258,14 @@ $__laradebug_http_start = [];
    * Escape a string for use in PHP echo
    */
   private escapeForEcho(str: string): string {
-    return str
-      .replace(/\\/g, '\\\\')
-      .replace(/"/g, '\\"')
-      .replace(/\$/g, '\\$')
-      .replace(/\n/g, ' ')
-      .substring(0, 60) + (str.length > 60 ? '...' : '')
+    return (
+      str
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"')
+        .replace(/\$/g, '\\$')
+        .replace(/\n/g, ' ')
+        .substring(0, 60) + (str.length > 60 ? '...' : '')
+    )
   }
 
   /**
@@ -453,9 +455,8 @@ $__laradebug_http_start = [];
     }
 
     // Wrap with query logging if enabled
-    const codeWithQueryLog = options.interceptSql !== false
-      ? this.wrapWithQueryLogging(preparedCode)
-      : preparedCode
+    const codeWithQueryLog =
+      options.interceptSql !== false ? this.wrapWithQueryLogging(preparedCode) : preparedCode
 
     return new Promise((resolve) => {
       // Use --execute flag for simpler, more reliable execution
@@ -537,7 +538,8 @@ $__laradebug_http_start = [];
       })
 
       // Timeout handler - use option, settings, or default
-      const timeout = options.timeout ?? settingsService.get('defaultTimeout') ?? this.DEFAULT_TIMEOUT_MS
+      const timeout =
+        options.timeout ?? settingsService.get('defaultTimeout') ?? this.DEFAULT_TIMEOUT_MS
       setTimeout(() => {
         if (!childProc.killed) {
           childProc.kill()

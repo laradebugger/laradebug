@@ -41,7 +41,9 @@ async function copyLaradumpsCommand() {
         ></div>
 
         <!-- Modal -->
-        <div class="relative w-full max-w-lg m-4 theme-bg-secondary rounded-lg shadow-xl border theme-border">
+        <div
+          class="relative w-full max-w-lg m-4 theme-bg-secondary rounded-lg shadow-xl border theme-border"
+        >
           <!-- Header -->
           <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
             <div class="flex items-center gap-2">
@@ -68,7 +70,9 @@ async function copyLaradumpsCommand() {
                 Option 1: Spatie Ray
               </label>
               <div class="flex items-center gap-2">
-                <code class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm text-emerald-400 border theme-border">
+                <code
+                  class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm text-emerald-400 border theme-border"
+                >
                   {{ spatieRayCommand }}
                 </code>
                 <button
@@ -88,7 +92,9 @@ async function copyLaradumpsCommand() {
                 Option 2: LaraDumps (Free)
               </label>
               <div class="flex items-center gap-2">
-                <code class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm text-emerald-400 border theme-border">
+                <code
+                  class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm text-emerald-400 border theme-border"
+                >
                   {{ laradumpsCommand }}
                 </code>
                 <button
@@ -104,7 +110,9 @@ async function copyLaradumpsCommand() {
 
             <div class="pt-2 border-t theme-border">
               <p class="text-xs theme-text-muted">
-                After installation, calls like <code class="text-amber-400">ray($data)</code> or <code class="text-amber-400">ds($data)</code> will automatically appear in the Debugger panel.
+                After installation, calls like <code class="text-amber-400">ray($data)</code> or
+                <code class="text-amber-400">ds($data)</code> will automatically appear in the
+                Debugger panel.
               </p>
             </div>
           </div>

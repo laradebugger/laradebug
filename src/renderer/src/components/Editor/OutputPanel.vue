@@ -17,12 +17,15 @@ const outputRef = ref<HTMLDivElement | null>(null)
 const viewMode = ref<'auto' | 'raw' | 'table'>('auto')
 
 // Scroll to top when output changes
-watch(() => props.output, async () => {
-  await nextTick()
-  if (outputRef.value) {
-    outputRef.value.scrollTop = 0
+watch(
+  () => props.output,
+  async () => {
+    await nextTick()
+    if (outputRef.value) {
+      outputRef.value.scrollTop = 0
+    }
   }
-})
+)
 
 // Try to parse output as array/collection for table display
 const parsedData = computed(() => {
@@ -42,7 +45,7 @@ const parsedData = computed(() => {
 
     if (Array.isArray(data) && data.length > 0) {
       // Check if it's an array of objects (table-like data)
-      if (data.every(item => typeof item === 'object' && item !== null && !Array.isArray(item))) {
+      if (data.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item))) {
         return data as Record<string, unknown>[]
       }
     }
@@ -91,9 +94,10 @@ function tryParsePhpArray(str: string): unknown {
     const braceStart = cleaned.indexOf('{')
 
     if (bracketStart >= 0 || braceStart >= 0) {
-      const start = bracketStart >= 0 && (braceStart < 0 || bracketStart < braceStart)
-        ? bracketStart
-        : braceStart
+      const start =
+        bracketStart >= 0 && (braceStart < 0 || bracketStart < braceStart)
+          ? bracketStart
+          : braceStart
 
       let depth = 0
       let end = start
@@ -205,9 +209,12 @@ function isBlockCollapsed(index: number): boolean {
 }
 
 // Reset collapsed state when output changes
-watch(() => props.output, () => {
-  collapsedBlocks.clear()
-})
+watch(
+  () => props.output,
+  () => {
+    collapsedBlocks.clear()
+  }
+)
 
 // Syntax highlighting for different output formats
 const highlightedOutput = computed(() => {
@@ -304,10 +311,7 @@ function highlightBlockOutput(output: string): string {
         '<span class="text-cyan-400">$1</span>'
       )
       // Highlight object IDs like {#123
-      result = result.replace(
-        /(\{#\d+)/g,
-        '<span class="text-zinc-500">$1</span>'
-      )
+      result = result.replace(/(\{#\d+)/g, '<span class="text-zinc-500">$1</span>')
       // Highlight property arrows
       result = result.replace(
         /(\+[a-zA-Z_][a-zA-Z0-9_]*:)/g,
@@ -334,15 +338,9 @@ function highlightBlockOutput(output: string): string {
         ': <span class="text-orange-400">$1</span>'
       )
       // Highlight null, true, false
-      result = result.replace(
-        /\b(null|true|false)\b/gi,
-        '<span class="text-red-400">$1</span>'
-      )
+      result = result.replace(/\b(null|true|false)\b/gi, '<span class="text-red-400">$1</span>')
       // Highlight array:N notation
-      result = result.replace(
-        /(array:\d+)/g,
-        '<span class="text-blue-400">$1</span>'
-      )
+      result = result.replace(/(array:\d+)/g, '<span class="text-blue-400">$1</span>')
       return result
     }
     case 'json':
@@ -380,16 +378,10 @@ function highlightPhpDump(output: string): string {
   )
 
   // Highlight object IDs like {#123
-  result = result.replace(
-    /(\{#\d+)/g,
-    '<span class="text-zinc-500">$1</span>'
-  )
+  result = result.replace(/(\{#\d+)/g, '<span class="text-zinc-500">$1</span>')
 
   // Highlight property arrows
-  result = result.replace(
-    /(\+[a-zA-Z_][a-zA-Z0-9_]*:)/g,
-    '<span class="text-purple-400">$1</span>'
-  )
+  result = result.replace(/(\+[a-zA-Z_][a-zA-Z0-9_]*:)/g, '<span class="text-purple-400">$1</span>')
 
   // Highlight array keys
   result = result.replace(
@@ -410,22 +402,13 @@ function highlightPhpDump(output: string): string {
   )
 
   // Highlight numbers
-  result = result.replace(
-    /:\s*(-?\d+(?:\.\d+)?)\b/g,
-    ': <span class="text-orange-400">$1</span>'
-  )
+  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-orange-400">$1</span>')
 
   // Highlight null, true, false
-  result = result.replace(
-    /\b(null|true|false)\b/gi,
-    '<span class="text-red-400">$1</span>'
-  )
+  result = result.replace(/\b(null|true|false)\b/gi, '<span class="text-red-400">$1</span>')
 
   // Highlight array:N notation
-  result = result.replace(
-    /(array:\d+)/g,
-    '<span class="text-blue-400">$1</span>'
-  )
+  result = result.replace(/(array:\d+)/g, '<span class="text-blue-400">$1</span>')
 
   return result
 }
@@ -440,28 +423,16 @@ function highlightJson(output: string): string {
   )
 
   // Highlight string values
-  result = result.replace(
-    /:\s*(&quot;[^&]*&quot;)/g,
-    ': <span class="text-emerald-400">$1</span>'
-  )
+  result = result.replace(/:\s*(&quot;[^&]*&quot;)/g, ': <span class="text-emerald-400">$1</span>')
 
   // Highlight numbers
-  result = result.replace(
-    /:\s*(-?\d+(?:\.\d+)?)\b/g,
-    ': <span class="text-orange-400">$1</span>'
-  )
+  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-orange-400">$1</span>')
 
   // Highlight booleans and null
-  result = result.replace(
-    /:\s*(true|false|null)\b/gi,
-    ': <span class="text-red-400">$1</span>'
-  )
+  result = result.replace(/:\s*(true|false|null)\b/gi, ': <span class="text-red-400">$1</span>')
 
   // Highlight brackets
-  result = result.replace(
-    /([\[\]{}])/g,
-    '<span class="text-zinc-500">$1</span>'
-  )
+  result = result.replace(/([\[\]{}])/g, '<span class="text-zinc-500">$1</span>')
 
   return result
 }
@@ -482,16 +453,10 @@ function highlightXml(output: string): string {
   )
 
   // Highlight attribute values
-  result = result.replace(
-    /=(&quot;[^&]*&quot;)/g,
-    '=<span class="text-emerald-400">$1</span>'
-  )
+  result = result.replace(/=(&quot;[^&]*&quot;)/g, '=<span class="text-emerald-400">$1</span>')
 
   // Highlight closing >
-  result = result.replace(
-    /(\/?&gt;)/g,
-    '<span class="text-cyan-400">$1</span>'
-  )
+  result = result.replace(/(\/?&gt;)/g, '<span class="text-cyan-400">$1</span>')
 
   return result
 }
@@ -500,13 +465,13 @@ function highlightXml(output: string): string {
 const formatLabel = computed(() => {
   const format = props.outputFormat || 'plain'
   const labels: Record<string, string> = {
-    'plain': '',
-    'json': 'JSON',
-    'xml': 'XML',
-    'html': 'HTML',
+    plain: '',
+    json: 'JSON',
+    xml: 'XML',
+    html: 'HTML',
     'php-dump': 'PHP',
-    'csv': 'CSV',
-    'sql': 'SQL'
+    csv: 'CSV',
+    sql: 'SQL'
   }
   return labels[format] || ''
 })
@@ -515,26 +480,36 @@ const formatLabel = computed(() => {
 function openDetailModal() {
   if (!props.output) return
 
-  pushDetailModal('output', {
-    content: props.output,
-    format: props.outputFormat || 'plain'
-  }, 'Output')
+  pushDetailModal(
+    'output',
+    {
+      content: props.output,
+      format: props.outputFormat || 'plain'
+    },
+    'Output'
+  )
 }
 
 // Open a specific timeline block in detail modal
 function openBlockDetailModal(block: ExpressionBlock) {
-  pushDetailModal('output', {
-    content: block.output,
-    format: props.outputFormat || 'plain',
-    expressionIndex: block.index
-  }, `Output #${block.index}`)
+  pushDetailModal(
+    'output',
+    {
+      content: block.output,
+      format: props.outputFormat || 'plain',
+      expressionIndex: block.index
+    },
+    `Output #${block.index}`
+  )
 }
 </script>
 
 <template>
   <div class="flex flex-col h-full theme-bg-secondary">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
+    <div
+      class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border"
+    >
       <div class="flex items-center gap-2">
         <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Output</span>
         <!-- Expand Icon -->
@@ -549,7 +524,8 @@ function openBlockDetailModal(block: ExpressionBlock) {
         <span
           v-if="formatLabel"
           class="px-1.5 py-0.5 text-[10px] font-medium rounded theme-bg-tertiary theme-text-secondary"
-        >{{ formatLabel }}</span>
+          >{{ formatLabel }}</span
+        >
       </div>
       <div class="flex items-center gap-2">
         <!-- View Toggle -->
@@ -580,11 +556,7 @@ function openBlockDetailModal(block: ExpressionBlock) {
 
     <!-- Content -->
     <div ref="outputRef" class="flex-1 overflow-auto p-3">
-      <QueryTable
-        v-if="showAsTable && parsedData"
-        :data="parsedData"
-        @copy="handleTableCopy"
-      />
+      <QueryTable v-if="showAsTable && parsedData" :data="parsedData" @copy="handleTableCopy" />
       <!-- Timeline View for multiple expressions -->
       <div v-else-if="hasTimeline && timelineBlocks" class="space-y-2">
         <div
@@ -603,10 +575,15 @@ function openBlockDetailModal(block: ExpressionBlock) {
               :is="isBlockCollapsed(block.index) ? ChevronRight : ChevronDown"
               class="w-3.5 h-3.5 theme-text-muted flex-shrink-0"
             />
-            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded theme-accent flex-shrink-0" style="background: color-mix(in srgb, var(--accent-color) 20%, transparent)">
+            <span
+              class="px-1.5 py-0.5 text-[10px] font-bold rounded theme-accent flex-shrink-0"
+              style="background: color-mix(in srgb, var(--accent-color) 20%, transparent)"
+            >
               {{ block.index }}
             </span>
-            <code class="text-xs theme-text-secondary font-mono truncate flex-1">{{ block.expression }}</code>
+            <code class="text-xs theme-text-secondary font-mono truncate flex-1">{{
+              block.expression
+            }}</code>
           </button>
           <!-- Output Content (collapsible) -->
           <pre
@@ -618,11 +595,7 @@ function openBlockDetailModal(block: ExpressionBlock) {
         </div>
       </div>
       <!-- Single output (non-timeline) -->
-      <div
-        v-else-if="output"
-        class="cursor-pointer"
-        @click="openDetailModal"
-      >
+      <div v-else-if="output" class="cursor-pointer" @click="openDetailModal">
         <pre
           class="font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0"
           :class="error ? 'text-red-400' : 'theme-text-primary'"
@@ -630,7 +603,19 @@ function openBlockDetailModal(block: ExpressionBlock) {
         ></pre>
       </div>
       <div v-else class="flex items-center justify-center h-full theme-text-muted text-sm">
-        <span>Press <kbd class="px-1.5 py-0.5 mx-0.5 font-mono text-xs theme-bg-tertiary border theme-border rounded">Cmd</kbd> + <kbd class="px-1.5 py-0.5 mx-0.5 font-mono text-xs theme-bg-tertiary border theme-border rounded">Enter</kbd> to execute</span>
+        <span
+          >Press
+          <kbd
+            class="px-1.5 py-0.5 mx-0.5 font-mono text-xs theme-bg-tertiary border theme-border rounded"
+            >Cmd</kbd
+          >
+          +
+          <kbd
+            class="px-1.5 py-0.5 mx-0.5 font-mono text-xs theme-bg-tertiary border theme-border rounded"
+            >Enter</kbd
+          >
+          to execute</span
+        >
       </div>
     </div>
   </div>

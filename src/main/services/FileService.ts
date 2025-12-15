@@ -25,7 +25,7 @@ export interface FileInfo {
   isDirectory: boolean
 }
 
-// Binary file extensions to skip
+// prettier-ignore
 const BINARY_EXTENSIONS = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.ico', '.webp', '.svg', '.bmp',
   '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
@@ -33,8 +33,7 @@ const BINARY_EXTENSIONS = new Set([
   '.exe', '.dll', '.so', '.dylib',
   '.mp3', '.mp4', '.wav', '.avi', '.mov', '.mkv',
   '.ttf', '.otf', '.woff', '.woff2', '.eot',
-  '.sqlite', '.db',
-  '.lock' // composer.lock, package-lock.json are often huge
+  '.sqlite', '.db', '.lock'
 ])
 
 // Max file size to load (5MB)
@@ -50,8 +49,8 @@ export class FileService {
       const entries = await fs.readdir(dirPath, { withFileTypes: true })
 
       const result: FileEntry[] = entries
-        .filter(entry => !entry.name.startsWith('.') || entry.name === '.env')
-        .map(entry => ({
+        .filter((entry) => !entry.name.startsWith('.') || entry.name === '.env')
+        .map((entry) => ({
           name: entry.name,
           path: path.join(dirPath, entry.name),
           isDirectory: entry.isDirectory()
@@ -168,7 +167,15 @@ export class FileService {
     const lowerQuery = query.toLowerCase()
 
     // Directories to skip
-    const skipDirs = new Set(['node_modules', 'vendor', '.git', '.idea', '.vscode', 'storage', 'bootstrap/cache'])
+    const skipDirs = new Set([
+      'node_modules',
+      'vendor',
+      '.git',
+      '.idea',
+      '.vscode',
+      'storage',
+      'bootstrap/cache'
+    ])
 
     const search = async (dir: string): Promise<void> => {
       try {

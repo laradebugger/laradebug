@@ -7,11 +7,14 @@ import { useModalStack } from '../../composables/useModalStack'
 const pailStore = usePailStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
 
-const props = withDefaults(defineProps<{
-  showClose?: boolean
-}>(), {
-  showClose: true
-})
+const props = withDefaults(
+  defineProps<{
+    showClose?: boolean
+  }>(),
+  {
+    showClose: true
+  }
+)
 
 const emit = defineEmits<{
   close: []
@@ -21,13 +24,16 @@ const logs = computed(() => pailStore.logs)
 const logListRef = ref<HTMLDivElement | null>(null)
 
 // Auto-scroll to bottom on new logs
-watch(() => logs.value.length, () => {
-  nextTick(() => {
-    if (logListRef.value) {
-      logListRef.value.scrollTop = logListRef.value.scrollHeight
-    }
-  })
-})
+watch(
+  () => logs.value.length,
+  () => {
+    nextTick(() => {
+      if (logListRef.value) {
+        logListRef.value.scrollTop = logListRef.value.scrollHeight
+      }
+    })
+  }
+)
 
 function getLevelColor(level: PailLogEntry['level']): string {
   switch (level) {
@@ -105,7 +111,9 @@ function openDetailModal(log: PailLogEntry) {
 <template>
   <div class="flex flex-col h-full theme-bg-secondary">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
+    <div
+      class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border"
+    >
       <div class="flex items-center gap-2">
         <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Logs</span>
         <!-- Search Icon -->
@@ -128,9 +136,11 @@ function openDetailModal(log: PailLogEntry) {
         <!-- Clear on Run Toggle -->
         <button
           class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] transition-colors"
-          :class="pailStore.clearOnRun
-            ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
-            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'"
+          :class="
+            pailStore.clearOnRun
+              ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
+              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+          "
           @click="handleToggleClearOnRun"
           title="Toggle clear logs on run"
         >
@@ -162,10 +172,15 @@ function openDetailModal(log: PailLogEntry) {
 
     <!-- Content -->
     <div ref="logListRef" class="flex-1 overflow-auto p-2">
-      <div v-if="logs.length === 0" class="flex items-center justify-center h-full theme-text-muted text-sm">
+      <div
+        v-if="logs.length === 0"
+        class="flex items-center justify-center h-full theme-text-muted text-sm"
+      >
         <div class="text-center">
           <p>No logs captured</p>
-          <p class="text-xs theme-text-muted mt-1 opacity-60">Logs will appear here when code is executed</p>
+          <p class="text-xs theme-text-muted mt-1 opacity-60">
+            Logs will appear here when code is executed
+          </p>
         </div>
       </div>
 
@@ -199,7 +214,9 @@ function openDetailModal(log: PailLogEntry) {
     </div>
 
     <!-- Status Bar -->
-    <div class="flex items-center justify-between px-3 py-1 theme-bg-tertiary/50 border-t theme-border text-[10px]">
+    <div
+      class="flex items-center justify-between px-3 py-1 theme-bg-tertiary/50 border-t theme-border text-[10px]"
+    >
       <span class="theme-text-muted">
         {{ pailStore.isRunning ? 'Listening for logs...' : 'Not running' }}
       </span>

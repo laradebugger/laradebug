@@ -49,7 +49,9 @@ export type {
 export interface ElectronAPI {
   // Dialog
   selectDirectory: () => Promise<string | null>
-  saveFile: (options: SaveFileOptions) => Promise<{ success: boolean; filePath?: string; error?: string }>
+  saveFile: (
+    options: SaveFileOptions
+  ) => Promise<{ success: boolean; filePath?: string; error?: string }>
 
   // Project Management
   validateProject: (path: string) => Promise<ValidationResult>
@@ -64,7 +66,11 @@ export interface ElectronAPI {
 
   // Tinker Execution
   startSession: (projectPath: string) => Promise<string>
-  executeCode: (sessionId: string, code: string, options?: { interceptHttp?: boolean; interceptSql?: boolean }) => Promise<ExecutionResult>
+  executeCode: (
+    sessionId: string,
+    code: string,
+    options?: { interceptHttp?: boolean; interceptSql?: boolean }
+  ) => Promise<ExecutionResult>
   stopSession: (sessionId: string) => Promise<void>
 
   // Autocomplete
@@ -78,7 +84,10 @@ export interface ElectronAPI {
   // Snippets
   getSnippets: () => Promise<Snippet[]>
   saveSnippet: (snippet: Omit<Snippet, 'id' | 'createdAt'>) => Promise<Snippet>
-  updateSnippet: (id: number, snippet: Partial<Omit<Snippet, 'id' | 'createdAt'>>) => Promise<Snippet | null>
+  updateSnippet: (
+    id: number,
+    snippet: Partial<Omit<Snippet, 'id' | 'createdAt'>>
+  ) => Promise<Snippet | null>
   deleteSnippet: (id: number) => Promise<void>
   searchSnippets: (query: string) => Promise<Snippet[]>
   getSnippetTags: () => Promise<string[]>
@@ -113,7 +122,10 @@ export interface ElectronAPI {
   getEditorState: (projectId: string) => Promise<EditorState | null>
   saveEditorState: (projectId: string, code: string) => Promise<void>
   getRunHistory: (projectId: string) => Promise<RunHistoryEntry[]>
-  addRunHistory: (projectId: string, entry: { code: string; output: string; outputFormat: string; executionTime?: number }) => Promise<RunHistoryEntry>
+  addRunHistory: (
+    projectId: string,
+    entry: { code: string; output: string; outputFormat: string; executionTime?: number }
+  ) => Promise<RunHistoryEntry>
   clearRunHistory: (projectId: string) => Promise<void>
 
   // Settings
@@ -156,16 +168,19 @@ const electronAPI: ElectronAPI = {
 
   // Tinker Execution
   startSession: (projectPath) => ipcRenderer.invoke('tinker:start', projectPath),
-  executeCode: (sessionId, code, options) => ipcRenderer.invoke('tinker:execute', sessionId, code, options),
+  executeCode: (sessionId, code, options) =>
+    ipcRenderer.invoke('tinker:execute', sessionId, code, options),
   stopSession: (sessionId) => ipcRenderer.invoke('tinker:stop', sessionId),
 
   // Autocomplete
   getProjectClasses: (projectPath) => ipcRenderer.invoke('autocomplete:classes', projectPath),
-  getClassMethods: (className, projectPath) => ipcRenderer.invoke('autocomplete:methods', className, projectPath),
+  getClassMethods: (className, projectPath) =>
+    ipcRenderer.invoke('autocomplete:methods', className, projectPath),
   getProjectFunctions: (projectPath) => ipcRenderer.invoke('autocomplete:functions', projectPath),
   getProjectFacades: (projectPath) => ipcRenderer.invoke('autocomplete:facades', projectPath),
   getEloquentMethods: (projectPath) => ipcRenderer.invoke('autocomplete:eloquent', projectPath),
-  getModelProperties: (modelClass, projectPath) => ipcRenderer.invoke('autocomplete:modelProperties', modelClass, projectPath),
+  getModelProperties: (modelClass, projectPath) =>
+    ipcRenderer.invoke('autocomplete:modelProperties', modelClass, projectPath),
 
   // Snippets
   getSnippets: () => ipcRenderer.invoke('snippets:getAll'),
@@ -245,7 +260,11 @@ const electronAPI: ElectronAPI = {
   pailStop: (projectPath: string) => ipcRenderer.invoke('pail:stop', projectPath),
   pailStatus: (projectPath: string) => ipcRenderer.invoke('pail:status', projectPath),
   onPailLog: (callback) => {
-    const handler = (_event: Electron.IpcRendererEvent, projectPath: string, entry: PailLogEntry) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      projectPath: string,
+      entry: PailLogEntry
+    ) => {
       callback(projectPath, entry)
     }
     ipcRenderer.on('pail:log', handler)
@@ -261,9 +280,11 @@ const electronAPI: ElectronAPI = {
 
   // Editor State & History
   getEditorState: (projectId: string) => ipcRenderer.invoke('editor:getState', projectId),
-  saveEditorState: (projectId: string, code: string) => ipcRenderer.invoke('editor:saveState', projectId, code),
+  saveEditorState: (projectId: string, code: string) =>
+    ipcRenderer.invoke('editor:saveState', projectId, code),
   getRunHistory: (projectId: string) => ipcRenderer.invoke('editor:getHistory', projectId),
-  addRunHistory: (projectId: string, entry) => ipcRenderer.invoke('editor:addHistory', projectId, entry),
+  addRunHistory: (projectId: string, entry) =>
+    ipcRenderer.invoke('editor:addHistory', projectId, entry),
   clearRunHistory: (projectId: string) => ipcRenderer.invoke('editor:clearHistory', projectId),
 
   // Settings

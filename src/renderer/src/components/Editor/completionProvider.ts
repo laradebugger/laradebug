@@ -1,15 +1,21 @@
 import type * as Monaco from 'monaco-editor'
-import type { ClassInfo, MethodInfo, FunctionInfo, FacadeInfo, ModelPropertyInfo } from '../../types'
+import type {
+  ClassInfo,
+  MethodInfo,
+  FunctionInfo,
+  FacadeInfo,
+  ModelPropertyInfo
+} from '../../types'
 
-// PHP keywords
+// prettier-ignore
 const phpKeywords = [
-  'class', 'function', 'public', 'private', 'protected', 'static',
-  'return', 'if', 'else', 'elseif', 'foreach', 'for', 'while', 'do',
+  'class', 'function', 'public', 'private', 'protected', 'static', 'return',
+  'if', 'else', 'elseif', 'foreach', 'for', 'while', 'do',
   'switch', 'case', 'break', 'continue', 'default',
-  'try', 'catch', 'throw', 'finally', 'new', 'use', 'namespace',
-  'extends', 'implements', 'interface', 'trait', 'abstract', 'final',
-  'const', 'echo', 'print', 'array', 'true', 'false', 'null',
-  'instanceof', 'clone', 'yield', 'match', 'fn', 'readonly'
+  'try', 'catch', 'throw', 'finally',
+  'new', 'use', 'namespace', 'extends', 'implements', 'interface', 'trait',
+  'abstract', 'final', 'const', 'echo', 'print', 'array',
+  'true', 'false', 'null', 'instanceof', 'clone', 'yield', 'match', 'fn', 'readonly'
 ]
 
 // Helper to generate a function snippet from FunctionInfo
@@ -19,7 +25,7 @@ function generateFunctionSnippet(func: FunctionInfo): string {
   }
 
   const params = func.parameters
-    .filter(p => !p.hasDefault) // Only required params in snippet
+    .filter((p) => !p.hasDefault) // Only required params in snippet
     .map((p, i) => `\${${i + 1}:${p.name}}`)
     .join(', ')
 
@@ -28,12 +34,14 @@ function generateFunctionSnippet(func: FunctionInfo): string {
 
 // Helper to format function signature
 function formatFunctionSignature(func: FunctionInfo): string {
-  const params = func.parameters.map(p => {
-    let sig = p.type ? `${p.type} ` : ''
-    sig += `$${p.name}`
-    if (p.hasDefault) sig += ' = ...'
-    return sig
-  }).join(', ')
+  const params = func.parameters
+    .map((p) => {
+      let sig = p.type ? `${p.type} ` : ''
+      sig += `$${p.name}`
+      if (p.hasDefault) sig += ' = ...'
+      return sig
+    })
+    .join(', ')
 
   const returnType = func.returnType ? `: ${func.returnType}` : ''
   return `${func.name}(${params})${returnType}`
@@ -46,7 +54,7 @@ function generateMethodSnippet(method: MethodInfo): string {
   }
 
   const params = method.parameters
-    .filter(p => !p.hasDefault) // Only required params in snippet
+    .filter((p) => !p.hasDefault) // Only required params in snippet
     .map((p, i) => `\${${i + 1}:${p.name}}`)
     .join(', ')
 
@@ -55,12 +63,14 @@ function generateMethodSnippet(method: MethodInfo): string {
 
 // Helper to format method signature
 function formatMethodSignature(method: MethodInfo): string {
-  const params = method.parameters.map(p => {
-    let sig = p.type ? `${p.type} ` : ''
-    sig += `$${p.name}`
-    if (p.hasDefault) sig += ' = ...'
-    return sig
-  }).join(', ')
+  const params = method.parameters
+    .map((p) => {
+      let sig = p.type ? `${p.type} ` : ''
+      sig += `$${p.name}`
+      if (p.hasDefault) sig += ' = ...'
+      return sig
+    })
+    .join(', ')
 
   const returnType = method.returnType ? `: ${method.returnType}` : ''
   const staticPrefix = method.isStatic ? 'static ' : ''
@@ -95,7 +105,18 @@ export function createPhpCompletionProvider(
     const varName = variableName.replace(/^\$/, '')
 
     // Pattern: $var = ClassName::method() where method returns single model
-    const singleModelMethods = ['first', 'firstOrFail', 'find', 'findOrFail', 'findOrNew', 'firstOrNew', 'firstOrCreate', 'updateOrCreate', 'sole', 'create']
+    const singleModelMethods = [
+      'first',
+      'firstOrFail',
+      'find',
+      'findOrFail',
+      'findOrNew',
+      'firstOrNew',
+      'firstOrCreate',
+      'updateOrCreate',
+      'sole',
+      'create'
+    ]
     const singleModelPattern = new RegExp(
       `\\$${varName}\\s*=\\s*([A-Z][a-zA-Z0-9_\\\\]*)::(?:${singleModelMethods.join('|')})\\s*\\(`,
       'g'
@@ -107,7 +128,10 @@ export function createPhpCompletionProvider(
     }
 
     // Pattern: $var = new ClassName()
-    const newPattern = new RegExp(`\\$${varName}\\s*=\\s*new\\s+([A-Z][a-zA-Z0-9_\\\\]*)\\s*\\(`, 'g')
+    const newPattern = new RegExp(
+      `\\$${varName}\\s*=\\s*new\\s+([A-Z][a-zA-Z0-9_\\\\]*)\\s*\\(`,
+      'g'
+    )
     match = newPattern.exec(fullCode)
     if (match) {
       return match[1]
@@ -141,7 +165,17 @@ export function createPhpCompletionProvider(
       cachedFacades = facades
       cachedEloquentMethods = eloquentMethods
       dataLoaded = true
-      console.log('[CompletionProvider] Loaded', cachedClasses.length, 'classes,', cachedFunctions.length, 'functions,', cachedFacades.length, 'facades and', cachedEloquentMethods.length, 'Eloquent methods')
+      console.log(
+        '[CompletionProvider] Loaded',
+        cachedClasses.length,
+        'classes,',
+        cachedFunctions.length,
+        'functions,',
+        cachedFacades.length,
+        'facades and',
+        cachedEloquentMethods.length,
+        'Eloquent methods'
+      )
     } catch (e) {
       console.error('[CompletionProvider] Failed to load dynamic data:', e)
     }
@@ -150,7 +184,7 @@ export function createPhpCompletionProvider(
   // Check if a class is an Eloquent model
   function isEloquentModel(className: string): boolean {
     // Check if the class is in Models namespace or extends Model
-    const classInfo = cachedClasses.find(c => c.name === className || c.shortName === className)
+    const classInfo = cachedClasses.find((c) => c.name === className || c.shortName === className)
     if (!classInfo) return false
 
     // Classes in Models namespace are likely Eloquent models
@@ -159,7 +193,7 @@ export function createPhpCompletionProvider(
 
   // Check if a class is an Action class
   function isActionClass(className: string): boolean {
-    const classInfo = cachedClasses.find(c => c.name === className || c.shortName === className)
+    const classInfo = cachedClasses.find((c) => c.name === className || c.shortName === className)
     if (!classInfo) return false
 
     // Classes in Actions namespace are Action classes
@@ -168,10 +202,9 @@ export function createPhpCompletionProvider(
 
   // Check if a class is a Facade and get its accessor class
   function getFacadeAccessor(className: string): string | null {
-    const facade = cachedFacades.find(f =>
-      f.name === className ||
-      f.fullName === className ||
-      f.fullName.endsWith('\\' + className)
+    const facade = cachedFacades.find(
+      (f) =>
+        f.name === className || f.fullName === className || f.fullName.endsWith('\\' + className)
     )
     return facade?.accessorClass || null
   }
@@ -184,15 +217,15 @@ export function createPhpCompletionProvider(
     }
 
     // Look for matching class in cached classes (project classes first)
-    const projectMatch = cachedClasses.find(c => c.shortName === shortName && !c.isVendor)
+    const projectMatch = cachedClasses.find((c) => c.shortName === shortName && !c.isVendor)
     if (projectMatch) return projectMatch.name
 
     // Look in facades
-    const facadeMatch = cachedFacades.find(f => f.name === shortName)
+    const facadeMatch = cachedFacades.find((f) => f.name === shortName)
     if (facadeMatch) return facadeMatch.fullName
 
     // Fall back to any class with matching short name
-    const anyMatch = cachedClasses.find(c => c.shortName === shortName)
+    const anyMatch = cachedClasses.find((c) => c.shortName === shortName)
     if (anyMatch) return anyMatch.name
 
     return null
@@ -238,7 +271,14 @@ export function createPhpCompletionProvider(
         }
       }
 
-      console.log('[CompletionProvider] word:', word.word, 'namespacePrefix:', namespacePrefix, 'textBeforeCursor:', textBeforeCursor)
+      console.log(
+        '[CompletionProvider] word:',
+        word.word,
+        'namespacePrefix:',
+        namespacePrefix,
+        'textBeforeCursor:',
+        textBeforeCursor
+      )
 
       const suggestions: Monaco.languages.CompletionItem[] = []
 
@@ -264,7 +304,12 @@ export function createPhpCompletionProvider(
           const fullCode = model.getValue()
           const inferredType = inferVariableType(fullCode, variableName)
 
-          console.log('[CompletionProvider] Variable access:', variableName, 'inferred type:', inferredType)
+          console.log(
+            '[CompletionProvider] Variable access:',
+            variableName,
+            'inferred type:',
+            inferredType
+          )
 
           if (inferredType) {
             const fullClassName = resolveClassName(inferredType)
@@ -288,9 +333,18 @@ export function createPhpCompletionProvider(
                   try {
                     properties = await getModelProperties(fullClassName)
                     modelPropertiesCache.set(fullClassName, properties)
-                    console.log('[CompletionProvider] Loaded', properties.length, 'properties for', fullClassName)
+                    console.log(
+                      '[CompletionProvider] Loaded',
+                      properties.length,
+                      'properties for',
+                      fullClassName
+                    )
                   } catch (e) {
-                    console.error('[CompletionProvider] Failed to get properties for', fullClassName, e)
+                    console.error(
+                      '[CompletionProvider] Failed to get properties for',
+                      fullClassName,
+                      e
+                    )
                     properties = []
                   }
                 }
@@ -326,9 +380,10 @@ export function createPhpCompletionProvider(
                   // Add property access
                   suggestions.push({
                     label: prop.name,
-                    kind: prop.type === 'relationship'
-                      ? monaco.languages.CompletionItemKind.Reference
-                      : monaco.languages.CompletionItemKind.Property,
+                    kind:
+                      prop.type === 'relationship'
+                        ? monaco.languages.CompletionItemKind.Reference
+                        : monaco.languages.CompletionItemKind.Property,
                     insertText: insertText,
                     detail: detail,
                     documentation: documentation,
@@ -387,7 +442,9 @@ export function createPhpCompletionProvider(
               } else {
                 // Handle non-model classes (Actions, Services, etc.)
                 // Get type label for better documentation
-                const classInfo = cachedClasses.find(c => c.name === fullClassName || c.shortName === inferredType)
+                const classInfo = cachedClasses.find(
+                  (c) => c.name === fullClassName || c.shortName === inferredType
+                )
                 let typeLabel = 'class'
                 if (classInfo) {
                   if (classInfo.namespace.includes('Actions')) typeLabel = 'Action'
@@ -403,9 +460,18 @@ export function createPhpCompletionProvider(
                   try {
                     methods = await getMethods(fullClassName)
                     methodCache.set(fullClassName, methods)
-                    console.log('[CompletionProvider] Loaded', methods.length, 'methods for', fullClassName)
+                    console.log(
+                      '[CompletionProvider] Loaded',
+                      methods.length,
+                      'methods for',
+                      fullClassName
+                    )
                   } catch (e) {
-                    console.error('[CompletionProvider] Failed to get methods for', fullClassName, e)
+                    console.error(
+                      '[CompletionProvider] Failed to get methods for',
+                      fullClassName,
+                      e
+                    )
                     methods = []
                   }
                 }
@@ -449,7 +515,12 @@ export function createPhpCompletionProvider(
             endColumn: position.column
           }
 
-          console.log('[CompletionProvider] Looking up methods for:', shortClassName, '->', fullClassName)
+          console.log(
+            '[CompletionProvider] Looking up methods for:',
+            shortClassName,
+            '->',
+            fullClassName
+          )
           console.log('[CompletionProvider] methodRange:', methodRange, 'word:', word)
 
           if (fullClassName) {
@@ -459,7 +530,12 @@ export function createPhpCompletionProvider(
               try {
                 methods = await getMethods(fullClassName)
                 methodCache.set(fullClassName, methods)
-                console.log('[CompletionProvider] Loaded', methods.length, 'methods for', fullClassName)
+                console.log(
+                  '[CompletionProvider] Loaded',
+                  methods.length,
+                  'methods for',
+                  fullClassName
+                )
               } catch (e) {
                 console.error('[CompletionProvider] Failed to get methods for', fullClassName, e)
                 methods = []
@@ -516,7 +592,12 @@ export function createPhpCompletionProvider(
             if (isAfterDoubleColon) {
               const accessorClass = getFacadeAccessor(shortClassName)
               if (accessorClass) {
-                console.log('[CompletionProvider] Adding Facade accessor methods for:', shortClassName, '->', accessorClass)
+                console.log(
+                  '[CompletionProvider] Adding Facade accessor methods for:',
+                  shortClassName,
+                  '->',
+                  accessorClass
+                )
 
                 // Get methods from the accessor class
                 let accessorMethods = methodCache.get(accessorClass)
@@ -524,9 +605,18 @@ export function createPhpCompletionProvider(
                   try {
                     accessorMethods = await getMethods(accessorClass)
                     methodCache.set(accessorClass, accessorMethods)
-                    console.log('[CompletionProvider] Loaded', accessorMethods.length, 'accessor methods for', accessorClass)
+                    console.log(
+                      '[CompletionProvider] Loaded',
+                      accessorMethods.length,
+                      'accessor methods for',
+                      accessorClass
+                    )
                   } catch (e) {
-                    console.error('[CompletionProvider] Failed to get accessor methods for', accessorClass, e)
+                    console.error(
+                      '[CompletionProvider] Failed to get accessor methods for',
+                      accessorClass,
+                      e
+                    )
                     accessorMethods = []
                   }
                 }
@@ -556,8 +646,22 @@ export function createPhpCompletionProvider(
 
             // Return early with just methods if we're in method context
             if (suggestions.length > 0) {
-              console.log('[CompletionProvider] Returning', suggestions.length, 'method suggestions')
-              console.log('[CompletionProvider] First few:', suggestions.slice(0, 3).map(s => ({ label: s.label, filterText: s.filterText, range: s.range, insertText: s.insertText })))
+              console.log(
+                '[CompletionProvider] Returning',
+                suggestions.length,
+                'method suggestions'
+              )
+              console.log(
+                '[CompletionProvider] First few:',
+                suggestions
+                  .slice(0, 3)
+                  .map((s) => ({
+                    label: s.label,
+                    filterText: s.filterText,
+                    range: s.range,
+                    insertText: s.insertText
+                  }))
+              )
               console.log('[CompletionProvider] Looking for methods starting with:', word.word)
               // Mark as incomplete to force Monaco to show all results
               return { suggestions, incomplete: true }
@@ -601,10 +705,14 @@ export function createPhpCompletionProvider(
 
         // Sort priority: Models first, then Actions, then other project classes, then vendor
         let sortPrefix = '5' // vendor classes
-        if (isModel && isProjectClass) sortPrefix = '0' // project models first
-        else if (isAction && isProjectClass) sortPrefix = '1' // project actions second
-        else if (isProjectClass) sortPrefix = '2' // then other project classes
-        else if (isModel) sortPrefix = '3' // then vendor models
+        if (isModel && isProjectClass)
+          sortPrefix = '0' // project models first
+        else if (isAction && isProjectClass)
+          sortPrefix = '1' // project actions second
+        else if (isProjectClass)
+          sortPrefix = '2' // then other project classes
+        else if (isModel)
+          sortPrefix = '3' // then vendor models
         else if (isAction) sortPrefix = '4' // then vendor actions
 
         // Show namespace in the detail (right side), type in label description
@@ -700,13 +808,22 @@ export function createPhpCompletionProvider(
 
       // Debug: Log some class suggestions with their filterText
       if (hasNamespace) {
-        const classSuggestions = suggestions.filter(s => s.kind === monaco.languages.CompletionItemKind.Class).slice(0, 10)
-        console.log('[CompletionProvider] Sample class suggestions:', JSON.stringify(classSuggestions.map(s => ({
-          label: typeof s.label === 'object' ? s.label.label : s.label,
-          filterText: s.filterText,
-          insertText: s.insertText,
-          range: s.range
-        })), null, 2))
+        const classSuggestions = suggestions
+          .filter((s) => s.kind === monaco.languages.CompletionItemKind.Class)
+          .slice(0, 10)
+        console.log(
+          '[CompletionProvider] Sample class suggestions:',
+          JSON.stringify(
+            classSuggestions.map((s) => ({
+              label: typeof s.label === 'object' ? s.label.label : s.label,
+              filterText: s.filterText,
+              insertText: s.insertText,
+              range: s.range
+            })),
+            null,
+            2
+          )
+        )
         // Also log range info
         console.log('[CompletionProvider] Range info:', {
           namespacePrefix,
@@ -716,7 +833,14 @@ export function createPhpCompletionProvider(
           rangeEnd: range.endColumn
         })
       }
-      console.log('[CompletionProvider] Returning', suggestions.length, 'suggestions, hasNamespace:', hasNamespace, 'word:', word.word)
+      console.log(
+        '[CompletionProvider] Returning',
+        suggestions.length,
+        'suggestions, hasNamespace:',
+        hasNamespace,
+        'word:',
+        word.word
+      )
       // Return incomplete: true when typing namespace paths to force Monaco to re-query
       return { suggestions, incomplete: hasNamespace }
     }

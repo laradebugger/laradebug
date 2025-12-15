@@ -8,13 +8,16 @@ import { useAutocomplete } from '@renderer/composables/useAutocomplete'
 import { createPhpCompletionProvider } from './completionProvider'
 import { monacoThemes } from '@renderer/themes'
 
-const props = withDefaults(defineProps<{
-  modelValue: string
-  disabled?: boolean
-  language?: string
-}>(), {
-  language: 'php'
-})
+const props = withDefaults(
+  defineProps<{
+    modelValue: string
+    disabled?: boolean
+    language?: string
+  }>(),
+  {
+    language: 'php'
+  }
+)
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
@@ -27,7 +30,15 @@ const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
 const { settings } = storeToRefs(settingsStore)
 const projectPath = computed(() => projectStore.activeProject?.path)
-const { getClasses, getMethods, getFunctions, getFacades, getEloquentMethods, getModelProperties, loadClasses } = useAutocomplete(() => projectPath.value)
+const {
+  getClasses,
+  getMethods,
+  getFunctions,
+  getFacades,
+  getEloquentMethods,
+  getModelProperties,
+  loadClasses
+} = useAutocomplete(() => projectPath.value)
 
 const editorRef = shallowRef<any>(null)
 const monacoRef = shallowRef<any>(null)
@@ -36,12 +47,12 @@ let providerRegistered = false
 
 // Font family CSS stacks with fallbacks
 const fontStacks: Record<string, string> = {
-  'Menlo': "'Menlo', Monaco, 'Courier New', monospace",
+  Menlo: "'Menlo', Monaco, 'Courier New', monospace",
   'SF Mono': "'SF Mono', Menlo, Monaco, monospace",
-  'Monaco': "'Monaco', Menlo, 'Courier New', monospace",
+  Monaco: "'Monaco', Menlo, 'Courier New', monospace",
   'Geist Mono': "'Geist Mono', Menlo, Monaco, monospace",
   'Fira Code': "'Fira Code', Menlo, Monaco, monospace",
-  'JetBrains Mono': "'JetBrains Mono', Menlo, Monaco, monospace",
+  'JetBrains Mono': "'JetBrains Mono', Menlo, Monaco, monospace"
 }
 
 function getFontStack(fontFamily: string): string {
@@ -52,11 +63,14 @@ function getFontStack(fontFamily: string): string {
 const localValue = ref(props.modelValue)
 
 // Sync local value with prop
-watch(() => props.modelValue, (newValue) => {
-  if (localValue.value !== newValue) {
-    localValue.value = newValue
+watch(
+  () => props.modelValue,
+  (newValue) => {
+    if (localValue.value !== newValue) {
+      localValue.value = newValue
+    }
   }
-})
+)
 
 // Reactive editor options based on settings
 const editorOptions = computed(() => ({
@@ -116,8 +130,8 @@ function handleBeforeMount(monaco: any) {
       { open: '[', close: ']' },
       { open: '(', close: ')' },
       { open: '"', close: '"' },
-      { open: "'", close: "'" },
-    ],
+      { open: "'", close: "'" }
+    ]
   })
 
   // Set PHP monarch tokenizer to handle code without <?php tag
@@ -126,27 +140,139 @@ function handleBeforeMount(monaco: any) {
     tokenPostfix: '.php',
 
     keywords: [
-      'abstract', 'and', 'array', 'as', 'break', 'callable', 'case', 'catch',
-      'class', 'clone', 'const', 'continue', 'declare', 'default', 'do', 'else',
-      'elseif', 'enddeclare', 'endfor', 'endforeach', 'endif', 'endswitch',
-      'endwhile', 'extends', 'false', 'final', 'finally', 'fn', 'for', 'foreach',
-      'function', 'global', 'goto', 'if', 'implements', 'include', 'include_once',
-      'instanceof', 'insteadof', 'interface', 'isset', 'list', 'match', 'namespace',
-      'new', 'null', 'or', 'print', 'private', 'protected', 'public', 'readonly',
-      'require', 'require_once', 'return', 'static', 'switch', 'throw', 'trait',
-      'true', 'try', 'unset', 'use', 'var', 'while', 'xor', 'yield', 'echo',
+      'abstract',
+      'and',
+      'array',
+      'as',
+      'break',
+      'callable',
+      'case',
+      'catch',
+      'class',
+      'clone',
+      'const',
+      'continue',
+      'declare',
+      'default',
+      'do',
+      'else',
+      'elseif',
+      'enddeclare',
+      'endfor',
+      'endforeach',
+      'endif',
+      'endswitch',
+      'endwhile',
+      'extends',
+      'false',
+      'final',
+      'finally',
+      'fn',
+      'for',
+      'foreach',
+      'function',
+      'global',
+      'goto',
+      'if',
+      'implements',
+      'include',
+      'include_once',
+      'instanceof',
+      'insteadof',
+      'interface',
+      'isset',
+      'list',
+      'match',
+      'namespace',
+      'new',
+      'null',
+      'or',
+      'print',
+      'private',
+      'protected',
+      'public',
+      'readonly',
+      'require',
+      'require_once',
+      'return',
+      'static',
+      'switch',
+      'throw',
+      'trait',
+      'true',
+      'try',
+      'unset',
+      'use',
+      'var',
+      'while',
+      'xor',
+      'yield',
+      'echo'
     ],
 
     typeKeywords: [
-      'int', 'float', 'bool', 'string', 'void', 'array', 'object', 'mixed',
-      'never', 'iterable', 'self', 'parent',
+      'int',
+      'float',
+      'bool',
+      'string',
+      'void',
+      'array',
+      'object',
+      'mixed',
+      'never',
+      'iterable',
+      'self',
+      'parent'
     ],
 
     operators: [
-      '=>', '??', '?:', '||', '&&', '|', '^', '&', '==', '===', '!=', '!==',
-      '<=>', '<', '>', '<=', '>=', '<<', '>>', '+', '-', '*', '/', '%', '**',
-      '!', '~', '++', '--', '@', '->', '?->', '::', '=', '+=', '-=', '*=',
-      '/=', '%=', '**=', '.=', '&=', '|=', '^=', '<<=', '>>=', '??=',
+      '=>',
+      '??',
+      '?:',
+      '||',
+      '&&',
+      '|',
+      '^',
+      '&',
+      '==',
+      '===',
+      '!=',
+      '!==',
+      '<=>',
+      '<',
+      '>',
+      '<=',
+      '>=',
+      '<<',
+      '>>',
+      '+',
+      '-',
+      '*',
+      '/',
+      '%',
+      '**',
+      '!',
+      '~',
+      '++',
+      '--',
+      '@',
+      '->',
+      '?->',
+      '::',
+      '=',
+      '+=',
+      '-=',
+      '*=',
+      '/=',
+      '%=',
+      '**=',
+      '.=',
+      '&=',
+      '|=',
+      '^=',
+      '<<=',
+      '>>=',
+      '??='
     ],
 
     symbols: /[=><!~?:&|+\-*\/\^%@]+/,
@@ -167,19 +293,25 @@ function handleBeforeMount(monaco: any) {
 
         // Class names after new, instanceof, extends, implements, ::
         [/([A-Z][a-zA-Z0-9_]*)(::)/, ['type.identifier', 'delimiter']],
-        [/(new|instanceof|extends|implements)(\s+)([A-Z][a-zA-Z0-9_\\]*)/, ['keyword', 'white', 'type.identifier']],
+        [
+          /(new|instanceof|extends|implements)(\s+)([A-Z][a-zA-Z0-9_\\]*)/,
+          ['keyword', 'white', 'type.identifier']
+        ],
 
         // Function calls
         [/([a-zA-Z_]\w*)(\s*)(\()/, ['function', 'white', 'delimiter.parenthesis']],
 
         // Keywords and identifiers
-        [/[a-zA-Z_]\w*/, {
-          cases: {
-            '@keywords': 'keyword',
-            '@typeKeywords': 'type',
-            '@default': 'identifier'
+        [
+          /[a-zA-Z_]\w*/,
+          {
+            cases: {
+              '@keywords': 'keyword',
+              '@typeKeywords': 'type',
+              '@default': 'identifier'
+            }
           }
-        }],
+        ],
 
         // Numbers
         [/\d*\.\d+([eE][\-+]?\d+)?/, 'number.float'],
@@ -197,12 +329,15 @@ function handleBeforeMount(monaco: any) {
         [/[;,.]/, 'delimiter'],
 
         // Operators
-        [/@symbols/, {
-          cases: {
-            '@operators': 'operator',
-            '@default': ''
+        [
+          /@symbols/,
+          {
+            cases: {
+              '@operators': 'operator',
+              '@default': ''
+            }
           }
-        }],
+        ]
       ],
 
       comment: [
@@ -224,7 +359,7 @@ function handleBeforeMount(monaco: any) {
         [/@escapes/, 'string.escape'],
         [/\\./, 'string.escape.invalid'],
         [/'/, 'string', '@pop']
-      ],
+      ]
     }
   })
 
@@ -235,13 +370,18 @@ function handleBeforeMount(monaco: any) {
   console.log('[CodeEditor] beforeMount - registering completion provider')
 
   try {
-    const provider = createPhpCompletionProvider(getClasses, getMethods, getFunctions, getFacades, getEloquentMethods, getModelProperties, monaco)
+    const provider = createPhpCompletionProvider(
+      getClasses,
+      getMethods,
+      getFunctions,
+      getFacades,
+      getEloquentMethods,
+      getModelProperties,
+      monaco
+    )
 
     // Register for 'php' language globally before editor is created
-    completionProviderDisposable = monaco.languages.registerCompletionItemProvider(
-      'php',
-      provider
-    )
+    completionProviderDisposable = monaco.languages.registerCompletionItemProvider('php', provider)
     console.log('[CodeEditor] Completion provider registered for php language')
   } catch (e) {
     console.error('[CodeEditor] Failed to register completion provider:', e)
@@ -253,28 +393,19 @@ function handleEditorMount(editor: any, monaco: any) {
   monacoRef.value = monaco
 
   // Add Cmd+Enter shortcut to execute
-  editor.addCommand(
-    monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
-    () => {
-      emit('execute')
-    }
-  )
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+    emit('execute')
+  })
 
   // Add Cmd+S shortcut to save
-  editor.addCommand(
-    monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
-    () => {
-      emit('save')
-    }
-  )
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+    emit('save')
+  })
 
   // Override Cmd+F to open file search instead of Monaco's find
-  editor.addCommand(
-    monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyF,
-    () => {
-      emit('openFileSearch')
-    }
-  )
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyF, () => {
+    emit('openFileSearch')
+  })
 
   // Log model information for debugging
   const model = editor.getModel()

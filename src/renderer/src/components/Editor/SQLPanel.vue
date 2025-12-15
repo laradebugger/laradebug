@@ -11,12 +11,15 @@ interface Token {
   type: 'keyword' | 'string' | 'number' | 'placeholder' | 'identifier' | 'plain'
 }
 
-const props = withDefaults(defineProps<{
-  queries: SQLQuery[]
-  showClose?: boolean
-}>(), {
-  showClose: true
-})
+const props = withDefaults(
+  defineProps<{
+    queries: SQLQuery[]
+    showClose?: boolean
+  }>(),
+  {
+    showClose: true
+  }
+)
 
 const emit = defineEmits<{
   close: []
@@ -58,32 +61,34 @@ function openDetailModal(query: SQLQuery, index: number) {
   pushDetailModal('sql', query, `SQL Query #${index + 1}`, index)
 }
 
+// prettier-ignore
 const keywords = new Set([
-  'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER',
-  'ON', 'ORDER', 'BY', 'GROUP', 'HAVING', 'LIMIT', 'OFFSET', 'INSERT', 'INTO', 'VALUES',
-  'UPDATE', 'SET', 'DELETE', 'CREATE', 'ALTER', 'DROP', 'TABLE', 'INDEX', 'AS', 'IN',
-  'NOT', 'NULL', 'IS', 'LIKE', 'BETWEEN', 'EXISTS', 'DISTINCT', 'COUNT', 'SUM', 'AVG',
-  'MIN', 'MAX', 'ASC', 'DESC'
+  'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER', 'ON',
+  'ORDER', 'BY', 'GROUP', 'HAVING', 'LIMIT', 'OFFSET',
+  'INSERT', 'INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE',
+  'CREATE', 'ALTER', 'DROP', 'TABLE', 'INDEX',
+  'AS', 'IN', 'NOT', 'NULL', 'IS', 'LIKE', 'BETWEEN', 'EXISTS', 'DISTINCT',
+  'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'ASC', 'DESC'
 ])
 
-// Keywords that should start on a new line
+// prettier-ignore
 const newLineKeywords = new Set([
   'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER',
   'ORDER', 'GROUP', 'HAVING', 'LIMIT', 'OFFSET', 'SET', 'VALUES'
 ])
 
-// Keywords that should be indented
-const indentKeywords = new Set([
-  'AND', 'OR', 'ON'
-])
+// prettier-ignore
+const indentKeywords = new Set(['AND', 'OR', 'ON'])
 
 function formatSql(query: string): string {
   // Normalize whitespace
   let sql = query.replace(/\s+/g, ' ').trim()
 
-  // Add newlines before major clauses
-  const clauses = ['FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN',
-                   'OUTER JOIN', 'ORDER BY', 'GROUP BY', 'HAVING', 'LIMIT', 'OFFSET', 'SET', 'VALUES']
+  // prettier-ignore
+  const clauses = [
+    'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'OUTER JOIN',
+    'ORDER BY', 'GROUP BY', 'HAVING', 'LIMIT', 'OFFSET', 'SET', 'VALUES'
+  ]
 
   for (const clause of clauses) {
     const regex = new RegExp(`\\s+(${clause})\\b`, 'gi')
@@ -192,9 +197,13 @@ function tokenize(query: string): Token[] {
 <template>
   <div class="flex flex-col h-full theme-bg-secondary">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
+    <div
+      class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border"
+    >
       <div class="flex items-center gap-2">
-        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">SQL Queries</span>
+        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider"
+          >SQL Queries</span
+        >
         <!-- Search Icon -->
         <button
           class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
@@ -242,7 +251,10 @@ function tokenize(query: string): Token[] {
 
     <!-- Content -->
     <div class="flex-1 overflow-auto p-3">
-      <div v-if="queries.length === 0" class="flex items-center justify-center h-full theme-text-muted text-sm">
+      <div
+        v-if="queries.length === 0"
+        class="flex items-center justify-center h-full theme-text-muted text-sm"
+      >
         <span>No SQL queries captured</span>
       </div>
 
@@ -254,9 +266,13 @@ function tokenize(query: string): Token[] {
           @click="openDetailModal(query, index)"
         >
           <!-- Query Header -->
-          <div class="flex items-center justify-between px-3 py-1.5 theme-bg-tertiary/50 border-b theme-border">
+          <div
+            class="flex items-center justify-between px-3 py-1.5 theme-bg-tertiary/50 border-b theme-border"
+          >
             <div class="flex items-center gap-2">
-              <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-500/20 text-blue-400">
+              <span
+                class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-500/20 text-blue-400"
+              >
                 {{ index + 1 }}
               </span>
               <span class="text-xs theme-text-muted">
@@ -274,7 +290,9 @@ function tokenize(query: string): Token[] {
           </div>
 
           <!-- Query Content with tokenized highlighting -->
-          <pre class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary"><template v-for="(token, tIndex) in tokenize(formatSql(query.query))" :key="tIndex"><span
+          <pre
+            class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary"
+          ><template v-for="(token, tIndex) in tokenize(formatSql(query.query))" :key="tIndex"><span
               :class="{
                 'text-blue-400 font-semibold': token.type === 'keyword',
                 'text-emerald-400': token.type === 'string',

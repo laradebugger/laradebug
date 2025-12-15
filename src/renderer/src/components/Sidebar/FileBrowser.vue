@@ -48,7 +48,9 @@ function refreshTree() {
         >
           <ArrowLeft class="w-4 h-4" />
         </button>
-        <span class="text-[11px] font-semibold uppercase tracking-wide theme-text-muted">Files</span>
+        <span class="text-[11px] font-semibold uppercase tracking-wide theme-text-muted"
+          >Files</span
+        >
       </div>
       <button
         class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
@@ -71,7 +73,10 @@ function refreshTree() {
     </div>
 
     <!-- Loading State -->
-    <div v-if="fileStore.isLoading && fileStore.fileTree.length === 0" class="p-6 text-center theme-text-muted">
+    <div
+      v-if="fileStore.isLoading && fileStore.fileTree.length === 0"
+      class="p-6 text-center theme-text-muted"
+    >
       <RefreshCw class="w-5 h-5 mx-auto mb-2 animate-spin" />
       <span class="text-xs">Loading files...</span>
     </div>

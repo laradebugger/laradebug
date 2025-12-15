@@ -68,10 +68,14 @@ async function checkDebuggerInstallation() {
 }
 
 // Reload environment and check debugger packages when project changes
-watch(projectPath, () => {
-  loadProjectEnv()
-  checkDebuggerInstallation()
-}, { immediate: true })
+watch(
+  projectPath,
+  () => {
+    loadProjectEnv()
+    checkDebuggerInstallation()
+  },
+  { immediate: true }
+)
 
 const isProduction = computed(() => projectEnv.value === 'production')
 const envLabel = computed(() => projectEnv.value.toUpperCase())
@@ -169,7 +173,9 @@ function onResize(e: MouseEvent) {
 
   const rect = containerRef.value.getBoundingClientRect()
   const newPosition = ((e.clientX - rect.left) / rect.width) * 100
-  const maxCodeWidth = 100 - MIN_PANEL_WIDTH -
+  const maxCodeWidth =
+    100 -
+    MIN_PANEL_WIDTH -
     (showData.value ? dataPanelWidth.value : 0) -
     (showEvents.value ? eventsPanelWidth.value : 0)
   codeWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxCodeWidth, newPosition))
@@ -195,7 +201,10 @@ function onResizeAI(e: MouseEvent) {
   const rect = containerRef.value.getBoundingClientRect()
   const posFromLeft = ((e.clientX - rect.left) / rect.width) * 100
   const newWidth = posFromLeft - codeWidth.value
-  const maxAIWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH -
+  const maxAIWidth =
+    100 -
+    codeWidth.value -
+    MIN_PANEL_WIDTH -
     (showData.value ? dataPanelWidth.value : 0) -
     (showEvents.value ? eventsPanelWidth.value : 0)
   aiPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxAIWidth, newWidth))
@@ -320,7 +329,7 @@ watch(
       if (existingTabs.length === 0) {
         tabStore.createTab(project.id)
       } else {
-        if (!tabStore.activeTabId || !existingTabs.find(t => t.id === tabStore.activeTabId)) {
+        if (!tabStore.activeTabId || !existingTabs.find((t) => t.id === tabStore.activeTabId)) {
           tabStore.setActiveTab(existingTabs[0].id)
         }
       }
@@ -464,9 +473,11 @@ defineExpose({
       <div class="flex items-center">
         <div
           class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide"
-          :class="isProduction
-            ? 'bg-red-500/20 text-red-400 border border-red-500/30'
-            : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'"
+          :class="
+            isProduction
+              ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+              : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+          "
           :title="projectPath"
         >
           <span
@@ -508,11 +519,7 @@ defineExpose({
           >
             <Info class="w-3.5 h-3.5" />
           </button>
-          <button
-            class="btn btn-danger text-sm"
-            @click="handleClear"
-            :disabled="!hasDataToClear"
-          >
+          <button class="btn btn-danger text-sm" @click="handleClear" :disabled="!hasDataToClear">
             <Trash2 class="w-3.5 h-3.5" />
             Clear
           </button>
@@ -540,12 +547,12 @@ defineExpose({
       :class="{ 'select-none': isResizing || isResizingAI || isResizingData || isResizingEvents }"
     >
       <!-- Code Editor Pane -->
-      <div
-        class="h-full overflow-hidden flex-shrink-0"
-        :style="{ width: `${codeWidth}%` }"
-      >
+      <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${codeWidth}%` }">
         <div class="h-full flex flex-col min-h-0 theme-bg-secondary">
-          <div class="flex items-center justify-between theme-bg-primary border-b theme-border flex-shrink-0" :class="isFileEditMode ? '' : 'px-3 py-1.5'">
+          <div
+            class="flex items-center justify-between theme-bg-primary border-b theme-border flex-shrink-0"
+            :class="isFileEditMode ? '' : 'px-3 py-1.5'"
+          >
             <!-- Left: Code/File label -->
             <template v-if="isFileEditMode">
               <div class="flex items-center flex-1">
@@ -558,12 +565,16 @@ defineExpose({
                   ← Tinker
                 </button>
                 <div class="flex items-center gap-2 px-3">
-                  <span class="text-xs font-medium theme-text-primary">{{ activeOpenFile?.name }}</span>
+                  <span class="text-xs font-medium theme-text-primary">{{
+                    activeOpenFile?.name
+                  }}</span>
                   <span v-if="activeOpenFile?.isDirty" class="text-amber-400 text-xs">●</span>
                 </div>
               </div>
             </template>
-            <span v-else class="text-xs font-medium theme-text-muted uppercase tracking-wider">Code</span>
+            <span v-else class="text-xs font-medium theme-text-muted uppercase tracking-wider"
+              >Code</span
+            >
 
             <!-- Center: Listening toggles (only for Tinker mode) -->
             <div v-if="!isFileEditMode" class="flex items-center gap-3">
@@ -573,7 +584,11 @@ defineExpose({
               <label class="flex items-center gap-1.5 cursor-pointer group">
                 <div
                   class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="activeTab?.showSqlPanel ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
+                  :class="
+                    activeTab?.showSqlPanel
+                      ? 'theme-accent-bg'
+                      : 'theme-bg-tertiary group-hover:theme-bg-hover'
+                  "
                   @click="handleToggleSql"
                 >
                   <div
@@ -581,9 +596,16 @@ defineExpose({
                     :class="activeTab?.showSqlPanel ? 'translate-x-3.5' : 'translate-x-0.5'"
                   ></div>
                 </div>
-                <span class="text-xs font-medium" :class="activeTab?.showSqlPanel ? 'theme-accent' : 'theme-text-muted'">
+                <span
+                  class="text-xs font-medium"
+                  :class="activeTab?.showSqlPanel ? 'theme-accent' : 'theme-text-muted'"
+                >
                   SQL
-                  <span v-if="(activeTab?.sqlQueries?.length ?? 0) > 0" class="text-[10px] theme-text-secondary">({{ activeTab?.sqlQueries?.length }})</span>
+                  <span
+                    v-if="(activeTab?.sqlQueries?.length ?? 0) > 0"
+                    class="text-[10px] theme-text-secondary"
+                    >({{ activeTab?.sqlQueries?.length }})</span
+                  >
                 </span>
               </label>
 
@@ -591,7 +613,11 @@ defineExpose({
               <label class="flex items-center gap-1.5 cursor-pointer group">
                 <div
                   class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="httpStore.isEnabled ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
+                  :class="
+                    httpStore.isEnabled
+                      ? 'theme-accent-bg'
+                      : 'theme-bg-tertiary group-hover:theme-bg-hover'
+                  "
                   @click="handleToggleHttp"
                 >
                   <div
@@ -599,9 +625,14 @@ defineExpose({
                     :class="httpStore.isEnabled ? 'translate-x-3.5' : 'translate-x-0.5'"
                   ></div>
                 </div>
-                <span class="text-xs font-medium" :class="httpStore.isEnabled ? 'theme-accent' : 'theme-text-muted'">
+                <span
+                  class="text-xs font-medium"
+                  :class="httpStore.isEnabled ? 'theme-accent' : 'theme-text-muted'"
+                >
                   HTTP
-                  <span v-if="httpStore.requestCount > 0" class="text-[10px] theme-text-secondary">({{ httpStore.requestCount }})</span>
+                  <span v-if="httpStore.requestCount > 0" class="text-[10px] theme-text-secondary"
+                    >({{ httpStore.requestCount }})</span
+                  >
                 </span>
               </label>
 
@@ -611,7 +642,11 @@ defineExpose({
               <label class="flex items-center gap-1.5 cursor-pointer group">
                 <div
                   class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="debuggerStore.isListening ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
+                  :class="
+                    debuggerStore.isListening
+                      ? 'theme-accent-bg'
+                      : 'theme-bg-tertiary group-hover:theme-bg-hover'
+                  "
                   @click="handleToggleDebugger"
                 >
                   <div
@@ -619,9 +654,14 @@ defineExpose({
                     :class="debuggerStore.isListening ? 'translate-x-3.5' : 'translate-x-0.5'"
                   ></div>
                 </div>
-                <span class="text-xs font-medium" :class="debuggerStore.isListening ? 'theme-accent' : 'theme-text-muted'">
+                <span
+                  class="text-xs font-medium"
+                  :class="debuggerStore.isListening ? 'theme-accent' : 'theme-text-muted'"
+                >
                   Debugger
-                  <span v-if="debuggerStore.eventCount > 0" class="text-[10px] theme-text-secondary">({{ debuggerStore.eventCount }})</span>
+                  <span v-if="debuggerStore.eventCount > 0" class="text-[10px] theme-text-secondary"
+                    >({{ debuggerStore.eventCount }})</span
+                  >
                 </span>
               </label>
 
@@ -629,7 +669,11 @@ defineExpose({
               <label class="flex items-center gap-1.5 cursor-pointer group">
                 <div
                   class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="pailStore.isEnabled ? 'theme-accent-bg' : 'theme-bg-tertiary group-hover:theme-bg-hover'"
+                  :class="
+                    pailStore.isEnabled
+                      ? 'theme-accent-bg'
+                      : 'theme-bg-tertiary group-hover:theme-bg-hover'
+                  "
                   @click="handleTogglePail"
                 >
                   <div
@@ -637,9 +681,14 @@ defineExpose({
                     :class="pailStore.isEnabled ? 'translate-x-3.5' : 'translate-x-0.5'"
                   ></div>
                 </div>
-                <span class="text-xs font-medium" :class="pailStore.isEnabled ? 'theme-accent' : 'theme-text-muted'">
+                <span
+                  class="text-xs font-medium"
+                  :class="pailStore.isEnabled ? 'theme-accent' : 'theme-text-muted'"
+                >
                   Logs
-                  <span v-if="pailStore.logCount > 0" class="text-[10px] theme-text-secondary">({{ pailStore.logCount }})</span>
+                  <span v-if="pailStore.logCount > 0" class="text-[10px] theme-text-secondary"
+                    >({{ pailStore.logCount }})</span
+                  >
                 </span>
               </label>
             </div>
@@ -648,9 +697,11 @@ defineExpose({
             <template v-if="isFileEditMode">
               <button
                 class="text-xs px-2 py-1 rounded transition-colors"
-                :class="activeOpenFile?.isDirty
-                  ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
-                  : 'theme-text-muted'"
+                :class="
+                  activeOpenFile?.isDirty
+                    ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
+                    : 'theme-text-muted'
+                "
                 :disabled="!activeOpenFile?.isDirty"
                 @click="handleFileSave"
                 title="Save file (Cmd+S)"
@@ -661,9 +712,11 @@ defineExpose({
             <button
               v-else
               class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
-              :class="historyStore.isModalOpen
-                ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
-                : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'"
+              :class="
+                historyStore.isModalOpen
+                  ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
+                  : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+              "
               @click="historyStore.toggleModal"
               title="View run history"
             >
@@ -710,10 +763,7 @@ defineExpose({
 
       <!-- AI Assistant Panel (between code and output) -->
       <template v-if="showAIAssistant">
-        <div
-          class="h-full overflow-hidden flex-shrink-0"
-          :style="{ width: `${aiPanelWidth}%` }"
-        >
+        <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${aiPanelWidth}%` }">
           <AIAssistantPanel :show="showAIAssistant" @close="showAIAssistant = false" />
         </div>
 
@@ -727,9 +777,7 @@ defineExpose({
       </template>
 
       <!-- Output Pane -->
-      <div
-        class="h-full overflow-hidden flex-1 min-w-0"
-      >
+      <div class="h-full overflow-hidden flex-1 min-w-0">
         <OutputPanel
           :output="activeTab?.output || ''"
           :output-format="activeTab?.outputFormat || 'plain'"
@@ -737,11 +785,7 @@ defineExpose({
       </div>
 
       <!-- Data Panel (SQL + HTTP) -->
-      <Transition
-        name="slide"
-        @before-enter="onBeforeEnterData"
-        @after-enter="onAfterEnterData"
-      >
+      <Transition name="slide" @before-enter="onBeforeEnterData" @after-enter="onAfterEnterData">
         <template v-if="showData">
           <!-- Data Panel Resize Handle -->
           <div
@@ -752,20 +796,13 @@ defineExpose({
           </div>
         </template>
       </Transition>
-      <Transition
-        name="slide"
-        @before-enter="onBeforeEnterData"
-        @after-enter="onAfterEnterData"
-      >
+      <Transition name="slide" @before-enter="onBeforeEnterData" @after-enter="onAfterEnterData">
         <div
           v-if="showData"
           class="h-full overflow-hidden flex-shrink-0"
           :style="{ width: `${dataPanelWidth}%` }"
         >
-          <DataPanel
-            :queries="activeTab?.sqlQueries || []"
-            @close="handleCloseDataPanel"
-          />
+          <DataPanel :queries="activeTab?.sqlQueries || []" @close="handleCloseDataPanel" />
         </div>
       </Transition>
 
@@ -798,8 +835,7 @@ defineExpose({
           <EventsPanel @close="handleCloseEventsPanel" />
         </div>
       </Transition>
-
-      </div>
+    </div>
 
     <!-- Empty State -->
     <div v-else class="flex-1 flex items-center justify-center theme-text-muted">
@@ -827,12 +863,16 @@ defineExpose({
 
 <style scoped>
 .slide-enter-active {
-  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform, opacity;
 }
 
 .slide-leave-active {
-  transition: transform 0.2s ease-out, opacity 0.2s ease-out;
+  transition:
+    transform 0.2s ease-out,
+    opacity 0.2s ease-out;
 }
 
 .slide-enter-from {

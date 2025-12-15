@@ -51,7 +51,10 @@ export class EditorStateService {
     return history[projectId] || []
   }
 
-  addRunHistoryEntry(projectId: string, entry: Omit<RunHistoryEntry, 'id' | 'timestamp'>): RunHistoryEntry {
+  addRunHistoryEntry(
+    projectId: string,
+    entry: Omit<RunHistoryEntry, 'id' | 'timestamp'>
+  ): RunHistoryEntry {
     const history = this.store.get('runHistory', {})
     const projectHistory = history[projectId] || []
 

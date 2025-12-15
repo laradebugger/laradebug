@@ -36,7 +36,7 @@ export function useTinker(getProjectPath: () => string) {
   }
 
   async function execute(tabId: string): Promise<void> {
-    const tab = tabStore.tabs.find(t => t.id === tabId)
+    const tab = tabStore.tabs.find((t) => t.id === tabId)
     if (!tab || !tab.code.trim()) {
       return
     }
@@ -133,7 +133,7 @@ export function useTinker(getProjectPath: () => string) {
   }
 
   async function stopSession(tabId: string): Promise<void> {
-    const tab = tabStore.tabs.find(t => t.id === tabId)
+    const tab = tabStore.tabs.find((t) => t.id === tabId)
     if (tab?.sessionId) {
       await window.electronAPI.stopSession(tab.sessionId)
       tabStore.setTabSession(tabId, null)
@@ -148,14 +148,14 @@ export function useTinker(getProjectPath: () => string) {
   // Set up output listeners
   const cleanupOutputListener = window.electronAPI.onTinkerOutput((sessionId, output) => {
     // Find tab with this session
-    const tab = tabStore.tabs.find(t => t.sessionId === sessionId)
+    const tab = tabStore.tabs.find((t) => t.sessionId === sessionId)
     if (tab) {
       // Real-time output streaming (optional - could just use final result)
     }
   })
 
   const cleanupErrorListener = window.electronAPI.onTinkerError((sessionId, errorMsg) => {
-    const tab = tabStore.tabs.find(t => t.sessionId === sessionId)
+    const tab = tabStore.tabs.find((t) => t.sessionId === sessionId)
     if (tab) {
       tabStore.appendTabOutput(tab.id, `\nError: ${errorMsg}`)
     }

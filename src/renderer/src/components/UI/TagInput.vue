@@ -20,10 +20,7 @@ const filteredSuggestions = computed(() => {
   if (!props.suggestions || !inputValue.value.trim()) return []
   const search = inputValue.value.toLowerCase().trim()
   return props.suggestions
-    .filter(tag =>
-      tag.toLowerCase().includes(search) &&
-      !props.modelValue.includes(tag)
-    )
+    .filter((tag) => tag.toLowerCase().includes(search) && !props.modelValue.includes(tag))
     .slice(0, 5)
 })
 
@@ -37,7 +34,10 @@ function addTag(tag: string) {
 }
 
 function removeTag(tag: string) {
-  emit('update:modelValue', props.modelValue.filter(t => t !== tag))
+  emit(
+    'update:modelValue',
+    props.modelValue.filter((t) => t !== tag)
+  )
 }
 
 function handleKeydown(e: KeyboardEvent) {

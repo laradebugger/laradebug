@@ -152,31 +152,40 @@ ipcMain.handle('dialog:selectDirectory', async () => {
   return result.filePaths[0]
 })
 
-ipcMain.handle('dialog:saveFile', async (_event, options: {
-  title: string
-  defaultPath: string
-  filters: { name: string; extensions: string[] }[]
-  content: string
-}) => {
-  const { writeFile } = await import('fs/promises')
+ipcMain.handle(
+  'dialog:saveFile',
+  async (
+    _event,
+    options: {
+      title: string
+      defaultPath: string
+      filters: { name: string; extensions: string[] }[]
+      content: string
+    }
+  ) => {
+    const { writeFile } = await import('fs/promises')
 
-  const result = await dialog.showSaveDialog({
-    title: options.title,
-    defaultPath: options.defaultPath,
-    filters: options.filters
-  })
+    const result = await dialog.showSaveDialog({
+      title: options.title,
+      defaultPath: options.defaultPath,
+      filters: options.filters
+    })
 
-  if (result.canceled || !result.filePath) {
-    return { success: false }
+    if (result.canceled || !result.filePath) {
+      return { success: false }
+    }
+
+    try {
+      await writeFile(result.filePath, options.content, 'utf-8')
+      return { success: true, filePath: result.filePath }
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to save file'
+      }
+    }
   }
-
-  try {
-    await writeFile(result.filePath, options.content, 'utf-8')
-    return { success: true, filePath: result.filePath }
-  } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to save file' }
-  }
-})
+)
 
 // Project Management
 ipcMain.handle('project:validate', async (_event, path: string) => {
@@ -228,7 +237,12 @@ ipcMain.handle('tinker:start', async (_event, projectPath: string) => {
 
 ipcMain.handle(
   'tinker:execute',
-  async (_event, sessionId: string, code: string, options?: { interceptHttp?: boolean; interceptSql?: boolean }) => {
+  async (
+    _event,
+    sessionId: string,
+    code: string,
+    options?: { interceptHttp?: boolean; interceptSql?: boolean }
+  ) => {
     return await tinkerService.execute(sessionId, code, options)
   }
 )
@@ -258,9 +272,12 @@ ipcMain.handle('autocomplete:eloquent', async (_event, projectPath: string) => {
   return await autocompleteService.getEloquentMethods(projectPath)
 })
 
-ipcMain.handle('autocomplete:modelProperties', async (_event, modelClass: string, projectPath: string) => {
-  return await autocompleteService.getModelProperties(modelClass, projectPath)
-})
+ipcMain.handle(
+  'autocomplete:modelProperties',
+  async (_event, modelClass: string, projectPath: string) => {
+    return await autocompleteService.getModelProperties(modelClass, projectPath)
+  }
+)
 
 // Snippets
 ipcMain.handle('snippets:getAll', () => {
@@ -374,9 +391,16 @@ ipcMain.handle('editor:getHistory', (_event, projectId: string) => {
   return editorStateService.getRunHistory(projectId)
 })
 
-ipcMain.handle('editor:addHistory', (_event, projectId: string, entry: { code: string; output: string; outputFormat: string; executionTime?: number }) => {
-  return editorStateService.addRunHistoryEntry(projectId, entry)
-})
+ipcMain.handle(
+  'editor:addHistory',
+  (
+    _event,
+    projectId: string,
+    entry: { code: string; output: string; outputFormat: string; executionTime?: number }
+  ) => {
+    return editorStateService.addRunHistoryEntry(projectId, entry)
+  }
+)
 
 ipcMain.handle('editor:clearHistory', (_event, projectId: string) => {
   editorStateService.clearRunHistory(projectId)
@@ -391,9 +415,12 @@ ipcMain.handle('settings:get', (_event, key: keyof AppSettings) => {
   return settingsService.get(key)
 })
 
-ipcMain.handle('settings:set', (_event, key: keyof AppSettings, value: AppSettings[keyof AppSettings]) => {
-  settingsService.set(key, value)
-})
+ipcMain.handle(
+  'settings:set',
+  (_event, key: keyof AppSettings, value: AppSettings[keyof AppSettings]) => {
+    settingsService.set(key, value)
+  }
+)
 
 ipcMain.handle('settings:update', (_event, updates: Partial<AppSettings>) => {
   settingsService.update(updates)

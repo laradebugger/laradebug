@@ -15,9 +15,7 @@ const inputMessage = ref('')
 const isProcessing = ref(true) // Demo state
 
 // Demo data for the mockup
-const attachedFiles = ref([
-  { name: 'User.php', path: '/app/Models/User.php' }
-])
+const attachedFiles = ref([{ name: 'User.php', path: '/app/Models/User.php' }])
 
 const messages = ref([
   {
@@ -63,8 +61,12 @@ function handleKeydown(e: KeyboardEvent) {
 <template>
   <div v-if="show" class="h-full flex flex-col theme-bg-secondary border-l theme-border">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 border-b theme-border theme-bg-primary">
-      <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">AI Assistant</span>
+    <div
+      class="flex items-center justify-between px-3 py-1.5 border-b theme-border theme-bg-primary"
+    >
+      <span class="text-xs font-medium theme-text-muted uppercase tracking-wider"
+        >AI Assistant</span
+      >
       <button
         class="p-1 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
         @click="emit('close')"
@@ -120,10 +122,7 @@ function handleKeydown(e: KeyboardEvent) {
           class="rounded-lg border theme-border overflow-hidden"
         >
           <!-- Completed tool call -->
-          <div
-            v-if="tool.completed"
-            class="flex items-center gap-2 px-3 py-2 theme-bg-primary"
-          >
+          <div v-if="tool.completed" class="flex items-center gap-2 px-3 py-2 theme-bg-primary">
             <Search class="w-3.5 h-3.5 theme-text-muted" />
             <span class="text-xs theme-text-muted">{{ tool.label }}</span>
             <span class="text-xs theme-text-secondary">{{ tool.description }}</span>
@@ -135,12 +134,18 @@ function handleKeydown(e: KeyboardEvent) {
               <ChevronRight class="w-3.5 h-3.5 theme-text-muted" />
               <span class="text-xs theme-text-primary">{{ tool.label }}</span>
             </div>
-            <div class="flex items-center justify-end gap-2 px-3 py-2 border-t theme-border theme-bg-secondary">
-              <button class="flex items-center gap-1 px-2 py-1 text-xs theme-text-muted hover:theme-text-primary transition-colors">
+            <div
+              class="flex items-center justify-end gap-2 px-3 py-2 border-t theme-border theme-bg-secondary"
+            >
+              <button
+                class="flex items-center gap-1 px-2 py-1 text-xs theme-text-muted hover:theme-text-primary transition-colors"
+              >
                 Cancel
                 <kbd class="px-1 py-0.5 rounded theme-bg-tertiary text-[10px]">⇧⎋</kbd>
               </button>
-              <button class="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition-colors">
+              <button
+                class="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition-colors"
+              >
                 <Play class="w-3 h-3" />
                 Run tool
                 <kbd class="px-1 py-0.5 rounded bg-emerald-700 text-[10px]">⇧⏎</kbd>

@@ -17,7 +17,8 @@ interface IconResult {
 }
 
 // Pre-process regex associations sorted by priority (highest first)
-const regexAssociations: Array<{ regex: RegExp; icon: string; color: string; priority: number }> = []
+const regexAssociations: Array<{ regex: RegExp; icon: string; color: string; priority: number }> =
+  []
 
 // Build regex associations from the JSON
 const associations = iconAssociations.associations.associations
@@ -117,7 +118,7 @@ const extensionMap: Record<string, { icon: string; color: string }> = {
   log: { icon: 'log', color: '#9E9E9E' },
 
   // Text
-  txt: { icon: 'text', color: '#9E9E9E' },
+  txt: { icon: 'text', color: '#9E9E9E' }
 }
 
 // Special filename mappings
@@ -134,12 +135,12 @@ const filenameMap: Record<string, { icon: string; color: string }> = {
   '.env.testing': { icon: 'envs', color: '#EDB321' },
   '.gitignore': { icon: 'git', color: '#F05032' },
   '.gitattributes': { icon: 'git', color: '#F05032' },
-  'dockerfile': { icon: 'docker', color: '#2496ED' },
+  dockerfile: { icon: 'docker', color: '#2496ED' },
   'docker-compose.yml': { icon: 'docker', color: '#2496ED' },
   'docker-compose.yaml': { icon: 'docker', color: '#2496ED' },
   'readme.md': { icon: 'readme', color: '#083FA1' },
-  'readme': { icon: 'readme', color: '#083FA1' },
-  'license': { icon: 'license', color: '#4CAF50' },
+  readme: { icon: 'readme', color: '#083FA1' },
+  license: { icon: 'license', color: '#4CAF50' },
   'license.md': { icon: 'license', color: '#4CAF50' },
   'license.txt': { icon: 'license', color: '#4CAF50' },
   'tsconfig.json': { icon: 'tsconfig', color: '#3178C6' },
@@ -152,7 +153,7 @@ const filenameMap: Record<string, { icon: string; color: string }> = {
   '.eslintrc.js': { icon: 'eslint', color: '#4B32C3' },
   '.eslintrc.json': { icon: 'eslint', color: '#4B32C3' },
   '.prettierrc': { icon: 'prettier', color: '#F7B93E' },
-  'artisan': { icon: 'artisan', color: '#FF2D20' },
+  artisan: { icon: 'artisan', color: '#FF2D20' }
 }
 
 const defaultIcon: IconResult = { icon: 'file', color: '#9E9E9E' }
@@ -199,108 +200,108 @@ export function getFileIconColor(filename: string): string {
 // Folder icon mappings (using actual icon names from assets/icons/folders)
 const folderIconMap: Record<string, string> = {
   // Common folders
-  'src': 'src',
-  'source': 'src',
-  'app': 'app',
-  'lib': 'lib',
-  'libs': 'lib',
-  'vendor': 'composer',
-  'node_modules': 'node',
+  src: 'src',
+  source: 'src',
+  app: 'app',
+  lib: 'lib',
+  libs: 'lib',
+  vendor: 'composer',
+  node_modules: 'node',
 
   // Config
-  'config': 'config',
-  'conf': 'config',
-  'configuration': 'config',
+  config: 'config',
+  conf: 'config',
+  configuration: 'config',
 
   // Assets
-  'assets': 'images',
-  'images': 'images',
-  'img': 'images',
-  'icons': 'icons',
-  'fonts': 'fonts',
-  'css': 'styles',
-  'styles': 'styles',
-  'sass': 'sass',
-  'scss': 'sass',
-  'less': 'less',
+  assets: 'images',
+  images: 'images',
+  img: 'images',
+  icons: 'icons',
+  fonts: 'fonts',
+  css: 'styles',
+  styles: 'styles',
+  sass: 'sass',
+  scss: 'sass',
+  less: 'less',
 
   // JavaScript/TypeScript
-  'js': 'js',
-  'javascript': 'js',
-  'ts': 'ts',
-  'typescript': 'ts',
+  js: 'js',
+  javascript: 'js',
+  ts: 'ts',
+  typescript: 'ts',
 
   // Components
-  'components': 'components',
-  'component': 'components',
-  'views': 'views',
-  'pages': 'views',
-  'layouts': 'layouts',
-  'layout': 'layouts',
+  components: 'components',
+  component: 'components',
+  views: 'views',
+  pages: 'views',
+  layouts: 'layouts',
+  layout: 'layouts',
 
   // Backend
-  'controllers': 'controllers',
-  'controller': 'controllers',
-  'models': 'models',
-  'model': 'models',
-  'middleware': 'middleware',
-  'services': 'server',
-  'service': 'server',
-  'providers': 'providers',
+  controllers: 'controllers',
+  controller: 'controllers',
+  models: 'models',
+  model: 'models',
+  middleware: 'middleware',
+  services: 'server',
+  service: 'server',
+  providers: 'providers',
 
   // Database
-  'database': 'db',
-  'db': 'db',
-  'migrations': 'db',
-  'seeders': 'seed',
-  'seeds': 'seed',
+  database: 'db',
+  db: 'db',
+  migrations: 'db',
+  seeders: 'seed',
+  seeds: 'seed',
 
   // Tests
-  'tests': 'tests',
-  'test': 'tests',
-  '__tests__': 'tests',
-  'spec': 'tests',
-  'specs': 'tests',
+  tests: 'tests',
+  test: 'tests',
+  __tests__: 'tests',
+  spec: 'tests',
+  specs: 'tests',
 
   // Docs
-  'docs': 'docs',
-  'doc': 'docs',
-  'documentation': 'docs',
+  docs: 'docs',
+  doc: 'docs',
+  documentation: 'docs',
 
   // Build
-  'build': 'dist',
-  'dist': 'dist',
-  'out': 'dist',
-  'output': 'dist',
+  build: 'dist',
+  dist: 'dist',
+  out: 'dist',
+  output: 'dist',
 
   // Resources
-  'resources': 'resource',
-  'resource': 'resource',
-  'lang': 'i18n',
-  'locales': 'i18n',
-  'i18n': 'i18n',
+  resources: 'resource',
+  resource: 'resource',
+  lang: 'i18n',
+  locales: 'i18n',
+  i18n: 'i18n',
 
   // Laravel specific
-  'routes': 'routes',
-  'storage': 'storage',
-  'exceptions': 'error',
-  'events': 'events',
-  'jobs': 'job',
-  'mail': 'mailers',
-  'notifications': 'notification',
-  'rules': 'rules',
-  'casts': 'class',
-  'queue': 'queue',
+  routes: 'routes',
+  storage: 'storage',
+  exceptions: 'error',
+  events: 'events',
+  jobs: 'job',
+  mail: 'mailers',
+  notifications: 'notification',
+  rules: 'rules',
+  casts: 'class',
+  queue: 'queue',
 
   // Vue/React
-  'composables': 'hook',
-  'hooks': 'hook',
-  'stores': 'pinia',
-  'store': 'pinia',
-  'plugins': 'plugin',
-  'plugin': 'plugin',
-  'helpers': 'helper',
-  'helper': 'helper',
+  composables: 'hook',
+  hooks: 'hook',
+  stores: 'pinia',
+  store: 'pinia',
+  plugins: 'plugin',
+  plugin: 'plugin',
+  helpers: 'helper',
+  helper: 'helper',
 
   // Git
   '.git': 'git',
@@ -312,54 +313,54 @@ const folderIconMap: Record<string, string> = {
   '.idea': 'idea',
 
   // Other
-  'api': 'api',
-  'scripts': 'scripts',
-  'tmp': 'temp',
-  'temp': 'temp',
-  'cache': 'temp',
-  'logs': 'logs',
-  'log': 'logs',
+  api: 'api',
+  scripts: 'scripts',
+  tmp: 'temp',
+  temp: 'temp',
+  cache: 'temp',
+  logs: 'logs',
+  log: 'logs',
 
   // Frameworks
-  'vue': 'vue',
-  'react': 'react',
-  'angular': 'angular',
-  'svelte': 'svelte',
-  'next': 'next',
-  'nuxt': 'nuxt',
+  vue: 'vue',
+  react: 'react',
+  angular: 'angular',
+  svelte: 'svelte',
+  next: 'next',
+  nuxt: 'nuxt',
 
   // Tools
-  'docker': 'docker',
+  docker: 'docker',
   '.docker': 'docker',
-  'kubernetes': 'kubernetes',
-  'k8s': 'kubernetes',
-  'terraform': 'terraform',
-  'ansible': 'ansible',
-  'ci': 'ci',
+  kubernetes: 'kubernetes',
+  k8s: 'kubernetes',
+  terraform: 'terraform',
+  ansible: 'ansible',
+  ci: 'ci',
   '.circleci': 'circleci',
 
   // Other common
-  'shared': 'shared',
-  'common': 'shared',
-  'core': 'core',
-  'server': 'server',
-  'client': 'client',
-  'admin': 'admin',
-  'public': 'global',
-  'private': 'private',
-  'internal': 'internal',
-  'examples': 'examples',
-  'demo': 'examples',
-  'ui': 'ui',
-  'screens': 'screens',
-  'navigation': 'navigation',
-  'redux': 'redux',
-  'graphql': 'graphql',
-  'queries': 'queries',
-  'mutations': 'graphql',
-  'resolvers': 'resolver',
-  'prisma': 'prisma',
-  'drizzle': 'drizzle',
+  shared: 'shared',
+  common: 'shared',
+  core: 'core',
+  server: 'server',
+  client: 'client',
+  admin: 'admin',
+  public: 'global',
+  private: 'private',
+  internal: 'internal',
+  examples: 'examples',
+  demo: 'examples',
+  ui: 'ui',
+  screens: 'screens',
+  navigation: 'navigation',
+  redux: 'redux',
+  graphql: 'graphql',
+  queries: 'queries',
+  mutations: 'graphql',
+  resolvers: 'resolver',
+  prisma: 'prisma',
+  drizzle: 'drizzle'
 }
 
 const defaultFolderIcon = 'folder'

@@ -70,7 +70,6 @@ const showFileSearch = ref(false)
 const isFullscreen = ref(false)
 let cleanupFullscreenListener: (() => void) | null = null
 
-
 // Keyboard shortcut handler for Cmd+F
 function handleKeydown(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
@@ -120,7 +119,10 @@ onUnmounted(() => {
 <template>
   <div class="flex flex-col h-screen overflow-hidden theme-bg-primary">
     <!-- Title bar drag region -->
-    <div class="h-9 theme-bg-primary border-b theme-border flex items-center justify-between pr-3 drag-region" :class="isFullscreen ? 'pl-3' : 'pl-20'">
+    <div
+      class="h-9 theme-bg-primary border-b theme-border flex items-center justify-between pr-3 drag-region"
+      :class="isFullscreen ? 'pl-3' : 'pl-20'"
+    >
       <div class="flex items-center gap-1 text-[13px] no-drag">
         <span class="font-semibold theme-text-primary">Laradebug</span>
         <span v-if="projectStore.activeProject" class="theme-text-muted">
@@ -146,9 +148,11 @@ onUnmounted(() => {
           <div v-if="!sidebarCollapsed" class="flex flex-1">
             <button
               class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium cursor-pointer transition-all duration-150 relative"
-              :class="activeTab === 'projects'
-                ? 'theme-accent theme-bg-primary'
-                : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
+              :class="
+                activeTab === 'projects'
+                  ? 'theme-accent theme-bg-primary'
+                  : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
+              "
               @click="activeTab = 'projects'"
             >
               <FolderCode class="w-3.5 h-3.5" />
@@ -160,9 +164,11 @@ onUnmounted(() => {
             </button>
             <button
               class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium cursor-pointer transition-all duration-150 relative"
-              :class="activeTab === 'snippets'
-                ? 'theme-accent theme-bg-primary'
-                : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
+              :class="
+                activeTab === 'snippets'
+                  ? 'theme-accent theme-bg-primary'
+                  : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
+              "
               @click="activeTab = 'snippets'"
             >
               <CodeXml class="w-3.5 h-3.5" />
@@ -197,17 +203,23 @@ onUnmounted(() => {
         <div v-if="!hasActiveProject" class="flex-1 flex items-center justify-center p-10">
           <div class="text-center max-w-md">
             <h1 class="text-2xl font-semibold mb-3 theme-text-primary">Welcome to Laradebug</h1>
-            <p class="theme-text-muted mb-6 leading-relaxed">Select a Laravel project from the sidebar or add a new one to get started.</p>
+            <p class="theme-text-muted mb-6 leading-relaxed">
+              Select a Laravel project from the sidebar or add a new one to get started.
+            </p>
             <button class="btn btn-primary" @click="projectStore.selectProject()">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M14 7H9V2H7v5H2v2h5v5h2V9h5z"/>
+                <path d="M14 7H9V2H7v5H2v2h5v5h2V9h5z" />
               </svg>
               Add Laravel Project
             </button>
           </div>
         </div>
 
-        <EditorContainer v-else ref="editorContainerRef" @open-file-search="showFileSearch = true" />
+        <EditorContainer
+          v-else
+          ref="editorContainerRef"
+          @open-file-search="showFileSearch = true"
+        />
       </main>
     </div>
 

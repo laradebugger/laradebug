@@ -11,7 +11,9 @@ export class DebuggerService extends EventEmitter {
   private isListening = false
   private readonly DEFAULT_PORT = 23517
 
-  async startServer(port: number = this.DEFAULT_PORT): Promise<{ success: boolean; error?: string }> {
+  async startServer(
+    port: number = this.DEFAULT_PORT
+  ): Promise<{ success: boolean; error?: string }> {
     if (this.isListening) {
       return { success: true }
     }
@@ -183,7 +185,7 @@ export class DebuggerService extends EventEmitter {
       if (value.length === 1) {
         return this.parseVarDumperHtml(value[0])
       }
-      return value.map(v => this.parseVarDumperHtml(v))
+      return value.map((v) => this.parseVarDumperHtml(v))
     }
 
     if (typeof value !== 'string') {

@@ -93,6 +93,6 @@ export function useTheme() {
     getMonacoTheme,
     getMonacoThemeName,
     getThemeColors,
-    currentTheme: () => settingsStore.theme,
+    currentTheme: () => settingsStore.theme
   }
 }

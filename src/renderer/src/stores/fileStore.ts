@@ -14,11 +14,11 @@ export const useFileStore = defineStore('file', () => {
 
   // Computed
   const activeFile = computed(() => {
-    return openFiles.value.find(f => f.id === activeFileId.value) || null
+    return openFiles.value.find((f) => f.id === activeFileId.value) || null
   })
 
   const hasUnsavedChanges = computed(() => {
-    return openFiles.value.some(f => f.isDirty)
+    return openFiles.value.some((f) => f.isDirty)
   })
 
   // Helper to generate a file ID from path
@@ -27,7 +27,7 @@ export const useFileStore = defineStore('file', () => {
     let hash = 0
     for (let i = 0; i < filePath.length; i++) {
       const char = filePath.charCodeAt(i)
-      hash = ((hash << 5) - hash) + char
+      hash = (hash << 5) - hash + char
       hash = hash & hash // Convert to 32bit integer
     }
     return `file-${Math.abs(hash)}`
@@ -99,7 +99,7 @@ export const useFileStore = defineStore('file', () => {
   // Open a file
   async function openFile(filePath: string): Promise<void> {
     // Check if file is already open
-    const existingFile = openFiles.value.find(f => f.path === filePath)
+    const existingFile = openFiles.value.find((f) => f.path === filePath)
     if (existingFile) {
       activeFileId.value = existingFile.id
       return
@@ -128,7 +128,7 @@ export const useFileStore = defineStore('file', () => {
 
   // Close a file
   function closeFile(fileId: string): void {
-    const index = openFiles.value.findIndex(f => f.id === fileId)
+    const index = openFiles.value.findIndex((f) => f.id === fileId)
     if (index === -1) return
 
     openFiles.value.splice(index, 1)
@@ -163,7 +163,7 @@ export const useFileStore = defineStore('file', () => {
 
   // Update file content (marks as dirty if changed)
   function updateFileContent(fileId: string, content: string): void {
-    const file = openFiles.value.find(f => f.id === fileId)
+    const file = openFiles.value.find((f) => f.id === fileId)
     if (!file) return
 
     file.content = content
@@ -172,7 +172,7 @@ export const useFileStore = defineStore('file', () => {
 
   // Save a file
   async function saveFile(fileId: string): Promise<boolean> {
-    const file = openFiles.value.find(f => f.id === fileId)
+    const file = openFiles.value.find((f) => f.id === fileId)
     if (!file) return false
 
     try {
@@ -200,7 +200,7 @@ export const useFileStore = defineStore('file', () => {
 
   // Mark a file as saved (after external save)
   function markAsSaved(fileId: string): void {
-    const file = openFiles.value.find(f => f.id === fileId)
+    const file = openFiles.value.find((f) => f.id === fileId)
     if (file) {
       file.originalContent = file.content
       file.isDirty = false

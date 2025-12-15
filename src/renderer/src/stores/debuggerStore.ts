@@ -17,10 +17,10 @@ export interface DebuggerEvent {
 export const useDebuggerStore = defineStore('debugger', () => {
   const events = ref<DebuggerEvent[]>([])
   const isListening = ref(false) // Will be set based on installation status
-  const showPanel = ref(true)    // Open by default, user can close
+  const showPanel = ref(true) // Open by default, user can close
   const isInstalled = ref(false) // Whether debugger packages are installed
   const showInstallModal = ref(false)
-  const clearOnRun = ref(true)   // Clear events before each execution
+  const clearOnRun = ref(true) // Clear events before each execution
 
   const eventCount = computed(() => events.value.length)
 

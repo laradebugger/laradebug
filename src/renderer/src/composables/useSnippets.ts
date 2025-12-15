@@ -43,11 +43,14 @@ export function useSnippets() {
     }
   }
 
-  async function updateSnippet(id: number, updates: Partial<Omit<Snippet, 'id' | 'createdAt'>>): Promise<Snippet | null> {
+  async function updateSnippet(
+    id: number,
+    updates: Partial<Omit<Snippet, 'id' | 'createdAt'>>
+  ): Promise<Snippet | null> {
     try {
       const updated = await window.electronAPI.updateSnippet(id, updates)
       if (updated) {
-        const index = snippets.value.findIndex(s => s.id === id)
+        const index = snippets.value.findIndex((s) => s.id === id)
         if (index !== -1) {
           snippets.value[index] = updated
         }
@@ -65,7 +68,7 @@ export function useSnippets() {
   async function deleteSnippet(id: number): Promise<boolean> {
     try {
       await window.electronAPI.deleteSnippet(id)
-      snippets.value = snippets.value.filter(s => s.id !== id)
+      snippets.value = snippets.value.filter((s) => s.id !== id)
       // Reload tags in case we removed the last snippet with a tag
       tags.value = await window.electronAPI.getSnippetTags()
       return true
@@ -91,16 +94,17 @@ export function useSnippets() {
     // Filter by search query
     if (searchQuery.value.trim()) {
       const query = searchQuery.value.toLowerCase()
-      result = result.filter(s =>
-        s.title.toLowerCase().includes(query) ||
-        s.code.toLowerCase().includes(query) ||
-        s.tags.some(t => t.toLowerCase().includes(query))
+      result = result.filter(
+        (s) =>
+          s.title.toLowerCase().includes(query) ||
+          s.code.toLowerCase().includes(query) ||
+          s.tags.some((t) => t.toLowerCase().includes(query))
       )
     }
 
     // Filter by selected tag
     if (selectedTag.value) {
-      result = result.filter(s => s.tags.includes(selectedTag.value!))
+      result = result.filter((s) => s.tags.includes(selectedTag.value!))
     }
 
     return result

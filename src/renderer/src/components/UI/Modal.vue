@@ -25,7 +25,9 @@ function handleBackdropClick(e: MouseEvent) {
         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
         @click="handleBackdropClick"
       >
-        <div class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+        <div
+          class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
+        >
           <!-- Header -->
           <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
             <h2 class="text-sm font-semibold theme-text-primary">{{ title }}</h2>

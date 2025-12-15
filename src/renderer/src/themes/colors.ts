@@ -14,7 +14,7 @@ export const zinc = {
   700: '#3f3f46',
   800: '#27272a',
   900: '#18181b',
-  950: '#09090b',
+  950: '#09090b'
 }
 
 // Amber palette (accent color)
@@ -23,23 +23,23 @@ export const amber = {
   400: '#fbbf24',
   500: '#f59e0b',
   600: '#d97706',
-  700: '#b45309',
+  700: '#b45309'
 }
 
 // Status colors
 export const status = {
   success: {
     dark: '#22c55e',
-    light: '#16a34a',
+    light: '#16a34a'
   },
   error: {
     dark: '#ef4444',
-    light: '#dc2626',
+    light: '#dc2626'
   },
   warning: {
     dark: '#f59e0b',
-    light: '#d97706',
-  },
+    light: '#d97706'
+  }
 }
 
 // Syntax highlighting colors - dark mode
@@ -52,7 +52,7 @@ export const syntaxDark = {
   number: '#fbbf24',
   string: '#4ade80',
   operator: '#94a3b8',
-  delimiter: '#71717a',
+  delimiter: '#71717a'
 }
 
 // Syntax highlighting colors - light mode
@@ -65,5 +65,5 @@ export const syntaxLight = {
   number: '#d97706',
   string: '#16a34a',
   operator: '#475569',
-  delimiter: '#71717a',
+  delimiter: '#71717a'
 }

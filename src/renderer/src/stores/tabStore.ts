@@ -24,7 +24,7 @@ export const useTabStore = defineStore('tab', () => {
 
   // Helper function to get a tab by ID
   function getTab(tabId: string): Tab | undefined {
-    return tabs.value.find(t => t.id === tabId)
+    return tabs.value.find((t) => t.id === tabId)
   }
 
   // Helper function to apply an update to a tab if it exists
@@ -34,17 +34,17 @@ export const useTabStore = defineStore('tab', () => {
   }
 
   const activeTab = computed(() => {
-    return tabs.value.find(t => t.id === activeTabId.value) || null
+    return tabs.value.find((t) => t.id === activeTabId.value) || null
   })
 
   const tabsForProject = computed(() => {
-    return (projectId: string) => tabs.value.filter(t => t.projectId === projectId)
+    return (projectId: string) => tabs.value.filter((t) => t.projectId === projectId)
   })
 
   function createTab(projectId: string, name?: string): Tab {
     const tab: Tab = {
       id: crypto.randomUUID(),
-      name: name || `Tab ${tabs.value.filter(t => t.projectId === projectId).length + 1}`,
+      name: name || `Tab ${tabs.value.filter((t) => t.projectId === projectId).length + 1}`,
       projectId,
       code: '',
       output: '',
@@ -52,7 +52,7 @@ export const useTabStore = defineStore('tab', () => {
       sessionId: null,
       isExecuting: false,
       sqlQueries: [],
-      showSqlPanel: true  // Open by default, user can close
+      showSqlPanel: true // Open by default, user can close
     }
 
     tabs.value.push(tab)
@@ -62,7 +62,7 @@ export const useTabStore = defineStore('tab', () => {
   }
 
   function closeTab(tabId: string) {
-    const index = tabs.value.findIndex(t => t.id === tabId)
+    const index = tabs.value.findIndex((t) => t.id === tabId)
     if (index === -1) return
 
     const tab = tabs.value[index]
@@ -76,7 +76,7 @@ export const useTabStore = defineStore('tab', () => {
 
     // Update active tab if needed
     if (activeTabId.value === tabId) {
-      const projectTabs = tabs.value.filter(t => t.projectId === tab.projectId)
+      const projectTabs = tabs.value.filter((t) => t.projectId === tab.projectId)
       activeTabId.value = projectTabs[Math.min(index, projectTabs.length - 1)]?.id || null
     }
   }
@@ -86,11 +86,13 @@ export const useTabStore = defineStore('tab', () => {
   }
 
   function updateTabCode(tabId: string, code: string) {
-    withTab(tabId, tab => { tab.code = code })
+    withTab(tabId, (tab) => {
+      tab.code = code
+    })
   }
 
   function updateTabOutput(tabId: string, output: string, outputFormat?: OutputFormat) {
-    withTab(tabId, tab => {
+    withTab(tabId, (tab) => {
       tab.output = output
       if (outputFormat) {
         tab.outputFormat = outputFormat
@@ -99,35 +101,51 @@ export const useTabStore = defineStore('tab', () => {
   }
 
   function setTabOutputFormat(tabId: string, outputFormat: OutputFormat) {
-    withTab(tabId, tab => { tab.outputFormat = outputFormat })
+    withTab(tabId, (tab) => {
+      tab.outputFormat = outputFormat
+    })
   }
 
   function appendTabOutput(tabId: string, output: string) {
-    withTab(tabId, tab => { tab.output += output })
+    withTab(tabId, (tab) => {
+      tab.output += output
+    })
   }
 
   function setTabSession(tabId: string, sessionId: string | null) {
-    withTab(tabId, tab => { tab.sessionId = sessionId })
+    withTab(tabId, (tab) => {
+      tab.sessionId = sessionId
+    })
   }
 
   function setTabExecuting(tabId: string, isExecuting: boolean) {
-    withTab(tabId, tab => { tab.isExecuting = isExecuting })
+    withTab(tabId, (tab) => {
+      tab.isExecuting = isExecuting
+    })
   }
 
   function renameTab(tabId: string, name: string) {
-    withTab(tabId, tab => { tab.name = name })
+    withTab(tabId, (tab) => {
+      tab.name = name
+    })
   }
 
   function updateTabSqlQueries(tabId: string, queries: SQLQuery[]) {
-    withTab(tabId, tab => { tab.sqlQueries = queries })
+    withTab(tabId, (tab) => {
+      tab.sqlQueries = queries
+    })
   }
 
   function toggleSqlPanel(tabId: string) {
-    withTab(tabId, tab => { tab.showSqlPanel = !tab.showSqlPanel })
+    withTab(tabId, (tab) => {
+      tab.showSqlPanel = !tab.showSqlPanel
+    })
   }
 
   function setSqlPanelVisible(tabId: string, visible: boolean) {
-    withTab(tabId, tab => { tab.showSqlPanel = visible })
+    withTab(tabId, (tab) => {
+      tab.showSqlPanel = visible
+    })
   }
 
   return {

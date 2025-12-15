@@ -27,19 +27,22 @@ const code = ref('')
 const tags = ref<string[]>([])
 
 // Reset form when modal opens
-watch(() => props.show, (show) => {
-  if (show) {
-    if (props.snippet) {
-      title.value = props.snippet.title
-      code.value = props.snippet.code
-      tags.value = [...props.snippet.tags]
-    } else {
-      title.value = ''
-      code.value = ''
-      tags.value = []
+watch(
+  () => props.show,
+  (show) => {
+    if (show) {
+      if (props.snippet) {
+        title.value = props.snippet.title
+        code.value = props.snippet.code
+        tags.value = [...props.snippet.tags]
+      } else {
+        title.value = ''
+        code.value = ''
+        tags.value = []
+      }
     }
   }
-})
+)
 
 const editorOptions = {
   fontSize: 13,
@@ -109,11 +112,7 @@ function handleSave() {
       <!-- Tags -->
       <div>
         <label class="block text-xs font-medium text-zinc-400 mb-1.5">Tags</label>
-        <TagInput
-          v-model="tags"
-          placeholder="Add tags..."
-          :suggestions="existingTags"
-        />
+        <TagInput v-model="tags" placeholder="Add tags..." :suggestions="existingTags" />
         <p class="mt-1.5 text-[10px] text-zinc-500">Press Enter or comma to add a tag</p>
       </div>
     </div>

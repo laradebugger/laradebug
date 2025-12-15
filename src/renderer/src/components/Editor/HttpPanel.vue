@@ -7,11 +7,14 @@ import { useModalStack } from '../../composables/useModalStack'
 const httpStore = useHttpStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
 
-const props = withDefaults(defineProps<{
-  showClose?: boolean
-}>(), {
-  showClose: true
-})
+const props = withDefaults(
+  defineProps<{
+    showClose?: boolean
+  }>(),
+  {
+    showClose: true
+  }
+)
 
 const emit = defineEmits<{
   close: []
@@ -130,28 +133,16 @@ function highlightJson(str: string): string {
   )
 
   // Highlight string values
-  result = result.replace(
-    /:\s*(&quot;[^&]*&quot;)/g,
-    ': <span class="text-emerald-400">$1</span>'
-  )
+  result = result.replace(/:\s*(&quot;[^&]*&quot;)/g, ': <span class="text-emerald-400">$1</span>')
 
   // Highlight numbers
-  result = result.replace(
-    /:\s*(-?\d+(?:\.\d+)?)\b/g,
-    ': <span class="text-orange-400">$1</span>'
-  )
+  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-orange-400">$1</span>')
 
   // Highlight booleans and null
-  result = result.replace(
-    /:\s*(true|false|null)\b/gi,
-    ': <span class="text-red-400">$1</span>'
-  )
+  result = result.replace(/:\s*(true|false|null)\b/gi, ': <span class="text-red-400">$1</span>')
 
   // Highlight brackets
-  result = result.replace(
-    /([\[\]{}])/g,
-    '<span class="text-zinc-500">$1</span>'
-  )
+  result = result.replace(/([\[\]{}])/g, '<span class="text-zinc-500">$1</span>')
 
   return result
 }
@@ -173,16 +164,10 @@ function highlightXml(str: string): string {
   )
 
   // Highlight attribute values
-  result = result.replace(
-    /=(&quot;[^&]*&quot;)/g,
-    '=<span class="text-emerald-400">$1</span>'
-  )
+  result = result.replace(/=(&quot;[^&]*&quot;)/g, '=<span class="text-emerald-400">$1</span>')
 
   // Highlight closing >
-  result = result.replace(
-    /(\/?&gt;)/g,
-    '<span class="text-cyan-400">$1</span>'
-  )
+  result = result.replace(/(\/?&gt;)/g, '<span class="text-cyan-400">$1</span>')
 
   return result
 }
@@ -206,7 +191,11 @@ function formatResponseBody(request: HttpRequest): string {
   }
 
   // XML
-  if (contentType.includes('application/xml') || contentType.includes('text/xml') || contentType.includes('+xml')) {
+  if (
+    contentType.includes('application/xml') ||
+    contentType.includes('text/xml') ||
+    contentType.includes('+xml')
+  ) {
     return highlightXml(body)
   }
 
@@ -238,7 +227,11 @@ function formatRequestBody(request: HttpRequest): string {
   }
 
   // XML
-  if (contentType.includes('application/xml') || contentType.includes('text/xml') || contentType.includes('+xml')) {
+  if (
+    contentType.includes('application/xml') ||
+    contentType.includes('text/xml') ||
+    contentType.includes('+xml')
+  ) {
     return highlightXml(body)
   }
 
@@ -289,7 +282,9 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
 <template>
   <div class="flex flex-col h-full theme-bg-secondary">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border">
+    <div
+      class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border"
+    >
       <div class="flex items-center gap-2">
         <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Requests</span>
         <!-- Search Icon -->
@@ -333,7 +328,10 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
 
     <!-- Content -->
     <div class="flex-1 overflow-auto">
-      <div v-if="requests.length === 0" class="flex items-center justify-center h-full theme-text-muted text-sm">
+      <div
+        v-if="requests.length === 0"
+        class="flex items-center justify-center h-full theme-text-muted text-sm"
+      >
         <span>No HTTP requests captured</span>
       </div>
 
@@ -377,15 +375,14 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
             >
               {{ request.statusCode }}
             </span>
-            <span
-              v-else-if="request.error"
-              class="flex-shrink-0 text-xs font-medium text-red-400"
-            >
+            <span v-else-if="request.error" class="flex-shrink-0 text-xs font-medium text-red-400">
               Error
             </span>
 
             <!-- Duration -->
-            <span class="flex-shrink-0 flex items-center gap-1 text-[11px] theme-text-muted font-mono">
+            <span
+              class="flex-shrink-0 flex items-center gap-1 text-[11px] theme-text-muted font-mono"
+            >
               <Clock class="w-3 h-3" />
               {{ formatDuration(request.duration) }}
             </span>
@@ -405,15 +402,22 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
             <!-- Full URL -->
             <div>
               <div class="text-[10px] theme-text-muted uppercase font-medium mb-1">URL</div>
-              <div class="text-xs theme-text-primary font-mono break-all theme-bg-tertiary/50 px-2 py-1.5 rounded">
+              <div
+                class="text-xs theme-text-primary font-mono break-all theme-bg-tertiary/50 px-2 py-1.5 rounded"
+              >
                 {{ request.url }}
               </div>
             </div>
 
             <!-- Request Headers -->
             <div>
-              <div class="text-[10px] theme-text-muted uppercase font-medium mb-1">Request Headers</div>
-              <pre class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap">{{ formatHeaders(request.requestHeaders) }}</pre>
+              <div class="text-[10px] theme-text-muted uppercase font-medium mb-1">
+                Request Headers
+              </div>
+              <pre
+                class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap"
+                >{{ formatHeaders(request.requestHeaders) }}</pre
+              >
             </div>
 
             <!-- Request Body -->
@@ -423,27 +427,42 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
                 <span
                   v-if="getContentTypeLabel(request.requestHeaders)"
                   class="px-1.5 py-0.5 text-[9px] font-medium rounded theme-bg-tertiary theme-text-secondary"
-                >{{ getContentTypeLabel(request.requestHeaders) }}</span>
+                  >{{ getContentTypeLabel(request.requestHeaders) }}</span
+                >
               </div>
-              <pre class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-48 whitespace-pre-wrap" v-html="formatRequestBody(request)"></pre>
+              <pre
+                class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-48 whitespace-pre-wrap"
+                v-html="formatRequestBody(request)"
+              ></pre>
             </div>
 
             <!-- Response Headers -->
             <div v-if="request.statusCode !== null">
-              <div class="text-[10px] theme-text-muted uppercase font-medium mb-1">Response Headers</div>
-              <pre class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap">{{ formatHeaders(request.responseHeaders) }}</pre>
+              <div class="text-[10px] theme-text-muted uppercase font-medium mb-1">
+                Response Headers
+              </div>
+              <pre
+                class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap"
+                >{{ formatHeaders(request.responseHeaders) }}</pre
+              >
             </div>
 
             <!-- Response Body -->
             <div v-if="request.responseBody">
               <div class="flex items-center gap-2 mb-1">
-                <span class="text-[10px] theme-text-muted uppercase font-medium">Response Body</span>
+                <span class="text-[10px] theme-text-muted uppercase font-medium"
+                  >Response Body</span
+                >
                 <span
                   v-if="getContentTypeLabel(request.responseHeaders)"
                   class="px-1.5 py-0.5 text-[9px] font-medium rounded theme-bg-tertiary theme-text-secondary"
-                >{{ getContentTypeLabel(request.responseHeaders) }}</span>
+                  >{{ getContentTypeLabel(request.responseHeaders) }}</span
+                >
               </div>
-              <pre class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-64 whitespace-pre-wrap" v-html="formatResponseBody(request)"></pre>
+              <pre
+                class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-64 whitespace-pre-wrap"
+                v-html="formatResponseBody(request)"
+              ></pre>
             </div>
 
             <!-- Error -->

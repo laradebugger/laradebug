@@ -6,7 +6,7 @@ import { getFileIconPath } from '../../utils/fileIcons'
 const fileStore = useFileStore()
 
 async function handleCloseFile(fileId: string) {
-  const file = fileStore.openFiles.find(f => f.id === fileId)
+  const file = fileStore.openFiles.find((f) => f.id === fileId)
   if (file?.isDirty) {
     const confirmed = confirm('This file has unsaved changes. Close anyway?')
     if (!confirmed) return
@@ -25,28 +25,16 @@ async function handleCloseFile(fileId: string) {
         @click="fileStore.setActiveFile(file.id)"
       >
         <!-- File Icon -->
-        <img
-          :src="getFileIconPath(file.name)"
-          class="tab-file-icon"
-          alt=""
-        />
+        <img :src="getFileIconPath(file.name)" class="tab-file-icon" alt="" />
 
         <!-- File Name -->
         <span class="tab-name truncate">{{ file.name }}</span>
 
         <!-- Dirty Indicator -->
-        <span
-          v-if="file.isDirty"
-          class="dirty-indicator"
-          title="Unsaved changes"
-        >●</span>
+        <span v-if="file.isDirty" class="dirty-indicator" title="Unsaved changes">●</span>
 
         <!-- Close Button -->
-        <button
-          class="tab-close"
-          @click.stop="handleCloseFile(file.id)"
-          title="Close file"
-        >
+        <button class="tab-close" @click.stop="handleCloseFile(file.id)" title="Close file">
           <X class="w-3 h-3" />
         </button>
       </div>
@@ -113,7 +101,11 @@ async function handleCloseFile(fileId: string) {
 .tab-name {
   flex: 1;
   text-align: left;
-  font-family: 'Geist Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family:
+    'Geist Sans',
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
   font-weight: 600;
 }
 

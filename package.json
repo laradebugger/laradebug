@@ -18,7 +18,9 @@
     "test:main": "vitest run --config vitest.config.ts",
     "test:renderer": "vitest run --config vitest.config.web.ts",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "format": "prettier --write \"src/**/*.{ts,vue,js}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,vue,js}\""
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.1",
@@ -46,6 +48,7 @@
     "electron-vite": "^2.3.0",
     "happy-dom": "^20.0.11",
     "postcss": "^8.5.6",
+    "prettier": "^3.7.4",
     "tailwindcss": "^4.1.17",
     "typescript": "^5.7.2",
     "vite": "^5.4.0",

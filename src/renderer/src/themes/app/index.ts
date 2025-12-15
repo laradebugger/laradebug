@@ -7,7 +7,7 @@ import { lightTheme } from './light'
 
 export const appThemes: Record<ThemeMode, AppThemeColors> = {
   dark: darkTheme,
-  light: lightTheme,
+  light: lightTheme
 }
 
 export { darkTheme, lightTheme }

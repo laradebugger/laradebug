@@ -19,7 +19,7 @@ const isActiveFile = computed(() => {
 })
 
 const indentStyle = computed(() => ({
-  paddingLeft: `${(props.depth * 12) + 8}px`
+  paddingLeft: `${props.depth * 12 + 8}px`
 }))
 
 const nameStyle = computed(() => ({
@@ -55,9 +55,7 @@ function handleClick(event: MouseEvent) {
     <!-- Tree Item -->
     <div
       class="flex items-center gap-1.5 py-1.5 pr-2 cursor-pointer transition-colors duration-100 group"
-      :class="[
-        isActiveFile ? 'theme-accent-bg' : 'hover:theme-bg-active'
-      ]"
+      :class="[isActiveFile ? 'theme-accent-bg' : 'hover:theme-bg-active']"
       :style="[indentStyle, isActiveFile ? { color: 'var(--accent-text)' } : {}]"
       @click="handleClick"
     >
@@ -72,17 +70,10 @@ function handleClick(event: MouseEvent) {
       </div>
 
       <!-- Icon -->
-      <img
-        :src="iconPath"
-        class="file-icon"
-        alt=""
-      />
+      <img :src="iconPath" class="file-icon" alt="" />
 
       <!-- Name -->
-      <span
-        class="text-[12px] truncate flex-1"
-        :style="nameStyle"
-      >
+      <span class="text-[12px] truncate flex-1" :style="nameStyle">
         {{ entry.name }}
       </span>
     </div>

@@ -50,11 +50,7 @@ describe('LoggerService', () => {
     it('should pass additional arguments', () => {
       const loggerInstance = new LoggerService()
       loggerInstance.info('message', { data: 'test' }, 123)
-      expect(consoleSpy.info).toHaveBeenCalledWith(
-        expect.any(String),
-        { data: 'test' },
-        123
-      )
+      expect(consoleSpy.info).toHaveBeenCalledWith(expect.any(String), { data: 'test' }, 123)
     })
   })
 

@@ -34,5 +34,5 @@ export const darkTheme: AppThemeColors = {
   // Scrollbar
   scrollbarTrack: zinc[900],
   scrollbarThumb: zinc[700],
-  scrollbarThumbHover: zinc[600],
+  scrollbarThumbHover: zinc[600]
 }

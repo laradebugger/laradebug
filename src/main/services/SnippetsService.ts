@@ -27,9 +27,9 @@ export class SnippetsService {
   }
 
   getAll(): Snippet[] {
-    return this.store.get('snippets', []).sort((a, b) =>
-      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    )
+    return this.store
+      .get('snippets', [])
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
   }
 
   save(snippet: Omit<Snippet, 'id' | 'createdAt'>): Snippet {
@@ -53,7 +53,7 @@ export class SnippetsService {
 
   update(id: number, updates: Partial<Omit<Snippet, 'id' | 'createdAt'>>): Snippet | null {
     const snippets = this.store.get('snippets', [])
-    const index = snippets.findIndex(s => s.id === id)
+    const index = snippets.findIndex((s) => s.id === id)
 
     if (index === -1) return null
 
@@ -73,12 +73,12 @@ export class SnippetsService {
 
   getById(id: number): Snippet | null {
     const snippets = this.store.get('snippets', [])
-    return snippets.find(s => s.id === id) || null
+    return snippets.find((s) => s.id === id) || null
   }
 
   delete(id: number): void {
     const snippets = this.store.get('snippets', [])
-    const filtered = snippets.filter(s => s.id !== id)
+    const filtered = snippets.filter((s) => s.id !== id)
     this.store.set('snippets', filtered)
   }
 
@@ -86,16 +86,17 @@ export class SnippetsService {
     const snippets = this.getAll()
     const lowerQuery = query.toLowerCase()
 
-    return snippets.filter(s =>
-      s.title.toLowerCase().includes(lowerQuery) ||
-      s.code.toLowerCase().includes(lowerQuery) ||
-      s.tags.some(t => t.toLowerCase().includes(lowerQuery))
+    return snippets.filter(
+      (s) =>
+        s.title.toLowerCase().includes(lowerQuery) ||
+        s.code.toLowerCase().includes(lowerQuery) ||
+        s.tags.some((t) => t.toLowerCase().includes(lowerQuery))
     )
   }
 
   getByTag(tag: string): Snippet[] {
     const snippets = this.getAll()
-    return snippets.filter(s => s.tags.includes(tag))
+    return snippets.filter((s) => s.tags.includes(tag))
   }
 
   getAllTags(): string[] {

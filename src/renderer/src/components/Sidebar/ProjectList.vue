@@ -14,7 +14,9 @@ onMounted(() => {
   <div class="flex flex-col h-full overflow-hidden">
     <!-- Section Header -->
     <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
-      <span class="text-[11px] font-semibold uppercase tracking-wide theme-text-muted">Projects</span>
+      <span class="text-[11px] font-semibold uppercase tracking-wide theme-text-muted"
+        >Projects</span
+      >
       <button
         class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
         @click="projectStore.selectProject()"
@@ -25,9 +27,7 @@ onMounted(() => {
     </div>
 
     <!-- Loading State -->
-    <div v-if="projectStore.isLoading" class="p-6 text-center theme-text-muted">
-      Loading...
-    </div>
+    <div v-if="projectStore.isLoading" class="p-6 text-center theme-text-muted">Loading...</div>
 
     <!-- Empty State -->
     <div v-else-if="projectStore.projects.length === 0" class="p-6 text-center theme-text-muted">
@@ -46,29 +46,45 @@ onMounted(() => {
         v-for="project in projectStore.projects"
         :key="project.id"
         class="group flex items-center gap-2.5 px-3 py-2.5 rounded-md cursor-pointer transition-all duration-150"
-        :class="projectStore.activeProject?.id === project.id
-          ? 'theme-accent-bg'
-          : 'hover:theme-bg-active'"
-        :style="projectStore.activeProject?.id === project.id ? { color: 'var(--accent-text)' } : {}"
+        :class="
+          projectStore.activeProject?.id === project.id
+            ? 'theme-accent-bg'
+            : 'hover:theme-bg-active'
+        "
+        :style="
+          projectStore.activeProject?.id === project.id ? { color: 'var(--accent-text)' } : {}
+        "
         @click="projectStore.setActiveProject(project)"
       >
         <!-- Folder Icon -->
         <FolderCode
           class="w-4 h-4 flex-shrink-0"
-          :style="projectStore.activeProject?.id === project.id ? { color: 'var(--accent-text)' } : { color: 'var(--text-muted)' }"
+          :style="
+            projectStore.activeProject?.id === project.id
+              ? { color: 'var(--accent-text)' }
+              : { color: 'var(--text-muted)' }
+          "
         />
 
         <!-- Project Info -->
         <div class="flex-1 min-w-0 flex flex-col gap-0.5">
           <span
             class="font-medium text-[13px] truncate"
-            :style="projectStore.activeProject?.id === project.id ? { color: 'var(--accent-text)' } : { color: 'var(--text-primary)' }"
+            :style="
+              projectStore.activeProject?.id === project.id
+                ? { color: 'var(--accent-text)' }
+                : { color: 'var(--text-primary)' }
+            "
           >
             {{ project.name }}
           </span>
           <span
             class="text-[11px] truncate"
-            :style="projectStore.activeProject?.id === project.id ? { color: 'var(--accent-text)', opacity: 0.7 } : { color: 'var(--text-muted)' }"
+            :style="
+              projectStore.activeProject?.id === project.id
+                ? { color: 'var(--accent-text)', opacity: 0.7 }
+                : { color: 'var(--text-muted)' }
+            "
           >
             {{ project.path }}
           </span>
@@ -77,9 +93,11 @@ onMounted(() => {
         <!-- Remove Button -->
         <button
           class="flex-shrink-0 w-5 h-5 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 transition-opacity"
-          :style="projectStore.activeProject?.id === project.id
-            ? { color: 'var(--accent-text)', opacity: 0.7 }
-            : { color: 'var(--text-muted)' }"
+          :style="
+            projectStore.activeProject?.id === project.id
+              ? { color: 'var(--accent-text)', opacity: 0.7 }
+              : { color: 'var(--text-muted)' }
+          "
           @click.stop="projectStore.removeProject(project.id)"
           title="Remove project"
         >

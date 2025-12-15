@@ -18,14 +18,7 @@ const defaultForm = {
 }
 
 // Available font options
-const fontOptions = [
-  'Menlo',
-  'SF Mono',
-  'Monaco',
-  'Geist Mono',
-  'Fira Code',
-  'JetBrains Mono'
-]
+const fontOptions = ['Menlo', 'SF Mono', 'Monaco', 'Geist Mono', 'Fira Code', 'JetBrains Mono']
 
 // Local form state (to allow editing without immediately saving)
 const form = ref({ ...defaultForm })
@@ -44,7 +37,7 @@ const timeoutConfig = {
 const timeoutTicks = computed(() => {
   const { min, max, ticks } = timeoutConfig
   const range = max - min
-  return ticks.map(value => ({
+  return ticks.map((value) => ({
     value,
     label: `${value / 1000}s`,
     position: ((value - min) / range) * 100
@@ -57,11 +50,14 @@ function syncFormWithSettings() {
 }
 
 // Sync form with store when modal opens
-watch(() => settingsStore.showModal, (isOpen) => {
-  if (isOpen) {
-    syncFormWithSettings()
+watch(
+  () => settingsStore.showModal,
+  (isOpen) => {
+    if (isOpen) {
+      syncFormWithSettings()
+    }
   }
-})
+)
 
 onMounted(async () => {
   await settingsStore.loadSettings()
@@ -97,15 +93,13 @@ function formatTimeout(ms: number): string {
 </script>
 
 <template>
-  <Modal
-    title="Preferences"
-    :show="settingsStore.showModal"
-    @close="handleClose"
-  >
+  <Modal title="Preferences" :show="settingsStore.showModal" @close="handleClose">
     <div class="space-y-6">
       <!-- Debugger Server Section -->
       <div class="space-y-3">
-        <div class="flex items-center gap-2 text-xs font-semibold theme-text-secondary uppercase tracking-wide">
+        <div
+          class="flex items-center gap-2 text-xs font-semibold theme-text-secondary uppercase tracking-wide"
+        >
           <Settings class="w-3.5 h-3.5" />
           Debugger Server
         </div>
@@ -114,7 +108,9 @@ function formatTimeout(ms: number): string {
         <div class="flex items-center justify-between py-2">
           <div>
             <label class="text-sm theme-text-primary">Auto-start Debugger server</label>
-            <p class="text-xs theme-text-muted mt-0.5">Start Debugger server automatically when the app launches</p>
+            <p class="text-xs theme-text-muted mt-0.5">
+              Start Debugger server automatically when the app launches
+            </p>
           </div>
           <button
             @click="form.rayAutoStart = !form.rayAutoStart"
@@ -150,7 +146,9 @@ function formatTimeout(ms: number): string {
 
       <!-- Execution Section -->
       <div class="space-y-3 pt-3 border-t theme-border">
-        <div class="flex items-center gap-2 text-xs font-semibold theme-text-secondary uppercase tracking-wide">
+        <div
+          class="flex items-center gap-2 text-xs font-semibold theme-text-secondary uppercase tracking-wide"
+        >
           Execution
         </div>
 
@@ -159,9 +157,13 @@ function formatTimeout(ms: number): string {
           <div class="flex items-center justify-between mb-2">
             <div>
               <label class="text-sm theme-text-primary">Default timeout</label>
-              <p class="text-xs theme-text-muted mt-0.5">Maximum execution time for Tinker commands</p>
+              <p class="text-xs theme-text-muted mt-0.5">
+                Maximum execution time for Tinker commands
+              </p>
             </div>
-            <span class="text-sm theme-text-secondary font-mono">{{ formatTimeout(form.defaultTimeout) }}</span>
+            <span class="text-sm theme-text-secondary font-mono">{{
+              formatTimeout(form.defaultTimeout)
+            }}</span>
           </div>
           <input
             v-model.number="form.defaultTimeout"
@@ -170,7 +172,7 @@ function formatTimeout(ms: number): string {
             :max="timeoutConfig.max"
             :step="timeoutConfig.step"
             class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0"
-            style="-webkit-appearance: none; outline: none;"
+            style="-webkit-appearance: none; outline: none"
           />
           <div class="relative h-4 text-[10px] theme-text-muted mt-1 px-[6px]">
             <span
@@ -178,14 +180,17 @@ function formatTimeout(ms: number): string {
               :key="tick.value"
               class="absolute -translate-x-1/2"
               :style="{ left: `${tick.position}%` }"
-            >{{ tick.label }}</span>
+              >{{ tick.label }}</span
+            >
           </div>
         </div>
       </div>
 
       <!-- Editor Section -->
       <div class="space-y-3 pt-3 border-t theme-border">
-        <div class="flex items-center gap-2 text-xs font-semibold theme-text-secondary uppercase tracking-wide">
+        <div
+          class="flex items-center gap-2 text-xs font-semibold theme-text-secondary uppercase tracking-wide"
+        >
           Editor
         </div>
 
@@ -193,14 +198,21 @@ function formatTimeout(ms: number): string {
         <div class="flex items-center justify-between py-2">
           <div>
             <label class="text-sm theme-text-primary">Font family</label>
-            <p class="text-xs theme-text-muted mt-0.5">Editor font (system fonts + popular dev fonts)</p>
+            <p class="text-xs theme-text-muted mt-0.5">
+              Editor font (system fonts + popular dev fonts)
+            </p>
           </div>
           <select
             v-model="form.editorFontFamily"
             class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
             :style="{ fontFamily: form.editorFontFamily }"
           >
-            <option v-for="font in fontOptions" :key="font" :value="font" :style="{ fontFamily: font }">
+            <option
+              v-for="font in fontOptions"
+              :key="font"
+              :value="font"
+              :style="{ fontFamily: font }"
+            >
               {{ font }}
             </option>
           </select>
@@ -219,7 +231,9 @@ function formatTimeout(ms: number): string {
             >
               -
             </button>
-            <span class="w-8 text-center text-sm theme-text-primary font-mono">{{ form.editorFontSize }}</span>
+            <span class="w-8 text-center text-sm theme-text-primary font-mono">{{
+              form.editorFontSize
+            }}</span>
             <button
               @click="form.editorFontSize = Math.min(24, form.editorFontSize + 1)"
               class="w-7 h-7 flex items-center justify-center rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
@@ -242,7 +256,9 @@ function formatTimeout(ms: number): string {
             >
               -
             </button>
-            <span class="w-8 text-center text-sm theme-text-primary font-mono">{{ form.editorLineHeight }}</span>
+            <span class="w-8 text-center text-sm theme-text-primary font-mono">{{
+              form.editorLineHeight
+            }}</span>
             <button
               @click="form.editorLineHeight = Math.min(40, form.editorLineHeight + 2)"
               class="w-7 h-7 flex items-center justify-center rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"

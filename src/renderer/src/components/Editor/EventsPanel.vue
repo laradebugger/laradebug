@@ -53,7 +53,10 @@ function onResize(e: MouseEvent) {
   const rect = containerRef.value.getBoundingClientRect()
   // Calculate percentage from top
   const posFromTop = ((e.clientY - rect.top) / rect.height) * 100
-  debuggerPanelHeight.value = Math.max(MIN_PANEL_HEIGHT, Math.min(100 - MIN_PANEL_HEIGHT, posFromTop))
+  debuggerPanelHeight.value = Math.max(
+    MIN_PANEL_HEIGHT,
+    Math.min(100 - MIN_PANEL_HEIGHT, posFromTop)
+  )
 }
 
 function stopResize() {
@@ -66,7 +69,9 @@ function stopResize() {
 <template>
   <div class="flex flex-col h-full theme-bg-secondary">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border flex-shrink-0">
+    <div
+      class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border flex-shrink-0"
+    >
       <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Events</span>
       <button
         class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"

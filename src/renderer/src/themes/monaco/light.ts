@@ -43,7 +43,7 @@ export const monacoLightTheme: MonacoTheme = {
 
     // Delimiters - gray
     { token: 'delimiter.php', foreground: syntaxLight.delimiter.replace('#', '') },
-    { token: 'delimiter.parenthesis.php', foreground: syntaxLight.delimiter.replace('#', '') },
+    { token: 'delimiter.parenthesis.php', foreground: syntaxLight.delimiter.replace('#', '') }
   ],
   colors: {
     'editor.background': zinc[50],
@@ -60,6 +60,6 @@ export const monacoLightTheme: MonacoTheme = {
     'editor.wordHighlightBackground': zinc[200] + '80',
     'editor.wordHighlightStrongBackground': zinc[300] + '80',
     'editorBracketMatch.background': zinc[200],
-    'editorBracketMatch.border': amber[600],
-  },
+    'editorBracketMatch.border': amber[600]
+  }
 }

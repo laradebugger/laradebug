@@ -491,7 +491,10 @@ export class AutocompleteService {
         return true
       })
 
-      logger.debug('Loaded facades:', uniqueFacades.map(f => `${f.name} -> ${f.accessorClass}`).join(', '))
+      logger.debug(
+        'Loaded facades:',
+        uniqueFacades.map((f) => `${f.name} -> ${f.accessorClass}`).join(', ')
+      )
 
       this.facadeCache.set(projectPath, uniqueFacades)
       return uniqueFacades

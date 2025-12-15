@@ -7,7 +7,7 @@ import { monacoLightTheme } from './light'
 
 export const monacoThemes: Record<ThemeMode, MonacoTheme> = {
   dark: monacoDarkTheme,
-  light: monacoLightTheme,
+  light: monacoLightTheme
 }
 
 export function getMonacoThemeName(mode: ThemeMode): string {

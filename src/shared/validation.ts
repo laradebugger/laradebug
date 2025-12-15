@@ -121,9 +121,7 @@ export function isValidPhpIdentifier(identifier: string): boolean {
  * @returns Escaped string safe for PHP single quotes
  */
 export function escapeForPhpString(str: string): string {
-  return str
-    .replace(/\\/g, '\\\\')
-    .replace(/'/g, "\\'")
+  return str.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 }
 
 /**
@@ -183,11 +181,19 @@ export function validateProjectPath(projectPath: string): void {
   }
 
   if (DANGEROUS_PATH_CHARS.test(projectPath)) {
-    throw new ValidationError('Project path contains invalid characters', 'projectPath', projectPath)
+    throw new ValidationError(
+      'Project path contains invalid characters',
+      'projectPath',
+      projectPath
+    )
   }
 
   if (projectPath.includes('..')) {
-    throw new ValidationError('Project path cannot contain path traversal', 'projectPath', projectPath)
+    throw new ValidationError(
+      'Project path cannot contain path traversal',
+      'projectPath',
+      projectPath
+    )
   }
 
   if (!existsSync(projectPath)) {
@@ -196,7 +202,11 @@ export function validateProjectPath(projectPath: string): void {
 
   const composerPath = join(projectPath, 'composer.json')
   if (!existsSync(composerPath)) {
-    throw new ValidationError('Project path is not a valid PHP project (missing composer.json)', 'projectPath', projectPath)
+    throw new ValidationError(
+      'Project path is not a valid PHP project (missing composer.json)',
+      'projectPath',
+      projectPath
+    )
   }
 }
 
@@ -221,10 +231,18 @@ export function validatePhpClassName(className: string): void {
   }
 
   if (className.includes('\\\\')) {
-    throw new ValidationError('Class name cannot contain consecutive backslashes', 'className', className)
+    throw new ValidationError(
+      'Class name cannot contain consecutive backslashes',
+      'className',
+      className
+    )
   }
 
   if (className.startsWith('\\') || className.endsWith('\\')) {
-    throw new ValidationError('Class name cannot start or end with backslash', 'className', className)
+    throw new ValidationError(
+      'Class name cannot start or end with backslash',
+      'className',
+      className
+    )
   }
 }
