@@ -11,10 +11,21 @@ const defaultForm = {
   rayAutoStart: true,
   rayPort: 23517,
   defaultTimeout: 30000,
-  editorFontSize: 14,
+  editorFontSize: 12,
+  editorFontFamily: 'Menlo',
   editorLineHeight: 22,
   theme: 'dark' as 'dark' | 'light'
 }
+
+// Available font options
+const fontOptions = [
+  'Menlo',
+  'SF Mono',
+  'Monaco',
+  'Geist Mono',
+  'Fira Code',
+  'JetBrains Mono'
+]
 
 // Local form state (to allow editing without immediately saving)
 const form = ref({ ...defaultForm })
@@ -176,6 +187,23 @@ function formatTimeout(ms: number): string {
       <div class="space-y-3 pt-3 border-t theme-border">
         <div class="flex items-center gap-2 text-xs font-semibold theme-text-secondary uppercase tracking-wide">
           Editor
+        </div>
+
+        <!-- Font family -->
+        <div class="flex items-center justify-between py-2">
+          <div>
+            <label class="text-sm theme-text-primary">Font family</label>
+            <p class="text-xs theme-text-muted mt-0.5">Editor font (system fonts + popular dev fonts)</p>
+          </div>
+          <select
+            v-model="form.editorFontFamily"
+            class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
+            :style="{ fontFamily: form.editorFontFamily }"
+          >
+            <option v-for="font in fontOptions" :key="font" :value="font" :style="{ fontFamily: font }">
+              {{ font }}
+            </option>
+          </select>
         </div>
 
         <!-- Font size -->

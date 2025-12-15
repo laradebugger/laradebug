@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted, computed, shallowRef } from 'vue'
+import { storeToRefs } from 'pinia'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import { useProjectStore } from '@renderer/stores/projectStore'
 import { useSettingsStore } from '@renderer/stores/settingsStore'
@@ -23,6 +24,7 @@ const emit = defineEmits<{
 
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
+const { settings } = storeToRefs(settingsStore)
 const projectPath = computed(() => projectStore.activeProject?.path)
 const { getClasses, getMethods, getFunctions, getFacades, getEloquentMethods, getModelProperties, loadClasses } = useAutocomplete(() => projectPath.value)
 
@@ -30,6 +32,20 @@ const editorRef = shallowRef<any>(null)
 const monacoRef = shallowRef<any>(null)
 let completionProviderDisposable: any = null
 let providerRegistered = false
+
+// Font family CSS stacks with fallbacks
+const fontStacks: Record<string, string> = {
+  'Menlo': "'Menlo', Monaco, 'Courier New', monospace",
+  'SF Mono': "'SF Mono', Menlo, Monaco, monospace",
+  'Monaco': "'Monaco', Menlo, 'Courier New', monospace",
+  'Geist Mono': "'Geist Mono', Menlo, Monaco, monospace",
+  'Fira Code': "'Fira Code', Menlo, Monaco, monospace",
+  'JetBrains Mono': "'JetBrains Mono', Menlo, Monaco, monospace",
+}
+
+function getFontStack(fontFamily: string): string {
+  return fontStacks[fontFamily] || fontStacks['Menlo']
+}
 
 // Local value for the editor
 const localValue = ref(props.modelValue)
@@ -43,9 +59,9 @@ watch(() => props.modelValue, (newValue) => {
 
 // Reactive editor options based on settings
 const editorOptions = computed(() => ({
-  fontSize: settingsStore.editorFontSize,
-  lineHeight: settingsStore.editorLineHeight,
-  fontFamily: "'SF Mono', 'Fira Code', 'JetBrains Mono', Menlo, Monaco, monospace",
+  fontSize: settings.value.editorFontSize,
+  lineHeight: settings.value.editorLineHeight,
+  fontFamily: getFontStack(settings.value.editorFontFamily),
   lineNumbers: 'on' as const,
   minimap: { enabled: false },
   scrollBeyondLastLine: false,
@@ -76,7 +92,7 @@ const editorOptions = computed(() => ({
 
 // Computed theme name based on settings
 const editorTheme = computed(() =>
-  settingsStore.theme === 'light' ? 'tinker-light' : 'tinker-dark'
+  settings.value.theme === 'light' ? 'tinker-light' : 'tinker-dark'
 )
 
 // Define custom PHP themes from imported theme files
@@ -235,23 +251,6 @@ function handleEditorMount(editor: any, monaco: any) {
   editorRef.value = editor
   monacoRef.value = monaco
 
-  // Debug: Log tokens when content changes
-  editor.onDidChangeModelContent(() => {
-    const model = editor.getModel()
-    if (model) {
-      const tokens = monaco.editor.tokenize(model.getValue(), 'php')
-      // Flatten and show token types with their text positions
-      tokens.forEach((lineTokens: any[], lineIndex: number) => {
-        const lineContent = model.getLineContent(lineIndex + 1)
-        lineTokens.forEach((token: any, i: number) => {
-          const nextOffset = lineTokens[i + 1]?.offset ?? lineContent.length
-          const text = lineContent.substring(token.offset, nextOffset)
-          console.log(`[Token] Line ${lineIndex + 1}: "${text}" -> ${token.type}`)
-        })
-      })
-    }
-  })
-
   // Add Cmd+Enter shortcut to execute
   editor.addCommand(
     monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
@@ -308,22 +307,24 @@ watch(projectPath, () => {
   }
 })
 
-// Update editor when font settings change
+// Update editor when font settings change - using storeToRefs for proper reactivity
 watch(
-  () => [settingsStore.editorFontSize, settingsStore.editorLineHeight],
-  ([fontSize, lineHeight]) => {
-    if (editorRef.value) {
+  settings,
+  (newSettings) => {
+    if (editorRef.value && newSettings) {
       editorRef.value.updateOptions({
-        fontSize,
-        lineHeight
+        fontSize: newSettings.editorFontSize,
+        fontFamily: getFontStack(newSettings.editorFontFamily),
+        lineHeight: newSettings.editorLineHeight
       })
     }
-  }
+  },
+  { deep: true }
 )
 
 // Update editor theme when theme setting changes
 watch(
-  () => settingsStore.theme,
+  () => settings.value.theme,
   (theme) => {
     if (monacoRef.value) {
       monacoRef.value.editor.setTheme(theme === 'light' ? 'tinker-light' : 'tinker-dark')

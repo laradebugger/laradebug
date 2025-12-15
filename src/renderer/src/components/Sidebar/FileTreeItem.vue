@@ -22,6 +22,13 @@ const indentStyle = computed(() => ({
   paddingLeft: `${(props.depth * 12) + 8}px`
 }))
 
+const nameStyle = computed(() => ({
+  color: isActiveFile.value ? 'var(--accent-text)' : 'var(--text-primary)',
+  fontFamily: "'Geist Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+  fontWeight: 500,
+  opacity: isActiveFile.value ? 1 : 0.8
+}))
+
 // Get icon path from Atom Material Icons
 const iconPath = computed(() => {
   if (props.entry.isDirectory) {
@@ -44,7 +51,7 @@ function handleClick(event: MouseEvent) {
   <div>
     <!-- Tree Item -->
     <div
-      class="flex items-center gap-1.5 py-1 pr-2 cursor-pointer transition-colors duration-100 group"
+      class="flex items-center gap-1.5 py-1.5 pr-2 cursor-pointer transition-colors duration-100 group"
       :class="[
         isActiveFile ? 'theme-accent-bg' : 'hover:theme-bg-active'
       ]"
@@ -71,7 +78,7 @@ function handleClick(event: MouseEvent) {
       <!-- Name -->
       <span
         class="text-[12px] truncate flex-1"
-        :style="{ color: isActiveFile ? 'var(--accent-text)' : 'var(--text-primary)' }"
+        :style="nameStyle"
       >
         {{ entry.name }}
       </span>
