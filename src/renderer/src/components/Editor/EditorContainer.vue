@@ -224,12 +224,20 @@ function onResizeAI(e: MouseEvent) {
   const rect = containerRef.value.getBoundingClientRect()
   const posFromLeft = ((e.clientX - rect.left) / rect.width) * 100
   const newWidth = posFromLeft - codeWidth.value
-  const maxAIWidth =
+
+  // Calculate max based on remaining space
+  const maxFromLayout =
     100 -
     codeWidth.value -
     MIN_PANEL_WIDTH -
     (showData.value ? dataPanelWidth.value : 0) -
     (showEvents.value ? eventsPanelWidth.value : 0)
+
+  // Also cap at pixel-based max (550px for >1920px screens, 350px otherwise)
+  const maxAIPanelPx = window.innerWidth > 1920 ? 550 : 350
+  const maxFromPixels = (maxAIPanelPx / rect.width) * 100
+
+  const maxAIWidth = Math.min(maxFromLayout, maxFromPixels)
   aiPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxAIWidth, newWidth))
 }
 
@@ -288,17 +296,24 @@ function stopResizeEvents() {
   document.removeEventListener('mouseup', stopResizeEvents)
 }
 
-// Optimize panels: cap side panels at 350px, allocate 60% to editor, 40% to output
+// Optimize panels: cap side panels at max width, allocate 60% to editor, 40% to output
 function optimizePanels() {
   if (!containerRef.value) return
 
   const containerWidth = containerRef.value.getBoundingClientRect().width
+  const screenWidth = window.innerWidth
+
+  // AI panel gets 550px max on large screens (>1920px), 350px otherwise
+  const maxAIPanelPx = screenWidth > 1920 ? 550 : 350
+  const maxAIPanelPercent = (maxAIPanelPx / containerWidth) * 100
+
+  // Other panels stay at 350px max
   const maxPanelPx = 350
   const maxPanelPercent = (maxPanelPx / containerWidth) * 100
 
-  // Cap side panels at 350px
+  // Cap side panels at their max widths
   if (showAIAssistant.value) {
-    aiPanelWidth.value = Math.min(aiPanelWidth.value, maxPanelPercent)
+    aiPanelWidth.value = Math.min(aiPanelWidth.value, maxAIPanelPercent)
   }
   if (showData.value) {
     dataPanelWidth.value = Math.min(dataPanelWidth.value, maxPanelPercent)
@@ -487,6 +502,11 @@ function handleBackToTinker() {
 let unsubscribeExecute: (() => void) | null = null
 let unsubscribeShowShortcuts: (() => void) | null = null
 
+// Handle window resize to adjust panel widths for different screen sizes
+function handleWindowResize() {
+  optimizePanels()
+}
+
 onMounted(() => {
   unsubscribeExecute = window.electronAPI.onMenuExecute(() => {
     handleExecute()
@@ -494,11 +514,13 @@ onMounted(() => {
   unsubscribeShowShortcuts = window.electronAPI.onMenuShowShortcuts(() => {
     showInfo.value = true
   })
+  window.addEventListener('resize', handleWindowResize)
 })
 
 onUnmounted(() => {
   unsubscribeExecute?.()
   unsubscribeShowShortcuts?.()
+  window.removeEventListener('resize', handleWindowResize)
 })
 
 defineExpose({
