@@ -4,7 +4,7 @@ import { X } from 'lucide-vue-next'
 import SQLPanel from './SQLPanel.vue'
 import HttpPanel from './HttpPanel.vue'
 import { useHttpStore } from '../../stores/httpStore'
-import type { SQLQuery } from '../../stores/tabStore'
+import type { SQLQuery } from '../../stores/sessionStore'
 
 const props = defineProps<{
   queries: SQLQuery[]

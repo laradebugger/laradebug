@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { ServiceStatuses, EnvConfig, ServiceStatus } from '../../../shared/types'
+import type { ServiceStatuses, EnvConfig, ServiceStatus as _ServiceStatus } from '../../../shared/types'
 
 export const useServiceStatusStore = defineStore('serviceStatus', () => {
   const statuses = ref<ServiceStatuses>({

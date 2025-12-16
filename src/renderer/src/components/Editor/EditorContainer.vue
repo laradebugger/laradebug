@@ -170,13 +170,6 @@ const enabledCaptureCount = computed(() => {
   return count
 })
 
-// Compute output width (remaining space after other panels)
-const outputWidth = computed(() => {
-  const dataWidth = showData.value ? dataPanelWidth.value : 0
-  const eventsWidth = showEvents.value ? eventsPanelWidth.value : 0
-  return 100 - codeWidth.value - dataWidth - eventsWidth
-})
-
 // Code ↔ Output resize
 function startResize(e: MouseEvent) {
   isResizing.value = true
@@ -423,12 +416,6 @@ function handleClear() {
   pailStore.clearLogs()
 }
 
-function handleToggleSql() {
-  if (projectStore.activeProject) {
-    sessionStore.toggleSqlPanel(projectStore.activeProject.id)
-  }
-}
-
 async function handleToggleDebugger() {
   if (!debuggerStore.isListening && !debuggerStore.isInstalled) {
     debuggerStore.openInstallModal()
@@ -439,10 +426,6 @@ async function handleToggleDebugger() {
 
 async function handleTogglePail() {
   await togglePail()
-}
-
-function handleToggleHttp() {
-  httpStore.toggleEnabled()
 }
 
 function handleCloseDataPanel() {

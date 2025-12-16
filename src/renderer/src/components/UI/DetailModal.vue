@@ -27,7 +27,7 @@ const props = defineProps<{
   modal: ModalInstance
 }>()
 
-const { popModal, getZIndex, isTopModal } = useModalStack()
+const { popModal, getZIndex } = useModalStack()
 
 const searchQuery = ref('')
 const searchInputRef = ref<HTMLInputElement | null>(null)
@@ -516,18 +516,18 @@ onMounted(() => {
             <!-- Debugger metadata -->
             <template v-else-if="modal.panelType === 'debugger'">
               <component
-                :is="getEventIcon(metadata.type)"
+                :is="getEventIcon(metadata?.type ?? '')"
                 class="w-3.5 h-3.5"
-                :class="getEventColor(metadata.type)"
+                :class="getEventColor(metadata?.type ?? '')"
               />
-              <span class="text-[10px] font-medium uppercase" :class="getEventColor(metadata.type)">
-                {{ metadata.type }}
+              <span class="text-[10px] font-medium uppercase" :class="getEventColor(metadata?.type ?? '')">
+                {{ metadata?.type }}
               </span>
               <span
-                v-if="metadata.label"
+                v-if="metadata?.label"
                 class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-500/20 text-amber-400"
               >
-                {{ metadata.label }}
+                {{ metadata?.label }}
               </span>
             </template>
 
@@ -535,9 +535,9 @@ onMounted(() => {
             <template v-else-if="modal.panelType === 'pail'">
               <span
                 class="px-1.5 py-0.5 text-[10px] font-medium rounded uppercase"
-                :class="getLevelColor(metadata.level)"
+                :class="getLevelColor(metadata?.level ?? 'info')"
               >
-                {{ metadata.level }}
+                {{ metadata?.level }}
               </span>
             </template>
 
@@ -545,14 +545,14 @@ onMounted(() => {
             <template v-else-if="modal.panelType === 'http'">
               <span
                 class="px-1.5 py-0.5 text-[10px] font-medium rounded"
-                :class="getMethodColor(metadata.method)"
+                :class="getMethodColor(metadata?.method ?? 'GET')"
               >
-                {{ metadata.method }}
+                {{ metadata?.method }}
               </span>
-              <span class="text-xs font-medium" :class="getStatusColor(metadata.status)">
-                {{ metadata.status || '-' }}
+              <span class="text-xs font-medium" :class="getStatusColor(metadata?.status ?? null)">
+                {{ metadata?.status || '-' }}
               </span>
-              <span class="text-xs theme-text-muted">{{ metadata.duration }}</span>
+              <span class="text-xs theme-text-muted">{{ metadata?.duration }}</span>
             </template>
           </div>
         </div>
@@ -615,12 +615,12 @@ onMounted(() => {
 
       <!-- Footer with origin/bindings if applicable -->
       <div
-        v-if="modal.panelType === 'sql' && metadata?.bindings?.length > 0"
+        v-if="modal.panelType === 'sql' && (metadata?.bindings?.length ?? 0) > 0"
         class="px-4 py-2 border-t theme-border theme-bg-tertiary/50 text-xs"
       >
         <span class="theme-text-muted">Bindings: </span>
         <span
-          v-for="(binding, bIndex) in metadata.bindings"
+          v-for="(binding, bIndex) in metadata?.bindings ?? []"
           :key="bIndex"
           class="inline-block px-1.5 py-0.5 mr-1 mb-1 rounded theme-bg-tertiary theme-text-primary font-mono"
         >

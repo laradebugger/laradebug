@@ -191,14 +191,15 @@ export function createPhpCompletionProvider(
     return classInfo.namespace.includes('Models') || classInfo.name.includes('\\Models\\')
   }
 
-  // Check if a class is an Action class
-  function isActionClass(className: string): boolean {
+  // Check if a class is an Action class (reserved for future use)
+  function _isActionClass(className: string): boolean {
     const classInfo = cachedClasses.find((c) => c.name === className || c.shortName === className)
     if (!classInfo) return false
 
     // Classes in Actions namespace are Action classes
     return classInfo.namespace.includes('Actions') || classInfo.name.includes('\\Actions\\')
   }
+  void _isActionClass // Suppress unused warning
 
   // Check if a class is a Facade and get its accessor class
   function getFacadeAccessor(className: string): string | null {
@@ -283,10 +284,11 @@ export function createPhpCompletionProvider(
       const suggestions: Monaco.languages.CompletionItem[] = []
 
       // Check context
-      const isAfterNew = /\bnew\s+[\w\\]*$/.test(textBeforeCursor)
+      const _isAfterNew = /\bnew\s+[\w\\]*$/.test(textBeforeCursor)
       const isAfterArrow = /->[\w]*$/.test(textBeforeCursor)
       const isAfterDoubleColon = /::[\w]*$/.test(textBeforeCursor)
-      const isInNamespace = /\\[\w\\]*$/.test(textBeforeCursor)
+      const _isInNamespace = /\\[\w\\]*$/.test(textBeforeCursor)
+      void _isAfterNew, _isInNamespace // Reserved for future use
 
       // Trigger data load if not loaded yet
       if (!dataLoaded) {

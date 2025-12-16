@@ -7,7 +7,7 @@ import { useModalStack } from '../../composables/useModalStack'
 const httpStore = useHttpStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     showClose?: boolean
   }>(),
@@ -92,16 +92,6 @@ function formatHeaders(headers: Record<string, string | string[]>): string {
       return `${key}: ${val}`
     })
     .join('\n')
-}
-
-function formatBody(body: string | null): string {
-  if (!body) return 'No body'
-  try {
-    const parsed = JSON.parse(body)
-    return JSON.stringify(parsed, null, 2)
-  } catch {
-    return body
-  }
 }
 
 // Get content type from headers (handles both string and array values)

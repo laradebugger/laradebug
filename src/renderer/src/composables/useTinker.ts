@@ -148,7 +148,7 @@ export function useTinker() {
   }
 
   // Set up output listeners
-  const cleanupOutputListener = window.electronAPI.onTinkerOutput((tinkerSessionId, output) => {
+  const cleanupOutputListener = window.electronAPI.onTinkerOutput((tinkerSessionId, _output) => {
     // Find session with this Tinker session ID
     for (const [, session] of sessionStore.sessions) {
       if (session.sessionId === tinkerSessionId) {

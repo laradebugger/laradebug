@@ -19,7 +19,7 @@ import { useModalStack } from '../../composables/useModalStack'
 const debuggerStore = useDebuggerStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     showClose?: boolean
   }>(),

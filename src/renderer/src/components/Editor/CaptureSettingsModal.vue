@@ -7,7 +7,7 @@ import { useHttpStore } from '../../stores/httpStore'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { usePailStore } from '../../stores/pailStore'
 
-const props = defineProps<{
+defineProps<{
   show: boolean
 }>()
 

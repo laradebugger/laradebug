@@ -19,8 +19,7 @@ const {
   deleteSnippet,
   setSearchQuery,
   setSelectedTag,
-  clearFilters,
-  loadSnippets
+  clearFilters
 } = useSnippets()
 
 const showModal = ref(false)
@@ -70,11 +69,6 @@ async function handleDelete(id: number): Promise<void> {
   if (confirm('Delete this snippet?')) {
     await deleteSnippet(id)
   }
-}
-
-function formatDate(dateStr: string): string {
-  const date = new Date(dateStr)
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
 // Get first line of code for preview

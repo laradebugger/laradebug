@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { X, Copy, Clock, Search } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
-import type { SQLQuery } from '../../stores/tabStore'
+import type { SQLQuery } from '../../stores/sessionStore'
 
 const { pushDetailModal, pushSearchModal } = useModalStack()
 
@@ -72,13 +72,14 @@ const keywords = new Set([
 ])
 
 // prettier-ignore
-const newLineKeywords = new Set([
+const _newLineKeywords = new Set([
   'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER',
   'ORDER', 'GROUP', 'HAVING', 'LIMIT', 'OFFSET', 'SET', 'VALUES'
 ])
 
 // prettier-ignore
-const indentKeywords = new Set(['AND', 'OR', 'ON'])
+const _indentKeywords = new Set(['AND', 'OR', 'ON'])
+void _newLineKeywords, _indentKeywords // Reserved for advanced formatting
 
 function formatSql(query: string): string {
   // Normalize whitespace
@@ -292,7 +293,7 @@ function tokenize(query: string): Token[] {
           <!-- Query Content with tokenized highlighting -->
           <pre
             class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary"
-          ><template v-for="(token, tIndex) in tokenize(formatSql(query.query))" :key="tIndex"><span
+          ><template v-for="(token, _idx) in tokenize(formatSql(query.query))" :key="_idx"><span
               :class="{
                 'text-blue-400 font-semibold': token.type === 'keyword',
                 'text-emerald-400': token.type === 'string',

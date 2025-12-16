@@ -10,6 +10,7 @@
     "types": ["electron-vite/node"],
     "strict": true,
     "noEmit": false,
-    "outDir": "./out"
+    "outDir": "./out",
+    "moduleResolution": "bundler"
   }
 }
