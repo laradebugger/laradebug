@@ -637,15 +637,15 @@ defineExpose({
             <!-- Center: Capture settings button (only for Tinker mode) -->
             <button
               v-if="!isFileEditMode"
-              class="flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded transition-colors theme-text-muted hover:theme-text-secondary"
+              class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors theme-text-muted hover:theme-text-primary hover:theme-bg-hover"
               @click="showCaptureSettings = true"
               title="Configure what data to capture"
             >
-              <Settings2 class="w-3 h-3 opacity-60" />
-              <span class="opacity-75">Capture</span>
+              <Settings2 class="w-4 h-4" />
+              <span>Capture</span>
               <span
                 v-if="enabledCaptureCount > 0"
-                class="text-[9px] opacity-50"
+                class="text-[9px] px-1 py-0.5 rounded theme-bg-tertiary"
               >
                 {{ enabledCaptureCount }}/4
               </span>
