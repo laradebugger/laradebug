@@ -23,16 +23,24 @@
     "format:check": "prettier --check \"src/**/*.{ts,vue,js}\""
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^2.0.56",
+    "@ai-sdk/openai": "^2.0.87",
     "@electron-toolkit/preload": "^3.0.1",
     "@electron-toolkit/utils": "^3.0.0",
     "@guolao/vue-monaco-editor": "^1.6.0",
     "@tailwindcss/postcss": "^4.1.17",
+    "@types/marked": "^5.0.2",
+    "ai": "^5.0.113",
     "better-sqlite3": "^11.6.0",
     "electron-store": "^10.0.0",
     "geist": "^1.5.1",
+    "highlight.js": "^11.11.1",
     "lucide-vue-next": "^0.556.0",
+    "marked": "^17.0.1",
+    "marked-highlight": "^2.2.3",
     "monaco-editor": "^0.55.1",
-    "pinia": "^2.2.6"
+    "pinia": "^2.2.6",
+    "zod": "^4.2.1"
   },
   "devDependencies": {
     "@electron-toolkit/tsconfig": "^1.0.1",

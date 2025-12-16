@@ -204,6 +204,9 @@ export interface AppSettings {
   editorFontFamily: string
   editorLineHeight: number
   theme: 'dark' | 'light'
+
+  // AI settings
+  ai: AISettings
 }
 
 // ============ Service Status Types ============
@@ -286,4 +289,85 @@ export interface OpenFile {
   originalContent: string
   language: string
   isDirty: boolean
+}
+
+// ============ AI Types ============
+
+export type AIProvider = 'openai' | 'anthropic' | 'ollama'
+
+export type AIContextType = 'code' | 'output' | 'sql' | 'http' | 'debugger' | 'logs' | 'file'
+
+export interface AIMessage {
+  id: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  timestamp: string
+  attachments?: AIAttachment[]
+  toolCalls?: AIToolCall[]
+}
+
+export interface AIAttachment {
+  type: 'file' | 'context'
+  name: string
+  path?: string
+  contextType?: AIContextType
+  content?: string
+}
+
+export type AIToolName =
+  | 'read_file'
+  | 'search_files'
+  | 'execute_tinker'
+  | 'get_context'
+  | 'suggest_code_fix'
+  | 'suggest_file_fix'
+
+export interface AIToolCall {
+  id: string
+  name: AIToolName
+  status: 'pending' | 'approved' | 'rejected' | 'executing' | 'completed' | 'error'
+  arguments: Record<string, unknown>
+  result?: unknown
+  error?: string
+  timestamp: string
+}
+
+export interface AISettings {
+  enabled: boolean
+  provider: AIProvider
+  openaiApiKey?: string
+  anthropicApiKey?: string
+  ollamaBaseUrl: string
+  model: string
+}
+
+export interface AIStreamChunk {
+  conversationId: string
+  messageId: string
+  delta: string
+  done: boolean
+}
+
+export interface AIConversation {
+  id: string
+  projectId: string
+  messages: AIMessage[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AIContext {
+  code?: string
+  output?: string
+  sqlQueries?: SQLQuery[]
+  httpRequests?: HttpRequest[]
+  debuggerEvents?: DebuggerEvent[]
+  logs?: PailLogEntry[]
+  openFiles?: Array<{
+    path: string
+    name: string
+    language: string
+    content: string
+  }>
+  projectPath?: string
 }

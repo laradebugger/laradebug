@@ -1,22 +1,18 @@
 import Store from 'electron-store'
 import { logger } from './LoggerService'
+import type { AppSettings, AISettings } from '../../shared/types'
+
+// Re-export for backwards compatibility
+export type { AppSettings } from '../../shared/types'
 
 /**
- * Application settings interface
+ * Default AI settings
  */
-export interface AppSettings {
-  // Debugger server settings
-  rayAutoStart: boolean
-  rayPort: number
-
-  // Execution settings
-  defaultTimeout: number // in milliseconds
-
-  // UI settings
-  editorFontSize: number
-  editorFontFamily: string
-  editorLineHeight: number
-  theme: 'dark' | 'light'
+const DEFAULT_AI_SETTINGS: AISettings = {
+  enabled: false,
+  provider: 'openai',
+  ollamaBaseUrl: 'http://localhost:11434',
+  model: 'gpt-4o'
 }
 
 /**
@@ -29,7 +25,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,
-  theme: 'dark'
+  theme: 'dark',
+  ai: DEFAULT_AI_SETTINGS
 }
 
 interface SettingsStore {

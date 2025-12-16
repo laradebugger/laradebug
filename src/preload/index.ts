@@ -20,7 +20,10 @@ import type {
   ServiceCheckResult,
   FileEntry,
   FileReadResult,
-  FileWriteResult
+  FileWriteResult,
+  AIMessage,
+  AIStreamChunk,
+  AIContext
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -43,7 +46,10 @@ export type {
   ServiceCheckResult,
   FileEntry,
   FileReadResult,
-  FileWriteResult
+  FileWriteResult,
+  AIMessage,
+  AIStreamChunk,
+  AIContext
 } from '../shared/types'
 
 export interface ElectronAPI {
@@ -145,6 +151,17 @@ export interface ElectronAPI {
   // Window State
   isFullscreen: () => Promise<boolean>
   onFullscreenChange: (callback: (isFullscreen: boolean) => void) => () => void
+
+  // AI Assistant
+  aiSendMessage: (
+    conversationId: string,
+    messages: AIMessage[],
+    context?: AIContext
+  ) => Promise<void>
+  aiCancelStream: (conversationId: string) => void
+  aiTestConnection: () => Promise<{ success: boolean; error?: string }>
+  onAIStreamChunk: (callback: (chunk: AIStreamChunk) => void) => () => void
+  onAIStreamError: (callback: (error: { conversationId: string; error: string }) => void) => () => void
 }
 
 // Expose the API to the renderer process
@@ -303,6 +320,29 @@ const electronAPI: ElectronAPI = {
     }
     ipcRenderer.on('window:fullscreenChange', handler)
     return () => ipcRenderer.removeListener('window:fullscreenChange', handler)
+  },
+
+  // AI Assistant
+  aiSendMessage: (conversationId, messages, context) =>
+    ipcRenderer.invoke('ai:sendMessage', conversationId, messages, context),
+  aiCancelStream: (conversationId) => ipcRenderer.invoke('ai:cancelStream', conversationId),
+  aiTestConnection: () => ipcRenderer.invoke('ai:testConnection'),
+  onAIStreamChunk: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, chunk: AIStreamChunk) => {
+      callback(chunk)
+    }
+    ipcRenderer.on('ai:streamChunk', handler)
+    return () => ipcRenderer.removeListener('ai:streamChunk', handler)
+  },
+  onAIStreamError: (callback) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      error: { conversationId: string; error: string }
+    ) => {
+      callback(error)
+    }
+    ipcRenderer.on('ai:streamError', handler)
+    return () => ipcRenderer.removeListener('ai:streamError', handler)
   }
 }
 

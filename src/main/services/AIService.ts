@@ -1,0 +1,400 @@
+import { EventEmitter } from 'events'
+import { streamText, LanguageModel, CoreMessage, Tool, stepCountIs } from 'ai'
+import { createOpenAI } from '@ai-sdk/openai'
+import { createAnthropic } from '@ai-sdk/anthropic'
+import { z } from 'zod'
+import { readFile, readdir } from 'fs/promises'
+import { join, relative } from 'path'
+import { logger } from './LoggerService'
+import { settingsService } from './SettingsService'
+import type {
+  AIMessage,
+  AIStreamChunk,
+  AIContext,
+  AISettings
+} from '../../shared/types'
+
+interface ActiveStream {
+  abortController: AbortController
+  conversationId: string
+}
+
+export class AIService extends EventEmitter {
+  private activeStreams: Map<string, ActiveStream> = new Map()
+
+  /**
+   * Create tools for file operations
+   */
+  private createTools(projectPath?: string): Record<string, Tool> | undefined {
+    if (!projectPath) return undefined
+
+    const basePath = projectPath
+
+    return {
+      read_file: {
+        description: 'Read the contents of a file from the Laravel project. Use this to examine models, controllers, migrations, etc.',
+        inputSchema: z.object({
+          path: z.string().describe('Relative path from project root (e.g., "app/Models/User.php", "database/migrations/2024_01_01_create_users_table.php")')
+        }),
+        execute: async ({ path: filePath }: { path: string }) => {
+          try {
+            const fullPath = join(basePath, filePath)
+            // Security: ensure path is within project
+            const relativePath = relative(basePath, fullPath)
+            if (relativePath.startsWith('..') || relativePath.startsWith('/')) {
+              return { error: 'Access denied: path outside project directory' }
+            }
+            const content = await readFile(fullPath, 'utf-8')
+            return { path: filePath, content: content.slice(0, 10000) }
+          } catch (error) {
+            return { error: `Failed to read file: ${error instanceof Error ? error.message : 'Unknown error'}` }
+          }
+        }
+      },
+
+      list_directory: {
+        description: 'List files in a directory. Use this to explore the project structure.',
+        inputSchema: z.object({
+          path: z.string().describe('Relative path from project root (e.g., "app/Models", "database/migrations")')
+        }),
+        execute: async ({ path: dirPath }: { path: string }) => {
+          try {
+            const fullPath = join(basePath, dirPath)
+            const relativePath = relative(basePath, fullPath)
+            if (relativePath.startsWith('..') || relativePath.startsWith('/')) {
+              return { error: 'Access denied: path outside project directory' }
+            }
+            const entries = await readdir(fullPath, { withFileTypes: true })
+            const files = entries.map(e => ({
+              name: e.name,
+              type: e.isDirectory() ? 'directory' : 'file'
+            }))
+            return { path: dirPath, files }
+          } catch (error) {
+            return { error: `Failed to list directory: ${error instanceof Error ? error.message : 'Unknown error'}` }
+          }
+        }
+      },
+
+      find_file: {
+        description: 'Search for files by name pattern in common Laravel directories.',
+        inputSchema: z.object({
+          filename: z.string().describe('Filename or partial name to search for (e.g., "User", "CreateUsersTable")')
+        }),
+        execute: async ({ filename }: { filename: string }) => {
+          const searchDirs = ['app/Models', 'app/Http/Controllers', 'database/migrations', 'app/Services', 'config', 'routes']
+          const results: string[] = []
+          const searchLower = filename.toLowerCase()
+
+          for (const dir of searchDirs) {
+            try {
+              const fullPath = join(basePath, dir)
+              const entries = await readdir(fullPath, { withFileTypes: true })
+              for (const entry of entries) {
+                if (entry.isFile() && entry.name.toLowerCase().includes(searchLower)) {
+                  results.push(`${dir}/${entry.name}`)
+                }
+              }
+            } catch {
+              // Directory doesn't exist, skip
+            }
+          }
+
+          return { query: filename, matches: results.slice(0, 20) }
+        }
+      }
+    }
+  }
+
+  /**
+   * Get language model based on current settings
+   */
+  private getModel(): LanguageModel {
+    const settings = settingsService.get('ai') as AISettings
+
+    switch (settings.provider) {
+      case 'openai': {
+        if (!settings.openaiApiKey) {
+          throw new Error('OpenAI API key not configured')
+        }
+        const openai = createOpenAI({ apiKey: settings.openaiApiKey })
+        return openai(settings.model || 'gpt-4o')
+      }
+      case 'anthropic': {
+        if (!settings.anthropicApiKey) {
+          throw new Error('Anthropic API key not configured')
+        }
+        const anthropic = createAnthropic({ apiKey: settings.anthropicApiKey })
+        return anthropic(settings.model || 'claude-opus-4-5-20251101')
+      }
+      case 'ollama': {
+        // Ollama uses OpenAI-compatible API
+        const ollama = createOpenAI({
+          baseURL: `${settings.ollamaBaseUrl || 'http://localhost:11434'}/v1`,
+          apiKey: 'ollama' // Ollama doesn't need a real API key
+        })
+        return ollama(settings.model || 'llama3.2')
+      }
+      default:
+        throw new Error(`Unknown AI provider: ${settings.provider}`)
+    }
+  }
+
+  /**
+   * Build system prompt with context
+   */
+  private buildSystemPrompt(context?: AIContext): string {
+    let systemContent = `You are an expert Laravel development assistant integrated into Laradebug, a desktop application for running Laravel Tinker commands with enhanced debugging capabilities.
+
+## Your Role
+- Help developers write and debug PHP code for Laravel Tinker sessions
+- Analyze errors, SQL queries, HTTP requests, and debug output
+- Suggest code improvements and explain Laravel/Eloquent patterns
+- Provide concise, actionable solutions
+
+## Environment
+- Users are working in Laravel Tinker (artisan tinker) - an interactive PHP REPL
+- Code runs in the context of a full Laravel application with access to all models, facades, and services
+- The app captures SQL queries, HTTP requests, debug events (Ray/dump), and Laravel logs
+
+## Response Guidelines
+1. **Code suggestions for Tinker**: Wrap PHP code in \`\`\`php code blocks. The user can click "Apply to Editor" to use it in Tinker.
+2. **File modifications**: When suggesting changes to a project file, use the format \`\`\`php:path/to/file.php to specify the target file. For example:
+   \`\`\`php:app/Models/User.php
+   // The full updated file content
+   \`\`\`
+   This shows an "Apply to File" button that writes directly to that file.
+3. **Be concise**: Developers want quick answers. Skip unnecessary preamble.
+4. **Explain briefly**: When fixing errors, briefly explain what went wrong.
+5. **Use Laravel conventions**: Follow PSR-12, use Eloquent patterns, facades appropriately.
+6. **Consider context**: Use the provided context (code, output, queries, errors) to give relevant answers.
+
+## Common Tasks
+- Debugging errors from Tinker output
+- Writing Eloquent queries (explain query builder vs raw SQL trade-offs)
+- Testing model relationships
+- Exploring data with collections
+- Debugging N+1 queries (visible in SQL panel)
+- Testing API endpoints and analyzing responses
+
+## Available Tools
+You have access to tools to read files from the Laravel project:
+- **read_file**: Read a file's contents (models, controllers, migrations, etc.)
+- **list_directory**: List files in a directory
+- **find_file**: Search for files by name
+
+When the user asks about specific files (like "update the User model"), use these tools to read the actual file first before providing suggestions. Always read the file to understand the current implementation.
+
+`
+
+    if (context) {
+      systemContent += '\n## Current Context\n'
+
+      if (context.projectPath) {
+        systemContent += `**Project**: ${context.projectPath}\n\n`
+      }
+
+      if (context.code) {
+        systemContent += `### Editor Code (what user is working on)\n\`\`\`php\n${context.code}\n\`\`\`\n\n`
+      }
+
+      if (context.output) {
+        systemContent += `### Last Execution Output\n\`\`\`\n${context.output.slice(0, 2000)}${context.output.length > 2000 ? '\n...(truncated)' : ''}\n\`\`\`\n\n`
+      }
+
+      if (context.sqlQueries?.length) {
+        const recentQueries = context.sqlQueries.slice(-10)
+        systemContent += `### Recent SQL Queries (${context.sqlQueries.length} total, showing last ${recentQueries.length})\n`
+        for (const q of recentQueries) {
+          systemContent += `- \`${q.query.slice(0, 200)}${q.query.length > 200 ? '...' : ''}\` (${q.time}ms)\n`
+        }
+        systemContent += '\n'
+      }
+
+      if (context.httpRequests?.length) {
+        const recentRequests = context.httpRequests.slice(-5)
+        systemContent += `### Recent HTTP Requests (${context.httpRequests.length} total)\n`
+        for (const r of recentRequests) {
+          systemContent += `- ${r.method} ${r.url} → ${r.statusCode} (${r.duration || 'N/A'}ms)\n`
+        }
+        systemContent += '\n'
+      }
+
+      if (context.debuggerEvents?.length) {
+        const recentEvents = context.debuggerEvents.slice(-5)
+        systemContent += `### Debug Events (Ray/dump output)\n`
+        for (const e of recentEvents) {
+          const content = typeof e.content === 'string' ? e.content : JSON.stringify(e.content)
+          systemContent += `- [${e.type}] ${content.slice(0, 150)}${content.length > 150 ? '...' : ''}\n`
+        }
+        systemContent += '\n'
+      }
+
+      if (context.logs?.length) {
+        const recentLogs = context.logs.slice(-5)
+        systemContent += `### Laravel Logs\n`
+        for (const l of recentLogs) {
+          systemContent += `- [${l.level.toUpperCase()}] ${l.message.slice(0, 150)}${l.message.length > 150 ? '...' : ''}\n`
+        }
+        systemContent += '\n'
+      }
+
+      if (context.openFiles?.length) {
+        systemContent += `### Open Files\n`
+        for (const f of context.openFiles.slice(0, 5)) {
+          systemContent += `- ${f.name} (${f.language})\n`
+        }
+        systemContent += '\n'
+      }
+    }
+
+    return systemContent
+  }
+
+  /**
+   * Convert AIMessage[] to CoreMessage[] for Vercel AI SDK
+   */
+  private convertMessages(messages: AIMessage[], context?: AIContext): CoreMessage[] {
+    const coreMessages: CoreMessage[] = []
+
+    // Add system message with context
+    coreMessages.push({
+      role: 'system',
+      content: this.buildSystemPrompt(context)
+    })
+
+    // Convert user messages (skip system messages, they're already handled)
+    for (const msg of messages) {
+      if (msg.role === 'system') continue
+
+      if (msg.role === 'user') {
+        coreMessages.push({ role: 'user', content: msg.content })
+      } else if (msg.role === 'assistant') {
+        coreMessages.push({ role: 'assistant', content: msg.content })
+      }
+    }
+
+    return coreMessages
+  }
+
+  /**
+   * Stream a message
+   */
+  async streamMessage(
+    conversationId: string,
+    messages: AIMessage[],
+    context?: AIContext
+  ): Promise<void> {
+    const abortController = new AbortController()
+    this.activeStreams.set(conversationId, { abortController, conversationId })
+
+    const messageId = `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+
+    try {
+      const model = this.getModel()
+      const coreMessages = this.convertMessages(messages, context)
+      const tools = this.createTools(context?.projectPath)
+
+      const result = streamText({
+        model,
+        messages: coreMessages,
+        tools,
+        stopWhen: stepCountIs(5), // Allow up to 5 tool call rounds
+        abortSignal: abortController.signal,
+        onStepFinish: (step) => {
+          // Log tool usage for debugging
+          if (step.toolCalls && step.toolCalls.length > 0) {
+            for (const toolCall of step.toolCalls) {
+              logger.debug(`AI tool call: ${toolCall.toolName}`, toolCall.input)
+            }
+          }
+          if (step.toolResults && step.toolResults.length > 0) {
+            for (const toolResult of step.toolResults) {
+              logger.debug(`AI tool result: ${toolResult.toolName}`,
+                typeof toolResult.output === 'string'
+                  ? toolResult.output.slice(0, 200)
+                  : toolResult.output)
+            }
+          }
+        }
+      })
+
+      // Use fullStream to see all events including tool calls
+      for await (const part of result.fullStream) {
+        if (part.type === 'text-delta') {
+          const streamChunk: AIStreamChunk = {
+            conversationId,
+            messageId,
+            delta: part.text,
+            done: false
+          }
+          this.emit('streamChunk', streamChunk)
+        } else if (part.type === 'tool-call') {
+          // Optionally notify about tool calls
+          logger.debug(`Calling tool: ${part.toolName}`)
+        } else if (part.type === 'tool-result') {
+          // Tool executed, AI will continue with result
+          logger.debug(`Tool ${part.toolName} completed`)
+        }
+      }
+
+      // Send done signal
+      this.emit('streamChunk', {
+        conversationId,
+        messageId,
+        delta: '',
+        done: true
+      } as AIStreamChunk)
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        logger.debug('AI stream cancelled')
+      } else {
+        logger.error('AI stream error:', error)
+        this.emit('streamError', {
+          conversationId,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        })
+      }
+    } finally {
+      this.activeStreams.delete(conversationId)
+    }
+  }
+
+  /**
+   * Cancel an active stream
+   */
+  cancelStream(conversationId: string): void {
+    const stream = this.activeStreams.get(conversationId)
+    if (stream) {
+      stream.abortController.abort()
+      this.activeStreams.delete(conversationId)
+    }
+  }
+
+  /**
+   * Test connection with current settings
+   */
+  async testConnection(): Promise<{ success: boolean; error?: string }> {
+    try {
+      const model = this.getModel()
+
+      // Make a simple request to test the connection
+      const result = streamText({
+        model,
+        messages: [{ role: 'user', content: 'Say "connected" in one word.' }]
+      })
+
+      // Just wait for the full text to complete
+      await result.text
+      return { success: true }
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Connection failed'
+      }
+    }
+  }
+}
+
+// Export singleton instance
+export const aiService = new AIService()

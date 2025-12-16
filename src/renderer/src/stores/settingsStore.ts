@@ -1,6 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, computed, toRaw } from 'vue'
-import type { AppSettings } from '@shared/types'
+import type { AppSettings, AISettings } from '@shared/types'
+
+const DEFAULT_AI_SETTINGS: AISettings = {
+  enabled: false,
+  provider: 'openai',
+  ollamaBaseUrl: 'http://localhost:11434',
+  model: 'gpt-4o'
+}
 
 const DEFAULT_SETTINGS: AppSettings = {
   rayAutoStart: true,
@@ -9,13 +16,17 @@ const DEFAULT_SETTINGS: AppSettings = {
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,
-  theme: 'dark'
+  theme: 'dark',
+  ai: DEFAULT_AI_SETTINGS
 }
+
+export type SettingsTab = 'debugger' | 'editor' | 'ai'
 
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<AppSettings>({ ...DEFAULT_SETTINGS })
   const showModal = ref(false)
   const isLoading = ref(false)
+  const initialTab = ref<SettingsTab | null>(null)
 
   // Computed
   const rayAutoStart = computed(() => settings.value.rayAutoStart)
@@ -78,18 +89,21 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  function openModal(): void {
+  function openModal(tab?: SettingsTab): void {
+    initialTab.value = tab || null
     showModal.value = true
   }
 
   function closeModal(): void {
     showModal.value = false
+    initialTab.value = null
   }
 
   return {
     settings,
     showModal,
     isLoading,
+    initialTab,
     rayAutoStart,
     rayPort,
     defaultTimeout,

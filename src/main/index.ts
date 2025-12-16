@@ -11,10 +11,11 @@ import { PailService } from './services/PailService'
 import { EditorStateService } from './services/EditorStateService'
 import { StatusCheckService } from './services/StatusCheckService'
 import { FileService } from './services/FileService'
+import { aiService } from './services/AIService'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
 import { createMenu } from './menu'
-import type { AppSettings } from '../shared/types'
+import type { AppSettings, AIMessage, AIContext } from '../shared/types'
 
 // Initialize services
 const projectService = new ProjectService()
@@ -450,6 +451,35 @@ ipcMain.handle('fs:searchFiles', async (_event, baseDir: string, query: string) 
 // Window State
 ipcMain.handle('window:isFullscreen', () => {
   return mainWindow?.isFullScreen() ?? false
+})
+
+// AI Service
+ipcMain.handle(
+  'ai:sendMessage',
+  async (_event, conversationId: string, messages: AIMessage[], context?: AIContext) => {
+    await aiService.streamMessage(conversationId, messages, context)
+  }
+)
+
+ipcMain.handle('ai:cancelStream', (_event, conversationId: string) => {
+  aiService.cancelStream(conversationId)
+})
+
+ipcMain.handle('ai:testConnection', async () => {
+  return await aiService.testConnection()
+})
+
+// Forward AI events to renderer
+aiService.on('streamChunk', (chunk) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('ai:streamChunk', chunk)
+  }
+})
+
+aiService.on('streamError', (error) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('ai:streamError', error)
+  }
 })
 
 // ============ App Lifecycle ============

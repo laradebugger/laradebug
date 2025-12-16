@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, computed } from 'vue'
-import { Bug, Code, Sparkles, RefreshCw } from 'lucide-vue-next'
+import { Bug, Code, Sparkles, RefreshCw, Eye, EyeOff, Check, X, Loader2 } from 'lucide-vue-next'
 import Modal from '../UI/Modal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
+import type { AIProvider, AISettings } from '@shared/types'
 
 const settingsStore = useSettingsStore()
 
@@ -16,6 +17,14 @@ const tabs = [
   { id: 'ai' as TabId, label: 'AI', icon: Sparkles }
 ]
 
+// Default AI settings
+const defaultAISettings: AISettings = {
+  enabled: false,
+  provider: 'openai',
+  ollamaBaseUrl: 'http://localhost:11434',
+  model: 'gpt-4o'
+}
+
 // Default form values
 const defaultForm = {
   rayAutoStart: true,
@@ -24,14 +33,37 @@ const defaultForm = {
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,
-  theme: 'dark' as 'dark' | 'light'
+  theme: 'dark' as 'dark' | 'light',
+  ai: { ...defaultAISettings }
 }
 
 // Available font options
 const fontOptions = ['Menlo', 'SF Mono', 'Monaco', 'Geist Mono', 'Fira Code', 'JetBrains Mono']
 
+// AI Provider options
+const providerOptions: { value: AIProvider; label: string }[] = [
+  { value: 'openai', label: 'OpenAI' },
+  { value: 'anthropic', label: 'Anthropic' },
+  { value: 'ollama', label: 'Ollama (Local)' }
+]
+
+// Model options per provider
+const modelOptions: Record<AIProvider, string[]> = {
+  openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-3.5-turbo'],
+  anthropic: ['claude-opus-4-5-20251101', 'claude-sonnet-4-20250514', 'claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022'],
+  ollama: ['llama3.2', 'llama3.1', 'codellama', 'mistral', 'mixtral']
+}
+
 // Local form state (to allow editing without immediately saving)
 const form = ref({ ...defaultForm })
+
+// API key visibility toggles
+const showOpenAIKey = ref(false)
+const showAnthropicKey = ref(false)
+
+// Connection test state
+const isTestingConnection = ref(false)
+const connectionTestResult = ref<{ success: boolean; error?: string } | null>(null)
 
 const isSaving = ref(false)
 
@@ -56,7 +88,52 @@ const timeoutTicks = computed(() => {
 
 // Merge settings with defaults to handle missing properties
 function syncFormWithSettings() {
-  form.value = { ...defaultForm, ...settingsStore.settings }
+  const settings = settingsStore.settings
+  form.value = {
+    ...defaultForm,
+    ...settings,
+    ai: { ...defaultAISettings, ...settings.ai }
+  }
+  // Reset connection test when syncing
+  connectionTestResult.value = null
+}
+
+// Available models for current provider
+const availableModels = computed(() => {
+  return modelOptions[form.value.ai.provider] || []
+})
+
+// Reset model when provider changes
+watch(
+  () => form.value.ai.provider,
+  (newProvider) => {
+    const models = modelOptions[newProvider]
+    if (models && !models.includes(form.value.ai.model)) {
+      form.value.ai.model = models[0]
+    }
+    // Reset connection test result when provider changes
+    connectionTestResult.value = null
+  }
+)
+
+// Test AI connection
+async function testConnection() {
+  isTestingConnection.value = true
+  connectionTestResult.value = null
+
+  try {
+    // Save current settings first so the test uses them
+    await settingsStore.updateSettings(form.value)
+    const result = await window.electronAPI.aiTestConnection()
+    connectionTestResult.value = result
+  } catch (error) {
+    connectionTestResult.value = {
+      success: false,
+      error: error instanceof Error ? error.message : 'Connection failed'
+    }
+  } finally {
+    isTestingConnection.value = false
+  }
 }
 
 // Sync form with store when modal opens
@@ -295,10 +372,150 @@ function formatTimeout(ms: number): string {
 
       <!-- AI Tab -->
       <div v-if="activeTab === 'ai'" class="space-y-4">
-        <div class="flex flex-col items-center justify-center py-8 theme-text-muted">
-          <Sparkles class="w-8 h-8 mb-3 opacity-50" />
-          <p class="text-sm">AI features coming soon</p>
-          <p class="text-xs mt-1 opacity-70">Configure AI assistance and code suggestions</p>
+        <!-- Enable AI toggle -->
+        <div class="flex items-center justify-between py-2">
+          <div>
+            <label class="text-sm theme-text-primary">Enable AI Assistant</label>
+            <p class="text-xs theme-text-muted mt-0.5">
+              Use AI to help with code suggestions and debugging
+            </p>
+          </div>
+          <button
+            @click="form.ai.enabled = !form.ai.enabled"
+            :class="[
+              'relative w-11 h-6 rounded-full transition-colors',
+              form.ai.enabled ? 'theme-accent-bg' : 'theme-bg-tertiary'
+            ]"
+          >
+            <span
+              :class="[
+                'absolute top-1 w-4 h-4 rounded-full bg-white transition-all',
+                form.ai.enabled ? 'left-6' : 'left-1'
+              ]"
+            />
+          </button>
+        </div>
+
+        <!-- Provider selection -->
+        <div class="flex items-center justify-between py-2">
+          <div>
+            <label class="text-sm theme-text-primary">Provider</label>
+            <p class="text-xs theme-text-muted mt-0.5">AI service provider</p>
+          </div>
+          <select
+            v-model="form.ai.provider"
+            class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
+          >
+            <option v-for="opt in providerOptions" :key="opt.value" :value="opt.value">
+              {{ opt.label }}
+            </option>
+          </select>
+        </div>
+
+        <!-- OpenAI API Key -->
+        <div v-if="form.ai.provider === 'openai'" class="py-2">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <label class="text-sm theme-text-primary">OpenAI API Key</label>
+              <p class="text-xs theme-text-muted mt-0.5">Your OpenAI API key</p>
+            </div>
+          </div>
+          <div class="relative">
+            <input
+              v-model="form.ai.openaiApiKey"
+              :type="showOpenAIKey ? 'text' : 'password'"
+              placeholder="sk-..."
+              class="w-full px-3 py-2 pr-10 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+            />
+            <button
+              type="button"
+              @click="showOpenAIKey = !showOpenAIKey"
+              class="absolute right-2 top-1/2 -translate-y-1/2 theme-text-muted hover:theme-text-primary"
+            >
+              <Eye v-if="!showOpenAIKey" class="w-4 h-4" />
+              <EyeOff v-else class="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <!-- Anthropic API Key -->
+        <div v-if="form.ai.provider === 'anthropic'" class="py-2">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <label class="text-sm theme-text-primary">Anthropic API Key</label>
+              <p class="text-xs theme-text-muted mt-0.5">Your Anthropic API key</p>
+            </div>
+          </div>
+          <div class="relative">
+            <input
+              v-model="form.ai.anthropicApiKey"
+              :type="showAnthropicKey ? 'text' : 'password'"
+              placeholder="sk-ant-..."
+              class="w-full px-3 py-2 pr-10 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+            />
+            <button
+              type="button"
+              @click="showAnthropicKey = !showAnthropicKey"
+              class="absolute right-2 top-1/2 -translate-y-1/2 theme-text-muted hover:theme-text-primary"
+            >
+              <Eye v-if="!showAnthropicKey" class="w-4 h-4" />
+              <EyeOff v-else class="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <!-- Ollama Base URL -->
+        <div v-if="form.ai.provider === 'ollama'" class="py-2">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <label class="text-sm theme-text-primary">Ollama URL</label>
+              <p class="text-xs theme-text-muted mt-0.5">URL of your Ollama server</p>
+            </div>
+          </div>
+          <input
+            v-model="form.ai.ollamaBaseUrl"
+            type="text"
+            placeholder="http://localhost:11434"
+            class="w-full px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+          />
+        </div>
+
+        <!-- Model selection -->
+        <div class="flex items-center justify-between py-2">
+          <div>
+            <label class="text-sm theme-text-primary">Model</label>
+            <p class="text-xs theme-text-muted mt-0.5">AI model to use</p>
+          </div>
+          <select
+            v-model="form.ai.model"
+            class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
+          >
+            <option v-for="model in availableModels" :key="model" :value="model">
+              {{ model }}
+            </option>
+          </select>
+        </div>
+
+        <!-- Test connection -->
+        <div class="py-2">
+          <div class="flex items-center gap-3">
+            <button
+              @click="testConnection"
+              :disabled="isTestingConnection || !form.ai.enabled"
+              class="flex items-center gap-2 px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Loader2 v-if="isTestingConnection" class="w-4 h-4 animate-spin" />
+              <Sparkles v-else class="w-4 h-4" />
+              {{ isTestingConnection ? 'Testing...' : 'Test Connection' }}
+            </button>
+            <div v-if="connectionTestResult" class="flex items-center gap-1.5 text-sm">
+              <Check v-if="connectionTestResult.success" class="w-4 h-4 text-green-500" />
+              <X v-else class="w-4 h-4 text-red-500" />
+              <span :class="connectionTestResult.success ? 'text-green-500' : 'text-red-500'">
+                {{ connectionTestResult.success ? 'Connected' : connectionTestResult.error }}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
