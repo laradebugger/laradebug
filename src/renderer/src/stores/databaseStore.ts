@@ -5,7 +5,8 @@ import type {
   ColumnInfo,
   ConnectionInfo,
   QueryOptions,
-  FilterCondition
+  FilterCondition,
+  ActivityTimelineEntry
 } from '@shared/types'
 
 export const useDatabaseStore = defineStore('database', () => {
@@ -48,6 +49,13 @@ export const useDatabaseStore = defineStore('database', () => {
 
   // Project path (needed for API calls)
   const projectPath = ref<string | null>(null)
+
+  // Activity Timeline state
+  const activityEntries = ref<ActivityTimelineEntry[]>([])
+  const activityTimeRange = ref<number>(1) // hours
+  const activityAutoRefresh = ref(false)
+  const isLoadingActivity = ref(false)
+  const activityError = ref<string | null>(null)
 
   // Computed
   const totalPages = computed(() => Math.ceil(totalRows.value / perPage.value))
@@ -334,6 +342,49 @@ export const useDatabaseStore = defineStore('database', () => {
     error.value = null
     lastSql.value = ''
     lastExecutionTime.value = 0
+    // Reset activity state
+    activityEntries.value = []
+    activityError.value = null
+  }
+
+  // Activity Timeline actions
+  async function loadActivity() {
+    if (!projectPath.value) return
+
+    isLoadingActivity.value = true
+    activityError.value = null
+
+    try {
+      const result = await window.electronAPI.databaseGetRecentActivity(projectPath.value, {
+        hoursBack: activityTimeRange.value
+      })
+      activityEntries.value = result.entries
+    } catch (err) {
+      activityError.value = err instanceof Error ? err.message : 'Failed to load activity'
+      activityEntries.value = []
+    } finally {
+      isLoadingActivity.value = false
+    }
+  }
+
+  function setActivityTimeRange(hours: number) {
+    activityTimeRange.value = hours
+    loadActivity()
+  }
+
+  function toggleActivityAutoRefresh() {
+    activityAutoRefresh.value = !activityAutoRefresh.value
+  }
+
+  function navigateToRecord(tableName: string, recordId: number | string) {
+    // Select the table
+    selectedTable.value = tableName
+    // Set filter to find the specific record
+    filters.value = [{ column: 'id', operator: '=', value: String(recordId) }]
+    // Ensure we're not in raw SQL mode
+    rawSqlMode.value = false
+    // Load columns first, then data
+    loadColumns().then(() => loadData())
   }
 
   return {
@@ -360,6 +411,13 @@ export const useDatabaseStore = defineStore('database', () => {
     projectPath,
     lastSql,
     lastExecutionTime,
+
+    // Activity Timeline state
+    activityEntries,
+    activityTimeRange,
+    activityAutoRefresh,
+    isLoadingActivity,
+    activityError,
 
     // Computed
     totalPages,
@@ -392,6 +450,12 @@ export const useDatabaseStore = defineStore('database', () => {
     toggleRawSqlMode,
     setRawSql,
     refresh,
-    reset
+    reset,
+
+    // Activity Timeline actions
+    loadActivity,
+    setActivityTimeRange,
+    toggleActivityAutoRefresh,
+    navigateToRecord
   }
 })

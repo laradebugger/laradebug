@@ -504,3 +504,23 @@ export interface DbQueryResult {
   executionTime: number
   sql: string
 }
+
+// ============ Activity Timeline Types ============
+
+export interface ActivityTimelineEntry {
+  tableName: string
+  recordId: number | string
+  eventType: 'created' | 'updated'
+  timestamp: string // ISO datetime string
+}
+
+export interface ActivityTimelineOptions {
+  hoursBack?: number // Default: 1
+  limit?: number // Default: 100
+  tables?: string[] // Filter to specific tables (optional)
+}
+
+export interface ActivityTimelineResult {
+  entries: ActivityTimelineEntry[]
+  executionTime: number
+}

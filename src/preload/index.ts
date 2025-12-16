@@ -31,7 +31,9 @@ import type {
   ColumnInfo,
   ConnectionInfo,
   QueryOptions,
-  DbQueryResult
+  DbQueryResult,
+  ActivityTimelineOptions,
+  ActivityTimelineResult
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -65,7 +67,9 @@ export type {
   ColumnInfo,
   ConnectionInfo,
   QueryOptions,
-  DbQueryResult
+  DbQueryResult,
+  ActivityTimelineOptions,
+  ActivityTimelineResult
 } from '../shared/types'
 
 export interface ElectronAPI {
@@ -189,6 +193,7 @@ export interface ElectronAPI {
   databaseGetColumns: (projectPath: string, table: string) => Promise<ColumnInfo[]>
   databaseGetData: (projectPath: string, table: string, options: QueryOptions) => Promise<DbQueryResult>
   databaseExecuteRaw: (projectPath: string, sql: string) => Promise<DbQueryResult>
+  databaseGetRecentActivity: (projectPath: string, options: ActivityTimelineOptions) => Promise<ActivityTimelineResult>
 
   // Window State
   isFullscreen: () => Promise<boolean>
@@ -426,6 +431,8 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('database:getData', projectPath, table, options),
   databaseExecuteRaw: (projectPath, sql) =>
     ipcRenderer.invoke('database:executeRaw', projectPath, sql),
+  databaseGetRecentActivity: (projectPath, options) =>
+    ipcRenderer.invoke('database:getRecentActivity', projectPath, options),
 
   // Window State
   isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),

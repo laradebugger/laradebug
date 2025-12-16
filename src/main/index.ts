@@ -18,7 +18,7 @@ import { databaseService } from './services/DatabaseService'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
 import { createMenu } from './menu'
-import type { AppSettings, AIMessage, AIContext, QueryOptions } from '../shared/types'
+import type { AppSettings, AIMessage, AIContext, QueryOptions, ActivityTimelineOptions } from '../shared/types'
 
 // Initialize services
 const projectService = new ProjectService()
@@ -540,6 +540,17 @@ ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: s
     throw new Error(err instanceof Error ? err.message : String(err))
   }
 })
+
+ipcMain.handle(
+  'database:getRecentActivity',
+  async (_event, projectPath: string, options: ActivityTimelineOptions) => {
+    try {
+      return await databaseService.getRecentActivity(projectPath, options)
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : String(err))
+    }
+  }
+)
 
 // ============ Forward Watcher/Git Events to Renderer ============
 

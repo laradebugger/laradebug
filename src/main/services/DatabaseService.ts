@@ -7,7 +7,9 @@ import type {
   ColumnInfo,
   ConnectionInfo,
   QueryOptions,
-  DbQueryResult
+  DbQueryResult,
+  ActivityTimelineOptions,
+  ActivityTimelineResult
 } from '../../shared/types'
 
 export class DatabaseService {
@@ -309,6 +311,168 @@ export class DatabaseService {
     `
 
     const result = (await this.executePHP(projectPath, phpCode)) as DbQueryResult
+    return result
+  }
+
+  /**
+   * Get recent activity across all tables based on created_at/updated_at timestamps
+   */
+  async getRecentActivity(
+    projectPath: string,
+    options: ActivityTimelineOptions = {}
+  ): Promise<ActivityTimelineResult> {
+    const { hoursBack = 1, limit = 100 } = options
+
+    const connectionInfo = await this.getConnectionInfo(projectPath)
+
+    // Build driver-specific table listing query
+    let getTablesCode: string
+    switch (connectionInfo.driver) {
+      case 'sqlite':
+        getTablesCode = `
+          $tableResults = DB::select("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+          $tableNames = array_map(fn($t) => $t->name, $tableResults);
+        `
+        break
+      case 'pgsql':
+        getTablesCode = `
+          $tableResults = DB::select("SELECT tablename as name FROM pg_catalog.pg_tables WHERE schemaname = 'public' ORDER BY tablename");
+          $tableNames = array_map(fn($t) => $t->name, $tableResults);
+        `
+        break
+      default: // mysql
+        getTablesCode = `
+          $tableResults = DB::select("SHOW TABLES");
+          $tableNames = array_map(function($t) {
+            $arr = (array)$t;
+            return reset($arr);
+          }, $tableResults);
+        `
+    }
+
+    const phpCode = `
+      $startTime = microtime(true);
+      $hoursBack = ${hoursBack};
+      $limit = ${limit};
+      $cutoff = now()->subHours($hoursBack);
+      $activities = collect();
+
+      // Get all tables
+      ${getTablesCode}
+
+      // System tables to skip
+      $skipTables = ['migrations', 'failed_jobs', 'password_resets', 'password_reset_tokens', 'personal_access_tokens', 'cache', 'cache_locks', 'jobs', 'job_batches', 'sessions', 'telescope_entries', 'telescope_entries_tags', 'telescope_monitoring'];
+
+      foreach ($tableNames as $table) {
+        // Skip system tables
+        if (in_array($table, $skipTables)) {
+          continue;
+        }
+
+        // Check if table has timestamp columns
+        try {
+          $columns = Schema::getColumnListing($table);
+        } catch (\\Exception $e) {
+          continue;
+        }
+
+        $hasCreatedAt = in_array('created_at', $columns);
+        $hasUpdatedAt = in_array('updated_at', $columns);
+
+        if (!$hasCreatedAt && !$hasUpdatedAt) continue;
+
+        // Try to detect primary key - default to 'id'
+        $primaryKey = 'id';
+        if (!in_array('id', $columns)) {
+          // Use first column as fallback
+          $primaryKey = $columns[0] ?? 'id';
+        }
+
+        // Fetch created records
+        if ($hasCreatedAt) {
+          try {
+            $created = DB::table($table)
+              ->select($primaryKey, 'created_at')
+              ->where('created_at', '>=', $cutoff)
+              ->orderBy('created_at', 'desc')
+              ->limit(50)
+              ->get();
+
+            foreach ($created as $row) {
+              $activities->push([
+                'tableName' => $table,
+                'recordId' => $row->$primaryKey,
+                'eventType' => 'created',
+                'timestamp' => $row->created_at
+              ]);
+            }
+          } catch (\\Exception $e) {
+            // Skip this table on error
+          }
+        }
+
+        // Fetch updated records (where updated_at > created_at to avoid duplicates)
+        if ($hasUpdatedAt && $hasCreatedAt) {
+          try {
+            $updated = DB::table($table)
+              ->select($primaryKey, 'updated_at')
+              ->where('updated_at', '>=', $cutoff)
+              ->whereColumn('updated_at', '>', 'created_at')
+              ->orderBy('updated_at', 'desc')
+              ->limit(50)
+              ->get();
+
+            foreach ($updated as $row) {
+              $activities->push([
+                'tableName' => $table,
+                'recordId' => $row->$primaryKey,
+                'eventType' => 'updated',
+                'timestamp' => $row->updated_at
+              ]);
+            }
+          } catch (\\Exception $e) {
+            // Skip on error
+          }
+        } elseif ($hasUpdatedAt) {
+          // Table only has updated_at
+          try {
+            $updated = DB::table($table)
+              ->select($primaryKey, 'updated_at')
+              ->where('updated_at', '>=', $cutoff)
+              ->orderBy('updated_at', 'desc')
+              ->limit(50)
+              ->get();
+
+            foreach ($updated as $row) {
+              $activities->push([
+                'tableName' => $table,
+                'recordId' => $row->$primaryKey,
+                'eventType' => 'updated',
+                'timestamp' => $row->updated_at
+              ]);
+            }
+          } catch (\\Exception $e) {
+            // Skip on error
+          }
+        }
+      }
+
+      // Sort by timestamp and limit
+      $result = $activities
+        ->sortByDesc('timestamp')
+        ->take($limit)
+        ->values()
+        ->toArray();
+
+      $executionTime = round((microtime(true) - $startTime) * 1000);
+
+      return [
+        'entries' => $result,
+        'executionTime' => $executionTime
+      ];
+    `
+
+    const result = (await this.executePHP(projectPath, phpCode)) as ActivityTimelineResult
     return result
   }
 }
