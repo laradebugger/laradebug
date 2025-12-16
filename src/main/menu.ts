@@ -145,6 +145,7 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
       submenu: [
         {
           label: 'Keyboard Shortcuts',
+          accelerator: 'CmdOrCtrl+P',
           click: () => {
             mainWindow?.webContents.send('menu:showShortcuts')
           }

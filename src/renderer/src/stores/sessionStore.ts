@@ -13,6 +13,7 @@ export interface Session {
   sessionId: string | null // Tinker PHP session ID
   isExecuting: boolean
   sqlQueries: SQLQuery[]
+  showSqlPanel: boolean
 }
 
 export const useSessionStore = defineStore('session', () => {
@@ -30,7 +31,8 @@ export const useSessionStore = defineStore('session', () => {
         outputFormat: 'plain',
         sessionId: null,
         isExecuting: false,
-        sqlQueries: []
+        sqlQueries: [],
+        showSqlPanel: true // Default to enabled
       })
     }
     return sessions.value.get(projectId)!
@@ -106,6 +108,18 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
+  // Toggle SQL panel visibility
+  function toggleSqlPanel(projectId: string): void {
+    const session = getOrCreateSession(projectId)
+    session.showSqlPanel = !session.showSqlPanel
+  }
+
+  // Set SQL panel visibility
+  function setSqlPanelVisible(projectId: string, visible: boolean): void {
+    const session = getOrCreateSession(projectId)
+    session.showSqlPanel = visible
+  }
+
   // Clear session (stop Tinker, reset state)
   function clearSession(projectId: string): void {
     const session = getSession(projectId)
@@ -121,6 +135,7 @@ export const useSessionStore = defineStore('session', () => {
       session.sessionId = null
       session.isExecuting = false
       session.sqlQueries = []
+      session.showSqlPanel = true
     }
   }
 
@@ -151,6 +166,8 @@ export const useSessionStore = defineStore('session', () => {
     setExecuting,
     updateSqlQueries,
     clearSqlQueries,
+    toggleSqlPanel,
+    setSqlPanelVisible,
     clearSession,
     removeSession
   }

@@ -85,11 +85,13 @@ export function useTinker() {
       const currentSession = sessionStore.getSession(projectId)!
       const result = await window.electronAPI.executeCode(currentSession.sessionId!, currentSession.code, {
         interceptHttp: httpStore.isEnabled,
-        interceptSql: true // Always intercept SQL, panel visibility is handled in UI
+        interceptSql: currentSession.showSqlPanel
       })
 
-      // Update SQL queries
-      sessionStore.updateSqlQueries(projectId, result.sqlQueries || [])
+      // Update SQL queries only if SQL listening is enabled
+      if (currentSession.showSqlPanel) {
+        sessionStore.updateSqlQueries(projectId, result.sqlQueries || [])
+      }
 
       // Update HTTP requests
       if (result.httpRequests && result.httpRequests.length > 0) {

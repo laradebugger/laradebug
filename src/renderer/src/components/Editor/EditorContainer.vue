@@ -10,10 +10,11 @@ import DataPanel from './DataPanel.vue'
 import EventsPanel from './EventsPanel.vue'
 import HistoryModal from './HistoryModal.vue'
 import DebuggerInstallModal from './DebuggerInstallModal.vue'
+import CaptureSettingsModal from './CaptureSettingsModal.vue'
 import InfoModal from '../UI/InfoModal.vue'
 import AIAssistantPanel from './AIAssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
-import { Play, Trash2, PanelsLeftBottom, History, Loader2, Save, Info, Bot } from 'lucide-vue-next'
+import { Play, Trash2, PanelsLeftBottom, History, Loader2, Save, Info, Bot, Settings2 } from 'lucide-vue-next'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
@@ -47,6 +48,9 @@ const projectEnv = ref<string>('unknown')
 
 // Info modal
 const showInfo = ref(false)
+
+// Capture settings modal
+const showCaptureSettings = ref(false)
 
 // AI Assistant panel
 const showAIAssistant = ref(true) // Default to visible for testing
@@ -154,6 +158,16 @@ const hasDataToClear = computed(() => {
     pailStore.logCount > 0 ||
     httpStore.requestCount > 0
   )
+})
+
+// Count enabled capture options
+const enabledCaptureCount = computed(() => {
+  let count = 0
+  if (activeSession.value?.showSqlPanel) count++
+  if (httpStore.isEnabled) count++
+  if (debuggerStore.isListening) count++
+  if (pailStore.isEnabled) count++
+  return count
 })
 
 // Compute output width (remaining space after other panels)
@@ -409,6 +423,12 @@ function handleClear() {
   pailStore.clearLogs()
 }
 
+function handleToggleSql() {
+  if (projectStore.activeProject) {
+    sessionStore.toggleSqlPanel(projectStore.activeProject.id)
+  }
+}
+
 async function handleToggleDebugger() {
   if (!debuggerStore.isListening && !debuggerStore.isInstalled) {
     debuggerStore.openInstallModal()
@@ -614,104 +634,22 @@ defineExpose({
               >Code</span
             >
 
-            <!-- Center: Listening toggles (only for Tinker mode) -->
-            <div v-if="!isFileEditMode" class="flex items-center gap-3">
-              <span class="text-xs font-medium theme-text-muted">Listening:</span>
-
-              <!-- SQL indicator (always listening) -->
-              <span class="text-xs font-medium theme-accent flex items-center gap-1.5">
-                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                SQL
-                <span
-                  v-if="(activeSession?.sqlQueries?.length ?? 0) > 0"
-                  class="text-[10px] theme-text-secondary"
-                  >({{ activeSession?.sqlQueries?.length }})</span
-                >
+            <!-- Center: Capture settings button (only for Tinker mode) -->
+            <button
+              v-if="!isFileEditMode"
+              class="flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded transition-colors theme-text-muted hover:theme-text-secondary"
+              @click="showCaptureSettings = true"
+              title="Configure what data to capture"
+            >
+              <Settings2 class="w-3 h-3 opacity-60" />
+              <span class="opacity-75">Capture</span>
+              <span
+                v-if="enabledCaptureCount > 0"
+                class="text-[9px] opacity-50"
+              >
+                {{ enabledCaptureCount }}/4
               </span>
-
-              <!-- HTTP Switch -->
-              <label class="flex items-center gap-1.5 cursor-pointer group">
-                <div
-                  class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="
-                    httpStore.isEnabled
-                      ? 'theme-accent-bg'
-                      : 'theme-bg-tertiary group-hover:theme-bg-hover'
-                  "
-                  @click="handleToggleHttp"
-                >
-                  <div
-                    class="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
-                    :class="httpStore.isEnabled ? 'translate-x-3.5' : 'translate-x-0.5'"
-                  ></div>
-                </div>
-                <span
-                  class="text-xs font-medium"
-                  :class="httpStore.isEnabled ? 'theme-accent' : 'theme-text-muted'"
-                >
-                  HTTP
-                  <span v-if="httpStore.requestCount > 0" class="text-[10px] theme-text-secondary"
-                    >({{ httpStore.requestCount }})</span
-                  >
-                </span>
-              </label>
-
-              <div class="w-px h-4 theme-border-bg"></div>
-
-              <!-- Debugger Switch -->
-              <label class="flex items-center gap-1.5 cursor-pointer group">
-                <div
-                  class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="
-                    debuggerStore.isListening
-                      ? 'theme-accent-bg'
-                      : 'theme-bg-tertiary group-hover:theme-bg-hover'
-                  "
-                  @click="handleToggleDebugger"
-                >
-                  <div
-                    class="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
-                    :class="debuggerStore.isListening ? 'translate-x-3.5' : 'translate-x-0.5'"
-                  ></div>
-                </div>
-                <span
-                  class="text-xs font-medium"
-                  :class="debuggerStore.isListening ? 'theme-accent' : 'theme-text-muted'"
-                >
-                  Debugger
-                  <span v-if="debuggerStore.eventCount > 0" class="text-[10px] theme-text-secondary"
-                    >({{ debuggerStore.eventCount }})</span
-                  >
-                </span>
-              </label>
-
-              <!-- Pail/Logs Switch -->
-              <label class="flex items-center gap-1.5 cursor-pointer group">
-                <div
-                  class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="
-                    pailStore.isEnabled
-                      ? 'theme-accent-bg'
-                      : 'theme-bg-tertiary group-hover:theme-bg-hover'
-                  "
-                  @click="handleTogglePail"
-                >
-                  <div
-                    class="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
-                    :class="pailStore.isEnabled ? 'translate-x-3.5' : 'translate-x-0.5'"
-                  ></div>
-                </div>
-                <span
-                  class="text-xs font-medium"
-                  :class="pailStore.isEnabled ? 'theme-accent' : 'theme-text-muted'"
-                >
-                  Logs
-                  <span v-if="pailStore.logCount > 0" class="text-[10px] theme-text-secondary"
-                    >({{ pailStore.logCount }})</span
-                  >
-                </span>
-              </label>
-            </div>
+            </button>
 
             <!-- Right: History button (Tinker mode) or Save button (File mode) -->
             <template v-if="isFileEditMode">
@@ -875,6 +813,14 @@ defineExpose({
     <!-- History Modal -->
     <HistoryModal />
     <DebuggerInstallModal />
+
+    <!-- Capture Settings Modal -->
+    <CaptureSettingsModal
+      :show="showCaptureSettings"
+      @close="showCaptureSettings = false"
+      @toggle-debugger="handleToggleDebugger"
+      @toggle-pail="handleTogglePail"
+    />
 
     <!-- Info Modal -->
     <InfoModal :show="showInfo" @close="showInfo = false" />
