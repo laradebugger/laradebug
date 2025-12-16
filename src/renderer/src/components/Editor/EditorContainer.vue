@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
-import { useTabStore } from '../../stores/tabStore'
+import { useSessionStore } from '../../stores/sessionStore'
 import { useFileStore } from '../../stores/fileStore'
 import { useTinker } from '../../composables/useTinker'
 import CodeEditor from './CodeEditor.vue'
@@ -26,7 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const projectStore = useProjectStore()
-const tabStore = useTabStore()
+const sessionStore = useSessionStore()
 const fileStore = useFileStore()
 const debuggerStore = useDebuggerStore()
 const pailStore = usePailStore()
@@ -40,7 +40,7 @@ const { toggleServer } = useDebugger()
 const { toggle: togglePail } = usePail(() => projectPath.value)
 
 const projectPath = computed(() => projectStore.activeProject?.path || '')
-const { execute, clearOutput } = useTinker(() => projectPath.value)
+const { execute, clearOutput } = useTinker()
 
 // Environment badge
 const projectEnv = ref<string>('unknown')
@@ -99,7 +99,7 @@ const MIN_PANEL_WIDTH = 10 // minimum percentage
 
 // Computed panel visibility - show when they have data or were previously shown
 const showData = computed(() => {
-  const hasSqlData = (activeTab.value?.sqlQueries?.length ?? 0) > 0
+  const hasSqlData = (activeSession.value?.sqlQueries?.length ?? 0) > 0
   const hasHttpData = httpStore.requestCount > 0
   return hasSqlData || hasHttpData || hasShownData.value
 })
@@ -148,8 +148,8 @@ function onAfterEnterEvents(el: Element) {
 // Check if there's any data to clear
 const hasDataToClear = computed(() => {
   return !!(
-    activeTab.value?.output ||
-    (activeTab.value?.sqlQueries?.length ?? 0) > 0 ||
+    activeSession.value?.output ||
+    (activeSession.value?.sqlQueries?.length ?? 0) > 0 ||
     debuggerStore.eventCount > 0 ||
     pailStore.logCount > 0 ||
     httpStore.requestCount > 0
@@ -297,7 +297,7 @@ function optimizePanels() {
   codeWidth.value = remaining * 0.6
 }
 
-const activeTab = computed(() => tabStore.activeTab)
+const activeSession = computed(() => sessionStore.activeSession)
 
 // Watch panels to track when they've been shown (for accordion animation)
 // and optimize layout when panels open/close
@@ -322,7 +322,7 @@ watch(showAIAssistant, () => {
   nextTick(() => optimizePanels())
 })
 
-// Create initial tab when project is selected and load saved code
+// Initialize session when project is selected and load saved code
 watch(
   () => projectStore.activeProject,
   async (project) => {
@@ -332,8 +332,8 @@ watch(
       const loadingStart = Date.now()
 
       // Clear all panel data when switching projects
-      if (activeTab.value) {
-        clearOutput(activeTab.value.id)
+      if (activeSession.value) {
+        clearOutput(project.id)
       }
       httpStore.clearRequests()
       debuggerStore.clearEvents()
@@ -342,20 +342,14 @@ watch(
       hasShownData.value = false
       hasShownEvents.value = false
 
-      const existingTabs = tabStore.tabsForProject(project.id)
-      if (existingTabs.length === 0) {
-        tabStore.createTab(project.id)
-      } else {
-        if (!tabStore.activeTabId || !existingTabs.find((t) => t.id === tabStore.activeTabId)) {
-          tabStore.setActiveTab(existingTabs[0].id)
-        }
-      }
+      // Set active project (creates session if needed)
+      sessionStore.setActiveProject(project.id)
 
       // Load saved editor state
       try {
         const savedState = await window.electronAPI.getEditorState(project.id)
-        if (savedState?.code && tabStore.activeTab) {
-          tabStore.updateTabCode(tabStore.activeTab.id, savedState.code)
+        if (savedState?.code) {
+          sessionStore.updateCode(project.id, savedState.code)
         }
       } catch (e) {
         console.error('Failed to load editor state:', e)
@@ -383,7 +377,7 @@ watch(
 // Save code to persistence when it changes (debounced)
 let saveTimeout: ReturnType<typeof setTimeout> | null = null
 watch(
-  () => activeTab.value?.code,
+  () => activeSession.value?.code,
   (code) => {
     if (code !== undefined && projectStore.activeProject) {
       if (saveTimeout) clearTimeout(saveTimeout)
@@ -395,30 +389,24 @@ watch(
 )
 
 function handleCodeChange(code: string) {
-  if (activeTab.value) {
-    tabStore.updateTabCode(activeTab.value.id, code)
+  if (projectStore.activeProject) {
+    sessionStore.updateCode(projectStore.activeProject.id, code)
   }
 }
 
 async function handleExecute() {
-  if (activeTab.value) {
-    await execute(activeTab.value.id)
+  if (projectStore.activeProject) {
+    await execute(projectStore.activeProject.id)
   }
 }
 
 function handleClear() {
-  if (activeTab.value) {
-    clearOutput(activeTab.value.id)
+  if (projectStore.activeProject) {
+    clearOutput(projectStore.activeProject.id)
   }
   httpStore.clearRequests()
   debuggerStore.clearEvents()
   pailStore.clearLogs()
-}
-
-function handleToggleSql() {
-  if (activeTab.value) {
-    tabStore.toggleSqlPanel(activeTab.value.id)
-  }
 }
 
 async function handleToggleDebugger() {
@@ -439,8 +427,8 @@ function handleToggleHttp() {
 
 function handleCloseDataPanel() {
   // Clear all data so the panel actually closes
-  if (activeTab.value) {
-    tabStore.clearSqlQueries(activeTab.value.id)
+  if (projectStore.activeProject) {
+    sessionStore.clearSqlQueries(projectStore.activeProject.id)
   }
   httpStore.clearRequests()
   hasShownData.value = false
@@ -454,10 +442,10 @@ function handleCloseEventsPanel() {
 }
 
 function insertCode(code: string) {
-  if (activeTab.value) {
-    const currentCode = activeTab.value.code
+  if (projectStore.activeProject && activeSession.value) {
+    const currentCode = activeSession.value.code
     const newCode = currentCode ? currentCode + '\n' + code : code
-    tabStore.updateTabCode(activeTab.value.id, newCode)
+    sessionStore.updateCode(projectStore.activeProject.id, newCode)
   }
 }
 
@@ -576,11 +564,11 @@ defineExpose({
           <button
             class="btn btn-success text-sm"
             @click="handleExecute"
-            :disabled="!activeTab?.code.trim() || activeTab?.isExecuting"
+            :disabled="!activeSession?.code.trim() || activeSession?.isExecuting"
           >
-            <Loader2 v-if="activeTab?.isExecuting" class="w-3.5 h-3.5 animate-spin" />
+            <Loader2 v-if="activeSession?.isExecuting" class="w-3.5 h-3.5 animate-spin" />
             <Play v-else class="w-3.5 h-3.5" />
-            {{ activeTab?.isExecuting ? 'Running...' : 'Run' }}
+            {{ activeSession?.isExecuting ? 'Running...' : 'Run' }}
           </button>
         </template>
       </div>
@@ -591,7 +579,7 @@ defineExpose({
 
     <!-- Split Pane Editor -->
     <div
-      v-if="activeTab || isFileEditMode"
+      v-if="activeSession || isFileEditMode"
       ref="containerRef"
       class="flex-1 flex overflow-hidden relative"
       :class="{ 'select-none': isResizing || isResizingAI || isResizingData || isResizingEvents }"
@@ -630,34 +618,16 @@ defineExpose({
             <div v-if="!isFileEditMode" class="flex items-center gap-3">
               <span class="text-xs font-medium theme-text-muted">Listening:</span>
 
-              <!-- SQL Switch -->
-              <label class="flex items-center gap-1.5 cursor-pointer group">
-                <div
-                  class="relative w-7 h-4 rounded-full transition-colors"
-                  :class="
-                    activeTab?.showSqlPanel
-                      ? 'theme-accent-bg'
-                      : 'theme-bg-tertiary group-hover:theme-bg-hover'
-                  "
-                  @click="handleToggleSql"
-                >
-                  <div
-                    class="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
-                    :class="activeTab?.showSqlPanel ? 'translate-x-3.5' : 'translate-x-0.5'"
-                  ></div>
-                </div>
+              <!-- SQL indicator (always listening) -->
+              <span class="text-xs font-medium theme-accent flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                SQL
                 <span
-                  class="text-xs font-medium"
-                  :class="activeTab?.showSqlPanel ? 'theme-accent' : 'theme-text-muted'"
+                  v-if="(activeSession?.sqlQueries?.length ?? 0) > 0"
+                  class="text-[10px] theme-text-secondary"
+                  >({{ activeSession?.sqlQueries?.length }})</span
                 >
-                  SQL
-                  <span
-                    v-if="(activeTab?.sqlQueries?.length ?? 0) > 0"
-                    class="text-[10px] theme-text-secondary"
-                    >({{ activeTab?.sqlQueries?.length }})</span
-                  >
-                </span>
-              </label>
+              </span>
 
               <!-- HTTP Switch -->
               <label class="flex items-center gap-1.5 cursor-pointer group">
@@ -792,9 +762,9 @@ defineExpose({
             />
             <!-- Tinker Editor (default) -->
             <CodeEditor
-              v-else-if="activeTab"
+              v-else-if="activeSession"
               key="tinker-editor"
-              :model-value="activeTab.code"
+              :model-value="activeSession.code"
               @update:model-value="handleCodeChange"
               @execute="handleExecute"
               @open-file-search="emit('openFileSearch')"
@@ -829,8 +799,8 @@ defineExpose({
       <!-- Output Pane -->
       <div class="h-full overflow-hidden flex-1 min-w-0">
         <OutputPanel
-          :output="activeTab?.output || ''"
-          :output-format="activeTab?.outputFormat || 'plain'"
+          :output="activeSession?.output || ''"
+          :output-format="activeSession?.outputFormat || 'plain'"
         />
       </div>
 
@@ -852,7 +822,7 @@ defineExpose({
           class="h-full overflow-hidden flex-shrink-0"
           :style="{ width: `${dataPanelWidth}%` }"
         >
-          <DataPanel :queries="activeTab?.sqlQueries || []" @close="handleCloseDataPanel" />
+          <DataPanel :queries="activeSession?.sqlQueries || []" @close="handleCloseDataPanel" />
         </div>
       </Transition>
 
@@ -894,7 +864,7 @@ defineExpose({
 
     <!-- AI Assistant Floating Button -->
     <button
-      v-if="(activeTab || isFileEditMode) && !showAIAssistant"
+      v-if="(activeSession || isFileEditMode) && !showAIAssistant"
       class="fixed bottom-6 right-6 w-12 h-12 rounded-full bg-blue-500 hover:bg-blue-400 text-white shadow-lg flex items-center justify-center transition-all hover:scale-105 z-40"
       title="AI Assistant"
       @click="showAIAssistant = true"

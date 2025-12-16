@@ -97,8 +97,6 @@ export interface ElectronAPI {
   onTinkerError: (callback: (sessionId: string, error: string) => void) => () => void
 
   // Menu Events
-  onMenuNewTab: (callback: () => void) => () => void
-  onMenuCloseTab: (callback: () => void) => () => void
   onMenuOpenProject: (callback: () => void) => () => void
   onMenuExecute: (callback: () => void) => () => void
   onMenuClearOutput: (callback: () => void) => () => void
@@ -207,16 +205,6 @@ const electronAPI: ElectronAPI = {
   },
 
   // Menu Events
-  onMenuNewTab: (callback) => {
-    const handler = () => callback()
-    ipcRenderer.on('menu:newTab', handler)
-    return () => ipcRenderer.removeListener('menu:newTab', handler)
-  },
-  onMenuCloseTab: (callback) => {
-    const handler = () => callback()
-    ipcRenderer.on('menu:closeTab', handler)
-    return () => ipcRenderer.removeListener('menu:closeTab', handler)
-  },
   onMenuOpenProject: (callback) => {
     const handler = () => callback()
     ipcRenderer.on('menu:openProject', handler)

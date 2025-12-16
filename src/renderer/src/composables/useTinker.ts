@@ -1,13 +1,13 @@
 import { ref, onUnmounted } from 'vue'
-import { useTabStore } from '../stores/tabStore'
+import { useSessionStore } from '../stores/sessionStore'
 import { usePailStore } from '../stores/pailStore'
 import { useHttpStore } from '../stores/httpStore'
 import { useDebuggerStore } from '../stores/debuggerStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { useProjectStore } from '../stores/projectStore'
 
-export function useTinker(getProjectPath: () => string) {
-  const tabStore = useTabStore()
+export function useTinker() {
+  const sessionStore = useSessionStore()
   const pailStore = usePailStore()
   const httpStore = useHttpStore()
   const debuggerStore = useDebuggerStore()
@@ -16,7 +16,11 @@ export function useTinker(getProjectPath: () => string) {
   const isConnected = ref(false)
   const error = ref<string | null>(null)
 
-  async function startSession(tabId: string): Promise<boolean> {
+  function getProjectPath(): string | undefined {
+    return projectStore.activeProject?.path
+  }
+
+  async function startSession(projectId: string): Promise<boolean> {
     const projectPath = getProjectPath()
     if (!projectPath) {
       error.value = 'No project path available'
@@ -25,8 +29,8 @@ export function useTinker(getProjectPath: () => string) {
 
     try {
       error.value = null
-      const sessionId = await window.electronAPI.startSession(projectPath)
-      tabStore.setTabSession(tabId, sessionId)
+      const tinkerSessionId = await window.electronAPI.startSession(projectPath)
+      sessionStore.setSessionId(projectId, tinkerSessionId)
       isConnected.value = true
       return true
     } catch (e) {
@@ -35,29 +39,25 @@ export function useTinker(getProjectPath: () => string) {
     }
   }
 
-  async function execute(tabId: string): Promise<void> {
-    const tab = tabStore.tabs.find((t) => t.id === tabId)
-    if (!tab || !tab.code.trim()) {
+  async function execute(projectId: string): Promise<void> {
+    const session = sessionStore.getSession(projectId)
+    if (!session || !session.code.trim()) {
       return
     }
 
     // Start session if not already running
-    if (!tab.sessionId) {
-      const started = await startSession(tabId)
+    if (!session.sessionId) {
+      const started = await startSession(projectId)
       if (!started) return
     }
 
     const projectPath = getProjectPath()
 
     // Handle Pail (log tailing) if enabled - start fresh each time
-    // Must await to ensure Pail is running before code execution
     if (pailStore.isEnabled && projectPath) {
-      // Clear logs if clearOnRun is enabled
       if (pailStore.clearOnRun) {
         pailStore.clearLogs()
       }
-      // PailService.start() internally calls stop() first if a process exists
-      // We need to await this to ensure Pail is ready to capture logs
       try {
         const result = await window.electronAPI.pailStart(projectPath)
         if (result.success) {
@@ -78,18 +78,18 @@ export function useTinker(getProjectPath: () => string) {
       debuggerStore.clearEvents()
     }
 
-    tabStore.setTabExecuting(tabId, true)
+    sessionStore.setExecuting(projectId, true)
 
     try {
-      const result = await window.electronAPI.executeCode(tab.sessionId!, tab.code, {
+      // Re-fetch session to get the latest sessionId
+      const currentSession = sessionStore.getSession(projectId)!
+      const result = await window.electronAPI.executeCode(currentSession.sessionId!, currentSession.code, {
         interceptHttp: httpStore.isEnabled,
-        interceptSql: tab.showSqlPanel
+        interceptSql: true // Always intercept SQL, panel visibility is handled in UI
       })
 
-      // Update SQL queries only if SQL listening is enabled
-      if (tab.showSqlPanel) {
-        tabStore.updateTabSqlQueries(tabId, result.sqlQueries || [])
-      }
+      // Update SQL queries
+      sessionStore.updateSqlQueries(projectId, result.sqlQueries || [])
 
       // Update HTTP requests
       if (result.httpRequests && result.httpRequests.length > 0) {
@@ -97,12 +97,12 @@ export function useTinker(getProjectPath: () => string) {
       }
 
       if (result.success) {
-        tabStore.updateTabOutput(tabId, result.output, result.outputFormat)
+        sessionStore.updateOutput(projectId, result.output, result.outputFormat)
 
         // Save to history
         if (projectStore.activeProject) {
           historyStore.addEntry(projectStore.activeProject.id, {
-            code: tab.code,
+            code: currentSession.code,
             output: result.output,
             outputFormat: result.outputFormat,
             executionTime: result.executionTime
@@ -112,15 +112,15 @@ export function useTinker(getProjectPath: () => string) {
         const errorOutput = result.error
           ? `Error: ${result.error}\n${result.output}`
           : result.output
-        tabStore.updateTabOutput(tabId, errorOutput, 'plain')
+        sessionStore.updateOutput(projectId, errorOutput, 'plain')
       }
     } catch (e) {
-      tabStore.updateTabOutput(
-        tabId,
+      sessionStore.updateOutput(
+        projectId,
         `Error: ${e instanceof Error ? e.message : 'Unknown error'}`,
         'plain'
       )
-      tabStore.updateTabSqlQueries(tabId, [])
+      sessionStore.updateSqlQueries(projectId, [])
     } finally {
       // Stop pail after execution completes (don't block)
       if (pailStore.isEnabled && pailStore.isRunning && projectPath) {
@@ -128,36 +128,40 @@ export function useTinker(getProjectPath: () => string) {
           pailStore.setRunning(false)
         })
       }
-      tabStore.setTabExecuting(tabId, false)
+      sessionStore.setExecuting(projectId, false)
     }
   }
 
-  async function stopSession(tabId: string): Promise<void> {
-    const tab = tabStore.tabs.find((t) => t.id === tabId)
-    if (tab?.sessionId) {
-      await window.electronAPI.stopSession(tab.sessionId)
-      tabStore.setTabSession(tabId, null)
+  async function stopSession(projectId: string): Promise<void> {
+    const session = sessionStore.getSession(projectId)
+    if (session?.sessionId) {
+      await window.electronAPI.stopSession(session.sessionId)
+      sessionStore.setSessionId(projectId, null)
     }
   }
 
-  function clearOutput(tabId: string): void {
-    tabStore.updateTabOutput(tabId, '')
-    tabStore.updateTabSqlQueries(tabId, [])
+  function clearOutput(projectId: string): void {
+    sessionStore.updateOutput(projectId, '')
+    sessionStore.updateSqlQueries(projectId, [])
   }
 
   // Set up output listeners
-  const cleanupOutputListener = window.electronAPI.onTinkerOutput((sessionId, output) => {
-    // Find tab with this session
-    const tab = tabStore.tabs.find((t) => t.sessionId === sessionId)
-    if (tab) {
-      // Real-time output streaming (optional - could just use final result)
+  const cleanupOutputListener = window.electronAPI.onTinkerOutput((tinkerSessionId, output) => {
+    // Find session with this Tinker session ID
+    for (const [, session] of sessionStore.sessions) {
+      if (session.sessionId === tinkerSessionId) {
+        // Real-time output streaming (optional - could just use final result)
+        break
+      }
     }
   })
 
-  const cleanupErrorListener = window.electronAPI.onTinkerError((sessionId, errorMsg) => {
-    const tab = tabStore.tabs.find((t) => t.sessionId === sessionId)
-    if (tab) {
-      tabStore.appendTabOutput(tab.id, `\nError: ${errorMsg}`)
+  const cleanupErrorListener = window.electronAPI.onTinkerError((tinkerSessionId, errorMsg) => {
+    for (const [projectId, session] of sessionStore.sessions) {
+      if (session.sessionId === tinkerSessionId) {
+        sessionStore.appendOutput(projectId, `\nError: ${errorMsg}`)
+        break
+      }
     }
   })
 

@@ -3,12 +3,12 @@ import { computed } from 'vue'
 import { X, Clock, Trash2 } from 'lucide-vue-next'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import { useHistoryStore } from '../../stores/historyStore'
-import { useTabStore } from '../../stores/tabStore'
+import { useSessionStore } from '../../stores/sessionStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 
 const historyStore = useHistoryStore()
-const tabStore = useTabStore()
+const sessionStore = useSessionStore()
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
 
@@ -85,8 +85,8 @@ function getCodeHeight(code: string): number {
 }
 
 function loadEntry(entry: { code: string }) {
-  if (tabStore.activeTab) {
-    tabStore.updateTabCode(tabStore.activeTab.id, entry.code)
+  if (projectStore.activeProject) {
+    sessionStore.updateCode(projectStore.activeProject.id, entry.code)
   }
   historyStore.closeModal()
 }

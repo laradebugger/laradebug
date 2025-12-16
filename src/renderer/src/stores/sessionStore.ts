@@ -1,0 +1,157 @@
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import type { OutputFormat, SQLQuery } from '@shared/types'
+
+// Re-export for backwards compatibility
+export type { SQLQuery } from '@shared/types'
+
+export interface Session {
+  projectId: string
+  code: string
+  output: string
+  outputFormat: OutputFormat
+  sessionId: string | null // Tinker PHP session ID
+  isExecuting: boolean
+  sqlQueries: SQLQuery[]
+}
+
+export const useSessionStore = defineStore('session', () => {
+  // Map of projectId -> Session
+  const sessions = ref<Map<string, Session>>(new Map())
+  const activeProjectId = ref<string | null>(null)
+
+  // Get or create session for a project
+  function getOrCreateSession(projectId: string): Session {
+    if (!sessions.value.has(projectId)) {
+      sessions.value.set(projectId, {
+        projectId,
+        code: '',
+        output: '',
+        outputFormat: 'plain',
+        sessionId: null,
+        isExecuting: false,
+        sqlQueries: []
+      })
+    }
+    return sessions.value.get(projectId)!
+  }
+
+  // Get session for a project (returns undefined if not exists)
+  function getSession(projectId: string): Session | undefined {
+    return sessions.value.get(projectId)
+  }
+
+  // Active session computed
+  const activeSession = computed(() => {
+    if (!activeProjectId.value) return null
+    return sessions.value.get(activeProjectId.value) || null
+  })
+
+  // Set the active project (creates session if needed)
+  function setActiveProject(projectId: string): Session {
+    activeProjectId.value = projectId
+    return getOrCreateSession(projectId)
+  }
+
+  // Update code for a project
+  function updateCode(projectId: string, code: string): void {
+    const session = getOrCreateSession(projectId)
+    session.code = code
+  }
+
+  // Update output for a project
+  function updateOutput(projectId: string, output: string, outputFormat?: OutputFormat): void {
+    const session = getOrCreateSession(projectId)
+    session.output = output
+    if (outputFormat) {
+      session.outputFormat = outputFormat
+    }
+  }
+
+  // Append to output
+  function appendOutput(projectId: string, output: string): void {
+    const session = getOrCreateSession(projectId)
+    session.output += output
+  }
+
+  // Set output format
+  function setOutputFormat(projectId: string, outputFormat: OutputFormat): void {
+    const session = getOrCreateSession(projectId)
+    session.outputFormat = outputFormat
+  }
+
+  // Set Tinker session ID
+  function setSessionId(projectId: string, sessionId: string | null): void {
+    const session = getOrCreateSession(projectId)
+    session.sessionId = sessionId
+  }
+
+  // Set executing state
+  function setExecuting(projectId: string, isExecuting: boolean): void {
+    const session = getOrCreateSession(projectId)
+    session.isExecuting = isExecuting
+  }
+
+  // Update SQL queries
+  function updateSqlQueries(projectId: string, queries: SQLQuery[]): void {
+    const session = getOrCreateSession(projectId)
+    session.sqlQueries = queries
+  }
+
+  // Clear SQL queries
+  function clearSqlQueries(projectId: string): void {
+    const session = getSession(projectId)
+    if (session) {
+      session.sqlQueries = []
+    }
+  }
+
+  // Clear session (stop Tinker, reset state)
+  function clearSession(projectId: string): void {
+    const session = getSession(projectId)
+    if (session) {
+      // Stop the Tinker session if running
+      if (session.sessionId) {
+        window.electronAPI.stopSession(session.sessionId).catch(console.error)
+      }
+      // Reset session state but keep the session in the map
+      session.code = ''
+      session.output = ''
+      session.outputFormat = 'plain'
+      session.sessionId = null
+      session.isExecuting = false
+      session.sqlQueries = []
+    }
+  }
+
+  // Remove session entirely (used when project is removed)
+  function removeSession(projectId: string): void {
+    const session = getSession(projectId)
+    if (session?.sessionId) {
+      window.electronAPI.stopSession(session.sessionId).catch(console.error)
+    }
+    sessions.value.delete(projectId)
+    if (activeProjectId.value === projectId) {
+      activeProjectId.value = null
+    }
+  }
+
+  return {
+    sessions,
+    activeProjectId,
+    activeSession,
+    getSession,
+    getOrCreateSession,
+    setActiveProject,
+    updateCode,
+    updateOutput,
+    appendOutput,
+    setOutputFormat,
+    setSessionId,
+    setExecuting,
+    updateSqlQueries,
+    clearSqlQueries,
+    clearSession,
+    removeSession
+  }
+})

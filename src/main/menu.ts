@@ -37,21 +37,6 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
       label: 'File',
       submenu: [
         {
-          label: 'New Tab',
-          accelerator: 'CmdOrCtrl+T',
-          click: () => {
-            mainWindow?.webContents.send('menu:newTab')
-          }
-        },
-        {
-          label: 'Close Tab',
-          accelerator: 'CmdOrCtrl+W',
-          click: () => {
-            mainWindow?.webContents.send('menu:closeTab')
-          }
-        },
-        { type: 'separator' },
-        {
           label: 'Open Project...',
           accelerator: 'CmdOrCtrl+O',
           click: () => {
