@@ -552,6 +552,33 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
   }
 
   /**
+   * Simple non-streaming chat for quick AI interactions (e.g., SQL generation)
+   */
+  async chat(
+    messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
+  ): Promise<{ content?: string; error?: string }> {
+    try {
+      const model = this.getModel()
+
+      const result = await generateText({
+        model,
+        messages: messages.map(m => ({
+          role: m.role,
+          content: m.content
+        })),
+        maxTokens: 2000
+      })
+
+      return { content: result.text }
+    } catch (error) {
+      logger.error('AI chat error:', error)
+      return {
+        error: error instanceof Error ? error.message : 'Chat failed'
+      }
+    }
+  }
+
+  /**
    * Get language model for autocomplete (may use different model than chat)
    */
   private getModelForCompletion(modelName: string): LanguageModel {

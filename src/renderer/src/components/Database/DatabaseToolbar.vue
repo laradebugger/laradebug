@@ -1,15 +1,43 @@
 <script setup lang="ts">
 import { ref, computed, watch, shallowRef } from 'vue'
-import { Filter, Terminal, Play, X, Plus, Sparkles, Loader2 } from 'lucide-vue-next'
+import { Filter, Terminal, Play, X, Plus, Sparkles, Loader2, Bot } from 'lucide-vue-next'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import { format } from 'sql-formatter'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import AISqlModal from './AISqlModal.vue'
 import type { FilterOperator } from '@shared/types'
 import type * as Monaco from 'monaco-editor'
 
 const databaseStore = useDatabaseStore()
 const settingsStore = useSettingsStore()
+
+// Check if AI is enabled and configured
+const isAIEnabled = computed(() => {
+  const ai = settingsStore.settings.ai
+  if (!ai?.enabled) return false
+
+  switch (ai.provider) {
+    case 'openai':
+      return !!ai.openaiApiKey
+    case 'anthropic':
+      return !!ai.anthropicApiKey
+    case 'google':
+      return !!ai.googleApiKey
+    case 'ollama':
+      return true
+    default:
+      return false
+  }
+})
+
+// AI Modal state
+const showAIModal = ref(false)
+
+function handleApplyAIQuery(sql: string) {
+  localSql.value = sql
+  databaseStore.setRawSql(sql)
+}
 
 // Monaco references
 const monacoRef = shallowRef<typeof Monaco | null>(null)
@@ -357,12 +385,28 @@ function handleAddFilter() {
           <Sparkles class="w-3 h-3" />
           Format
         </button>
+        <button
+          v-if="isAIEnabled"
+          class="px-3 py-1.5 text-xs rounded bg-purple-600 hover:bg-purple-500 text-white transition-colors flex items-center gap-1"
+          title="AI SQL Assistant"
+          @click="showAIModal = true"
+        >
+          <Bot class="w-3 h-3" />
+          AI
+        </button>
       </div>
     </div>
     <div class="mt-1 text-[10px] theme-text-muted">
       Cmd+Enter to run • SQL syntax highlighting
     </div>
   </div>
+
+  <!-- AI SQL Modal -->
+  <AISqlModal
+    :show="showAIModal"
+    @close="showAIModal = false"
+    @apply="handleApplyAIQuery"
+  />
 </template>
 
 <style scoped>

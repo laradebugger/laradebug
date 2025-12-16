@@ -202,6 +202,7 @@ export interface ElectronAPI {
   ) => Promise<void>
   aiCancelStream: (conversationId: string) => void
   aiTestConnection: () => Promise<{ success: boolean; error?: string }>
+  aiChat: (messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>) => Promise<{ content?: string; error?: string }>
   aiResolveToolResult: (toolCallId: string, result: { output: string; error?: string }) => Promise<void>
   aiRejectTool: (toolCallId: string) => void
   aiGetCompletion: (request: {
@@ -441,6 +442,7 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('ai:sendMessage', conversationId, messages, context),
   aiCancelStream: (conversationId) => ipcRenderer.invoke('ai:cancelStream', conversationId),
   aiTestConnection: () => ipcRenderer.invoke('ai:testConnection'),
+  aiChat: (messages) => ipcRenderer.invoke('ai:chat', messages),
   aiResolveToolResult: (toolCallId, result) =>
     ipcRenderer.invoke('ai:resolveToolResult', toolCallId, result),
   aiRejectTool: (toolCallId) => ipcRenderer.invoke('ai:rejectTool', toolCallId),

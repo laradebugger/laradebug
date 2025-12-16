@@ -1,54 +1,31 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, watch } from 'vue'
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 
 const databaseStore = useDatabaseStore()
 
-// Generate page numbers to display
-const displayedPages = computed(() => {
-  const total = databaseStore.totalPages
-  const current = databaseStore.currentPage
-  const pages: (number | string)[] = []
+// Local state for inputs
+const localOffset = ref(databaseStore.offset)
+const localLimit = ref(databaseStore.perPage)
 
-  if (total <= 7) {
-    // Show all pages if 7 or fewer
-    for (let i = 1; i <= total; i++) {
-      pages.push(i)
-    }
-  } else {
-    // Always show first page
-    pages.push(1)
+// Sync local values with store
+watch(() => databaseStore.offset, (val) => { localOffset.value = val })
+watch(() => databaseStore.perPage, (val) => { localLimit.value = val })
 
-    if (current > 3) {
-      pages.push('...')
-    }
-
-    // Show pages around current
-    const start = Math.max(2, current - 1)
-    const end = Math.min(total - 1, current + 1)
-
-    for (let i = start; i <= end; i++) {
-      pages.push(i)
-    }
-
-    if (current < total - 2) {
-      pages.push('...')
-    }
-
-    // Always show last page
-    pages.push(total)
+function handleOffsetChange() {
+  const val = parseInt(String(localOffset.value), 10)
+  if (!isNaN(val) && val >= 0) {
+    databaseStore.setOffset(val)
   }
+}
 
-  return pages
-})
-
-const startRow = computed(
-  () => (databaseStore.currentPage - 1) * databaseStore.perPage + 1
-)
-const endRow = computed(() =>
-  Math.min(databaseStore.currentPage * databaseStore.perPage, databaseStore.totalRows)
-)
+function handleLimitChange() {
+  const val = parseInt(String(localLimit.value), 10)
+  if (!isNaN(val) && val > 0) {
+    databaseStore.setLimit(val)
+  }
+}
 </script>
 
 <template>
@@ -57,47 +34,57 @@ const endRow = computed(() =>
   >
     <!-- Row info -->
     <div class="text-[10px] theme-text-muted">
-      Showing {{ startRow.toLocaleString() }}-{{ endRow.toLocaleString() }} of
-      {{ databaseStore.totalRows.toLocaleString() }}
+      {{ databaseStore.totalRows.toLocaleString() }} rows
     </div>
 
-    <!-- Pagination controls -->
-    <div class="flex items-center gap-1">
-      <!-- Previous button -->
-      <button
-        class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-        :disabled="!databaseStore.hasPrevPage"
-        @click="databaseStore.prevPage()"
-      >
-        <ChevronLeft class="w-4 h-4" />
-      </button>
+    <!-- Offset/Limit controls -->
+    <div class="flex items-center gap-3">
+      <!-- Offset -->
+      <div class="flex items-center gap-1.5">
+        <label class="text-[10px] theme-text-muted">Offset</label>
+        <input
+          v-model.number="localOffset"
+          type="number"
+          min="0"
+          class="w-16 px-1.5 py-0.5 text-[11px] theme-bg-secondary theme-text-primary rounded border theme-border focus:outline-none focus:ring-1 focus:ring-purple-500/50"
+          @change="handleOffsetChange"
+          @keydown.enter="handleOffsetChange"
+        />
+      </div>
 
-      <!-- Page numbers -->
-      <template v-for="(page, index) in displayedPages" :key="index">
-        <span v-if="page === '...'" class="px-1 text-xs theme-text-muted">...</span>
+      <!-- Limit -->
+      <div class="flex items-center gap-1.5">
+        <label class="text-[10px] theme-text-muted">Limit</label>
+        <input
+          v-model.number="localLimit"
+          type="number"
+          min="1"
+          max="1000"
+          class="w-16 px-1.5 py-0.5 text-[11px] theme-bg-secondary theme-text-primary rounded border theme-border focus:outline-none focus:ring-1 focus:ring-purple-500/50"
+          @change="handleLimitChange"
+          @keydown.enter="handleLimitChange"
+        />
+      </div>
+
+      <!-- Prev/Next buttons -->
+      <div class="flex items-center gap-0.5">
         <button
-          v-else
-          class="min-w-[24px] h-6 px-1.5 flex items-center justify-center rounded text-xs transition-colors"
-          :class="[
-            page === databaseStore.currentPage
-              ? 'theme-accent-bg font-medium'
-              : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
-          ]"
-          :style="page === databaseStore.currentPage ? { color: 'var(--accent-text)' } : {}"
-          @click="databaseStore.setPage(page as number)"
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          :disabled="!databaseStore.hasPrevPage"
+          title="Previous page"
+          @click="databaseStore.prevPage()"
         >
-          {{ page }}
+          <ChevronLeft class="w-4 h-4" />
         </button>
-      </template>
-
-      <!-- Next button -->
-      <button
-        class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-        :disabled="!databaseStore.hasNextPage"
-        @click="databaseStore.nextPage()"
-      >
-        <ChevronRight class="w-4 h-4" />
-      </button>
+        <button
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          :disabled="!databaseStore.hasNextPage"
+          title="Next page"
+          @click="databaseStore.nextPage()"
+        >
+          <ChevronRight class="w-4 h-4" />
+        </button>
+      </div>
     </div>
   </div>
 </template>

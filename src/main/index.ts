@@ -586,6 +586,10 @@ ipcMain.handle('ai:testConnection', async () => {
   return await aiService.testConnection()
 })
 
+ipcMain.handle('ai:chat', async (_event, messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>) => {
+  return await aiService.chat(messages)
+})
+
 ipcMain.handle('ai:resolveToolResult', (_event, toolCallId: string, result: { output: string; error?: string }) => {
   aiService.resolveToolWithResult(toolCallId, result)
 })

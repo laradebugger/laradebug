@@ -53,6 +53,7 @@ export const useDatabaseStore = defineStore('database', () => {
   const totalPages = computed(() => Math.ceil(totalRows.value / perPage.value))
   const hasNextPage = computed(() => currentPage.value < totalPages.value)
   const hasPrevPage = computed(() => currentPage.value > 1)
+  const offset = computed(() => (currentPage.value - 1) * perPage.value)
 
   // Actions
   function openPanel() {
@@ -255,6 +256,21 @@ export const useDatabaseStore = defineStore('database', () => {
     }
   }
 
+  function setOffset(newOffset: number) {
+    const validOffset = Math.max(0, Math.min(newOffset, Math.max(0, totalRows.value - 1)))
+    currentPage.value = Math.floor(validOffset / perPage.value) + 1
+    loadData()
+  }
+
+  function setLimit(newLimit: number) {
+    const validLimit = Math.max(1, Math.min(newLimit, 1000))
+    const currentOffset = (currentPage.value - 1) * perPage.value
+    perPage.value = validLimit
+    // Recalculate page to maintain approximate offset
+    currentPage.value = Math.floor(currentOffset / validLimit) + 1
+    loadData()
+  }
+
   function addFilter(filter: FilterCondition) {
     filters.value.push(filter)
   }
@@ -349,6 +365,7 @@ export const useDatabaseStore = defineStore('database', () => {
     totalPages,
     hasNextPage,
     hasPrevPage,
+    offset,
 
     // Actions
     openPanel,
@@ -365,6 +382,8 @@ export const useDatabaseStore = defineStore('database', () => {
     setPage,
     nextPage,
     prevPage,
+    setOffset,
+    setLimit,
     addFilter,
     removeFilter,
     clearFilters,
