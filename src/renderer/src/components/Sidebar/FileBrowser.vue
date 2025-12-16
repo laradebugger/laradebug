@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { watch } from 'vue'
-import { ArrowLeft, RefreshCw } from 'lucide-vue-next'
+import { watch, computed, ref } from 'vue'
+import { ArrowLeft, RefreshCw, GitBranch, EyeOff } from 'lucide-vue-next'
 import { useFileStore } from '../../stores/fileStore'
 import { useProjectStore } from '../../stores/projectStore'
+import { useFileWatcher } from '../../composables/useFileWatcher'
 import FileTreeItem from './FileTreeItem.vue'
 
 const emit = defineEmits<{
@@ -11,6 +12,13 @@ const emit = defineEmits<{
 
 const fileStore = useFileStore()
 const projectStore = useProjectStore()
+
+// Track refreshing state separately from initial loading
+const isRefreshing = ref(false)
+
+// Setup file watcher
+const projectPath = computed(() => projectStore.activeProject?.path)
+const { refreshGitStatus } = useFileWatcher(projectPath)
 
 // Load file tree when project changes
 watch(
@@ -28,11 +36,35 @@ function handleBack() {
   emit('back')
 }
 
-function refreshTree() {
+async function refreshTree() {
   if (projectStore.activeProject) {
-    fileStore.loadFileTree(projectStore.activeProject.path)
+    isRefreshing.value = true
+    const minDelay = new Promise((resolve) => setTimeout(resolve, 350))
+    try {
+      await Promise.all([
+        fileStore.loadFileTree(projectStore.activeProject.path, true),
+        refreshGitStatus(),
+        minDelay
+      ])
+    } finally {
+      isRefreshing.value = false
+    }
   }
 }
+
+function handleToggleIgnored() {
+  fileStore.toggleHideGitIgnored()
+}
+
+// Filter root-level files when hideGitIgnored is enabled
+const visibleRootEntries = computed(() => {
+  if (!fileStore.hideGitIgnored) return fileStore.fileTree
+
+  return fileStore.fileTree.filter((entry) => {
+    const status = fileStore.getFileGitStatus(entry.path)
+    return status !== 'ignored'
+  })
+})
 </script>
 
 <template>
@@ -52,14 +84,44 @@ function refreshTree() {
           >Files</span
         >
       </div>
-      <button
-        class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-        @click="refreshTree"
-        title="Refresh file tree"
-        :disabled="fileStore.isLoading"
-      >
-        <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': fileStore.isLoading }" />
-      </button>
+      <div class="flex items-center gap-1">
+        <!-- Git branch indicator -->
+        <div
+          v-if="fileStore.isGitRepo"
+          class="flex items-center gap-1 text-[10px] theme-text-muted mr-1"
+          :title="`Branch: ${fileStore.gitBranch || 'detached'}`"
+        >
+          <GitBranch class="w-3 h-3" />
+          <span class="max-w-[60px] truncate">{{ fileStore.gitBranch || 'detached' }}</span>
+        </div>
+
+        <!-- Toggle hide gitignored files -->
+        <button
+          v-if="fileStore.isGitRepo"
+          type="button"
+          class="w-6 h-6 flex items-center justify-center rounded transition-colors"
+          :class="
+            fileStore.hideGitIgnored
+              ? 'theme-accent-bg'
+              : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
+          "
+          :style="fileStore.hideGitIgnored ? { color: 'var(--accent-text)' } : {}"
+          @click.stop="handleToggleIgnored"
+          title="Hide gitignored files"
+        >
+          <EyeOff class="w-3.5 h-3.5" />
+        </button>
+
+        <!-- Refresh button -->
+        <button
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+          @click="refreshTree"
+          title="Refresh file tree"
+          :disabled="fileStore.isLoading"
+        >
+          <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': fileStore.isLoading }" />
+        </button>
+      </div>
     </div>
 
     <!-- Project Name -->
@@ -87,13 +149,21 @@ function refreshTree() {
     </div>
 
     <!-- File Tree -->
-    <div v-else class="flex-1 overflow-y-auto py-1">
+    <div v-else class="flex-1 overflow-y-auto py-1 relative">
       <FileTreeItem
-        v-for="entry in fileStore.fileTree"
+        v-for="entry in visibleRootEntries"
         :key="entry.path"
         :entry="entry"
         :depth="0"
       />
+
+      <!-- Refresh Overlay -->
+      <div
+        v-if="isRefreshing"
+        class="absolute inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center z-10"
+      >
+        <RefreshCw class="w-5 h-5 animate-spin theme-text-muted" />
+      </div>
     </div>
   </div>
 </template>

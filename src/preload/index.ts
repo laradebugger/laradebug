@@ -23,7 +23,10 @@ import type {
   FileWriteResult,
   AIMessage,
   AIStreamChunk,
-  AIContext
+  AIContext,
+  GitStatus,
+  GitFileStatus,
+  FileWatchEvent
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -49,7 +52,10 @@ export type {
   FileWriteResult,
   AIMessage,
   AIStreamChunk,
-  AIContext
+  AIContext,
+  GitStatus,
+  GitFileStatus,
+  FileWatchEvent
 } from '../shared/types'
 
 export interface ElectronAPI {
@@ -147,6 +153,25 @@ export interface ElectronAPI {
   readFile: (filePath: string) => Promise<FileReadResult>
   writeFile: (filePath: string, content: string) => Promise<FileWriteResult>
   searchFiles: (baseDir: string, query: string) => Promise<{ name: string; path: string }[]>
+
+  // File Watcher
+  watcherStart: (projectPath: string) => Promise<{ success: boolean; error?: string }>
+  watcherStop: (projectPath: string) => Promise<{ success: boolean }>
+  watcherStatus: (projectPath: string) => Promise<{ isWatching: boolean }>
+  onWatcherFileChange: (
+    callback: (projectPath: string, event: FileWatchEvent) => void
+  ) => () => void
+  onWatcherError: (callback: (projectPath: string, error: string) => void) => () => void
+
+  // Git Integration
+  gitInitialize: (projectPath: string) => Promise<GitStatus>
+  gitGetStatus: (projectPath: string) => Promise<GitStatus>
+  gitRefreshStatus: (projectPath: string) => Promise<GitStatus>
+  gitIsIgnored: (projectPath: string, filePath: string) => Promise<boolean>
+  gitGetFileStatus: (projectPath: string, filePath: string) => Promise<GitFileStatus | undefined>
+  gitGetIgnoredFiles: (projectPath: string, filePaths: string[]) => Promise<Record<string, GitFileStatus>>
+  gitCleanup: (projectPath: string) => Promise<{ success: boolean }>
+  onGitStatusChanged: (callback: (projectPath: string, status: GitStatus) => void) => () => void
 
   // Window State
   isFullscreen: () => Promise<boolean>
@@ -322,6 +347,55 @@ const electronAPI: ElectronAPI = {
   readFile: (filePath) => ipcRenderer.invoke('fs:readFile', filePath),
   writeFile: (filePath, content) => ipcRenderer.invoke('fs:writeFile', filePath, content),
   searchFiles: (baseDir, query) => ipcRenderer.invoke('fs:searchFiles', baseDir, query),
+
+  // File Watcher
+  watcherStart: (projectPath) => ipcRenderer.invoke('watcher:start', projectPath),
+  watcherStop: (projectPath) => ipcRenderer.invoke('watcher:stop', projectPath),
+  watcherStatus: (projectPath) => ipcRenderer.invoke('watcher:status', projectPath),
+  onWatcherFileChange: (callback) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      projectPath: string,
+      event: FileWatchEvent
+    ) => {
+      callback(projectPath, event)
+    }
+    ipcRenderer.on('watcher:fileChange', handler)
+    return () => ipcRenderer.removeListener('watcher:fileChange', handler)
+  },
+  onWatcherError: (callback) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      projectPath: string,
+      error: string
+    ) => {
+      callback(projectPath, error)
+    }
+    ipcRenderer.on('watcher:error', handler)
+    return () => ipcRenderer.removeListener('watcher:error', handler)
+  },
+
+  // Git Integration
+  gitInitialize: (projectPath) => ipcRenderer.invoke('git:initialize', projectPath),
+  gitGetStatus: (projectPath) => ipcRenderer.invoke('git:getStatus', projectPath),
+  gitRefreshStatus: (projectPath) => ipcRenderer.invoke('git:refreshStatus', projectPath),
+  gitIsIgnored: (projectPath, filePath) => ipcRenderer.invoke('git:isIgnored', projectPath, filePath),
+  gitGetFileStatus: (projectPath, filePath) =>
+    ipcRenderer.invoke('git:getFileStatus', projectPath, filePath),
+  gitGetIgnoredFiles: (projectPath, filePaths) =>
+    ipcRenderer.invoke('git:getIgnoredFiles', projectPath, filePaths),
+  gitCleanup: (projectPath) => ipcRenderer.invoke('git:cleanup', projectPath),
+  onGitStatusChanged: (callback) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      projectPath: string,
+      status: GitStatus
+    ) => {
+      callback(projectPath, status)
+    }
+    ipcRenderer.on('git:statusChanged', handler)
+    return () => ipcRenderer.removeListener('git:statusChanged', handler)
+  },
 
   // Window State
   isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),

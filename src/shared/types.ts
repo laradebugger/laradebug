@@ -429,3 +429,32 @@ export interface AIContext {
   }>
   projectPath?: string
 }
+
+// ============ Git Status Types ============
+
+export type GitFileStatus =
+  | 'modified'
+  | 'added'
+  | 'deleted'
+  | 'renamed'
+  | 'untracked'
+  | 'ignored'
+  | 'conflicted'
+
+export interface GitStatus {
+  isGitRepo: boolean
+  branch?: string
+  ahead?: number
+  behind?: number
+  files: Record<string, GitFileStatus> // filepath -> status (serialized from Map)
+}
+
+// ============ File Watcher Types ============
+
+export type FileWatchEventType = 'add' | 'addDir' | 'change' | 'unlink' | 'unlinkDir'
+
+export interface FileWatchEvent {
+  type: FileWatchEventType
+  path: string
+  isDirectory: boolean
+}

@@ -40,6 +40,67 @@ const iconPath = computed(() => {
   return getFileIconPath(props.entry.name)
 })
 
+// Git status for this file
+const gitStatus = computed(() => {
+  if (!fileStore.showGitStatus) return null
+  return fileStore.getFileGitStatus(props.entry.path)
+})
+
+// Git status indicator letter
+const gitStatusLetter = computed(() => {
+  switch (gitStatus.value) {
+    case 'modified':
+      return 'M'
+    case 'added':
+      return 'A'
+    case 'deleted':
+      return 'D'
+    case 'untracked':
+      return 'U'
+    case 'ignored':
+      return 'I'
+    case 'conflicted':
+      return 'C'
+    case 'renamed':
+      return 'R'
+    default:
+      return null
+  }
+})
+
+// Git status color
+const gitStatusColor = computed(() => {
+  switch (gitStatus.value) {
+    case 'modified':
+      return 'rgb(234, 179, 8)' // yellow/orange
+    case 'added':
+      return 'rgb(34, 197, 94)' // green
+    case 'deleted':
+      return 'rgb(239, 68, 68)' // red
+    case 'untracked':
+      return 'rgb(156, 163, 175)' // gray
+    case 'ignored':
+      return 'rgb(107, 114, 128)' // darker gray
+    case 'conflicted':
+      return 'rgb(239, 68, 68)' // red
+    case 'renamed':
+      return 'rgb(96, 165, 250)' // blue
+    default:
+      return null
+  }
+})
+
+// Filter children to hide ignored files if setting is enabled
+const visibleChildren = computed(() => {
+  if (!props.entry.children) return []
+  if (!fileStore.hideGitIgnored) return props.entry.children
+
+  return props.entry.children.filter((child) => {
+    const status = fileStore.getFileGitStatus(child.path)
+    return status !== 'ignored'
+  })
+})
+
 function handleClick(event: MouseEvent) {
   event.stopPropagation()
   if (props.entry.isDirectory) {
@@ -76,12 +137,22 @@ function handleClick(event: MouseEvent) {
       <span class="text-[12px] truncate flex-1" :style="nameStyle">
         {{ entry.name }}
       </span>
+
+      <!-- Git Status Indicator -->
+      <span
+        v-if="gitStatusLetter"
+        class="text-[10px] font-mono font-bold px-1 flex-shrink-0"
+        :style="{ color: gitStatusColor }"
+        :title="gitStatus || ''"
+      >
+        {{ gitStatusLetter }}
+      </span>
     </div>
 
     <!-- Children (recursive) -->
-    <template v-if="entry.isDirectory && isExpanded && entry.children">
+    <template v-if="entry.isDirectory && isExpanded && visibleChildren.length > 0">
       <FileTreeItem
-        v-for="child in entry.children"
+        v-for="child in visibleChildren"
         :key="child.path"
         :entry="child"
         :depth="depth + 1"

@@ -12,6 +12,8 @@ import { EditorStateService } from './services/EditorStateService'
 import { StatusCheckService } from './services/StatusCheckService'
 import { FileService } from './services/FileService'
 import { aiService } from './services/AIService'
+import { fileWatcherService } from './services/FileWatcherService'
+import { gitService } from './services/GitService'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
 import { createMenu } from './menu'
@@ -447,6 +449,76 @@ ipcMain.handle('fs:searchFiles', async (_event, baseDir: string, query: string) 
   return await fileService.searchFiles(baseDir, query)
 })
 
+// ============ File Watcher IPC Handlers ============
+
+ipcMain.handle('watcher:start', async (_event, projectPath: string) => {
+  return await fileWatcherService.startWatching(projectPath)
+})
+
+ipcMain.handle('watcher:stop', async (_event, projectPath: string) => {
+  await fileWatcherService.stopWatching(projectPath)
+  return { success: true }
+})
+
+ipcMain.handle('watcher:status', (_event, projectPath: string) => {
+  return { isWatching: fileWatcherService.isWatching(projectPath) }
+})
+
+// ============ Git IPC Handlers ============
+
+ipcMain.handle('git:initialize', async (_event, projectPath: string) => {
+  return await gitService.initialize(projectPath)
+})
+
+ipcMain.handle('git:getStatus', async (_event, projectPath: string) => {
+  return await gitService.getStatus(projectPath)
+})
+
+ipcMain.handle('git:refreshStatus', async (_event, projectPath: string) => {
+  return await gitService.refreshStatus(projectPath)
+})
+
+ipcMain.handle('git:isIgnored', (_event, projectPath: string, filePath: string) => {
+  return gitService.isIgnored(projectPath, filePath)
+})
+
+ipcMain.handle('git:getFileStatus', (_event, projectPath: string, filePath: string) => {
+  return gitService.getFileStatus(projectPath, filePath)
+})
+
+ipcMain.handle('git:getIgnoredFiles', (_event, projectPath: string, filePaths: string[]) => {
+  return gitService.getIgnoredFiles(projectPath, filePaths)
+})
+
+ipcMain.handle('git:cleanup', (_event, projectPath: string) => {
+  gitService.cleanup(projectPath)
+  return { success: true }
+})
+
+// ============ Forward Watcher/Git Events to Renderer ============
+
+// File watcher events
+fileWatcherService.on('fileChange', (projectPath, event) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('watcher:fileChange', projectPath, event)
+  }
+  // Trigger git status refresh on file changes
+  gitService.scheduleRefresh(projectPath)
+})
+
+fileWatcherService.on('error', (projectPath, error) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('watcher:error', projectPath, error)
+  }
+})
+
+// Git status change events
+gitService.on('statusChanged', (projectPath, status) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('git:statusChanged', projectPath, status)
+  }
+})
+
 // Window State
 ipcMain.handle('window:isFullscreen', () => {
   return mainWindow?.isFullScreen() ?? false
@@ -569,4 +641,6 @@ app.on('before-quit', () => {
   tinkerService.stopAllSessions()
   debuggerService.stopServer()
   pailService.stopAll()
+  fileWatcherService.stopAll()
+  gitService.cleanupAll()
 })

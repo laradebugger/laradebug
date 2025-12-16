@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { FileEntry, OpenFile } from '@shared/types'
+import type { FileEntry, OpenFile, GitFileStatus, GitStatus, FileWatchEvent } from '@shared/types'
 import { getLanguageFromPath } from '../utils/languageDetection'
 
 export const useFileStore = defineStore('file', () => {
@@ -12,6 +12,17 @@ export const useFileStore = defineStore('file', () => {
   const isLoading = ref(false)
   const currentProjectPath = ref<string | null>(null)
 
+  // Git state
+  const isGitRepo = ref(false)
+  const gitBranch = ref<string | null>(null)
+  const gitFileStatuses = ref<Record<string, GitFileStatus>>({})
+  const hideGitIgnored = ref(false)
+  const showGitStatus = ref(true)
+
+  // Watcher state
+  const isWatching = ref(false)
+  const deletedOpenFiles = ref<Set<string>>(new Set())
+
   // Computed
   const activeFile = computed(() => {
     return openFiles.value.find((f) => f.id === activeFileId.value) || null
@@ -19,6 +30,31 @@ export const useFileStore = defineStore('file', () => {
 
   const hasUnsavedChanges = computed(() => {
     return openFiles.value.some((f) => f.isDirty)
+  })
+
+  // Git status counts
+  const gitStatusCount = computed(() => {
+    let modified = 0,
+      added = 0,
+      deleted = 0,
+      untracked = 0
+    for (const status of Object.values(gitFileStatuses.value)) {
+      switch (status) {
+        case 'modified':
+          modified++
+          break
+        case 'added':
+          added++
+          break
+        case 'deleted':
+          deleted++
+          break
+        case 'untracked':
+          untracked++
+          break
+      }
+    }
+    return { modified, added, deleted, untracked }
   })
 
   // Helper to generate a file ID from path
@@ -40,18 +76,77 @@ export const useFileStore = defineStore('file', () => {
   }
 
   // Load file tree for a project
-  async function loadFileTree(projectPath: string): Promise<void> {
+  async function loadFileTree(projectPath: string, preserveExpanded = false): Promise<void> {
     isLoading.value = true
     currentProjectPath.value = projectPath
-    expandedFolders.value.clear()
+
+    // Save expanded folders if preserving
+    const previouslyExpanded = preserveExpanded ? new Set(expandedFolders.value) : new Set<string>()
+
+    if (!preserveExpanded) {
+      expandedFolders.value.clear()
+    }
 
     try {
       fileTree.value = await window.electronAPI.readDirectory(projectPath)
+
+      // Restore expanded folders - reload their children
+      if (preserveExpanded && previouslyExpanded.size > 0) {
+        for (const folderPath of previouslyExpanded) {
+          const entry = findEntry(fileTree.value, folderPath)
+          if (entry && entry.isDirectory) {
+            try {
+              entry.children = await window.electronAPI.readDirectory(folderPath)
+              expandedFolders.value.add(folderPath)
+            } catch {
+              // Folder might have been deleted
+            }
+          }
+        }
+        expandedFolders.value = new Set(expandedFolders.value)
+      }
+
+      // Check ignored status for all loaded files
+      await updateIgnoredFiles()
     } catch (error) {
       console.error('Failed to load file tree:', error)
       fileTree.value = []
     } finally {
       isLoading.value = false
+    }
+  }
+
+  // Collect all visible file paths from the tree
+  function collectFilePaths(entries: FileEntry[], paths: string[] = []): string[] {
+    for (const entry of entries) {
+      paths.push(entry.path)
+      if (entry.children && expandedFolders.value.has(entry.path)) {
+        collectFilePaths(entry.children, paths)
+      }
+    }
+    return paths
+  }
+
+  // Update ignored file statuses
+  async function updateIgnoredFiles(): Promise<void> {
+    if (!currentProjectPath.value || !isGitRepo.value) return
+
+    const filePaths = collectFilePaths(fileTree.value)
+    if (filePaths.length === 0) return
+
+    try {
+      const ignoredStatuses = await window.electronAPI.gitGetIgnoredFiles(
+        currentProjectPath.value,
+        filePaths
+      )
+
+      // Merge ignored statuses into gitFileStatuses
+      gitFileStatuses.value = {
+        ...gitFileStatuses.value,
+        ...ignoredStatuses
+      }
+    } catch (error) {
+      console.error('Failed to get ignored files:', error)
     }
   }
 
@@ -68,6 +163,19 @@ export const useFileStore = defineStore('file', () => {
       if (entry && entry.isDirectory && !entry.children) {
         try {
           entry.children = await window.electronAPI.readDirectory(folderPath)
+
+          // Check ignored status for newly loaded children
+          if (currentProjectPath.value && isGitRepo.value && entry.children.length > 0) {
+            const childPaths = entry.children.map((c) => c.path)
+            const ignoredStatuses = await window.electronAPI.gitGetIgnoredFiles(
+              currentProjectPath.value,
+              childPaths
+            )
+            gitFileStatuses.value = {
+              ...gitFileStatuses.value,
+              ...ignoredStatuses
+            }
+          }
         } catch (error) {
           console.error('Failed to load directory:', folderPath, error)
           entry.children = []
@@ -207,6 +315,139 @@ export const useFileStore = defineStore('file', () => {
     }
   }
 
+  // ============ Git Functions ============
+
+  // Get git status for a specific file
+  function getFileGitStatus(filePath: string): GitFileStatus | undefined {
+    return gitFileStatuses.value[filePath]
+  }
+
+  // Update git status from IPC
+  async function updateGitStatus(status: GitStatus): Promise<void> {
+    isGitRepo.value = status.isGitRepo
+    gitBranch.value = status.branch || null
+    gitFileStatuses.value = status.files || {}
+
+    // Also refresh ignored files status
+    await updateIgnoredFiles()
+  }
+
+  // Toggle hide gitignored files
+  function toggleHideGitIgnored(): void {
+    hideGitIgnored.value = !hideGitIgnored.value
+  }
+
+  // Toggle show git status
+  function toggleShowGitStatus(): void {
+    showGitStatus.value = !showGitStatus.value
+  }
+
+  // ============ Watcher Functions ============
+
+  // Set watching state
+  function setWatching(watching: boolean): void {
+    isWatching.value = watching
+  }
+
+  // Handle file system events from watcher
+  function handleFileChange(event: FileWatchEvent): void {
+    switch (event.type) {
+      case 'add':
+      case 'addDir':
+        handleFileAdded(event.path, event.isDirectory)
+        break
+      case 'unlink':
+      case 'unlinkDir':
+        handleFileDeleted(event.path, event.isDirectory)
+        break
+      case 'change':
+        // File content changed - handled by git status update
+        break
+    }
+  }
+
+  // Add file/folder to tree
+  function handleFileAdded(filePath: string, isDirectory: boolean): void {
+    const parentPath = filePath.substring(0, filePath.lastIndexOf('/'))
+    const name = filePath.substring(filePath.lastIndexOf('/') + 1)
+
+    // Skip hidden files (except .env)
+    if (name.startsWith('.') && name !== '.env') return
+
+    const newEntry: FileEntry = {
+      name,
+      path: filePath,
+      isDirectory
+    }
+
+    // Find parent in tree and add child
+    if (parentPath === currentProjectPath.value) {
+      // Add to root
+      insertSorted(fileTree.value, newEntry)
+    } else {
+      const parent = findEntry(fileTree.value, parentPath)
+      if (parent && parent.isDirectory && parent.children) {
+        insertSorted(parent.children, newEntry)
+      }
+    }
+  }
+
+  // Remove file/folder from tree
+  function handleFileDeleted(filePath: string, isDirectory: boolean): void {
+    const parentPath = filePath.substring(0, filePath.lastIndexOf('/'))
+
+    // Remove from tree
+    if (parentPath === currentProjectPath.value) {
+      const index = fileTree.value.findIndex((e) => e.path === filePath)
+      if (index !== -1) fileTree.value.splice(index, 1)
+    } else {
+      const parent = findEntry(fileTree.value, parentPath)
+      if (parent?.children) {
+        const index = parent.children.findIndex((e) => e.path === filePath)
+        if (index !== -1) parent.children.splice(index, 1)
+      }
+    }
+
+    // Check if this was an open file
+    const openFile = openFiles.value.find((f) => f.path === filePath)
+    if (openFile) {
+      deletedOpenFiles.value.add(filePath)
+      deletedOpenFiles.value = new Set(deletedOpenFiles.value) // Trigger reactivity
+    }
+
+    // Remove from expanded folders if it was a directory
+    if (isDirectory) {
+      expandedFolders.value.delete(filePath)
+      expandedFolders.value = new Set(expandedFolders.value)
+    }
+  }
+
+  // Insert entry in sorted position (directories first, then alphabetically)
+  function insertSorted(entries: FileEntry[], newEntry: FileEntry): void {
+    const insertIndex = entries.findIndex((e) => {
+      if (newEntry.isDirectory && !e.isDirectory) return true
+      if (!newEntry.isDirectory && e.isDirectory) return false
+      return newEntry.name.localeCompare(e.name) < 0
+    })
+
+    if (insertIndex === -1) {
+      entries.push(newEntry)
+    } else {
+      entries.splice(insertIndex, 0, newEntry)
+    }
+  }
+
+  // Acknowledge deleted file (user dismissed warning)
+  function acknowledgeDeletedFile(filePath: string): void {
+    deletedOpenFiles.value.delete(filePath)
+    deletedOpenFiles.value = new Set(deletedOpenFiles.value)
+    // Close the file
+    const file = openFiles.value.find((f) => f.path === filePath)
+    if (file) {
+      closeFile(file.id)
+    }
+  }
+
   // Reset store when switching projects
   function reset(): void {
     openFiles.value = []
@@ -214,6 +455,12 @@ export const useFileStore = defineStore('file', () => {
     expandedFolders.value.clear()
     fileTree.value = []
     currentProjectPath.value = null
+    // Reset git state
+    isGitRepo.value = false
+    gitBranch.value = null
+    gitFileStatuses.value = {}
+    deletedOpenFiles.value.clear()
+    isWatching.value = false
   }
 
   return {
@@ -225,9 +472,21 @@ export const useFileStore = defineStore('file', () => {
     isLoading,
     currentProjectPath,
 
+    // Git state
+    isGitRepo,
+    gitBranch,
+    gitFileStatuses,
+    hideGitIgnored,
+    showGitStatus,
+
+    // Watcher state
+    isWatching,
+    deletedOpenFiles,
+
     // Computed
     activeFile,
     hasUnsavedChanges,
+    gitStatusCount,
 
     // Actions
     loadFileTree,
@@ -242,6 +501,18 @@ export const useFileStore = defineStore('file', () => {
     saveFile,
     saveActiveFile,
     markAsSaved,
-    reset
+    reset,
+
+    // Git actions
+    getFileGitStatus,
+    updateGitStatus,
+    updateIgnoredFiles,
+    toggleHideGitIgnored,
+    toggleShowGitStatus,
+
+    // Watcher actions
+    setWatching,
+    handleFileChange,
+    acknowledgeDeletedFile
   }
 })
