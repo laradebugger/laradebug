@@ -574,3 +574,6 @@ $__laradebug_http_start = [];
     this.sessions.clear()
   }
 }
+
+// Export singleton instance
+export const tinkerService = new TinkerService()

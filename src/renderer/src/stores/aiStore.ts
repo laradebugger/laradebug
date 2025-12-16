@@ -2,6 +2,20 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { AIMessage, AIStreamChunk } from '@shared/types'
 
+export interface PendingToolCall {
+  id: string
+  toolName: string
+  args: Record<string, unknown>
+  description: string
+}
+
+export interface ToolActivity {
+  toolName: string
+  args?: Record<string, unknown>
+  result?: string
+  status: 'calling' | 'completed'
+}
+
 export const useAIStore = defineStore('ai', () => {
   // State
   const messages = ref<AIMessage[]>([])
@@ -9,9 +23,13 @@ export const useAIStore = defineStore('ai', () => {
   const isStreaming = ref(false)
   const streamingContent = ref('')
   const streamingMessageId = ref<string | null>(null)
+  const streamingToolActivity = ref<ToolActivity[]>([]) // Track tool calls during streaming
   const conversationId = ref<string | null>(null)
   const showPanel = ref(false)
   const error = ref<string | null>(null)
+  const pendingToolCalls = ref<PendingToolCall[]>([])
+  // Store tool activity per message ID (using object for Vue reactivity)
+  const messageToolActivity = ref<Record<string, ToolActivity[]>>({})
 
   // Computed
   const hasMessages = computed(() => messages.value.length > 0)
@@ -40,6 +58,7 @@ export const useAIStore = defineStore('ai', () => {
     }
     messages.value.push(message)
     isWaiting.value = true // Start waiting immediately
+    streamingToolActivity.value = [] // Reset tool activity for new request
     error.value = null
     return message
   }
@@ -50,12 +69,36 @@ export const useAIStore = defineStore('ai', () => {
     isStreaming.value = true
     streamingMessageId.value = messageId
     streamingContent.value = ''
+    // Don't reset streamingToolActivity here - tools execute BEFORE text starts streaming
     error.value = null
   }
 
   // Append content to the streaming message
   function appendStreamContent(delta: string): void {
     streamingContent.value += delta
+  }
+
+  // Add tool activity during streaming
+  function addToolActivity(activity: { type: 'call' | 'result'; toolName: string; args?: Record<string, unknown>; result?: string }): void {
+    if (activity.type === 'call') {
+      streamingToolActivity.value.push({
+        toolName: activity.toolName,
+        args: activity.args,
+        status: 'calling'
+      })
+    } else if (activity.type === 'result') {
+      // Update the existing activity to completed
+      const existing = streamingToolActivity.value.find(a => a.toolName === activity.toolName && a.status === 'calling')
+      if (existing) {
+        existing.status = 'completed'
+        existing.result = activity.result
+      }
+    }
+  }
+
+  // Get tool activity for a specific message
+  function getToolActivityForMessage(messageId: string): ToolActivity[] {
+    return messageToolActivity.value[messageId] || []
   }
 
   // Finish streaming and add the message
@@ -70,9 +113,15 @@ export const useAIStore = defineStore('ai', () => {
     }
     messages.value.push(message)
 
+    // Store the tool activity for this message
+    if (streamingToolActivity.value.length > 0) {
+      messageToolActivity.value[streamingMessageId.value] = [...streamingToolActivity.value]
+    }
+
     isStreaming.value = false
     streamingContent.value = ''
     streamingMessageId.value = null
+    streamingToolActivity.value = []
 
     return message
   }
@@ -82,6 +131,7 @@ export const useAIStore = defineStore('ai', () => {
     isStreaming.value = false
     streamingContent.value = ''
     streamingMessageId.value = null
+    streamingToolActivity.value = []
   }
 
   // Set error
@@ -101,7 +151,20 @@ export const useAIStore = defineStore('ai', () => {
     messages.value = []
     streamingContent.value = ''
     streamingMessageId.value = null
+    streamingToolActivity.value = []
+    messageToolActivity.value = {}
     error.value = null
+    pendingToolCalls.value = []
+  }
+
+  // Add a pending tool call
+  function addPendingToolCall(toolCall: PendingToolCall): void {
+    pendingToolCalls.value.push(toolCall)
+  }
+
+  // Remove a pending tool call
+  function removePendingToolCall(toolCallId: string): void {
+    pendingToolCalls.value = pendingToolCalls.value.filter(tc => tc.id !== toolCallId)
   }
 
   // Toggle panel visibility
@@ -120,8 +183,13 @@ export const useAIStore = defineStore('ai', () => {
   // Setup IPC listeners
   let cleanupChunk: (() => void) | null = null
   let cleanupError: (() => void) | null = null
+  let cleanupToolApproval: (() => void) | null = null
+  let cleanupToolActivity: (() => void) | null = null
 
   function setupListeners(): void {
+    // Clean up any existing listeners first to prevent duplicates
+    cleanupListeners()
+
     // Stream chunk handler
     cleanupChunk = window.electronAPI.onAIStreamChunk((chunk: AIStreamChunk) => {
       if (chunk.conversationId !== conversationId.value) return
@@ -143,11 +211,25 @@ export const useAIStore = defineStore('ai', () => {
         setError(err.error)
       }
     })
+
+    // Tool approval handler
+    cleanupToolApproval = window.electronAPI.onAIToolApprovalRequired((toolCall) => {
+      addPendingToolCall(toolCall)
+    })
+
+    // Tool activity handler
+    cleanupToolActivity = window.electronAPI.onAIToolActivity((activity) => {
+      if (activity.conversationId === conversationId.value) {
+        addToolActivity(activity)
+      }
+    })
   }
 
   function cleanupListeners(): void {
     cleanupChunk?.()
     cleanupError?.()
+    cleanupToolApproval?.()
+    cleanupToolActivity?.()
   }
 
   return {
@@ -157,9 +239,11 @@ export const useAIStore = defineStore('ai', () => {
     isStreaming,
     streamingContent,
     streamingMessageId,
+    streamingToolActivity,
     conversationId,
     showPanel,
     error,
+    pendingToolCalls,
 
     // Computed
     hasMessages,
@@ -170,11 +254,15 @@ export const useAIStore = defineStore('ai', () => {
     addUserMessage,
     startStreaming,
     appendStreamContent,
+    addToolActivity,
+    getToolActivityForMessage,
     finishStreaming,
     cancelStreaming,
     setError,
     clearError,
     clearMessages,
+    addPendingToolCall,
+    removePendingToolCall,
     togglePanel,
     openPanel,
     closePanel,

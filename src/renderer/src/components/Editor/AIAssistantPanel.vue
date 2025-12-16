@@ -10,9 +10,18 @@ import {
   Settings,
   Trash2,
   Sparkles,
-  Check
+  Check,
+  Play,
+  XCircle,
+  Terminal,
+  FileSearch,
+  FolderOpen,
+  Search,
+  ChevronDown,
+  ChevronRight
 } from 'lucide-vue-next'
 import { useAI } from '../../composables/useAI'
+import { useAIStore } from '../../stores/aiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { getFileIconPath } from '../../utils/fileIcons'
 import { Marked } from 'marked'
@@ -69,6 +78,7 @@ const emit = defineEmits<{
 }>()
 
 const settingsStore = useSettingsStore()
+const aiStore = useAIStore()
 
 const {
   messages,
@@ -79,10 +89,13 @@ const {
   hasMessages,
   isEnabled,
   isConfigured,
+  pendingToolCalls,
   sendMessage,
   cancelStream,
   applyToEditor,
   applyToFile,
+  approveTool,
+  rejectTool,
   newConversation
 } = useAI()
 
@@ -91,6 +104,54 @@ const messagesContainer = ref<HTMLElement | null>(null)
 const copiedCode = ref<string | null>(null)
 const appliedFile = ref<string | null>(null)
 const applyingFile = ref<string | null>(null)
+const expandedToolActivity = ref<Set<string>>(new Set())
+
+// Get tool activity for a message
+function getToolActivity(messageId: string) {
+  return aiStore.getToolActivityForMessage(messageId)
+}
+
+// Toggle tool activity expansion
+function toggleToolActivity(messageId: string) {
+  if (expandedToolActivity.value.has(messageId)) {
+    expandedToolActivity.value.delete(messageId)
+  } else {
+    expandedToolActivity.value.add(messageId)
+  }
+}
+
+// Get icon for tool name
+function getToolIcon(toolName: string) {
+  switch (toolName) {
+    case 'read_file':
+      return FileSearch
+    case 'list_directory':
+      return FolderOpen
+    case 'find_file':
+      return Search
+    case 'execute_tinker':
+      return Terminal
+    default:
+      return FileCode
+  }
+}
+
+// Format tool arguments for display
+function formatToolArgs(toolName: string, args?: Record<string, unknown>): string {
+  if (!args) return ''
+  switch (toolName) {
+    case 'read_file':
+      return args.path as string || ''
+    case 'list_directory':
+      return args.path as string || ''
+    case 'find_file':
+      return args.filename as string || ''
+    case 'execute_tinker':
+      return (args.code as string || '').slice(0, 50) + ((args.code as string || '').length > 50 ? '...' : '')
+    default:
+      return JSON.stringify(args).slice(0, 50)
+  }
+}
 
 // Scroll to bottom when new messages arrive
 watch(
@@ -390,6 +451,33 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
                 <pre class="!mt-0 !rounded-t-none border border-t-0 theme-border"><code :class="`hljs language-${block.language}`" v-html="highlightCode(block.code, block.language)"></code></pre>
               </div>
             </div>
+
+            <!-- Tool Activity for this message -->
+            <div v-if="getToolActivity(message.id).length > 0" class="mt-2">
+              <button
+                class="flex items-center gap-1 text-xs theme-text-muted hover:theme-text-secondary transition-colors"
+                @click="toggleToolActivity(message.id)"
+              >
+                <component
+                  :is="expandedToolActivity.has(message.id) ? ChevronDown : ChevronRight"
+                  class="w-3 h-3"
+                />
+                <span>{{ getToolActivity(message.id).length }} tool{{ getToolActivity(message.id).length > 1 ? 's' : '' }} used</span>
+              </button>
+              <div v-if="expandedToolActivity.has(message.id)" class="mt-1.5 pl-4 space-y-1">
+                <div
+                  v-for="(activity, actIdx) in getToolActivity(message.id)"
+                  :key="actIdx"
+                  class="flex items-center gap-2 text-xs"
+                >
+                  <component :is="getToolIcon(activity.toolName)" class="w-3 h-3 theme-text-muted" />
+                  <span class="theme-text-muted">{{ activity.toolName }}</span>
+                  <span class="theme-text-secondary font-mono truncate max-w-[200px]">{{ formatToolArgs(activity.toolName, activity.args) }}</span>
+                  <Check v-if="activity.status === 'completed'" class="w-3 h-3 text-green-500" />
+                  <Loader2 v-else class="w-3 h-3 animate-spin theme-text-muted" />
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -408,6 +496,53 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
           <div class="ai-message-content p-3 rounded-lg theme-bg-tertiary text-sm theme-text-primary">
             <div class="prose prose-sm prose-invert max-w-none" v-html="renderedStreamingContent"></div>
             <span class="inline-block w-2 h-4 ml-0.5 bg-current animate-pulse"></span>
+          </div>
+        </div>
+
+        <!-- Tool Activity During Streaming -->
+        <div v-if="aiStore.streamingToolActivity.length > 0" class="space-y-1 px-3 py-2 rounded-lg theme-bg-primary border theme-border">
+          <div class="flex items-center gap-1 text-xs theme-text-muted mb-1">
+            <Loader2 class="w-3 h-3 animate-spin" />
+            <span>Working...</span>
+          </div>
+          <div
+            v-for="(activity, actIdx) in aiStore.streamingToolActivity"
+            :key="actIdx"
+            class="flex items-center gap-2 text-xs"
+          >
+            <component :is="getToolIcon(activity.toolName)" class="w-3 h-3 theme-text-muted" />
+            <span class="theme-text-muted">{{ activity.toolName }}</span>
+            <span class="theme-text-secondary font-mono truncate max-w-[200px]">{{ formatToolArgs(activity.toolName, activity.args) }}</span>
+            <Check v-if="activity.status === 'completed'" class="w-3 h-3 text-green-500" />
+            <Loader2 v-else class="w-3 h-3 animate-spin text-blue-400" />
+          </div>
+        </div>
+
+        <!-- Pending Tool Approvals -->
+        <div v-for="toolCall in pendingToolCalls" :key="toolCall.id" class="space-y-2">
+          <div class="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10">
+            <div class="flex items-center gap-2 mb-2">
+              <Terminal class="w-4 h-4 text-amber-500" />
+              <span class="text-sm font-medium text-amber-400">Execute Code</span>
+            </div>
+            <p class="text-xs theme-text-muted mb-2">AI wants to run this code in Tinker:</p>
+            <pre class="text-xs p-2 rounded theme-bg-primary border theme-border overflow-x-auto mb-3"><code class="text-amber-300">{{ toolCall.args.code }}</code></pre>
+            <div class="flex items-center gap-2">
+              <button
+                class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                @click="approveTool(toolCall.id)"
+              >
+                <Play class="w-3 h-3" />
+                Run Code
+              </button>
+              <button
+                class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded theme-bg-tertiary hover:bg-red-500/20 theme-text-muted hover:text-red-400 border theme-border transition-colors"
+                @click="rejectTool(toolCall.id)"
+              >
+                <XCircle class="w-3 h-3" />
+                Reject
+              </button>
+            </div>
           </div>
         </div>
 

@@ -187,6 +187,119 @@ export function useAI() {
     aiStore.clearMessages()
   }
 
+  /**
+   * Approve a pending tool call - executes through the active session
+   * so that output populates all panels (SQL, HTTP, output, etc.)
+   */
+  async function approveTool(toolCallId: string): Promise<void> {
+    const projectId = projectStore.activeProject?.id
+    if (!projectId) {
+      console.error('No active project')
+      return
+    }
+
+    // Find the pending tool call to get the code
+    const toolCall = aiStore.pendingToolCalls.find(tc => tc.id === toolCallId)
+    if (!toolCall) {
+      console.error('Tool call not found:', toolCallId)
+      return
+    }
+
+    const code = toolCall.args.code as string
+    if (!code) {
+      console.error('No code in tool call')
+      return
+    }
+
+    // Get or create the session state
+    let session = sessionStore.getOrCreateSession(projectId)
+
+    // Start a Tinker session if one doesn't exist
+    if (!session.sessionId) {
+      const projectPath = projectStore.activeProject?.path
+      if (!projectPath) {
+        window.electronAPI.aiResolveToolResult(toolCallId, {
+          output: '',
+          error: 'No project path available'
+        })
+        aiStore.removePendingToolCall(toolCallId)
+        return
+      }
+
+      try {
+        const newSessionId = await window.electronAPI.startSession(projectPath)
+        sessionStore.setSessionId(projectId, newSessionId)
+        session = sessionStore.getSession(projectId)!
+      } catch (error) {
+        window.electronAPI.aiResolveToolResult(toolCallId, {
+          output: '',
+          error: `Failed to start Tinker session: ${error instanceof Error ? error.message : 'Unknown error'}`
+        })
+        aiStore.removePendingToolCall(toolCallId)
+        return
+      }
+    }
+
+    // Remove the pending tool call from UI
+    aiStore.removePendingToolCall(toolCallId)
+
+    // Mark session as executing
+    sessionStore.setExecuting(projectId, true)
+
+    try {
+      // Execute through the existing session (same flow as normal execution)
+      const result = await window.electronAPI.executeCode(session.sessionId!, code, {
+        interceptHttp: httpStore.isEnabled,
+        interceptSql: session.showSqlPanel
+      })
+
+      // Update SQL queries if enabled
+      if (session.showSqlPanel && result.sqlQueries) {
+        sessionStore.updateSqlQueries(projectId, result.sqlQueries)
+      }
+
+      // Update HTTP requests if any
+      if (result.httpRequests && result.httpRequests.length > 0) {
+        httpStore.addRequests(result.httpRequests)
+      }
+
+      // Update output panel
+      if (result.success) {
+        sessionStore.updateOutput(projectId, result.output, result.outputFormat)
+      } else {
+        const errorOutput = result.error
+          ? `Error: ${result.error}\n${result.output}`
+          : result.output
+        sessionStore.updateOutput(projectId, errorOutput, 'plain')
+      }
+
+      // Send result back to AI
+      window.electronAPI.aiResolveToolResult(toolCallId, {
+        output: result.output || '',
+        error: result.error
+      })
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : 'Execution failed'
+      sessionStore.updateOutput(projectId, `Error: ${errorMsg}`, 'plain')
+
+      // Send error back to AI
+      window.electronAPI.aiResolveToolResult(toolCallId, {
+        output: '',
+        error: errorMsg
+      })
+    } finally {
+      sessionStore.setExecuting(projectId, false)
+    }
+  }
+
+  /**
+   * Reject a pending tool call
+   */
+  function rejectTool(toolCallId: string): void {
+    window.electronAPI.aiRejectTool(toolCallId)
+    aiStore.removePendingToolCall(toolCallId)
+  }
+
   onMounted(() => {
     // Setup IPC listeners in the store
     aiStore.setupListeners()
@@ -206,6 +319,7 @@ export function useAI() {
     showPanel: computed(() => aiStore.showPanel),
     error: computed(() => aiStore.error),
     hasMessages: computed(() => aiStore.hasMessages),
+    pendingToolCalls: computed(() => aiStore.pendingToolCalls),
 
     // Local state
     isTestingConnection,
@@ -221,6 +335,8 @@ export function useAI() {
     testConnection,
     newConversation,
     clearMessages,
+    approveTool,
+    rejectTool,
 
     // Panel controls
     togglePanel: () => aiStore.togglePanel(),

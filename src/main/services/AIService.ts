@@ -20,8 +20,65 @@ interface ActiveStream {
   conversationId: string
 }
 
+interface PendingToolCall {
+  id: string
+  toolName: string
+  args: Record<string, unknown>
+  resolve: (result: unknown) => void
+  reject: (error: Error) => void
+  conversationId: string
+}
+
 export class AIService extends EventEmitter {
   private activeStreams: Map<string, ActiveStream> = new Map()
+  private pendingToolCalls: Map<string, PendingToolCall> = new Map()
+
+  // Files/patterns the AI is not allowed to read
+  private readonly fileBlacklist: string[] = [
+    '.env',
+    '.env.local',
+    '.env.production',
+    '.env.staging',
+    '.env.testing',
+    '.env.example',
+    'auth.json',
+    'credentials.json',
+    '.git/config',
+    'id_rsa',
+    'id_ed25519',
+    '.npmrc',
+    '.pypirc',
+  ]
+
+  // Patterns to block (checked with includes)
+  private readonly fileBlacklistPatterns: string[] = [
+    'secret',
+    'password',
+    'credential',
+    'private_key',
+    '.pem',
+    '.key',
+  ]
+
+  /**
+   * Check if a file path is blacklisted
+   */
+  private isFileBlacklisted(filePath: string): boolean {
+    const normalizedPath = filePath.toLowerCase()
+    const fileName = normalizedPath.split('/').pop() || ''
+
+    // Check exact matches
+    if (this.fileBlacklist.some(blocked => fileName === blocked.toLowerCase())) {
+      return true
+    }
+
+    // Check patterns
+    if (this.fileBlacklistPatterns.some(pattern => normalizedPath.includes(pattern.toLowerCase()))) {
+      return true
+    }
+
+    return false
+  }
 
   /**
    * Create tools for file operations
@@ -33,12 +90,17 @@ export class AIService extends EventEmitter {
 
     return {
       read_file: {
-        description: 'Read the contents of a file from the Laravel project. Use this to examine models, controllers, migrations, etc.',
+        description: 'Read the contents of a file from the Laravel project. Use this to examine models, controllers, migrations, etc. Note: sensitive files like .env are blocked.',
         inputSchema: z.object({
           path: z.string().describe('Relative path from project root (e.g., "app/Models/User.php", "database/migrations/2024_01_01_create_users_table.php")')
         }),
         execute: async ({ path: filePath }: { path: string }) => {
           try {
+            // Security: check blacklist first
+            if (this.isFileBlacklisted(filePath)) {
+              return { error: 'Access denied: this file contains sensitive information and cannot be read' }
+            }
+
             const fullPath = join(basePath, filePath)
             // Security: ensure path is within project
             const relativePath = relative(basePath, fullPath)
@@ -103,8 +165,66 @@ export class AIService extends EventEmitter {
 
           return { query: filename, matches: results.slice(0, 20) }
         }
+      },
+
+      execute_tinker: {
+        description: 'Execute PHP code in Laravel Tinker. Use this to test code, query the database, or verify implementations. REQUIRES USER APPROVAL before execution.',
+        inputSchema: z.object({
+          code: z.string().describe('PHP code to execute in Tinker (without <?php tags)')
+        }),
+        execute: async ({ code }: { code: string }, { toolCallId }: { toolCallId: string }) => {
+          // This tool requires user approval - emit event and wait
+          return new Promise((resolve, reject) => {
+            const pendingCall: PendingToolCall = {
+              id: toolCallId,
+              toolName: 'execute_tinker',
+              args: { code },
+              resolve,
+              reject,
+              conversationId: '' // Will be set by the caller
+            }
+            this.pendingToolCalls.set(toolCallId, pendingCall)
+
+            // Emit event to UI for approval
+            this.emit('toolApprovalRequired', {
+              id: toolCallId,
+              toolName: 'execute_tinker',
+              args: { code },
+              description: 'Execute PHP code in Tinker'
+            })
+          })
+        }
       }
     }
+  }
+
+  /**
+   * Resolve a pending tool call with a result from the renderer
+   * This is used when the renderer executes the code and sends back the result
+   */
+  resolveToolWithResult(toolCallId: string, result: { output: string; error?: string }): void {
+    const pending = this.pendingToolCalls.get(toolCallId)
+    if (!pending) {
+      logger.warn(`No pending tool call found: ${toolCallId}`)
+      return
+    }
+
+    this.pendingToolCalls.delete(toolCallId)
+    pending.resolve(result)
+  }
+
+  /**
+   * Reject a pending tool call
+   */
+  rejectTool(toolCallId: string): void {
+    const pending = this.pendingToolCalls.get(toolCallId)
+    if (!pending) {
+      logger.warn(`No pending tool call found: ${toolCallId}`)
+      return
+    }
+
+    this.pendingToolCalls.delete(toolCallId)
+    pending.resolve({ error: 'User rejected the tool execution' })
   }
 
   /**
@@ -186,12 +306,15 @@ export class AIService extends EventEmitter {
 - Testing API endpoints and analyzing responses
 
 ## Available Tools
-You have access to tools to read files from the Laravel project:
+You have access to tools to interact with the Laravel project:
 - **read_file**: Read a file's contents (models, controllers, migrations, etc.)
 - **list_directory**: List files in a directory
 - **find_file**: Search for files by name
+- **execute_tinker**: Execute PHP code in Tinker (requires user approval)
 
 When the user asks about specific files (like "update the User model"), use these tools to read the actual file first before providing suggestions. Always read the file to understand the current implementation.
+
+When the user asks you to run or test code, use **execute_tinker** to run it and see the results. The user will be asked to approve execution before it runs.
 
 `
 
@@ -338,11 +461,27 @@ When the user asks about specific files (like "update the User model"), use thes
           }
           this.emit('streamChunk', streamChunk)
         } else if (part.type === 'tool-call') {
-          // Optionally notify about tool calls
+          // Notify renderer about tool call
           logger.debug(`Calling tool: ${part.toolName}`)
+          this.emit('toolActivity', {
+            conversationId,
+            messageId,
+            type: 'call',
+            toolName: part.toolName,
+            args: part.input as Record<string, unknown>
+          })
         } else if (part.type === 'tool-result') {
-          // Tool executed, AI will continue with result
+          // Tool executed, notify renderer
           logger.debug(`Tool ${part.toolName} completed`)
+          this.emit('toolActivity', {
+            conversationId,
+            messageId,
+            type: 'result',
+            toolName: part.toolName,
+            result: typeof part.output === 'string'
+              ? part.output.slice(0, 500)
+              : JSON.stringify(part.output).slice(0, 500)
+          })
         }
       }
 

@@ -160,8 +160,12 @@ export interface ElectronAPI {
   ) => Promise<void>
   aiCancelStream: (conversationId: string) => void
   aiTestConnection: () => Promise<{ success: boolean; error?: string }>
+  aiResolveToolResult: (toolCallId: string, result: { output: string; error?: string }) => Promise<void>
+  aiRejectTool: (toolCallId: string) => void
   onAIStreamChunk: (callback: (chunk: AIStreamChunk) => void) => () => void
   onAIStreamError: (callback: (error: { conversationId: string; error: string }) => void) => () => void
+  onAIToolApprovalRequired: (callback: (toolCall: { id: string; toolName: string; args: Record<string, unknown>; description: string }) => void) => () => void
+  onAIToolActivity: (callback: (activity: { conversationId: string; messageId: string; type: 'call' | 'result'; toolName: string; args?: Record<string, unknown>; result?: string }) => void) => () => void
 }
 
 // Expose the API to the renderer process
@@ -327,6 +331,9 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('ai:sendMessage', conversationId, messages, context),
   aiCancelStream: (conversationId) => ipcRenderer.invoke('ai:cancelStream', conversationId),
   aiTestConnection: () => ipcRenderer.invoke('ai:testConnection'),
+  aiResolveToolResult: (toolCallId, result) =>
+    ipcRenderer.invoke('ai:resolveToolResult', toolCallId, result),
+  aiRejectTool: (toolCallId) => ipcRenderer.invoke('ai:rejectTool', toolCallId),
   onAIStreamChunk: (callback) => {
     const handler = (_event: Electron.IpcRendererEvent, chunk: AIStreamChunk) => {
       callback(chunk)
@@ -343,6 +350,26 @@ const electronAPI: ElectronAPI = {
     }
     ipcRenderer.on('ai:streamError', handler)
     return () => ipcRenderer.removeListener('ai:streamError', handler)
+  },
+  onAIToolApprovalRequired: (callback) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      toolCall: { id: string; toolName: string; args: Record<string, unknown>; description: string }
+    ) => {
+      callback(toolCall)
+    }
+    ipcRenderer.on('ai:toolApprovalRequired', handler)
+    return () => ipcRenderer.removeListener('ai:toolApprovalRequired', handler)
+  },
+  onAIToolActivity: (callback) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      activity: { conversationId: string; messageId: string; type: 'call' | 'result'; toolName: string; args?: Record<string, unknown>; result?: string }
+    ) => {
+      callback(activity)
+    }
+    ipcRenderer.on('ai:toolActivity', handler)
+    return () => ipcRenderer.removeListener('ai:toolActivity', handler)
   }
 }
 

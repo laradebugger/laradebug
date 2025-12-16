@@ -3,7 +3,7 @@ import { join } from 'path'
 import { readFile } from 'fs/promises'
 import { electronApp, is } from '@electron-toolkit/utils'
 import { ProjectService } from './services/ProjectService'
-import { TinkerService } from './services/TinkerService'
+import { tinkerService } from './services/TinkerService'
 import { AutocompleteService } from './services/AutocompleteService'
 import { SnippetsService } from './services/SnippetsService'
 import { DebuggerService } from './services/DebuggerService'
@@ -19,7 +19,6 @@ import type { AppSettings, AIMessage, AIContext } from '../shared/types'
 
 // Initialize services
 const projectService = new ProjectService()
-const tinkerService = new TinkerService()
 const autocompleteService = new AutocompleteService()
 const snippetsService = new SnippetsService()
 const debuggerService = new DebuggerService()
@@ -469,6 +468,14 @@ ipcMain.handle('ai:testConnection', async () => {
   return await aiService.testConnection()
 })
 
+ipcMain.handle('ai:resolveToolResult', (_event, toolCallId: string, result: { output: string; error?: string }) => {
+  aiService.resolveToolWithResult(toolCallId, result)
+})
+
+ipcMain.handle('ai:rejectTool', (_event, toolCallId: string) => {
+  aiService.rejectTool(toolCallId)
+})
+
 // Forward AI events to renderer
 aiService.on('streamChunk', (chunk) => {
   if (mainWindow) {
@@ -479,6 +486,18 @@ aiService.on('streamChunk', (chunk) => {
 aiService.on('streamError', (error) => {
   if (mainWindow) {
     mainWindow.webContents.send('ai:streamError', error)
+  }
+})
+
+aiService.on('toolApprovalRequired', (toolCall) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('ai:toolApprovalRequired', toolCall)
+  }
+})
+
+aiService.on('toolActivity', (activity) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('ai:toolActivity', activity)
   }
 })
 
