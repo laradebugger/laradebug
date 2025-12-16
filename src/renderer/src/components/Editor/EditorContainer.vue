@@ -438,10 +438,18 @@ function handleToggleHttp() {
 }
 
 function handleCloseDataPanel() {
+  // Clear all data so the panel actually closes
+  if (activeTab.value) {
+    tabStore.clearSqlQueries(activeTab.value.id)
+  }
+  httpStore.clearRequests()
   hasShownData.value = false
 }
 
 function handleCloseEventsPanel() {
+  // Clear all data so the panel actually closes
+  debuggerStore.clearEvents()
+  pailStore.clearLogs()
   hasShownEvents.value = false
 }
 

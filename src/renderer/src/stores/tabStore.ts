@@ -136,6 +136,12 @@ export const useTabStore = defineStore('tab', () => {
     })
   }
 
+  function clearSqlQueries(tabId: string) {
+    withTab(tabId, (tab) => {
+      tab.sqlQueries = []
+    })
+  }
+
   function toggleSqlPanel(tabId: string) {
     withTab(tabId, (tab) => {
       tab.showSqlPanel = !tab.showSqlPanel
@@ -164,6 +170,7 @@ export const useTabStore = defineStore('tab', () => {
     setTabOutputFormat,
     renameTab,
     updateTabSqlQueries,
+    clearSqlQueries,
     toggleSqlPanel,
     setSqlPanelVisible
   }
