@@ -54,14 +54,42 @@ const fontOptions = ['Menlo', 'SF Mono', 'Monaco', 'Geist Mono', 'Fira Code', 'J
 const providerOptions: { value: AIProvider; label: string }[] = [
   { value: 'openai', label: 'OpenAI' },
   { value: 'anthropic', label: 'Anthropic' },
+  { value: 'google', label: 'Google Gemini' },
   { value: 'ollama', label: 'Ollama (Local)' }
 ]
 
 // Model options per provider
 const modelOptions: Record<AIProvider, string[]> = {
   openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-3.5-turbo'],
-  anthropic: ['claude-opus-4-5-20251101', 'claude-sonnet-4-20250514', 'claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022'],
-  ollama: ['llama3.2', 'llama3.1', 'codellama', 'mistral', 'mixtral']
+  anthropic: [
+    'claude-opus-4-5-20251101',
+    'claude-sonnet-4-20250514',
+    'claude-3-5-sonnet-20241022',
+    'claude-3-5-haiku-20241022'
+  ],
+  google: [
+    'gemini-3-pro-preview',
+    'gemini-2.5-pro',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash',
+    'gemini-2.0-flash-lite',
+    'gemini-1.5-pro',
+    'gemini-1.5-flash'
+  ],
+  ollama: [
+    'devstral-2',
+    'devstral',
+    'devstral-small',
+    'deepseek-coder-v2',
+    'deepseek-r1',
+    'qwen2.5-coder',
+    'llama3.2',
+    'llama3.1',
+    'codellama',
+    'mistral',
+    'mixtral'
+  ]
 }
 
 // Local form state (to allow editing without immediately saving)
@@ -70,6 +98,7 @@ const form = ref({ ...defaultForm })
 // API key visibility toggles
 const showOpenAIKey = ref(false)
 const showAnthropicKey = ref(false)
+const showGoogleKey = ref(false)
 
 // Connection test state
 const isTestingConnection = ref(false)
@@ -469,6 +498,32 @@ function formatTimeout(ms: number): string {
               class="absolute right-2 top-1/2 -translate-y-1/2 theme-text-muted hover:theme-text-primary"
             >
               <Eye v-if="!showAnthropicKey" class="w-4 h-4" />
+              <EyeOff v-else class="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <!-- Google API Key -->
+        <div v-if="form.ai.provider === 'google'" class="py-2">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <label class="text-sm theme-text-primary">Google API Key</label>
+              <p class="text-xs theme-text-muted mt-0.5">Your Google AI API key</p>
+            </div>
+          </div>
+          <div class="relative">
+            <input
+              v-model="form.ai.googleApiKey"
+              :type="showGoogleKey ? 'text' : 'password'"
+              placeholder="AIza..."
+              class="w-full px-3 py-2 pr-10 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+            />
+            <button
+              type="button"
+              @click="showGoogleKey = !showGoogleKey"
+              class="absolute right-2 top-1/2 -translate-y-1/2 theme-text-muted hover:theme-text-primary"
+            >
+              <Eye v-if="!showGoogleKey" class="w-4 h-4" />
               <EyeOff v-else class="w-4 h-4" />
             </button>
           </div>

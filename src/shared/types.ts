@@ -293,7 +293,7 @@ export interface OpenFile {
 
 // ============ AI Types ============
 
-export type AIProvider = 'openai' | 'anthropic' | 'ollama'
+export type AIProvider = 'openai' | 'anthropic' | 'google' | 'ollama'
 
 export type AIContextType = 'code' | 'output' | 'sql' | 'http' | 'debugger' | 'logs' | 'file'
 
@@ -337,6 +337,7 @@ export interface AISettings {
   provider: AIProvider
   openaiApiKey?: string
   anthropicApiKey?: string
+  googleApiKey?: string
   ollamaBaseUrl: string
   model: string
 }

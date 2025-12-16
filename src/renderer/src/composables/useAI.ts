@@ -35,6 +35,8 @@ export function useAI() {
         return !!ai.openaiApiKey
       case 'anthropic':
         return !!ai.anthropicApiKey
+      case 'google':
+        return !!ai.googleApiKey
       case 'ollama':
         return true // Ollama doesn't need API key
       default:

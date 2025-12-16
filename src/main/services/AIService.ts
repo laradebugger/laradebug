@@ -2,6 +2,7 @@ import { EventEmitter } from 'events'
 import { streamText, LanguageModel, CoreMessage, Tool, stepCountIs } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
+import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { z } from 'zod'
 import { readFile, readdir } from 'fs/promises'
 import { join, relative } from 'path'
@@ -126,6 +127,13 @@ export class AIService extends EventEmitter {
         }
         const anthropic = createAnthropic({ apiKey: settings.anthropicApiKey })
         return anthropic(settings.model || 'claude-opus-4-5-20251101')
+      }
+      case 'google': {
+        if (!settings.googleApiKey) {
+          throw new Error('Google API key not configured')
+        }
+        const google = createGoogleGenerativeAI({ apiKey: settings.googleApiKey })
+        return google(settings.model || 'gemini-2.0-flash')
       }
       case 'ollama': {
         // Ollama uses OpenAI-compatible API

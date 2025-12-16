@@ -14,13 +14,15 @@ import CaptureSettingsModal from './CaptureSettingsModal.vue'
 import InfoModal from '../UI/InfoModal.vue'
 import AIAssistantPanel from './AIAssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
-import { Play, Trash2, PanelsLeftBottom, History, Loader2, Save, Info, Bot, Settings2 } from 'lucide-vue-next'
+import { Play, Trash2, PanelsLeftBottom, History, Loader2, Save, Info, Settings2, Sparkles } from 'lucide-vue-next'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
 import { usePail } from '../../composables/usePail'
 import { useHttpStore } from '../../stores/httpStore'
 import { useHistoryStore } from '../../stores/historyStore'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { useAI } from '../../composables/useAI'
 
 const emit = defineEmits<{
   (e: 'openFileSearch'): void
@@ -33,6 +35,8 @@ const debuggerStore = useDebuggerStore()
 const pailStore = usePailStore()
 const httpStore = useHttpStore()
 const historyStore = useHistoryStore()
+const settingsStore = useSettingsStore()
+const { isEnabled: isAIEnabled, isConfigured: isAIConfigured } = useAI()
 
 // Computed for file editing mode
 const isFileEditMode = computed(() => !!fileStore.activeFileId)
@@ -53,7 +57,16 @@ const showInfo = ref(false)
 const showCaptureSettings = ref(false)
 
 // AI Assistant panel
-const showAIAssistant = ref(true) // Default to visible for testing
+const showAIAssistant = ref(false)
+
+function toggleAIAssistant() {
+  // If AI is not enabled or not configured, open settings instead
+  if (!isAIEnabled.value || !isAIConfigured.value) {
+    settingsStore.openModal('ai')
+    return
+  }
+  showAIAssistant.value = !showAIAssistant.value
+}
 
 // Loading overlay for project transitions
 const isLoadingProject = ref(false)
@@ -617,22 +630,38 @@ defineExpose({
               >Code</span
             >
 
-            <!-- Center: Capture settings button (only for Tinker mode) -->
-            <button
-              v-if="!isFileEditMode"
-              class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors theme-text-muted hover:theme-text-primary hover:theme-bg-hover"
-              @click="showCaptureSettings = true"
-              title="Configure what data to capture"
-            >
-              <Settings2 class="w-4 h-4" />
-              <span>Capture</span>
-              <span
-                v-if="enabledCaptureCount > 0"
-                class="text-[9px] px-1 py-0.5 rounded theme-bg-tertiary"
+            <!-- Center: Capture settings and AI buttons -->
+            <div class="flex items-center gap-2">
+              <!-- Capture button (only for Tinker mode) -->
+              <button
+                v-if="!isFileEditMode"
+                class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors theme-text-muted hover:theme-text-primary hover:theme-bg-hover"
+                @click="showCaptureSettings = true"
+                title="Configure what data to capture"
               >
-                {{ enabledCaptureCount }}/4
-              </span>
-            </button>
+                <Settings2 class="w-4 h-4" />
+                <span>Capture</span>
+                <span
+                  v-if="enabledCaptureCount > 0"
+                  class="text-[9px] px-1 py-0.5 rounded theme-bg-tertiary"
+                >
+                  {{ enabledCaptureCount }}/4
+                </span>
+              </button>
+
+              <!-- AI Assistant button -->
+              <button
+                class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors"
+                :class="showAIAssistant
+                  ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
+                  : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
+                @click="toggleAIAssistant"
+                title="Toggle AI Assistant"
+              >
+                <Sparkles class="w-4 h-4" />
+                <span>AI</span>
+              </button>
+            </div>
 
             <!-- Right: History button (Tinker mode) or Save button (File mode) -->
             <template v-if="isFileEditMode">
@@ -782,16 +811,6 @@ defineExpose({
     <div v-else class="flex-1 flex items-center justify-center theme-text-muted">
       <p>Select a project to start coding</p>
     </div>
-
-    <!-- AI Assistant Floating Button -->
-    <button
-      v-if="(activeSession || isFileEditMode) && !showAIAssistant"
-      class="fixed bottom-6 right-6 w-12 h-12 rounded-full bg-blue-500 hover:bg-blue-400 text-white shadow-lg flex items-center justify-center transition-all hover:scale-105 z-40"
-      title="AI Assistant"
-      @click="showAIAssistant = true"
-    >
-      <Bot class="w-5 h-5" />
-    </button>
 
     <!-- History Modal -->
     <HistoryModal />
