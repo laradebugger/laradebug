@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { X, Copy, Clock, Search } from 'lucide-vue-next'
+import { X, Copy, Clock, Search, Database } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
+import { useDatabaseStore } from '../../stores/databaseStore'
 import type { SQLQuery } from '../../stores/sessionStore'
 
 const { pushDetailModal, pushSearchModal } = useModalStack()
+const databaseStore = useDatabaseStore()
 
 interface Token {
   text: string
@@ -213,6 +215,17 @@ function tokenize(query: string): Token[] {
           title="Search queries"
         >
           <Search class="w-3 h-3" />
+        </button>
+        <!-- Database Icon -->
+        <button
+          class="w-5 h-5 flex items-center justify-center rounded transition-colors"
+          :class="databaseStore.isOpen
+            ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
+            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'"
+          @click="databaseStore.togglePanel()"
+          title="Toggle database viewer"
+        >
+          <Database class="w-3 h-3" />
         </button>
         <span
           v-if="queries.length > 0"

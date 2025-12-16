@@ -593,28 +593,16 @@ defineExpose({
         </div>
       </div>
 
-      <!-- Center: Optimize Panels + Database Buttons -->
+      <!-- Center: Optimize Panels Button -->
       <div class="flex items-center gap-2">
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
           style="border-color: var(--border-color)"
           @click="optimizePanels"
-          title="Optimize panel sizes (350px max for side panels, 60/40 editor/output)"
+          title="Auto-arrange panels (350px max for side panels, 60/40 editor/output)"
         >
           <PanelsLeftBottom class="w-3.5 h-3.5" />
-          Optimize
-        </button>
-        <button
-          class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border transition-colors"
-          :class="databaseStore.isOpen
-            ? 'bg-purple-500/20 text-purple-400 border-purple-500/30 hover:bg-purple-500/30'
-            : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
-          :style="databaseStore.isOpen ? {} : { borderColor: 'var(--border-color)' }"
-          @click="databaseStore.togglePanel()"
-          title="Toggle database viewer"
-        >
-          <Database class="w-3.5 h-3.5" />
-          Database
+          Auto Layout
         </button>
       </div>
 
@@ -717,6 +705,19 @@ defineExpose({
                 >
                   {{ enabledCaptureCount }}/4
                 </span>
+              </button>
+
+              <!-- Database button -->
+              <button
+                class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors"
+                :class="databaseStore.isOpen
+                  ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
+                  : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
+                @click="databaseStore.togglePanel()"
+                title="Toggle database viewer"
+              >
+                <Database class="w-4 h-4" />
+                <span>Database</span>
               </button>
 
               <!-- AI Assistant button -->
