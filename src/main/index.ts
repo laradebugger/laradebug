@@ -476,6 +476,21 @@ ipcMain.handle('ai:rejectTool', (_event, toolCallId: string) => {
   aiService.rejectTool(toolCallId)
 })
 
+ipcMain.handle('ai:getCompletion', async (_event, request: {
+  code: string
+  cursorOffset: number
+  language: string
+  contextLines: number
+  maxTokens: number
+}) => {
+  try {
+    return await aiService.getCompletion(request)
+  } catch (error) {
+    logger.error('AI completion error:', error)
+    return null
+  }
+})
+
 // Forward AI events to renderer
 aiService.on('streamChunk', (chunk) => {
   if (mainWindow) {

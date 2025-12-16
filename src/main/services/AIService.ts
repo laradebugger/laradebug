@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events'
-import { streamText, LanguageModel, CoreMessage, Tool, stepCountIs } from 'ai'
+import { streamText, generateText, LanguageModel, CoreMessage, Tool, stepCountIs } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
@@ -14,6 +14,15 @@ import type {
   AIContext,
   AISettings
 } from '../../shared/types'
+import { AI_AUTOCOMPLETE_MODEL_DEFAULTS } from '../../shared/types'
+
+export interface AICompletionRequest {
+  code: string
+  cursorOffset: number
+  language: string
+  contextLines: number
+  maxTokens: number
+}
 
 interface ActiveStream {
   abortController: AbortController
@@ -272,6 +281,9 @@ export class AIService extends EventEmitter {
    * Build system prompt with context
    */
   private buildSystemPrompt(context?: AIContext): string {
+    const settings = settingsService.getAll()
+    const basePrompt = settings.ai.basePrompt || ''
+
     let systemContent = `You are an expert Laravel development assistant integrated into Laradebug, a desktop application for running Laravel Tinker commands with enhanced debugging capabilities.
 
 ## Your Role
@@ -280,10 +292,7 @@ export class AIService extends EventEmitter {
 - Suggest code improvements and explain Laravel/Eloquent patterns
 - Provide concise, actionable solutions
 
-## Environment
-- Users are working in Laravel Tinker (artisan tinker) - an interactive PHP REPL
-- Code runs in the context of a full Laravel application with access to all models, facades, and services
-- The app captures SQL queries, HTTP requests, debug events (Ray/dump), and Laravel logs
+${basePrompt}
 
 ## Response Guidelines
 1. **Code suggestions for Tinker**: Wrap PHP code in \`\`\`php code blocks. The user can click "Apply to Editor" to use it in Tinker.
@@ -539,6 +548,171 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
         success: false,
         error: error instanceof Error ? error.message : 'Connection failed'
       }
+    }
+  }
+
+  /**
+   * Get language model for autocomplete (may use different model than chat)
+   */
+  private getModelForCompletion(modelName: string): LanguageModel {
+    const settings = settingsService.get('ai') as AISettings
+
+    switch (settings.provider) {
+      case 'openai': {
+        if (!settings.openaiApiKey) {
+          throw new Error('OpenAI API key not configured')
+        }
+        const openai = createOpenAI({ apiKey: settings.openaiApiKey })
+        return openai(modelName)
+      }
+      case 'anthropic': {
+        if (!settings.anthropicApiKey) {
+          throw new Error('Anthropic API key not configured')
+        }
+        const anthropic = createAnthropic({ apiKey: settings.anthropicApiKey })
+        return anthropic(modelName)
+      }
+      case 'google': {
+        if (!settings.googleApiKey) {
+          throw new Error('Google API key not configured')
+        }
+        const google = createGoogleGenerativeAI({ apiKey: settings.googleApiKey })
+        return google(modelName)
+      }
+      case 'ollama': {
+        const ollama = createOpenAI({
+          baseURL: `${settings.ollamaBaseUrl || 'http://localhost:11434'}/v1`,
+          apiKey: 'ollama'
+        })
+        return ollama(modelName)
+      }
+      default:
+        throw new Error(`Unknown AI provider: ${settings.provider}`)
+    }
+  }
+
+  /**
+   * Extract code context around cursor position
+   */
+  private extractContext(
+    code: string,
+    cursorOffset: number,
+    contextLines: number
+  ): { prefix: string; suffix: string } {
+    const lines = code.split('\n')
+    let currentOffset = 0
+    let cursorLine = 0
+    let cursorCol = 0
+
+    // Find cursor position in lines
+    for (let i = 0; i < lines.length; i++) {
+      const lineLength = lines[i].length + 1 // +1 for newline
+      if (currentOffset + lineLength > cursorOffset) {
+        cursorLine = i
+        cursorCol = cursorOffset - currentOffset
+        break
+      }
+      currentOffset += lineLength
+    }
+
+    // Get lines before and after cursor
+    const halfContext = Math.floor(contextLines / 2)
+    const startLine = Math.max(0, cursorLine - halfContext)
+    const endLine = Math.min(lines.length - 1, cursorLine + halfContext)
+
+    // Build prefix (lines before cursor + partial current line)
+    const prefixLines = lines.slice(startLine, cursorLine)
+    const currentLinePrefix = lines[cursorLine]?.substring(0, cursorCol) || ''
+    const prefix = [...prefixLines, currentLinePrefix].join('\n')
+
+    // Build suffix (rest of current line + lines after cursor)
+    const currentLineSuffix = lines[cursorLine]?.substring(cursorCol) || ''
+    const suffixLines = lines.slice(cursorLine + 1, endLine + 1)
+    const suffix = [currentLineSuffix, ...suffixLines].join('\n')
+
+    return { prefix, suffix }
+  }
+
+  /**
+   * Build FIM (Fill-in-Middle) prompt for code completion
+   */
+  private buildFIMPrompt(prefix: string, suffix: string, language: string): string {
+    const settings = settingsService.getAll()
+
+    // Use custom base prompt for PHP, empty for other languages
+    const context = language === 'php' && settings.ai.basePrompt
+      ? settings.ai.basePrompt + '\n\n- Keep completions concise - complete the current statement or block only\n'
+      : ''
+
+    return `${context}
+Complete the following ${language} code. Only output the completion text, no explanation, no markdown code blocks, no backticks. Output exactly the code that should be inserted at the cursor position.
+
+<code_before_cursor>
+${prefix}
+</code_before_cursor>
+
+<code_after_cursor>
+${suffix}
+</code_after_cursor>
+
+Complete the code at the cursor position:`
+  }
+
+  /**
+   * Get AI code completion
+   */
+  async getCompletion(request: AICompletionRequest): Promise<{ text: string } | null> {
+    const settings = settingsService.getAll()
+
+    // Check if both AI and autocomplete are enabled
+    if (!settings.ai.enabled || !settings.ai.autocomplete?.enabled) {
+      return null
+    }
+
+    try {
+      // Extract context around cursor
+      const { prefix, suffix } = this.extractContext(
+        request.code,
+        request.cursorOffset,
+        request.contextLines
+      )
+
+      // Determine which model to use
+      const autocompleteModel = settings.ai.autocomplete.model
+      const model = autocompleteModel || AI_AUTOCOMPLETE_MODEL_DEFAULTS[settings.ai.provider]
+
+      // Build FIM prompt
+      const prompt = this.buildFIMPrompt(prefix, suffix, request.language)
+
+      logger.debug('AI completion request:', {
+        language: request.language,
+        model,
+        prefixLength: prefix.length,
+        suffixLength: suffix.length
+      })
+
+      // Non-streaming call for speed
+      const result = await generateText({
+        model: this.getModelForCompletion(model),
+        prompt,
+        maxTokens: request.maxTokens,
+        temperature: 0.1 // Low for predictable completions
+        // Note: stopSequences removed as some providers (Anthropic) reject whitespace-only sequences
+      })
+
+      const completionText = result.text.trim()
+
+      // Filter out empty or problematic completions
+      if (!completionText || completionText.startsWith('```')) {
+        return null
+      }
+
+      logger.debug('AI completion result:', { text: completionText.substring(0, 100) })
+
+      return { text: completionText }
+    } catch (error) {
+      logger.error('AI completion error:', error)
+      return null
     }
   }
 }

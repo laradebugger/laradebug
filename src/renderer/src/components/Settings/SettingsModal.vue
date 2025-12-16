@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, computed } from 'vue'
-import { Bug, Code, Sparkles, RefreshCw, Eye, EyeOff, Check, X, Loader2 } from 'lucide-vue-next'
+import { Bug, Code, Sparkles, RefreshCw, Eye, EyeOff, Check, X, Loader2, SlidersHorizontal, FileText } from 'lucide-vue-next'
 import Modal from '../UI/Modal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
-import { AI_MODEL_OPTIONS, AI_PROVIDER_OPTIONS } from '@shared/types'
-import type { AISettings } from '@shared/types'
+import { AI_MODEL_OPTIONS, AI_PROVIDER_OPTIONS, AI_AUTOCOMPLETE_MODEL_DEFAULTS } from '@shared/types'
+import type { AISettings, AIAutocompleteSettings } from '@shared/types'
 
 const settingsStore = useSettingsStore()
 
@@ -28,13 +28,51 @@ watch(
   }
 )
 
+// Default autocomplete settings
+const defaultAutocompleteSettings: AIAutocompleteSettings = {
+  enabled: false,
+  triggerDelay: 300,
+  contextLines: 50,
+  model: '',
+  maxTokens: 128
+}
+
+// Default base prompt
+const defaultBasePrompt = `## Environment
+You are working in Laravel Tinker (artisan tinker), an interactive PHP REPL with full Laravel framework access.
+
+## Rules
+- Use Eloquent ORM for database operations (User::create(), Model::where(), etc.)
+- Use Laravel facades (DB::, Cache::, Storage::, Http::, Log::, etc.)
+- Use Laravel collections and helpers (collect(), Str::, Arr::, Carbon, etc.)
+- NEVER use raw mysqli, PDO, or mysql_* functions
+- NEVER use require/include for Laravel classes - they're autoloaded
+- Follow Laravel conventions and PSR-12 coding standards
+
+## Common Patterns
+- Creating records: User::create(['name' => 'John', 'email' => 'john@example.com'])
+- Querying: User::where('email', $email)->first()
+- Updating: $user->update(['name' => 'Jane'])
+- Deleting: $user->delete() or User::destroy($id)
+- Relationships: $user->posts()->create([...])
+- Raw queries: DB::select('SELECT * FROM users WHERE id = ?', [1])
+- HTTP requests: Http::get('https://api.example.com/users')
+- Caching: Cache::remember('key', 3600, fn() => User::all())
+- Logging: Log::info('Message', ['context' => $data])`
+
 // Default AI settings
 const defaultAISettings: AISettings = {
   enabled: false,
   provider: 'openai',
   ollamaBaseUrl: 'http://localhost:11434',
-  model: 'gpt-4o'
+  model: 'gpt-4o',
+  autocomplete: { ...defaultAutocompleteSettings },
+  basePrompt: defaultBasePrompt
 }
+
+// AI sub-tab configuration
+type AISubTab = 'settings' | 'prompt'
+const activeAISubTab = ref<AISubTab>('settings')
 
 // Default form values
 const defaultForm = {
@@ -90,15 +128,38 @@ function syncFormWithSettings() {
   form.value = {
     ...defaultForm,
     ...settings,
-    ai: { ...defaultAISettings, ...settings.ai }
+    ai: {
+      ...defaultAISettings,
+      ...settings.ai,
+      autocomplete: {
+        ...defaultAutocompleteSettings,
+        ...(settings.ai?.autocomplete || {})
+      },
+      basePrompt: settings.ai?.basePrompt ?? defaultBasePrompt
+    }
   }
   // Reset connection test when syncing
   connectionTestResult.value = null
 }
 
+// Reset base prompt to default
+function resetBasePrompt() {
+  form.value.ai.basePrompt = defaultBasePrompt
+}
+
 // Available models for current provider
 const availableModels = computed(() => {
   return AI_MODEL_OPTIONS[form.value.ai.provider] || []
+})
+
+// Available autocomplete models (all models from current provider)
+const availableAutocompleteModels = computed(() => {
+  return AI_MODEL_OPTIONS[form.value.ai.provider] || []
+})
+
+// Default fast model for autocomplete (varies by provider)
+const defaultFastModel = computed(() => {
+  return AI_AUTOCOMPLETE_MODEL_DEFAULTS[form.value.ai.provider] || ''
 })
 
 // Reset model when provider changes
@@ -370,8 +431,40 @@ function formatTimeout(ms: number): string {
 
       <!-- AI Tab -->
       <div v-if="activeTab === 'ai'" class="space-y-4">
-        <!-- Enable AI toggle -->
-        <div class="flex items-center justify-between py-2">
+        <!-- AI Sub-tabs -->
+        <div class="flex gap-1 border-b theme-border pb-2 mb-4">
+          <button
+            @click="activeAISubTab = 'settings'"
+            class="flex items-center gap-1.5 px-3 py-1 text-sm rounded transition-colors"
+            :class="
+              activeAISubTab === 'settings'
+                ? 'theme-accent-bg'
+                : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
+            "
+            :style="activeAISubTab === 'settings' ? { color: 'var(--accent-text)' } : {}"
+          >
+            <SlidersHorizontal class="w-3.5 h-3.5" />
+            Settings
+          </button>
+          <button
+            @click="activeAISubTab = 'prompt'"
+            class="flex items-center gap-1.5 px-3 py-1 text-sm rounded transition-colors"
+            :class="
+              activeAISubTab === 'prompt'
+                ? 'theme-accent-bg'
+                : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
+            "
+            :style="activeAISubTab === 'prompt' ? { color: 'var(--accent-text)' } : {}"
+          >
+            <FileText class="w-3.5 h-3.5" />
+            Base Prompt
+          </button>
+        </div>
+
+        <!-- Settings Sub-tab -->
+        <div v-if="activeAISubTab === 'settings'" class="space-y-4">
+          <!-- Enable AI toggle -->
+          <div class="flex items-center justify-between py-2">
           <div>
             <label class="text-sm theme-text-primary">Enable AI Assistant</label>
             <p class="text-xs theme-text-muted mt-0.5">
@@ -539,6 +632,176 @@ function formatTimeout(ms: number): string {
                 {{ connectionTestResult.success ? 'Connected' : connectionTestResult.error }}
               </span>
             </div>
+          </div>
+        </div>
+
+        <!-- Code Autocomplete Section -->
+        <div class="border-t theme-border pt-4 mt-4">
+          <h3 class="text-sm font-medium theme-text-primary mb-3">Code Autocomplete</h3>
+
+          <!-- Enable toggle -->
+          <div class="flex items-center justify-between py-2">
+            <div>
+              <label class="text-sm theme-text-primary">Enable AI Autocomplete</label>
+              <p class="text-xs theme-text-muted mt-0.5">
+                Get inline ghost text suggestions as you type
+              </p>
+            </div>
+            <button
+              @click="form.ai.autocomplete.enabled = !form.ai.autocomplete.enabled"
+              :disabled="!form.ai.enabled"
+              :class="[
+                'relative w-11 h-6 rounded-full transition-colors',
+                form.ai.autocomplete.enabled && form.ai.enabled
+                  ? 'theme-accent-bg'
+                  : 'theme-bg-tertiary',
+                !form.ai.enabled ? 'opacity-50 cursor-not-allowed' : ''
+              ]"
+            >
+              <span
+                :class="[
+                  'absolute top-1 w-4 h-4 rounded-full bg-white transition-all',
+                  form.ai.autocomplete.enabled && form.ai.enabled ? 'left-6' : 'left-1'
+                ]"
+              />
+            </button>
+          </div>
+
+          <!-- Trigger delay slider -->
+          <div class="py-2">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <label class="text-sm theme-text-primary">Trigger Delay</label>
+                <p class="text-xs theme-text-muted mt-0.5">
+                  Time to wait after typing stops before requesting suggestions
+                </p>
+              </div>
+              <span class="text-sm theme-text-secondary font-mono"
+                >{{ form.ai.autocomplete.triggerDelay }}ms</span
+              >
+            </div>
+            <input
+              v-model.number="form.ai.autocomplete.triggerDelay"
+              type="range"
+              min="100"
+              max="1000"
+              step="50"
+              :disabled="!form.ai.autocomplete.enabled"
+              class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0 disabled:opacity-50 disabled:cursor-not-allowed"
+              style="-webkit-appearance: none; outline: none"
+            />
+            <div class="flex justify-between text-[10px] theme-text-muted mt-1 px-[2px]">
+              <span>100ms</span>
+              <span>1000ms</span>
+            </div>
+          </div>
+
+          <!-- Context lines slider -->
+          <div class="py-2">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <label class="text-sm theme-text-primary">Context Lines</label>
+                <p class="text-xs theme-text-muted mt-0.5">
+                  Lines of surrounding code to send for context
+                </p>
+              </div>
+              <span class="text-sm theme-text-secondary font-mono"
+                >{{ form.ai.autocomplete.contextLines }}</span
+              >
+            </div>
+            <input
+              v-model.number="form.ai.autocomplete.contextLines"
+              type="range"
+              min="10"
+              max="200"
+              step="10"
+              :disabled="!form.ai.autocomplete.enabled"
+              class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0 disabled:opacity-50 disabled:cursor-not-allowed"
+              style="-webkit-appearance: none; outline: none"
+            />
+            <div class="flex justify-between text-[10px] theme-text-muted mt-1 px-[2px]">
+              <span>10</span>
+              <span>200</span>
+            </div>
+          </div>
+
+          <!-- Model override -->
+          <div class="flex items-center justify-between py-2">
+            <div>
+              <label class="text-sm theme-text-primary">Completion Model</label>
+              <p class="text-xs theme-text-muted mt-0.5">
+                Fast model recommended for quick responses
+              </p>
+            </div>
+            <select
+              v-model="form.ai.autocomplete.model"
+              :disabled="!form.ai.autocomplete.enabled"
+              class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <option value="">Default ({{ defaultFastModel }})</option>
+              <option v-for="model in availableAutocompleteModels" :key="model" :value="model">
+                {{ model }}
+              </option>
+            </select>
+          </div>
+
+          <!-- Max tokens slider -->
+          <div class="py-2">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <label class="text-sm theme-text-primary">Max Tokens</label>
+                <p class="text-xs theme-text-muted mt-0.5">
+                  Maximum length of completion suggestions
+                </p>
+              </div>
+              <span class="text-sm theme-text-secondary font-mono"
+                >{{ form.ai.autocomplete.maxTokens }}</span
+              >
+            </div>
+            <input
+              v-model.number="form.ai.autocomplete.maxTokens"
+              type="range"
+              min="64"
+              max="512"
+              step="32"
+              :disabled="!form.ai.autocomplete.enabled"
+              class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0 disabled:opacity-50 disabled:cursor-not-allowed"
+              style="-webkit-appearance: none; outline: none"
+            />
+            <div class="flex justify-between text-[10px] theme-text-muted mt-1 px-[2px]">
+              <span>64</span>
+              <span>512</span>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        <!-- Prompt Sub-tab -->
+        <div v-if="activeAISubTab === 'prompt'" class="space-y-4">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <label class="text-sm theme-text-primary">Laravel Context Prompt</label>
+                <p class="text-xs theme-text-muted mt-0.5">
+                  This prompt is used for both AI chat and code autocomplete to provide Laravel context
+                </p>
+              </div>
+              <button
+                @click="resetBasePrompt"
+                class="text-xs theme-text-muted hover:theme-text-primary px-2 py-1 rounded hover:theme-bg-hover transition-colors"
+              >
+                Reset to default
+              </button>
+            </div>
+            <textarea
+              v-model="form.ai.basePrompt"
+              rows="16"
+              class="w-full px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono resize-none"
+              placeholder="Enter your custom Laravel context prompt..."
+            ></textarea>
+            <p class="text-xs theme-text-muted mt-2">
+              Use markdown formatting. Include rules, patterns, and examples to guide the AI.
+            </p>
           </div>
         </div>
       </div>

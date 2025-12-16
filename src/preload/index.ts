@@ -162,6 +162,13 @@ export interface ElectronAPI {
   aiTestConnection: () => Promise<{ success: boolean; error?: string }>
   aiResolveToolResult: (toolCallId: string, result: { output: string; error?: string }) => Promise<void>
   aiRejectTool: (toolCallId: string) => void
+  aiGetCompletion: (request: {
+    code: string
+    cursorOffset: number
+    language: string
+    contextLines: number
+    maxTokens: number
+  }) => Promise<{ text: string } | null>
   onAIStreamChunk: (callback: (chunk: AIStreamChunk) => void) => () => void
   onAIStreamError: (callback: (error: { conversationId: string; error: string }) => void) => () => void
   onAIToolApprovalRequired: (callback: (toolCall: { id: string; toolName: string; args: Record<string, unknown>; description: string }) => void) => () => void
@@ -334,6 +341,7 @@ const electronAPI: ElectronAPI = {
   aiResolveToolResult: (toolCallId, result) =>
     ipcRenderer.invoke('ai:resolveToolResult', toolCallId, result),
   aiRejectTool: (toolCallId) => ipcRenderer.invoke('ai:rejectTool', toolCallId),
+  aiGetCompletion: (request) => ipcRenderer.invoke('ai:getCompletion', request),
   onAIStreamChunk: (callback) => {
     const handler = (_event: Electron.IpcRendererEvent, chunk: AIStreamChunk) => {
       callback(chunk)

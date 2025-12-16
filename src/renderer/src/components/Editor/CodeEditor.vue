@@ -6,6 +6,7 @@ import { useProjectStore } from '@renderer/stores/projectStore'
 import { useSettingsStore } from '@renderer/stores/settingsStore'
 import { useAutocomplete } from '@renderer/composables/useAutocomplete'
 import { createPhpCompletionProvider } from './completionProvider'
+import { createAIInlineCompletionProvider } from './aiCompletionProvider'
 import { monacoThemes } from '@renderer/themes'
 
 const props = withDefaults(
@@ -43,6 +44,7 @@ const {
 const editorRef = shallowRef<any>(null)
 const monacoRef = shallowRef<any>(null)
 let completionProviderDisposable: any = null
+let aiInlineProviderDisposables: any[] = []
 let providerRegistered = false
 
 // Font family CSS stacks with fallbacks
@@ -386,6 +388,34 @@ function handleBeforeMount(monaco: any) {
   } catch (e) {
     console.error('[CodeEditor] Failed to register completion provider:', e)
   }
+
+  // Register AI inline completion provider for all supported languages
+  try {
+    const getAutocompleteSettings = () => settingsStore.settings.ai?.autocomplete
+
+    const aiInlineProvider = createAIInlineCompletionProvider(monaco, {
+      getSettings: getAutocompleteSettings
+    })
+
+    // Languages to support AI autocomplete
+    const languages = ['php', 'typescript', 'javascript', 'vue', 'html', 'css', 'json']
+
+    languages.forEach((lang) => {
+      try {
+        const inlineDisposable = monaco.languages.registerInlineCompletionsProvider(
+          lang,
+          aiInlineProvider
+        )
+        aiInlineProviderDisposables.push(inlineDisposable)
+      } catch (e) {
+        console.warn(`[CodeEditor] Failed to register AI provider for ${lang}:`, e)
+      }
+    })
+
+    console.log('[CodeEditor] AI inline completion provider registered for:', languages.join(', '))
+  } catch (e) {
+    console.error('[CodeEditor] Failed to register AI completion providers:', e)
+  }
 }
 
 function handleEditorMount(editor: any, monaco: any) {
@@ -438,6 +468,16 @@ onUnmounted(() => {
       // Ignore disposal errors
     }
   }
+
+  // Clean up AI inline completion providers
+  aiInlineProviderDisposables.forEach((d) => {
+    try {
+      d.dispose()
+    } catch (e) {
+      // Ignore disposal errors
+    }
+  })
+  aiInlineProviderDisposables = []
 })
 
 // Reload classes when project changes

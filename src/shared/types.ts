@@ -333,6 +333,14 @@ export const AI_PROVIDER_OPTIONS: { value: AIProvider; label: string }[] = [
   { value: 'ollama', label: 'Ollama (Local)' }
 ]
 
+// Default fast models for autocomplete per provider (optimized for speed/cost)
+export const AI_AUTOCOMPLETE_MODEL_DEFAULTS: Record<AIProvider, string> = {
+  openai: 'gpt-4o-mini',
+  anthropic: 'claude-3-5-haiku-20241022',
+  google: 'gemini-2.0-flash',
+  ollama: 'deepseek-coder-v2'
+}
+
 export type AIContextType = 'code' | 'output' | 'sql' | 'http' | 'debugger' | 'logs' | 'file'
 
 export interface AIMessage {
@@ -370,6 +378,14 @@ export interface AIToolCall {
   timestamp: string
 }
 
+export interface AIAutocompleteSettings {
+  enabled: boolean
+  triggerDelay: number // ms, 100-1000
+  contextLines: number // 10-200
+  model: string // Override main AI model for completions (empty = use provider default)
+  maxTokens: number // 64-512
+}
+
 export interface AISettings {
   enabled: boolean
   provider: AIProvider
@@ -378,6 +394,9 @@ export interface AISettings {
   googleApiKey?: string
   ollamaBaseUrl: string
   model: string
+  autocomplete: AIAutocompleteSettings
+  // Custom base prompt for Laravel context (used in chat and autocomplete)
+  basePrompt: string
 }
 
 export interface AIStreamChunk {
