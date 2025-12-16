@@ -32,10 +32,28 @@ const props = defineProps<{
 const { popModal, getZIndex } = useModalStack()
 
 const searchQuery = ref('')
+const debouncedSearchQuery = ref('')
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const contentRef = ref<HTMLElement | null>(null)
 const copied = ref(false)
 const currentMatchIndex = ref(0)
+const isSearching = ref(false)
+let debounceTimeout: ReturnType<typeof setTimeout> | null = null
+
+// Debounce search to avoid UI freezing on large content
+watch(searchQuery, (newValue) => {
+  if (debounceTimeout) clearTimeout(debounceTimeout)
+
+  if (newValue.trim()) {
+    isSearching.value = true
+  }
+
+  debounceTimeout = setTimeout(() => {
+    debouncedSearchQuery.value = newValue
+    currentMatchIndex.value = 0
+    isSearching.value = false
+  }, 200)
+})
 
 const zIndex = computed(() => getZIndex(props.modal.id))
 
@@ -110,17 +128,12 @@ const rawContent = computed(() => {
   }
 })
 
-// Count search matches
+// Count search matches (uses debounced query)
 const matchCount = computed(() => {
-  if (!searchQuery.value.trim()) return 0
-  const regex = new RegExp(escapeRegex(searchQuery.value), 'gi')
+  if (!debouncedSearchQuery.value.trim()) return 0
+  const regex = new RegExp(escapeRegex(debouncedSearchQuery.value), 'gi')
   const matches = rawContent.value.match(regex)
   return matches ? matches.length : 0
-})
-
-// Reset current match index when search changes
-watch(searchQuery, () => {
-  currentMatchIndex.value = 0
 })
 
 // Navigate to previous match
@@ -170,11 +183,11 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;')
 }
 
-// Highlight search matches in text
+// Highlight search matches in text (uses debounced query)
 function highlightSearchMatches(text: string): string {
-  if (!searchQuery.value.trim()) return escapeHtml(text)
+  if (!debouncedSearchQuery.value.trim()) return escapeHtml(text)
   const escaped = escapeHtml(text)
-  const searchEscaped = escapeHtml(searchQuery.value)
+  const searchEscaped = escapeHtml(debouncedSearchQuery.value)
   const regex = new RegExp(`(${escapeRegex(searchEscaped)})`, 'gi')
   return escaped.replace(
     regex,
@@ -615,7 +628,13 @@ onMounted(() => {
                 @keydown.enter.prevent="$event.shiftKey ? goToPreviousMatch() : goToNextMatch()"
               />
               <span
-                v-if="searchQuery && matchCount > 0"
+                v-if="isSearching"
+                class="absolute right-2 text-[10px] theme-text-muted"
+              >
+                ...
+              </span>
+              <span
+                v-else-if="debouncedSearchQuery && matchCount > 0"
                 class="absolute right-2 text-[10px] theme-text-muted tabular-nums"
               >
                 {{ currentMatchIndex + 1 }}/{{ matchCount }}
@@ -623,7 +642,7 @@ onMounted(() => {
             </div>
             <!-- Previous Match -->
             <button
-              v-if="searchQuery && matchCount > 0"
+              v-if="debouncedSearchQuery && matchCount > 0"
               class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
               @click="goToPreviousMatch"
               title="Previous match (Shift+Enter)"
@@ -632,7 +651,7 @@ onMounted(() => {
             </button>
             <!-- Next Match -->
             <button
-              v-if="searchQuery && matchCount > 0"
+              v-if="debouncedSearchQuery && matchCount > 0"
               class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
               @click="goToNextMatch"
               title="Next match (Enter)"
