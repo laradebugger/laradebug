@@ -11,6 +11,7 @@ import EditorContainer from '../Editor/EditorContainer.vue'
 import SettingsModal from '../Settings/SettingsModal.vue'
 import FileSearchModal from '../UI/FileSearchModal.vue'
 import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
+import OnboardingModal from '../Onboarding/OnboardingModal.vue'
 import { useFileStore } from '../../stores/fileStore'
 import { PanelLeftClose, PanelLeft, FolderCode, CodeXml } from 'lucide-vue-next'
 
@@ -66,6 +67,9 @@ function handleFileBrowserBack(): void {
 // File search modal
 const showFileSearch = ref(false)
 
+// Onboarding modal
+const showOnboarding = ref(false)
+
 // Fullscreen detection
 const isFullscreen = ref(false)
 let cleanupFullscreenListener: (() => void) | null = null
@@ -90,6 +94,11 @@ onMounted(async () => {
 
   // Initialize theme watching (applies current theme and watches for changes)
   watchTheme()
+
+  // Show onboarding if not completed
+  if (!settingsStore.settings.onboardingComplete) {
+    showOnboarding.value = true
+  }
 
   // Listen for menu:showSettings event
   cleanupSettingsListener = window.electronAPI.onMenuShowSettings(() => {
@@ -228,5 +237,8 @@ onUnmounted(() => {
 
     <!-- File Search Modal -->
     <FileSearchModal :show="showFileSearch" @close="showFileSearch = false" />
+
+    <!-- Onboarding Modal -->
+    <OnboardingModal :show="showOnboarding" @complete="showOnboarding = false" />
   </div>
 </template>

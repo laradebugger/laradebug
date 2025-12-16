@@ -3,7 +3,8 @@ import { ref, watch, onMounted, computed } from 'vue'
 import { Bug, Code, Sparkles, RefreshCw, Eye, EyeOff, Check, X, Loader2 } from 'lucide-vue-next'
 import Modal from '../UI/Modal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
-import type { AIProvider, AISettings } from '@shared/types'
+import { AI_MODEL_OPTIONS, AI_PROVIDER_OPTIONS } from '@shared/types'
+import type { AISettings } from '@shared/types'
 
 const settingsStore = useSettingsStore()
 
@@ -49,48 +50,6 @@ const defaultForm = {
 
 // Available font options
 const fontOptions = ['Menlo', 'SF Mono', 'Monaco', 'Geist Mono', 'Fira Code', 'JetBrains Mono']
-
-// AI Provider options
-const providerOptions: { value: AIProvider; label: string }[] = [
-  { value: 'openai', label: 'OpenAI' },
-  { value: 'anthropic', label: 'Anthropic' },
-  { value: 'google', label: 'Google Gemini' },
-  { value: 'ollama', label: 'Ollama (Local)' }
-]
-
-// Model options per provider
-const modelOptions: Record<AIProvider, string[]> = {
-  openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-3.5-turbo'],
-  anthropic: [
-    'claude-opus-4-5-20251101',
-    'claude-sonnet-4-20250514',
-    'claude-3-5-sonnet-20241022',
-    'claude-3-5-haiku-20241022'
-  ],
-  google: [
-    'gemini-3-pro-preview',
-    'gemini-2.5-pro',
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash',
-    'gemini-2.0-flash-lite',
-    'gemini-1.5-pro',
-    'gemini-1.5-flash'
-  ],
-  ollama: [
-    'devstral-2',
-    'devstral',
-    'devstral-small',
-    'deepseek-coder-v2',
-    'deepseek-r1',
-    'qwen2.5-coder',
-    'llama3.2',
-    'llama3.1',
-    'codellama',
-    'mistral',
-    'mixtral'
-  ]
-}
 
 // Local form state (to allow editing without immediately saving)
 const form = ref({ ...defaultForm })
@@ -139,14 +98,14 @@ function syncFormWithSettings() {
 
 // Available models for current provider
 const availableModels = computed(() => {
-  return modelOptions[form.value.ai.provider] || []
+  return AI_MODEL_OPTIONS[form.value.ai.provider] || []
 })
 
 // Reset model when provider changes
 watch(
   () => form.value.ai.provider,
   (newProvider) => {
-    const models = modelOptions[newProvider]
+    const models = AI_MODEL_OPTIONS[newProvider]
     if (models && !models.includes(form.value.ai.model)) {
       form.value.ai.model = models[0]
     }
@@ -445,7 +404,7 @@ function formatTimeout(ms: number): string {
             v-model="form.ai.provider"
             class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
           >
-            <option v-for="opt in providerOptions" :key="opt.value" :value="opt.value">
+            <option v-for="opt in AI_PROVIDER_OPTIONS" :key="opt.value" :value="opt.value">
               {{ opt.label }}
             </option>
           </select>

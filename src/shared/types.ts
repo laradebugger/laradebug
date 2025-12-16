@@ -207,6 +207,9 @@ export interface AppSettings {
 
   // AI settings
   ai: AISettings
+
+  // Onboarding
+  onboardingComplete: boolean
 }
 
 // ============ Service Status Types ============
@@ -294,6 +297,41 @@ export interface OpenFile {
 // ============ AI Types ============
 
 export type AIProvider = 'openai' | 'anthropic' | 'google' | 'ollama'
+
+// Centralized model options per provider
+export const AI_MODEL_OPTIONS: Record<AIProvider, string[]> = {
+  openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-3.5-turbo'],
+  anthropic: [
+    'claude-opus-4-5-20251101',
+    'claude-sonnet-4-20250514',
+    'claude-3-5-sonnet-20241022',
+    'claude-3-5-haiku-20241022'
+  ],
+  google: [
+    'gemini-2.5-pro',
+    'gemini-2.5-flash',
+    'gemini-2.0-flash',
+    'gemini-1.5-pro',
+    'gemini-1.5-flash'
+  ],
+  ollama: [
+    'devstral',
+    'deepseek-coder-v2',
+    'deepseek-r1',
+    'qwen2.5-coder',
+    'llama3.2',
+    'codellama',
+    'mistral'
+  ]
+}
+
+// Provider display labels
+export const AI_PROVIDER_OPTIONS: { value: AIProvider; label: string }[] = [
+  { value: 'anthropic', label: 'Anthropic' },
+  { value: 'openai', label: 'OpenAI' },
+  { value: 'google', label: 'Google Gemini' },
+  { value: 'ollama', label: 'Ollama (Local)' }
+]
 
 export type AIContextType = 'code' | 'output' | 'sql' | 'http' | 'debugger' | 'logs' | 'file'
 

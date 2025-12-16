@@ -26,7 +26,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,
   theme: 'dark',
-  ai: DEFAULT_AI_SETTINGS
+  ai: DEFAULT_AI_SETTINGS,
+  onboardingComplete: false
 }
 
 interface SettingsStore {
