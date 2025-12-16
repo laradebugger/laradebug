@@ -20,15 +20,9 @@ const shortcutGroups: ShortcutGroup[] = [
     title: 'General',
     shortcuts: [
       { keys: ['⌘', ','], description: 'Open Settings' },
+      { keys: ['⌘', 'P'], description: 'Keyboard Shortcuts' },
       { keys: ['⌘', 'F'], description: 'Search Files' },
       { keys: ['⌘', 'O'], description: 'Open Project' }
-    ]
-  },
-  {
-    title: 'Tabs',
-    shortcuts: [
-      { keys: ['⌘', 'T'], description: 'New Tab' },
-      { keys: ['⌘', 'W'], description: 'Close Tab' }
     ]
   },
   {
@@ -45,6 +39,14 @@ const shortcutGroups: ShortcutGroup[] = [
       { keys: ['⌘', 'S'], description: 'Save File / Save Snippet' },
       { keys: ['⌘', 'Z'], description: 'Undo' },
       { keys: ['⌘', '⇧', 'Z'], description: 'Redo' }
+    ]
+  },
+  {
+    title: 'Detail Modal',
+    shortcuts: [
+      { keys: ['⌘', 'F'], description: 'Focus Search' },
+      { keys: ['Enter'], description: 'Next Match' },
+      { keys: ['⇧', 'Enter'], description: 'Previous Match' }
     ]
   }
 ]

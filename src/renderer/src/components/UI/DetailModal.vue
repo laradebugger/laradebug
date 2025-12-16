@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import {
   X,
   Copy,
@@ -11,7 +11,9 @@ import {
   AlertTriangle,
   Timer,
   Palette,
-  FileText
+  FileText,
+  ChevronUp,
+  ChevronDown
 } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
 import type {
@@ -31,7 +33,9 @@ const { popModal, getZIndex } = useModalStack()
 
 const searchQuery = ref('')
 const searchInputRef = ref<HTMLInputElement | null>(null)
+const contentRef = ref<HTMLElement | null>(null)
 const copied = ref(false)
+const currentMatchIndex = ref(0)
 
 const zIndex = computed(() => getZIndex(props.modal.id))
 
@@ -113,6 +117,46 @@ const matchCount = computed(() => {
   const matches = rawContent.value.match(regex)
   return matches ? matches.length : 0
 })
+
+// Reset current match index when search changes
+watch(searchQuery, () => {
+  currentMatchIndex.value = 0
+})
+
+// Navigate to previous match
+function goToPreviousMatch() {
+  if (matchCount.value === 0) return
+  currentMatchIndex.value = currentMatchIndex.value <= 0
+    ? matchCount.value - 1
+    : currentMatchIndex.value - 1
+  nextTick(() => scrollToCurrentMatch())
+}
+
+// Navigate to next match
+function goToNextMatch() {
+  if (matchCount.value === 0) return
+  currentMatchIndex.value = currentMatchIndex.value >= matchCount.value - 1
+    ? 0
+    : currentMatchIndex.value + 1
+  nextTick(() => scrollToCurrentMatch())
+}
+
+// Scroll to current match
+function scrollToCurrentMatch() {
+  if (!contentRef.value) return
+  const marks = contentRef.value.querySelectorAll('mark')
+  if (marks.length === 0) return
+
+  // Update active class on marks
+  marks.forEach((mark, index) => {
+    if (index === currentMatchIndex.value) {
+      mark.classList.add('ring-2', 'ring-amber-400')
+      mark.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    } else {
+      mark.classList.remove('ring-2', 'ring-amber-400')
+    }
+  })
+}
 
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -559,21 +603,42 @@ onMounted(() => {
 
         <div class="flex items-center gap-2">
           <!-- Search -->
-          <div class="relative flex items-center">
-            <Search class="absolute left-2 w-3.5 h-3.5 theme-text-muted" />
-            <input
-              ref="searchInputRef"
-              v-model="searchQuery"
-              type="text"
-              placeholder="Search..."
-              class="w-48 pl-7 pr-3 py-1 text-xs rounded theme-bg-tertiary border theme-border theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-accent"
-            />
-            <span
+          <div class="flex items-center gap-1">
+            <div class="relative flex items-center">
+              <Search class="absolute left-2 w-3.5 h-3.5 theme-text-muted" />
+              <input
+                ref="searchInputRef"
+                v-model="searchQuery"
+                type="text"
+                placeholder="Search..."
+                class="w-48 pl-7 pr-14 py-1 text-xs rounded theme-bg-tertiary border theme-border theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-accent"
+                @keydown.enter.prevent="$event.shiftKey ? goToPreviousMatch() : goToNextMatch()"
+              />
+              <span
+                v-if="searchQuery && matchCount > 0"
+                class="absolute right-2 text-[10px] theme-text-muted tabular-nums"
+              >
+                {{ currentMatchIndex + 1 }}/{{ matchCount }}
+              </span>
+            </div>
+            <!-- Previous Match -->
+            <button
               v-if="searchQuery && matchCount > 0"
-              class="absolute right-2 text-[10px] theme-text-muted"
+              class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+              @click="goToPreviousMatch"
+              title="Previous match (Shift+Enter)"
             >
-              {{ matchCount }} match{{ matchCount !== 1 ? 'es' : '' }}
-            </span>
+              <ChevronUp class="w-4 h-4" />
+            </button>
+            <!-- Next Match -->
+            <button
+              v-if="searchQuery && matchCount > 0"
+              class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+              @click="goToNextMatch"
+              title="Next match (Enter)"
+            >
+              <ChevronDown class="w-4 h-4" />
+            </button>
           </div>
 
           <!-- Copy Button -->
@@ -606,7 +671,7 @@ onMounted(() => {
       </div>
 
       <!-- Content -->
-      <div class="flex-1 overflow-auto p-4 theme-bg-secondary">
+      <div ref="contentRef" class="flex-1 overflow-auto p-4 theme-bg-secondary">
         <pre
           class="font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary"
           v-html="formattedContent"
