@@ -17,6 +17,16 @@ const tabs = [
   { id: 'ai' as TabId, label: 'AI', icon: Sparkles }
 ]
 
+// Watch for initialTab from store to open on correct tab
+watch(
+  () => settingsStore.showModal,
+  (isOpen) => {
+    if (isOpen && settingsStore.initialTab) {
+      activeTab.value = settingsStore.initialTab
+    }
+  }
+)
+
 // Default AI settings
 const defaultAISettings: AISettings = {
   enabled: false,

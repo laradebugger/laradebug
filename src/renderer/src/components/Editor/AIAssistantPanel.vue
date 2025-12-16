@@ -146,7 +146,7 @@ function copyToClipboard(text: string) {
 }
 
 function openSettings() {
-  settingsStore.openModal()
+  settingsStore.openModal('ai')
 }
 
 // Extract code blocks with their positions for "Apply" buttons
