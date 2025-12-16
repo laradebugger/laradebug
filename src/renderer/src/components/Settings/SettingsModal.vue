@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, computed } from 'vue'
-import { Settings, RefreshCw } from 'lucide-vue-next'
+import { Bug, Code, Sparkles, RefreshCw } from 'lucide-vue-next'
 import Modal from '../UI/Modal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
 
 const settingsStore = useSettingsStore()
+
+// Tab configuration
+type TabId = 'debugger' | 'editor' | 'ai'
+const activeTab = ref<TabId>('debugger')
+
+const tabs = [
+  { id: 'debugger' as TabId, label: 'Debugger', icon: Bug },
+  { id: 'editor' as TabId, label: 'Editor', icon: Code },
+  { id: 'ai' as TabId, label: 'AI', icon: Sparkles }
+]
 
 // Default form values
 const defaultForm = {
@@ -94,20 +104,34 @@ function formatTimeout(ms: number): string {
 
 <template>
   <Modal title="Preferences" :show="settingsStore.showModal" @close="handleClose">
-    <div class="space-y-6">
-      <!-- Debugger Server Section -->
-      <div class="space-y-3">
-        <div
-          class="flex items-center gap-2 text-xs font-semibold theme-text-secondary uppercase tracking-wide"
+    <!-- Tabs -->
+    <template #tabs>
+      <div class="flex gap-1 px-4 pb-3 border-b theme-border">
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          @click="activeTab = tab.id"
+          class="flex items-center gap-2 px-3 py-1.5 text-sm rounded transition-colors"
+          :class="
+            activeTab === tab.id
+              ? 'theme-accent-bg'
+              : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
+          "
+          :style="activeTab === tab.id ? { color: 'var(--accent-text)' } : {}"
         >
-          <Settings class="w-3.5 h-3.5" />
-          Debugger Server
-        </div>
+          <component :is="tab.icon" class="w-4 h-4" />
+          {{ tab.label }}
+        </button>
+      </div>
+    </template>
 
+    <div class="space-y-4">
+      <!-- Debugger Tab -->
+      <div v-if="activeTab === 'debugger'" class="space-y-4">
         <!-- Auto-start toggle -->
         <div class="flex items-center justify-between py-2">
           <div>
-            <label class="text-sm theme-text-primary">Auto-start Debugger server</label>
+            <label class="text-sm theme-text-primary">Auto-start server</label>
             <p class="text-xs theme-text-muted mt-0.5">
               Start Debugger server automatically when the app launches
             </p>
@@ -131,7 +155,7 @@ function formatTimeout(ms: number): string {
         <!-- Port input -->
         <div class="flex items-center justify-between py-2">
           <div>
-            <label class="text-sm theme-text-primary">Debugger port</label>
+            <label class="text-sm theme-text-primary">Server port</label>
             <p class="text-xs theme-text-muted mt-0.5">Port for Debugger server to listen on</p>
           </div>
           <input
@@ -142,21 +166,12 @@ function formatTimeout(ms: number): string {
             class="w-24 px-2 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none"
           />
         </div>
-      </div>
-
-      <!-- Execution Section -->
-      <div class="space-y-3 pt-3 border-t theme-border">
-        <div
-          class="flex items-center gap-2 text-xs font-semibold theme-text-secondary uppercase tracking-wide"
-        >
-          Execution
-        </div>
 
         <!-- Default timeout -->
         <div class="py-2">
           <div class="flex items-center justify-between mb-2">
             <div>
-              <label class="text-sm theme-text-primary">Default timeout</label>
+              <label class="text-sm theme-text-primary">Execution timeout</label>
               <p class="text-xs theme-text-muted mt-0.5">
                 Maximum execution time for Tinker commands
               </p>
@@ -186,12 +201,21 @@ function formatTimeout(ms: number): string {
         </div>
       </div>
 
-      <!-- Editor Section -->
-      <div class="space-y-3 pt-3 border-t theme-border">
-        <div
-          class="flex items-center gap-2 text-xs font-semibold theme-text-secondary uppercase tracking-wide"
-        >
-          Editor
+      <!-- Editor Tab -->
+      <div v-if="activeTab === 'editor'" class="space-y-4">
+        <!-- Theme -->
+        <div class="flex items-center justify-between py-2">
+          <div>
+            <label class="text-sm theme-text-primary">Theme</label>
+            <p class="text-xs theme-text-muted mt-0.5">App color theme</p>
+          </div>
+          <select
+            v-model="form.theme"
+            class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
+          >
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
         </div>
 
         <!-- Font family -->
@@ -267,20 +291,14 @@ function formatTimeout(ms: number): string {
             </button>
           </div>
         </div>
+      </div>
 
-        <!-- Theme -->
-        <div class="flex items-center justify-between py-2">
-          <div>
-            <label class="text-sm theme-text-primary">Theme</label>
-            <p class="text-xs theme-text-muted mt-0.5">App color theme</p>
-          </div>
-          <select
-            v-model="form.theme"
-            class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
-          >
-            <option value="dark">Dark</option>
-            <option value="light">Light</option>
-          </select>
+      <!-- AI Tab -->
+      <div v-if="activeTab === 'ai'" class="space-y-4">
+        <div class="flex flex-col items-center justify-center py-8 theme-text-muted">
+          <Sparkles class="w-8 h-8 mb-3 opacity-50" />
+          <p class="text-sm">AI features coming soon</p>
+          <p class="text-xs mt-1 opacity-70">Configure AI assistance and code suggestions</p>
         </div>
       </div>
     </div>
