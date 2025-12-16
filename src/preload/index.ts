@@ -26,7 +26,12 @@ import type {
   AIContext,
   GitStatus,
   GitFileStatus,
-  FileWatchEvent
+  FileWatchEvent,
+  TableInfo,
+  ColumnInfo,
+  ConnectionInfo,
+  QueryOptions,
+  DbQueryResult
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -55,7 +60,12 @@ export type {
   AIContext,
   GitStatus,
   GitFileStatus,
-  FileWatchEvent
+  FileWatchEvent,
+  TableInfo,
+  ColumnInfo,
+  ConnectionInfo,
+  QueryOptions,
+  DbQueryResult
 } from '../shared/types'
 
 export interface ElectronAPI {
@@ -172,6 +182,13 @@ export interface ElectronAPI {
   gitGetIgnoredFiles: (projectPath: string, filePaths: string[]) => Promise<Record<string, GitFileStatus>>
   gitCleanup: (projectPath: string) => Promise<{ success: boolean }>
   onGitStatusChanged: (callback: (projectPath: string, status: GitStatus) => void) => () => void
+
+  // Database Viewer
+  databaseGetConnectionInfo: (projectPath: string) => Promise<ConnectionInfo>
+  databaseGetTables: (projectPath: string) => Promise<TableInfo[]>
+  databaseGetColumns: (projectPath: string, table: string) => Promise<ColumnInfo[]>
+  databaseGetData: (projectPath: string, table: string, options: QueryOptions) => Promise<DbQueryResult>
+  databaseExecuteRaw: (projectPath: string, sql: string) => Promise<DbQueryResult>
 
   // Window State
   isFullscreen: () => Promise<boolean>
@@ -396,6 +413,18 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.on('git:statusChanged', handler)
     return () => ipcRenderer.removeListener('git:statusChanged', handler)
   },
+
+  // Database Viewer
+  databaseGetConnectionInfo: (projectPath) =>
+    ipcRenderer.invoke('database:getConnectionInfo', projectPath),
+  databaseGetTables: (projectPath) =>
+    ipcRenderer.invoke('database:getTables', projectPath),
+  databaseGetColumns: (projectPath, table) =>
+    ipcRenderer.invoke('database:getColumns', projectPath, table),
+  databaseGetData: (projectPath, table, options) =>
+    ipcRenderer.invoke('database:getData', projectPath, table, options),
+  databaseExecuteRaw: (projectPath, sql) =>
+    ipcRenderer.invoke('database:executeRaw', projectPath, sql),
 
   // Window State
   isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),

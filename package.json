@@ -44,6 +44,7 @@
     "monaco-editor": "^0.55.1",
     "pinia": "^2.2.6",
     "simple-git": "^3.30.0",
+    "sql-formatter": "^15.6.12",
     "zod": "^4.2.1"
   },
   "devDependencies": {

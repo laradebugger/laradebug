@@ -14,10 +14,11 @@ import { FileService } from './services/FileService'
 import { aiService } from './services/AIService'
 import { fileWatcherService } from './services/FileWatcherService'
 import { gitService } from './services/GitService'
+import { databaseService } from './services/DatabaseService'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
 import { createMenu } from './menu'
-import type { AppSettings, AIMessage, AIContext } from '../shared/types'
+import type { AppSettings, AIMessage, AIContext, QueryOptions } from '../shared/types'
 
 // Initialize services
 const projectService = new ProjectService()
@@ -493,6 +494,51 @@ ipcMain.handle('git:getIgnoredFiles', (_event, projectPath: string, filePaths: s
 ipcMain.handle('git:cleanup', (_event, projectPath: string) => {
   gitService.cleanup(projectPath)
   return { success: true }
+})
+
+// ============ Database IPC Handlers ============
+
+ipcMain.handle('database:getConnectionInfo', async (_event, projectPath: string) => {
+  try {
+    return await databaseService.getConnectionInfo(projectPath)
+  } catch (err) {
+    throw new Error(err instanceof Error ? err.message : String(err))
+  }
+})
+
+ipcMain.handle('database:getTables', async (_event, projectPath: string) => {
+  try {
+    return await databaseService.getTables(projectPath)
+  } catch (err) {
+    throw new Error(err instanceof Error ? err.message : String(err))
+  }
+})
+
+ipcMain.handle('database:getColumns', async (_event, projectPath: string, table: string) => {
+  try {
+    return await databaseService.getTableColumns(projectPath, table)
+  } catch (err) {
+    throw new Error(err instanceof Error ? err.message : String(err))
+  }
+})
+
+ipcMain.handle(
+  'database:getData',
+  async (_event, projectPath: string, table: string, options: QueryOptions) => {
+    try {
+      return await databaseService.getTableData(projectPath, table, options)
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : String(err))
+    }
+  }
+)
+
+ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: string) => {
+  try {
+    return await databaseService.executeRawSql(projectPath, sql)
+  } catch (err) {
+    throw new Error(err instanceof Error ? err.message : String(err))
+  }
 })
 
 // ============ Forward Watcher/Git Events to Renderer ============

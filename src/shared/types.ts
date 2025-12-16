@@ -458,3 +458,49 @@ export interface FileWatchEvent {
   path: string
   isDirectory: boolean
 }
+
+// ============ Database Viewer Types ============
+
+export interface TableInfo {
+  name: string
+  rowCount?: number
+}
+
+export interface ColumnInfo {
+  name: string
+  type: string
+  nullable: boolean
+  default: string | null
+  isPrimary: boolean
+}
+
+export interface ConnectionInfo {
+  driver: 'mysql' | 'pgsql' | 'sqlite' | 'sqlsrv'
+  database: string
+}
+
+export type FilterOperator = '=' | '!=' | 'like' | '>' | '<' | '>=' | '<=' | 'is null' | 'is not null'
+
+export interface FilterCondition {
+  column: string
+  operator: FilterOperator
+  value?: string
+}
+
+export interface QueryOptions {
+  page: number
+  perPage: number
+  orderBy: string
+  orderDir: 'asc' | 'desc'
+  filters?: FilterCondition[]
+}
+
+export interface DbQueryResult {
+  columns: string[]
+  rows: Record<string, unknown>[]
+  total: number
+  page: number
+  perPage: number
+  executionTime: number
+  sql: string
+}

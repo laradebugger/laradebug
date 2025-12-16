@@ -14,7 +14,8 @@ import CaptureSettingsModal from './CaptureSettingsModal.vue'
 import InfoModal from '../UI/InfoModal.vue'
 import AIAssistantPanel from './AIAssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
-import { Play, Trash2, PanelsLeftBottom, History, Loader2, Save, Info, Settings2, Sparkles } from 'lucide-vue-next'
+import DatabasePanel from '../Database/DatabasePanel.vue'
+import { Play, Trash2, PanelsLeftBottom, History, Loader2, Save, Info, Settings2, Sparkles, Database } from 'lucide-vue-next'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
@@ -22,6 +23,7 @@ import { usePail } from '../../composables/usePail'
 import { useHttpStore } from '../../stores/httpStore'
 import { useHistoryStore } from '../../stores/historyStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useDatabaseStore } from '../../stores/databaseStore'
 import { useAI } from '../../composables/useAI'
 
 const emit = defineEmits<{
@@ -36,6 +38,7 @@ const pailStore = usePailStore()
 const httpStore = useHttpStore()
 const historyStore = useHistoryStore()
 const settingsStore = useSettingsStore()
+const databaseStore = useDatabaseStore()
 const { isEnabled: isAIEnabled, isConfigured: isAIConfigured } = useAI()
 
 // Computed for file editing mode
@@ -110,6 +113,8 @@ const isResizing = ref(false)
 const isResizingAI = ref(false)
 const isResizingData = ref(false)
 const isResizingEvents = ref(false)
+const isResizingDatabase = ref(false)
+const databasePanelHeight = ref(30) // percentage
 const containerRef = ref<HTMLDivElement | null>(null)
 
 const MIN_PANEL_WIDTH = 10 // minimum percentage
@@ -294,6 +299,30 @@ function stopResizeEvents() {
   isResizingEvents.value = false
   document.removeEventListener('mousemove', onResizeEvents)
   document.removeEventListener('mouseup', stopResizeEvents)
+}
+
+// Database panel vertical resize (height)
+function startResizeDatabase(e: MouseEvent) {
+  isResizingDatabase.value = true
+  document.addEventListener('mousemove', onResizeDatabase)
+  document.addEventListener('mouseup', stopResizeDatabase)
+  e.preventDefault()
+}
+
+function onResizeDatabase(e: MouseEvent) {
+  if (!isResizingDatabase.value || !containerRef.value) return
+
+  const rect = containerRef.value.getBoundingClientRect()
+  const posFromTop = ((e.clientY - rect.top) / rect.height) * 100
+  const editorMinHeight = 30
+  const dbMinHeight = 15
+  databasePanelHeight.value = Math.max(dbMinHeight, Math.min(100 - editorMinHeight, 100 - posFromTop))
+}
+
+function stopResizeDatabase() {
+  isResizingDatabase.value = false
+  document.removeEventListener('mousemove', onResizeDatabase)
+  document.removeEventListener('mouseup', stopResizeDatabase)
 }
 
 // Optimize panels: cap side panels at max width, allocate 60% to editor, 40% to output
@@ -564,16 +593,30 @@ defineExpose({
         </div>
       </div>
 
-      <!-- Center: Optimize Panels Button -->
-      <button
-        class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
-        style="border-color: var(--border-color)"
-        @click="optimizePanels"
-        title="Optimize panel sizes (350px max for side panels, 60/40 editor/output)"
-      >
-        <PanelsLeftBottom class="w-3.5 h-3.5" />
-        Optimize
-      </button>
+      <!-- Center: Optimize Panels + Database Buttons -->
+      <div class="flex items-center gap-2">
+        <button
+          class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
+          style="border-color: var(--border-color)"
+          @click="optimizePanels"
+          title="Optimize panel sizes (350px max for side panels, 60/40 editor/output)"
+        >
+          <PanelsLeftBottom class="w-3.5 h-3.5" />
+          Optimize
+        </button>
+        <button
+          class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border transition-colors"
+          :class="databaseStore.isOpen
+            ? 'bg-purple-500/20 text-purple-400 border-purple-500/30 hover:bg-purple-500/30'
+            : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
+          :style="databaseStore.isOpen ? {} : { borderColor: 'var(--border-color)' }"
+          @click="databaseStore.togglePanel()"
+          title="Toggle database viewer"
+        >
+          <Database class="w-3.5 h-3.5" />
+          Database
+        </button>
+      </div>
 
       <!-- Right: Clear and Run buttons (Tinker mode) / Save button (File mode) -->
       <div class="flex gap-2 flex-shrink-0">
@@ -619,9 +662,14 @@ defineExpose({
     <div
       v-if="activeSession || isFileEditMode"
       ref="containerRef"
-      class="flex-1 flex overflow-hidden relative"
-      :class="{ 'select-none': isResizing || isResizingAI || isResizingData || isResizingEvents }"
+      class="flex-1 flex flex-col overflow-hidden relative"
+      :class="{ 'select-none': isResizing || isResizingAI || isResizingData || isResizingEvents || isResizingDatabase }"
     >
+      <!-- Horizontal Panels (Editor + Output + Data + Events) -->
+      <div
+        class="flex overflow-hidden"
+        :style="{ height: databaseStore.isOpen ? `${100 - databasePanelHeight}%` : '100%' }"
+      >
       <!-- Code Editor Pane -->
       <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${codeWidth}%` }">
         <div class="h-full flex flex-col min-h-0 theme-bg-secondary">
@@ -827,6 +875,27 @@ defineExpose({
           <EventsPanel @close="handleCloseEventsPanel" />
         </div>
       </Transition>
+      </div>
+
+      <!-- Database Panel Resize Handle -->
+      <div
+        v-if="databaseStore.isOpen"
+        class="h-1 theme-border-bg hover:bg-purple-400 cursor-row-resize flex-shrink-0 transition-colors relative group"
+        @mousedown="startResizeDatabase"
+      >
+        <div class="absolute inset-x-0 -top-1 -bottom-1 group-hover:bg-purple-400/20"></div>
+      </div>
+
+      <!-- Database Panel -->
+      <Transition name="slide-up">
+        <div
+          v-if="databaseStore.isOpen"
+          class="overflow-hidden flex-shrink-0"
+          :style="{ height: `${databasePanelHeight}%` }"
+        >
+          <DatabasePanel @close="databaseStore.closePanel()" />
+        </div>
+      </Transition>
     </div>
 
     <!-- Empty State -->
@@ -897,5 +966,27 @@ defineExpose({
 .slide-right-enter-from,
 .slide-right-leave-to {
   transform: translateX(100%);
+}
+
+.slide-up-enter-active {
+  transition:
+    transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.slide-up-leave-active {
+  transition:
+    transform 0.2s ease-out,
+    opacity 0.2s ease-out;
+}
+
+.slide-up-enter-from {
+  transform: translateY(100%);
+  opacity: 0;
+}
+
+.slide-up-leave-to {
+  transform: translateY(100%);
+  opacity: 0;
 }
 </style>

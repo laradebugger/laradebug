@@ -1,0 +1,317 @@
+import { spawn } from 'child_process'
+import * as fs from 'fs/promises'
+import * as path from 'path'
+import { logger } from './LoggerService'
+import type {
+  TableInfo,
+  ColumnInfo,
+  ConnectionInfo,
+  QueryOptions,
+  DbQueryResult
+} from '../../shared/types'
+
+export class DatabaseService {
+  private readonly DEFAULT_TIMEOUT_MS = 30000
+
+  /**
+   * Execute PHP code via artisan tinker and return JSON result
+   */
+  private async executePHP(projectPath: string, code: string): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+      // Wrap code to output JSON
+      const wrappedCode = `echo json_encode((function() { ${code} })());`
+
+      const childProc = spawn('php', ['artisan', 'tinker', `--execute=${wrappedCode}`], {
+        cwd: projectPath,
+        env: {
+          ...globalThis.process.env,
+          COLUMNS: '200'
+        }
+      })
+
+      let stdout = ''
+      let stderr = ''
+
+      childProc.stdout?.on('data', (data) => {
+        stdout += data.toString()
+      })
+
+      childProc.stderr?.on('data', (data) => {
+        stderr += data.toString()
+      })
+
+      childProc.on('close', (exitCode) => {
+        if (exitCode !== 0) {
+          logger.error('Database PHP execution failed:', stderr)
+          reject(new Error(stderr.trim() || `Process exited with code ${exitCode}`))
+          return
+        }
+
+        try {
+          // Clean up any tinker warning messages
+          const cleanOutput = stdout
+            .trim()
+            .replace(/^\[!\].*?Tinker session\.?\s*\n?/gm, '')
+            .trim()
+
+          const result = JSON.parse(cleanOutput)
+          resolve(result)
+        } catch (err) {
+          logger.error('Failed to parse PHP output:', stdout)
+          reject(new Error(`Failed to parse output: ${stdout}`))
+        }
+      })
+
+      childProc.on('error', (err) => {
+        reject(err)
+      })
+
+      // Timeout handler
+      setTimeout(() => {
+        if (!childProc.killed) {
+          childProc.kill()
+          reject(new Error(`Execution timeout (${this.DEFAULT_TIMEOUT_MS / 1000}s)`))
+        }
+      }, this.DEFAULT_TIMEOUT_MS)
+    })
+  }
+
+  /**
+   * Get database connection info from .env file
+   */
+  async getConnectionInfo(projectPath: string): Promise<ConnectionInfo> {
+    try {
+      const envPath = path.join(projectPath, '.env')
+      const envContent = await fs.readFile(envPath, 'utf-8')
+
+      const getValue = (key: string): string | null => {
+        const match = envContent.match(new RegExp(`^${key}=(.*)$`, 'm'))
+        return match ? match[1].trim().replace(/^["']|["']$/g, '') : null
+      }
+
+      const driver = getValue('DB_CONNECTION') || 'mysql'
+      const database = getValue('DB_DATABASE') || ''
+
+      return {
+        driver: driver as ConnectionInfo['driver'],
+        database
+      }
+    } catch {
+      return { driver: 'mysql', database: '' }
+    }
+  }
+
+  /**
+   * Get all tables in the database
+   */
+  async getTables(projectPath: string): Promise<TableInfo[]> {
+    const connectionInfo = await this.getConnectionInfo(projectPath)
+
+    let phpCode: string
+
+    switch (connectionInfo.driver) {
+      case 'sqlite':
+        phpCode = `
+          $tables = DB::select("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+          return array_map(fn($t) => ['name' => $t->name], $tables);
+        `
+        break
+      case 'pgsql':
+        phpCode = `
+          $tables = DB::select("SELECT tablename as name FROM pg_catalog.pg_tables WHERE schemaname = 'public' ORDER BY tablename");
+          return array_map(fn($t) => ['name' => $t->name], $tables);
+        `
+        break
+      case 'sqlsrv':
+        phpCode = `
+          $tables = DB::select("SELECT TABLE_NAME as name FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME");
+          return array_map(fn($t) => ['name' => $t->name], $tables);
+        `
+        break
+      default: // mysql
+        phpCode = `
+          $tables = DB::select("SHOW TABLES");
+          return array_map(function($t) {
+            $arr = (array)$t;
+            return ['name' => reset($arr)];
+          }, $tables);
+        `
+    }
+
+    const result = (await this.executePHP(projectPath, phpCode)) as TableInfo[]
+    return result
+  }
+
+  /**
+   * Get columns for a specific table
+   */
+  async getTableColumns(projectPath: string, table: string): Promise<ColumnInfo[]> {
+    const connectionInfo = await this.getConnectionInfo(projectPath)
+    const escapedTable = table.replace(/[^a-zA-Z0-9_]/g, '')
+
+    let phpCode: string
+
+    switch (connectionInfo.driver) {
+      case 'sqlite':
+        phpCode = `
+          $columns = DB::select("PRAGMA table_info(${escapedTable})");
+          return array_map(fn($c) => [
+            'name' => $c->name,
+            'type' => $c->type,
+            'nullable' => $c->notnull == 0,
+            'default' => $c->dflt_value,
+            'isPrimary' => $c->pk == 1
+          ], $columns);
+        `
+        break
+      case 'pgsql':
+        phpCode = `
+          $columns = DB::select("
+            SELECT column_name as name, data_type as type, is_nullable, column_default,
+              (SELECT COUNT(*) FROM information_schema.table_constraints tc
+               JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name
+               WHERE tc.table_name = '${escapedTable}' AND tc.constraint_type = 'PRIMARY KEY'
+               AND kcu.column_name = c.column_name) as is_primary
+            FROM information_schema.columns c
+            WHERE table_name = '${escapedTable}'
+            ORDER BY ordinal_position
+          ");
+          return array_map(fn($c) => [
+            'name' => $c->name,
+            'type' => $c->type,
+            'nullable' => $c->is_nullable === 'YES',
+            'default' => $c->column_default,
+            'isPrimary' => $c->is_primary > 0
+          ], $columns);
+        `
+        break
+      default: // mysql
+        phpCode = `
+          $columns = DB::select("SHOW COLUMNS FROM \`${escapedTable}\`");
+          return array_map(fn($c) => [
+            'name' => $c->Field,
+            'type' => $c->Type,
+            'nullable' => $c->Null === 'YES',
+            'default' => $c->Default,
+            'isPrimary' => $c->Key === 'PRI'
+          ], $columns);
+        `
+    }
+
+    const result = (await this.executePHP(projectPath, phpCode)) as ColumnInfo[]
+    return result
+  }
+
+  /**
+   * Get paginated data from a table
+   */
+  async getTableData(
+    projectPath: string,
+    table: string,
+    options: QueryOptions
+  ): Promise<DbQueryResult> {
+    const { page = 1, perPage = 25, orderBy = '', orderDir = 'asc', filters = [] } = options
+
+    const escapedTable = table.replace(/[^a-zA-Z0-9_]/g, '')
+    const escapedOrderBy = orderBy.replace(/[^a-zA-Z0-9_]/g, '')
+    const escapedOrderDir = orderDir === 'desc' ? 'desc' : 'asc'
+    const offset = (page - 1) * perPage
+
+    // Build filter conditions
+    let filterCode = ''
+    if (filters.length > 0) {
+      const conditions = filters
+        .map((f) => {
+          const col = f.column.replace(/[^a-zA-Z0-9_]/g, '')
+          const val = f.value?.replace(/'/g, "\\'") || ''
+
+          switch (f.operator) {
+            case 'is null':
+              return `->whereNull('${col}')`
+            case 'is not null':
+              return `->whereNotNull('${col}')`
+            case 'like':
+              return `->where('${col}', 'like', '%${val}%')`
+            default:
+              return `->where('${col}', '${f.operator}', '${val}')`
+          }
+        })
+        .join('')
+      filterCode = conditions
+    }
+
+    // Build orderBy clause (only if column specified)
+    const orderByCode = escapedOrderBy
+      ? `->orderBy('${escapedOrderBy}', '${escapedOrderDir}')`
+      : ''
+
+    const phpCode = `
+      $startTime = microtime(true);
+      $query = DB::table('${escapedTable}')${filterCode};
+      $total = $query->count();
+      $rows = $query
+        ${orderByCode}
+        ->limit(${perPage})
+        ->offset(${offset})
+        ->get()
+        ->toArray();
+      $executionTime = round((microtime(true) - $startTime) * 1000);
+      $columns = array_keys((array)($rows[0] ?? []));
+      return [
+        'columns' => $columns,
+        'rows' => array_map(fn($r) => (array)$r, $rows),
+        'total' => $total,
+        'page' => ${page},
+        'perPage' => ${perPage},
+        'executionTime' => $executionTime,
+        'sql' => $query->toSql()
+      ];
+    `
+
+    const result = (await this.executePHP(projectPath, phpCode)) as DbQueryResult
+    return result
+  }
+
+  /**
+   * Execute raw SQL query
+   */
+  async executeRawSql(projectPath: string, sql: string): Promise<DbQueryResult> {
+    // Escape the SQL for PHP string
+    const escapedSql = sql.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+
+    const phpCode = `
+      $startTime = microtime(true);
+      $sql = '${escapedSql}';
+      $isSelect = preg_match('/^\\s*(SELECT|SHOW|DESCRIBE|EXPLAIN|PRAGMA)/i', $sql);
+
+      if ($isSelect) {
+        $rows = DB::select($sql);
+        $rows = array_map(fn($r) => (array)$r, $rows);
+        $columns = array_keys($rows[0] ?? []);
+        $total = count($rows);
+      } else {
+        $affected = DB::statement($sql);
+        $rows = [['affected_rows' => $affected ? 1 : 0]];
+        $columns = ['affected_rows'];
+        $total = 1;
+      }
+
+      $executionTime = round((microtime(true) - $startTime) * 1000);
+      return [
+        'columns' => $columns,
+        'rows' => $rows,
+        'total' => $total,
+        'page' => 1,
+        'perPage' => $total,
+        'executionTime' => $executionTime,
+        'sql' => $sql
+      ];
+    `
+
+    const result = (await this.executePHP(projectPath, phpCode)) as DbQueryResult
+    return result
+  }
+}
+
+// Export singleton instance
+export const databaseService = new DatabaseService()
