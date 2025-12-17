@@ -59,6 +59,7 @@ const DEFAULT_AI_SETTINGS: AISettings = {
 const DEFAULT_SETTINGS: AppSettings = {
   rayAutoStart: true,
   rayPort: 23517,
+  debuggerGracePeriod: 5000,
   defaultTimeout: 30000,
   editorFontSize: 12,
   editorFontFamily: 'Menlo',

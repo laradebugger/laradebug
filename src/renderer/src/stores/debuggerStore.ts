@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { useSettingsStore } from './settingsStore'
 
 export interface DebuggerEvent {
   id: string
@@ -21,6 +22,8 @@ export interface ExecutionContext {
 }
 
 export const useDebuggerStore = defineStore('debugger', () => {
+  const settingsStore = useSettingsStore()
+
   const events = ref<DebuggerEvent[]>([])
   const isListening = ref(false) // Will be set based on installation status
   const showPanel = ref(true) // Open by default, user can close
@@ -32,7 +35,7 @@ export const useDebuggerStore = defineStore('debugger', () => {
   const currentExecutionContext = ref<ExecutionContext | null>(null)
   const filterToCurrentExecution = ref(true) // Filter to current execution by default
 
-  // Filter events by execution time window (with 5s grace period after end)
+  // Filter events by execution time window (with configurable grace period after end)
   const filteredEvents = computed(() => {
     if (!filterToCurrentExecution.value || !currentExecutionContext.value) {
       return events.value
@@ -40,10 +43,11 @@ export const useDebuggerStore = defineStore('debugger', () => {
 
     const ctx = currentExecutionContext.value
     const startTime = new Date(ctx.startTime).getTime()
-    // Add 5 second grace period after execution ends
+    // Add grace period after execution ends (configurable in settings)
+    const gracePeriod = settingsStore.settings.debuggerGracePeriod ?? 5000
     const endTime = ctx.endTime
-      ? new Date(ctx.endTime).getTime() + 5000
-      : Date.now() + 5000
+      ? new Date(ctx.endTime).getTime() + gracePeriod
+      : Date.now() + gracePeriod
 
     return events.value.filter(event => {
       const eventTime = new Date(event.timestamp).getTime()

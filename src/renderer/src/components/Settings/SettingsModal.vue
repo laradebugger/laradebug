@@ -78,6 +78,7 @@ const activeAISubTab = ref<AISubTab>('settings')
 const defaultForm = {
   rayAutoStart: true,
   rayPort: 23517,
+  debuggerGracePeriod: 5000,
   defaultTimeout: 30000,
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
@@ -333,6 +334,34 @@ function formatTimeout(ms: number): string {
               :style="{ left: `${tick.position}%` }"
               >{{ tick.label }}</span
             >
+          </div>
+        </div>
+
+        <!-- Debugger grace period -->
+        <div class="py-2">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <label class="text-sm theme-text-primary">Event grace period</label>
+              <p class="text-xs theme-text-muted mt-0.5">
+                Time window after execution to capture delayed debugger events
+              </p>
+            </div>
+            <span class="text-sm theme-text-secondary font-mono">{{
+              formatTimeout(form.debuggerGracePeriod)
+            }}</span>
+          </div>
+          <input
+            v-model.number="form.debuggerGracePeriod"
+            type="range"
+            min="0"
+            max="30000"
+            step="1000"
+            class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0"
+            style="-webkit-appearance: none; outline: none"
+          />
+          <div class="flex justify-between text-[10px] theme-text-muted mt-1 px-[2px]">
+            <span>0s</span>
+            <span>30s</span>
           </div>
         </div>
       </div>

@@ -195,6 +195,7 @@ export interface AppSettings {
   // Debugger server settings
   rayAutoStart: boolean
   rayPort: number
+  debuggerGracePeriod: number // in milliseconds, grace period for filtering events after execution
 
   // Execution settings
   defaultTimeout: number // in milliseconds
