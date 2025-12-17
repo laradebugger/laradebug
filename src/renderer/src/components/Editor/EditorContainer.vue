@@ -117,7 +117,15 @@ const isResizingDatabase = ref(false)
 const databasePanelHeight = ref(30) // percentage
 const containerRef = ref<HTMLDivElement | null>(null)
 
-const MIN_PANEL_WIDTH = 10 // minimum percentage
+// Minimum panel width: 400px on screens > 1920px, 10% otherwise
+const getMinPanelWidth = () => {
+  if (window.innerWidth > 1920) {
+    // Calculate percentage needed for 400px minimum
+    return (400 / window.innerWidth) * 100
+  }
+  return 10
+}
+let MIN_PANEL_WIDTH = getMinPanelWidth()
 
 // Computed panel visibility - show when they have data or were previously shown
 const showData = computed(() => {
@@ -238,8 +246,8 @@ function onResizeAI(e: MouseEvent) {
     (showData.value ? dataPanelWidth.value : 0) -
     (showEvents.value ? eventsPanelWidth.value : 0)
 
-  // Also cap at pixel-based max (550px for >1920px screens, 350px otherwise)
-  const maxAIPanelPx = window.innerWidth > 1920 ? 550 : 350
+  // Also cap at pixel-based max (550px for >1920px screens, 400px otherwise)
+  const maxAIPanelPx = window.innerWidth > 1920 ? 550 : 400
   const maxFromPixels = (maxAIPanelPx / rect.width) * 100
 
   const maxAIWidth = Math.min(maxFromLayout, maxFromPixels)
@@ -325,30 +333,33 @@ function stopResizeDatabase() {
   document.removeEventListener('mouseup', stopResizeDatabase)
 }
 
-// Optimize panels: cap side panels at max width, allocate 60% to editor, 40% to output
+// Optimize panels: cap side panels at max width, enforce min width, allocate 60% to editor, 40% to output
 function optimizePanels() {
   if (!containerRef.value) return
+
+  // Recalculate minimum for current screen size
+  MIN_PANEL_WIDTH = getMinPanelWidth()
 
   const containerWidth = containerRef.value.getBoundingClientRect().width
   const screenWidth = window.innerWidth
 
-  // AI panel gets 550px max on large screens (>1920px), 350px otherwise
-  const maxAIPanelPx = screenWidth > 1920 ? 550 : 350
+  // AI panel gets 550px max on large screens (>1920px), 400px otherwise
+  const maxAIPanelPx = screenWidth > 1920 ? 550 : 400
   const maxAIPanelPercent = (maxAIPanelPx / containerWidth) * 100
 
-  // Other panels stay at 350px max
-  const maxPanelPx = 350
+  // Other panels stay at 400px max
+  const maxPanelPx = 400
   const maxPanelPercent = (maxPanelPx / containerWidth) * 100
 
-  // Cap side panels at their max widths
+  // Cap side panels at their max widths, enforce min widths
   if (showAIAssistant.value) {
-    aiPanelWidth.value = Math.min(aiPanelWidth.value, maxAIPanelPercent)
+    aiPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(aiPanelWidth.value, maxAIPanelPercent))
   }
   if (showData.value) {
-    dataPanelWidth.value = Math.min(dataPanelWidth.value, maxPanelPercent)
+    dataPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(dataPanelWidth.value, maxPanelPercent))
   }
   if (showEvents.value) {
-    eventsPanelWidth.value = Math.min(eventsPanelWidth.value, maxPanelPercent)
+    eventsPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(eventsPanelWidth.value, maxPanelPercent))
   }
 
   // Calculate remaining space
@@ -533,6 +544,8 @@ let unsubscribeShowShortcuts: (() => void) | null = null
 
 // Handle window resize to adjust panel widths for different screen sizes
 function handleWindowResize() {
+  // Recalculate minimum panel width for new screen size
+  MIN_PANEL_WIDTH = getMinPanelWidth()
   optimizePanels()
 }
 
@@ -599,7 +612,7 @@ defineExpose({
           class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
           style="border-color: var(--border-color)"
           @click="optimizePanels"
-          title="Auto-arrange panels (350px max for side panels, 60/40 editor/output)"
+          title="Auto-arrange panels (400px max for side panels, 60/40 editor/output)"
         >
           <PanelsLeftBottom class="w-3.5 h-3.5" />
           Auto Layout
