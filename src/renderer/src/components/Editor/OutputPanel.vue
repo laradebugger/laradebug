@@ -125,6 +125,8 @@ function tryParsePhpArray(str: string): unknown {
 }
 
 const showAsTable = computed(() => {
+  // Don't show as table if we have timeline blocks - let timeline view handle each block
+  if (hasTimeline.value) return false
   if (viewMode.value === 'raw') return false
   if (viewMode.value === 'table') return parsedData.value !== null
   return parsedData.value !== null

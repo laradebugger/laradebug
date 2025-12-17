@@ -219,6 +219,12 @@ $__laradebug_http_start = [];
         continue
       }
 
+      // Check if this is a line comment - keep it but add a newline after to prevent it from commenting out code
+      if (/^\s*\/\//.test(trimmedStmt)) {
+        wrappedStatements.push(trimmedStmt + '\n')
+        continue
+      }
+
       // Check if this statement should be skipped
       const shouldSkip = skipPatterns.some((pattern) => pattern.test(trimmedStmt))
 
@@ -277,13 +283,33 @@ $__laradebug_http_start = [];
     let inString = false
     let stringChar = ''
     let depth = 0 // Track (), [], {} depth
+    let inLineComment = false
 
     for (let i = 0; i < code.length; i++) {
       const char = code[i]
       const prevChar = code[i - 1]
+      const nextChar = code[i + 1]
 
-      // Handle string boundaries
-      if ((char === '"' || char === "'") && prevChar !== '\\') {
+      // Handle line comment start
+      if (!inString && char === '/' && nextChar === '/') {
+        inLineComment = true
+      }
+
+      // Handle newlines - end line comments and can act as statement separator
+      if (char === '\n') {
+        if (inLineComment) {
+          // End of line comment - save it as a separate statement
+          if (current.trim()) {
+            statements.push(current.trim())
+          }
+          current = ''
+          inLineComment = false
+          continue
+        }
+      }
+
+      // Handle string boundaries (not in comments)
+      if (!inLineComment && (char === '"' || char === "'") && prevChar !== '\\') {
         if (!inString) {
           inString = true
           stringChar = char
@@ -292,8 +318,8 @@ $__laradebug_http_start = [];
         }
       }
 
-      // Track bracket depth when not in string
-      if (!inString) {
+      // Track bracket depth when not in string or comment
+      if (!inString && !inLineComment) {
         if (char === '(' || char === '[' || char === '{') {
           depth++
         } else if (char === ')' || char === ']' || char === '}') {
@@ -301,8 +327,8 @@ $__laradebug_http_start = [];
         }
       }
 
-      // Split on semicolon only if not in string and at depth 0
-      if (char === ';' && !inString && depth === 0) {
+      // Split on semicolon only if not in string, not in comment, and at depth 0
+      if (char === ';' && !inString && !inLineComment && depth === 0) {
         if (current.trim()) {
           statements.push(current.trim())
         }
@@ -328,6 +354,11 @@ $__laradebug_http_start = [];
 
     if (!trimmed) {
       return 'plain'
+    }
+
+    // Check for timeline markers (multi-expression output) - always php-dump format
+    if (/---\s*Expression\s*\d+:/.test(trimmed)) {
+      return 'php-dump'
     }
 
     // Check for PHP dump format (from dump() or var_dump())
@@ -375,25 +406,31 @@ $__laradebug_http_start = [];
     }
 
     // Check for CSV (multiple lines with consistent comma/semicolon separation)
-    const lines = trimmed.split('\n')
-    if (lines.length > 1) {
-      const firstLineCommas = (lines[0].match(/,/g) || []).length
-      const firstLineSemicolons = (lines[0].match(/;/g) || []).length
-      const delimiter = firstLineCommas >= firstLineSemicolons ? ',' : ';'
-      const delimCount = delimiter === ',' ? firstLineCommas : firstLineSemicolons
+    // Skip CSV detection if output contains timeline markers or PHP dump patterns
+    const hasTimelineMarkers = /---\s*Expression\s*\d+:/.test(trimmed)
+    const hasPhpDumpPatterns = /\{#\d+/.test(trimmed) || /^array:\d+\s*\[/m.test(trimmed)
 
-      if (delimCount >= 1) {
-        // Check if most lines have similar delimiter count
-        let consistentLines = 0
-        for (const line of lines.slice(1, 5)) {
-          // Check first few lines
-          const count = (line.match(new RegExp(delimiter, 'g')) || []).length
-          if (Math.abs(count - delimCount) <= 1) {
-            consistentLines++
+    if (!hasTimelineMarkers && !hasPhpDumpPatterns) {
+      const lines = trimmed.split('\n')
+      if (lines.length > 1) {
+        const firstLineCommas = (lines[0].match(/,/g) || []).length
+        const firstLineSemicolons = (lines[0].match(/;/g) || []).length
+        const delimiter = firstLineCommas >= firstLineSemicolons ? ',' : ';'
+        const delimCount = delimiter === ',' ? firstLineCommas : firstLineSemicolons
+
+        if (delimCount >= 1) {
+          // Check if most lines have similar delimiter count
+          let consistentLines = 0
+          for (const line of lines.slice(1, 5)) {
+            // Check first few lines
+            const count = (line.match(new RegExp(delimiter, 'g')) || []).length
+            if (Math.abs(count - delimCount) <= 1) {
+              consistentLines++
+            }
           }
-        }
-        if (consistentLines >= Math.min(2, lines.length - 1)) {
-          return 'csv'
+          if (consistentLines >= Math.min(2, lines.length - 1)) {
+            return 'csv'
+          }
         }
       }
     }
