@@ -152,6 +152,7 @@ function handleEditorMount(editor: Monaco.editor.IStandaloneCodeEditor) {
 
 // Local loading state with minimum duration
 const isRunning = ref(false)
+const isAddingFilter = ref(false)
 const MIN_LOADING_DURATION = 400 // ms
 
 async function handleExecuteRawSql() {
@@ -188,12 +189,20 @@ function handleBeautifySql() {
   }
 }
 
-function handleAddFilter() {
-  if (!newFilterColumn.value) return
+async function handleRemoveFilter(index: number) {
+  databaseStore.removeFilter(index)
+  await databaseStore.applyFilters()
+}
+
+async function handleAddFilter() {
+  if (!newFilterColumn.value || isAddingFilter.value) return
 
   // For null operators, value is not needed
   const needsValue = !['is null', 'is not null'].includes(newFilterOperator.value)
   if (needsValue && !newFilterValue.value) return
+
+  isAddingFilter.value = true
+  const startTime = Date.now()
 
   databaseStore.addFilter({
     column: newFilterColumn.value,
@@ -206,8 +215,20 @@ function handleAddFilter() {
   newFilterOperator.value = '='
   newFilterValue.value = ''
 
-  // Auto-apply filters
-  databaseStore.applyFilters()
+  try {
+    // Auto-apply filters
+    await databaseStore.applyFilters()
+  } finally {
+    // Ensure minimum loading duration for better UX feedback
+    const elapsed = Date.now() - startTime
+    const remaining = MIN_LOADING_DURATION - elapsed
+
+    if (remaining > 0) {
+      await new Promise(resolve => setTimeout(resolve, remaining))
+    }
+
+    isAddingFilter.value = false
+  }
 }
 </script>
 
@@ -289,7 +310,7 @@ function handleAddFilter() {
         <span v-if="filter.value">{{ filter.value }}</span>
         <button
           class="ml-1 opacity-60 hover:opacity-100"
-          @click="databaseStore.removeFilter(index)"
+          @click="handleRemoveFilter(index)"
         >
           <X class="w-3 h-3" />
         </button>
@@ -329,11 +350,12 @@ function handleAddFilter() {
         @keydown.enter="handleAddFilter"
       />
       <button
-        class="px-2 py-1 text-xs rounded bg-blue-600 hover:bg-blue-500 text-white transition-colors flex items-center gap-1"
-        :disabled="!newFilterColumn"
+        class="px-2 py-1 text-xs rounded bg-blue-600 hover:bg-blue-500 text-white transition-colors flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+        :disabled="!newFilterColumn || isAddingFilter"
         @click="handleAddFilter"
       >
-        <Plus class="w-3 h-3" />
+        <Loader2 v-if="isAddingFilter" class="w-3 h-3 animate-spin" />
+        <Plus v-else class="w-3 h-3" />
         Add
       </button>
       <button
