@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
-import { FolderCode, Plus, X } from 'lucide-vue-next'
+import { Plus, X } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 
@@ -56,13 +56,15 @@ onMounted(() => {
         "
         @click="projectStore.setActiveProject(project)"
       >
-        <!-- Folder Icon -->
-        <FolderCode
+        <!-- Laravel Icon -->
+        <img
+          src="/icons/files/artisan.svg"
+          alt=""
           class="w-4 h-4 flex-shrink-0"
           :style="
             projectStore.activeProject?.id === project.id
-              ? { color: 'var(--accent-text)' }
-              : { color: 'var(--text-muted)' }
+              ? { filter: 'brightness(0) invert(1)', opacity: 0.9 }
+              : {}
           "
         />
 
