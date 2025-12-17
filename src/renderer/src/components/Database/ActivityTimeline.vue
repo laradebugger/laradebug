@@ -77,17 +77,18 @@ onUnmounted(() => {
   <div class="flex flex-col h-full">
     <!-- Controls -->
     <div class="flex items-center gap-1.5 p-2 border-b theme-border">
-      <div class="flex items-center gap-0.5">
+      <div class="flex items-center rounded theme-bg-secondary overflow-hidden" style="border: 1px solid var(--border-color)">
         <input
           type="number"
           :value="databaseStore.activityTimeRange"
           min="1"
-          class="w-10 text-[10px] px-1 py-1 rounded-l theme-bg-secondary theme-border border border-r-0 focus:outline-none focus:ring-1 focus:ring-purple-500/50 text-center appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          class="w-10 text-[10px] px-1.5 py-1 bg-transparent focus:outline-none text-center appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none theme-text-primary border-none outline-none"
           @change="databaseStore.setActivityTimeRange(Math.max(1, Number(($event.target as HTMLInputElement).value) || 1))"
         />
+        <div class="w-px h-4 opacity-30" style="background: var(--border-color)" />
         <select
           :value="databaseStore.activityTimeUnit"
-          class="text-[10px] px-1 py-1 rounded-r theme-bg-secondary theme-border border focus:outline-none focus:ring-1 focus:ring-purple-500/50"
+          class="text-[10px] px-1.5 py-1 bg-transparent focus:outline-none theme-text-primary cursor-pointer border-none outline-none"
           @change="databaseStore.setActivityTimeUnit(($event.target as HTMLSelectElement).value as 'minutes' | 'hours' | 'days')"
         >
           <option value="minutes">min</option>
