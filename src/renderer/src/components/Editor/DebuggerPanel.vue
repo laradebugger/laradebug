@@ -11,7 +11,8 @@ import {
   Palette,
   FileText,
   Search,
-  RotateCcw
+  RotateCcw,
+  Filter
 } from 'lucide-vue-next'
 import { useDebuggerStore, type DebuggerEvent } from '../../stores/debuggerStore'
 import { useModalStack } from '../../composables/useModalStack'
@@ -32,7 +33,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const events = computed(() => debuggerStore.events)
+const events = computed(() => debuggerStore.filteredEvents)
 
 function getEventIcon(type: string) {
   switch (type) {
@@ -115,6 +116,10 @@ function handleToggleClearOnRun() {
   debuggerStore.toggleClearOnRun()
 }
 
+function handleToggleFilter() {
+  debuggerStore.toggleFilterToCurrentExecution()
+}
+
 function openSearchModal() {
   pushSearchModal('debugger', events.value, 'Debugger Events')
 }
@@ -150,6 +155,23 @@ function openDetailModal(event: DebuggerEvent) {
         </span>
       </div>
       <div class="flex items-center gap-2">
+        <!-- Filter to Current Run Toggle -->
+        <button
+          class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] transition-colors"
+          :class="
+            debuggerStore.filterToCurrentExecution
+              ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
+              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+          "
+          @click="handleToggleFilter"
+          :title="debuggerStore.filterToCurrentExecution
+            ? `Showing events from current run (${events.length}/${debuggerStore.totalEventCount} total)`
+            : 'Show all events (click to filter to current run)'"
+        >
+          <Filter class="w-3 h-3" />
+          <span>Current run</span>
+        </button>
+
         <!-- Clear on Run Toggle -->
         <button
           class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] transition-colors"

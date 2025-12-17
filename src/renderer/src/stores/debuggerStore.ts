@@ -14,6 +14,12 @@ export interface DebuggerEvent {
   }
 }
 
+export interface ExecutionContext {
+  executionId: string
+  startTime: string
+  endTime: string | null
+}
+
 export const useDebuggerStore = defineStore('debugger', () => {
   const events = ref<DebuggerEvent[]>([])
   const isListening = ref(false) // Will be set based on installation status
@@ -22,7 +28,31 @@ export const useDebuggerStore = defineStore('debugger', () => {
   const showInstallModal = ref(false)
   const clearOnRun = ref(true) // Clear events before each execution
 
-  const eventCount = computed(() => events.value.length)
+  // Execution context for filtering
+  const currentExecutionContext = ref<ExecutionContext | null>(null)
+  const filterToCurrentExecution = ref(true) // Filter to current execution by default
+
+  // Filter events by execution time window (with 5s grace period after end)
+  const filteredEvents = computed(() => {
+    if (!filterToCurrentExecution.value || !currentExecutionContext.value) {
+      return events.value
+    }
+
+    const ctx = currentExecutionContext.value
+    const startTime = new Date(ctx.startTime).getTime()
+    // Add 5 second grace period after execution ends
+    const endTime = ctx.endTime
+      ? new Date(ctx.endTime).getTime() + 5000
+      : Date.now() + 5000
+
+    return events.value.filter(event => {
+      const eventTime = new Date(event.timestamp).getTime()
+      return eventTime >= startTime && eventTime <= endTime
+    })
+  })
+
+  const eventCount = computed(() => filteredEvents.value.length)
+  const totalEventCount = computed(() => events.value.length)
 
   function addEvent(event: DebuggerEvent) {
     events.value.push(event)
@@ -60,14 +90,36 @@ export const useDebuggerStore = defineStore('debugger', () => {
     clearOnRun.value = !clearOnRun.value
   }
 
+  function setCurrentExecutionContext(executionId: string, startTime: string) {
+    currentExecutionContext.value = {
+      executionId,
+      startTime,
+      endTime: null
+    }
+  }
+
+  function endCurrentExecutionContext() {
+    if (currentExecutionContext.value) {
+      currentExecutionContext.value.endTime = new Date().toISOString()
+    }
+  }
+
+  function toggleFilterToCurrentExecution() {
+    filterToCurrentExecution.value = !filterToCurrentExecution.value
+  }
+
   return {
     events,
+    filteredEvents,
     isListening,
     showPanel,
     isInstalled,
     showInstallModal,
     clearOnRun,
+    currentExecutionContext,
+    filterToCurrentExecution,
     eventCount,
+    totalEventCount,
     addEvent,
     clearEvents,
     togglePanel,
@@ -76,6 +128,9 @@ export const useDebuggerStore = defineStore('debugger', () => {
     setInstalled,
     openInstallModal,
     closeInstallModal,
-    toggleClearOnRun
+    toggleClearOnRun,
+    setCurrentExecutionContext,
+    endCurrentExecutionContext,
+    toggleFilterToCurrentExecution
   }
 })

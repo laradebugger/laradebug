@@ -5,6 +5,12 @@ import type { OutputFormat, SQLQuery } from '@shared/types'
 // Re-export for backwards compatibility
 export type { SQLQuery } from '@shared/types'
 
+export interface ExecutionContext {
+  executionId: string
+  startTime: string // ISO timestamp
+  endTime: string | null // ISO timestamp, null while executing
+}
+
 export interface Session {
   projectId: string
   code: string
@@ -14,6 +20,7 @@ export interface Session {
   isExecuting: boolean
   sqlQueries: SQLQuery[]
   showSqlPanel: boolean
+  currentExecution: ExecutionContext | null // Current/last execution context
 }
 
 export const useSessionStore = defineStore('session', () => {
@@ -32,7 +39,8 @@ export const useSessionStore = defineStore('session', () => {
         sessionId: null,
         isExecuting: false,
         sqlQueries: [],
-        showSqlPanel: true // Default to enabled
+        showSqlPanel: true, // Default to enabled
+        currentExecution: null
       })
     }
     return sessions.value.get(projectId)!
@@ -94,6 +102,31 @@ export const useSessionStore = defineStore('session', () => {
     session.isExecuting = isExecuting
   }
 
+  // Start a new execution context
+  function startExecution(projectId: string): string {
+    const session = getOrCreateSession(projectId)
+    const executionId = crypto.randomUUID()
+    session.currentExecution = {
+      executionId,
+      startTime: new Date().toISOString(),
+      endTime: null
+    }
+    return executionId
+  }
+
+  // End the current execution context
+  function endExecution(projectId: string): void {
+    const session = getSession(projectId)
+    if (session?.currentExecution) {
+      session.currentExecution.endTime = new Date().toISOString()
+    }
+  }
+
+  // Get current execution context
+  function getCurrentExecution(projectId: string): ExecutionContext | null {
+    return getSession(projectId)?.currentExecution ?? null
+  }
+
   // Update SQL queries
   function updateSqlQueries(projectId: string, queries: SQLQuery[]): void {
     const session = getOrCreateSession(projectId)
@@ -136,6 +169,7 @@ export const useSessionStore = defineStore('session', () => {
       session.isExecuting = false
       session.sqlQueries = []
       session.showSqlPanel = true
+      session.currentExecution = null
     }
   }
 
@@ -164,6 +198,9 @@ export const useSessionStore = defineStore('session', () => {
     setOutputFormat,
     setSessionId,
     setExecuting,
+    startExecution,
+    endExecution,
+    getCurrentExecution,
     updateSqlQueries,
     clearSqlQueries,
     toggleSqlPanel,

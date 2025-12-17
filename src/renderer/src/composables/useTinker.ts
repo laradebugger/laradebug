@@ -78,6 +78,11 @@ export function useTinker() {
       debuggerStore.clearEvents()
     }
 
+    // Start execution context for event filtering
+    const executionId = sessionStore.startExecution(projectId)
+    // Share the execution context with the debugger store for filtering
+    debuggerStore.setCurrentExecutionContext(executionId, new Date().toISOString())
+
     sessionStore.setExecuting(projectId, true)
 
     try {
@@ -85,7 +90,8 @@ export function useTinker() {
       const currentSession = sessionStore.getSession(projectId)!
       const result = await window.electronAPI.executeCode(currentSession.sessionId!, currentSession.code, {
         interceptHttp: httpStore.isEnabled,
-        interceptSql: currentSession.showSqlPanel
+        interceptSql: currentSession.showSqlPanel,
+        executionId
       })
 
       // Update SQL queries only if SQL listening is enabled
@@ -131,6 +137,9 @@ export function useTinker() {
         })
       }
       sessionStore.setExecuting(projectId, false)
+      // End execution context
+      sessionStore.endExecution(projectId)
+      debuggerStore.endCurrentExecutionContext()
     }
   }
 

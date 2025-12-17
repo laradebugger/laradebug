@@ -428,7 +428,7 @@ $__laradebug_http_start = [];
   async execute(
     sessionId: string,
     code: string,
-    options: { interceptHttp?: boolean; interceptSql?: boolean; timeout?: number } = {}
+    options: { interceptHttp?: boolean; interceptSql?: boolean; timeout?: number; executionId?: string } = {}
   ): Promise<ExecutionResult> {
     const session = this.sessions.get(sessionId)
 
@@ -468,7 +468,9 @@ $__laradebug_http_start = [];
           // Disable Ray's auto-capture of dump() output - we only want explicit ray() calls
           SEND_DUMPS_TO_RAY: 'false',
           // Disable Ray's auto-capture of log calls - we handle logs via Pail instead
-          SEND_LOG_CALLS_TO_RAY: 'false'
+          SEND_LOG_CALLS_TO_RAY: 'false',
+          // Pass execution ID for Ray event filtering
+          ...(options.executionId ? { LARADEBUG_EXECUTION_ID: options.executionId } : {})
         }
       })
 

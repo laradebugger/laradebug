@@ -95,7 +95,7 @@ export interface ElectronAPI {
   executeCode: (
     sessionId: string,
     code: string,
-    options?: { interceptHttp?: boolean; interceptSql?: boolean }
+    options?: { interceptHttp?: boolean; interceptSql?: boolean; executionId?: string }
   ) => Promise<ExecutionResult>
   stopSession: (sessionId: string) => Promise<void>
 
