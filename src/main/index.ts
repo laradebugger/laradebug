@@ -446,6 +446,60 @@ ipcMain.handle('fs:writeFile', async (_event, filePath: string, content: string)
   return await fileService.writeFile(filePath, content)
 })
 
+ipcMain.handle('fs:deleteFile', async (_event, filePath: string) => {
+  const { unlink, rm } = await import('fs/promises')
+  const { statSync } = await import('fs')
+  try {
+    const stats = statSync(filePath)
+    if (stats.isDirectory()) {
+      await rm(filePath, { recursive: true })
+    } else {
+      await unlink(filePath)
+    }
+    return { success: true }
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Failed to delete' }
+  }
+})
+
+ipcMain.handle('fs:renameFile', async (_event, oldPath: string, newPath: string) => {
+  const { rename } = await import('fs/promises')
+  try {
+    await rename(oldPath, newPath)
+    return { success: true }
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Failed to rename' }
+  }
+})
+
+ipcMain.handle('fs:createFile', async (_event, filePath: string, content: string = '') => {
+  const { writeFile, mkdir } = await import('fs/promises')
+  const { dirname } = await import('path')
+  try {
+    await mkdir(dirname(filePath), { recursive: true })
+    await writeFile(filePath, content, 'utf-8')
+    return { success: true }
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Failed to create file' }
+  }
+})
+
+ipcMain.handle('fs:createFolder', async (_event, folderPath: string) => {
+  const { mkdir } = await import('fs/promises')
+  try {
+    await mkdir(folderPath, { recursive: true })
+    return { success: true }
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Failed to create folder' }
+  }
+})
+
+ipcMain.handle('fs:showInFinder', async (_event, filePath: string) => {
+  const { shell } = await import('electron')
+  shell.showItemInFolder(filePath)
+  return { success: true }
+})
+
 ipcMain.handle('fs:searchFiles', async (_event, baseDir: string, query: string) => {
   return await fileService.searchFiles(baseDir, query)
 })

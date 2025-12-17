@@ -166,6 +166,11 @@ export interface ElectronAPI {
   readDirectory: (dirPath: string) => Promise<FileEntry[]>
   readFile: (filePath: string) => Promise<FileReadResult>
   writeFile: (filePath: string, content: string) => Promise<FileWriteResult>
+  deleteFile: (filePath: string) => Promise<{ success: boolean; error?: string }>
+  renameFile: (oldPath: string, newPath: string) => Promise<{ success: boolean; error?: string }>
+  createFile: (filePath: string, content?: string) => Promise<{ success: boolean; error?: string }>
+  createFolder: (folderPath: string) => Promise<{ success: boolean; error?: string }>
+  showInFinder: (filePath: string) => Promise<{ success: boolean }>
   searchFiles: (baseDir: string, query: string) => Promise<{ name: string; path: string }[]>
 
   // File Watcher
@@ -369,6 +374,11 @@ const electronAPI: ElectronAPI = {
   readDirectory: (dirPath) => ipcRenderer.invoke('fs:readDirectory', dirPath),
   readFile: (filePath) => ipcRenderer.invoke('fs:readFile', filePath),
   writeFile: (filePath, content) => ipcRenderer.invoke('fs:writeFile', filePath, content),
+  deleteFile: (filePath) => ipcRenderer.invoke('fs:deleteFile', filePath),
+  renameFile: (oldPath, newPath) => ipcRenderer.invoke('fs:renameFile', oldPath, newPath),
+  createFile: (filePath, content) => ipcRenderer.invoke('fs:createFile', filePath, content || ''),
+  createFolder: (folderPath) => ipcRenderer.invoke('fs:createFolder', folderPath),
+  showInFinder: (filePath) => ipcRenderer.invoke('fs:showInFinder', filePath),
   searchFiles: (baseDir, query) => ipcRenderer.invoke('fs:searchFiles', baseDir, query),
 
   // File Watcher

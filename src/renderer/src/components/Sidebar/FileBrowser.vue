@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { watch, computed, ref } from 'vue'
-import { ArrowLeft, RefreshCw, GitBranch, EyeOff } from 'lucide-vue-next'
+import { ArrowLeft, RefreshCw, GitBranch, EyeOff, FilePlus, FolderPlus } from 'lucide-vue-next'
 import { useFileStore } from '../../stores/fileStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useFileWatcher } from '../../composables/useFileWatcher'
 import FileTreeItem from './FileTreeItem.vue'
+import ContextMenu from '../UI/ContextMenu.vue'
+import type { ContextMenuItem } from '../UI/ContextMenu.vue'
+import FileActionModal from '../UI/FileActionModal.vue'
+import type { FileActionType } from '../UI/FileActionModal.vue'
 
 const emit = defineEmits<{
   back: []
@@ -65,6 +69,64 @@ const visibleRootEntries = computed(() => {
     return status !== 'ignored'
   })
 })
+
+// Root context menu state
+const showContextMenu = ref(false)
+const contextMenuX = ref(0)
+const contextMenuY = ref(0)
+const showActionModal = ref(false)
+const actionModalType = ref<FileActionType>('newFile')
+
+const contextMenuItems = computed<ContextMenuItem[]>(() => [
+  {
+    label: 'New File',
+    icon: FilePlus,
+    action: () => {
+      actionModalType.value = 'newFile'
+      showActionModal.value = true
+    }
+  },
+  {
+    label: 'New Folder',
+    icon: FolderPlus,
+    action: () => {
+      actionModalType.value = 'newFolder'
+      showActionModal.value = true
+    }
+  }
+])
+
+function handleRootContextMenu(event: MouseEvent) {
+  // Only trigger if clicking on the container itself, not on a file item
+  if ((event.target as HTMLElement).closest('.file-tree-item')) return
+
+  event.preventDefault()
+  contextMenuX.value = event.clientX
+  contextMenuY.value = event.clientY
+  showContextMenu.value = true
+}
+
+async function handleActionConfirm(value?: string) {
+  showActionModal.value = false
+  if (!value || !projectStore.activeProject) return
+
+  const basePath = projectStore.activeProject.path
+
+  if (actionModalType.value === 'newFile') {
+    const filePath = `${basePath}/${value}`
+    const result = await window.electronAPI.createFile(filePath)
+    if (result.success) {
+      fileStore.refresh()
+      setTimeout(() => fileStore.openFile(filePath), 100)
+    }
+  } else if (actionModalType.value === 'newFolder') {
+    const folderPath = `${basePath}/${value}`
+    const result = await window.electronAPI.createFolder(folderPath)
+    if (result.success) {
+      fileStore.refresh()
+    }
+  }
+}
 </script>
 
 <template>
@@ -144,12 +206,21 @@ const visibleRootEntries = computed(() => {
     </div>
 
     <!-- Empty State -->
-    <div v-else-if="fileStore.fileTree.length === 0" class="p-6 text-center theme-text-muted">
+    <div
+      v-else-if="fileStore.fileTree.length === 0"
+      class="flex-1 p-6 text-center theme-text-muted"
+      @contextmenu="handleRootContextMenu"
+    >
       <p class="text-xs">No files found</p>
+      <p class="text-[10px] mt-1">Right-click to create a file or folder</p>
     </div>
 
     <!-- File Tree -->
-    <div v-else class="flex-1 overflow-y-auto py-1 relative">
+    <div
+      v-else
+      class="flex-1 overflow-y-auto py-1 relative"
+      @contextmenu="handleRootContextMenu"
+    >
       <FileTreeItem
         v-for="entry in visibleRootEntries"
         :key="entry.path"
@@ -165,5 +236,22 @@ const visibleRootEntries = computed(() => {
         <RefreshCw class="w-5 h-5 animate-spin theme-text-muted" />
       </div>
     </div>
+
+    <!-- Root Context Menu -->
+    <ContextMenu
+      :show="showContextMenu"
+      :x="contextMenuX"
+      :y="contextMenuY"
+      :items="contextMenuItems"
+      @close="showContextMenu = false"
+    />
+
+    <!-- File Action Modal -->
+    <FileActionModal
+      :show="showActionModal"
+      :type="actionModalType"
+      @close="showActionModal = false"
+      @confirm="handleActionConfirm"
+    />
   </div>
 </template>

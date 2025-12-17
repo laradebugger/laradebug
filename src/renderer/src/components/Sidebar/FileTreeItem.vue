@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { ChevronRight } from 'lucide-vue-next'
+import { ref, computed } from 'vue'
+import { ChevronRight, Pencil, Trash2, FilePlus, FolderPlus, FolderOpen } from 'lucide-vue-next'
 import { useFileStore } from '../../stores/fileStore'
 import type { FileEntry } from '@shared/types'
 import { getFileIconPath, getFolderIconPath } from '../../utils/fileIcons'
+import ContextMenu from '../UI/ContextMenu.vue'
+import type { ContextMenuItem } from '../UI/ContextMenu.vue'
+import FileActionModal from '../UI/FileActionModal.vue'
+import type { FileActionType } from '../UI/FileActionModal.vue'
 
 const props = defineProps<{
   entry: FileEntry
@@ -11,6 +15,18 @@ const props = defineProps<{
 }>()
 
 const fileStore = useFileStore()
+
+// Context menu state
+const showContextMenu = ref(false)
+const contextMenuX = ref(0)
+const contextMenuY = ref(0)
+const isRenaming = ref(false)
+const renameValue = ref('')
+const renameInputRef = ref<HTMLInputElement | null>(null)
+
+// File action modal state
+const showActionModal = ref(false)
+const actionModalType = ref<FileActionType>('delete')
 
 const isExpanded = computed(() => fileStore.isFolderExpanded(props.entry.path))
 
@@ -103,11 +119,143 @@ const visibleChildren = computed(() => {
 
 function handleClick(event: MouseEvent) {
   event.stopPropagation()
+  if (isRenaming.value) return
   if (props.entry.isDirectory) {
     fileStore.toggleFolder(props.entry.path)
   } else {
     fileStore.openFile(props.entry.path)
   }
+}
+
+function handleContextMenu(event: MouseEvent) {
+  event.preventDefault()
+  event.stopPropagation()
+  contextMenuX.value = event.clientX
+  contextMenuY.value = event.clientY
+  showContextMenu.value = true
+}
+
+// Context menu items
+const contextMenuItems = computed<ContextMenuItem[]>(() => {
+  const items: ContextMenuItem[] = []
+
+  if (props.entry.isDirectory) {
+    items.push({
+      label: 'New File',
+      icon: FilePlus,
+      action: handleNewFile
+    })
+    items.push({
+      label: 'New Folder',
+      icon: FolderPlus,
+      action: handleNewFolder
+    })
+    items.push({ label: '', separator: true, action: () => {} })
+  }
+
+  items.push({
+    label: 'Rename',
+    icon: Pencil,
+    action: startRename
+  })
+  items.push({
+    label: 'Reveal in Finder',
+    icon: FolderOpen,
+    action: handleShowInFinder
+  })
+  items.push({ label: '', separator: true, action: () => {} })
+  items.push({
+    label: 'Delete',
+    icon: Trash2,
+    action: handleDelete,
+    danger: true
+  })
+
+  return items
+})
+
+function startRename() {
+  renameValue.value = props.entry.name
+  isRenaming.value = true
+  setTimeout(() => {
+    renameInputRef.value?.focus()
+    renameInputRef.value?.select()
+  }, 0)
+}
+
+async function handleRenameSubmit() {
+  if (!renameValue.value.trim() || renameValue.value === props.entry.name) {
+    isRenaming.value = false
+    return
+  }
+
+  const parentPath = props.entry.path.substring(0, props.entry.path.lastIndexOf('/'))
+  const newPath = `${parentPath}/${renameValue.value}`
+
+  const result = await window.electronAPI.renameFile(props.entry.path, newPath)
+  if (result.success) {
+    fileStore.refresh()
+  }
+  isRenaming.value = false
+}
+
+function handleRenameKeydown(event: KeyboardEvent) {
+  if (event.key === 'Enter') {
+    handleRenameSubmit()
+  } else if (event.key === 'Escape') {
+    isRenaming.value = false
+  }
+}
+
+function handleDelete() {
+  actionModalType.value = 'delete'
+  showActionModal.value = true
+}
+
+function handleNewFile() {
+  actionModalType.value = 'newFile'
+  showActionModal.value = true
+}
+
+function handleNewFolder() {
+  actionModalType.value = 'newFolder'
+  showActionModal.value = true
+}
+
+async function handleActionConfirm(value?: string) {
+  showActionModal.value = false
+
+  if (actionModalType.value === 'delete') {
+    const result = await window.electronAPI.deleteFile(props.entry.path)
+    if (result.success) {
+      fileStore.refresh()
+    }
+  } else if (actionModalType.value === 'newFile' && value) {
+    const filePath = `${props.entry.path}/${value}`
+    const result = await window.electronAPI.createFile(filePath)
+    if (result.success) {
+      fileStore.refresh()
+      // Expand folder and open the new file
+      if (!isExpanded.value) {
+        fileStore.toggleFolder(props.entry.path)
+      }
+      setTimeout(() => fileStore.openFile(filePath), 100)
+    }
+  } else if (actionModalType.value === 'newFolder' && value) {
+    const folderPath = `${props.entry.path}/${value}`
+    const result = await window.electronAPI.createFolder(folderPath)
+    if (result.success) {
+      fileStore.refresh()
+      // Expand parent folder
+      if (!isExpanded.value) {
+        fileStore.toggleFolder(props.entry.path)
+      }
+    }
+  }
+}
+
+async function handleShowInFinder() {
+  await window.electronAPI.showInFinder(props.entry.path)
 }
 </script>
 
@@ -119,6 +267,7 @@ function handleClick(event: MouseEvent) {
       :class="[isActiveFile ? 'theme-accent-bg' : 'hover:theme-bg-active']"
       :style="[indentStyle, isActiveFile ? { color: 'var(--accent-text)' } : {}]"
       @click="handleClick"
+      @contextmenu="handleContextMenu"
     >
       <!-- Chevron (only for directories) -->
       <div class="w-4 h-4 flex items-center justify-center flex-shrink-0">
@@ -133,14 +282,23 @@ function handleClick(event: MouseEvent) {
       <!-- Icon -->
       <img :src="iconPath" class="file-icon" alt="" />
 
-      <!-- Name -->
-      <span class="text-[12px] truncate flex-1" :style="nameStyle">
+      <!-- Name or Rename Input -->
+      <input
+        v-if="isRenaming"
+        ref="renameInputRef"
+        v-model="renameValue"
+        class="flex-1 text-[12px] px-1 py-0.5 rounded theme-bg-tertiary theme-text-primary border theme-border focus:outline-none focus:border-purple-500"
+        @blur="handleRenameSubmit"
+        @keydown="handleRenameKeydown"
+        @click.stop
+      />
+      <span v-else class="text-[12px] truncate flex-1" :style="nameStyle">
         {{ entry.name }}
       </span>
 
       <!-- Git Status Indicator -->
       <span
-        v-if="gitStatusLetter"
+        v-if="gitStatusLetter && !isRenaming"
         class="text-[10px] font-mono font-bold px-1 flex-shrink-0"
         :style="{ color: gitStatusColor }"
         :title="gitStatus || ''"
@@ -158,6 +316,25 @@ function handleClick(event: MouseEvent) {
         :depth="depth + 1"
       />
     </template>
+
+    <!-- Context Menu -->
+    <ContextMenu
+      :show="showContextMenu"
+      :x="contextMenuX"
+      :y="contextMenuY"
+      :items="contextMenuItems"
+      @close="showContextMenu = false"
+    />
+
+    <!-- File Action Modal -->
+    <FileActionModal
+      :show="showActionModal"
+      :type="actionModalType"
+      :target-name="entry.name"
+      :is-directory="entry.isDirectory"
+      @close="showActionModal = false"
+      @confirm="handleActionConfirm"
+    />
   </div>
 </template>
 
