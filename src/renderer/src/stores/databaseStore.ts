@@ -52,10 +52,23 @@ export const useDatabaseStore = defineStore('database', () => {
 
   // Activity Timeline state
   const activityEntries = ref<ActivityTimelineEntry[]>([])
-  const activityTimeRange = ref<number>(1) // hours
+  const activityTimeRange = ref<number>(1)
+  const activityTimeUnit = ref<'minutes' | 'hours' | 'days'>('hours')
   const activityAutoRefresh = ref(false)
   const isLoadingActivity = ref(false)
   const activityError = ref<string | null>(null)
+
+  // Convert time range to hours for API
+  const activityHoursBack = computed(() => {
+    switch (activityTimeUnit.value) {
+      case 'minutes':
+        return activityTimeRange.value / 60
+      case 'days':
+        return activityTimeRange.value * 24
+      default:
+        return activityTimeRange.value
+    }
+  })
 
   // Computed
   const totalPages = computed(() => Math.ceil(totalRows.value / perPage.value))
@@ -356,7 +369,7 @@ export const useDatabaseStore = defineStore('database', () => {
 
     try {
       const result = await window.electronAPI.databaseGetRecentActivity(projectPath.value, {
-        hoursBack: activityTimeRange.value
+        hoursBack: activityHoursBack.value
       })
       activityEntries.value = result.entries
     } catch (err) {
@@ -367,8 +380,13 @@ export const useDatabaseStore = defineStore('database', () => {
     }
   }
 
-  function setActivityTimeRange(hours: number) {
-    activityTimeRange.value = hours
+  function setActivityTimeRange(value: number) {
+    activityTimeRange.value = value
+    loadActivity()
+  }
+
+  function setActivityTimeUnit(unit: 'minutes' | 'hours' | 'days') {
+    activityTimeUnit.value = unit
     loadActivity()
   }
 
@@ -415,6 +433,7 @@ export const useDatabaseStore = defineStore('database', () => {
     // Activity Timeline state
     activityEntries,
     activityTimeRange,
+    activityTimeUnit,
     activityAutoRefresh,
     isLoadingActivity,
     activityError,
@@ -455,6 +474,7 @@ export const useDatabaseStore = defineStore('database', () => {
     // Activity Timeline actions
     loadActivity,
     setActivityTimeRange,
+    setActivityTimeUnit,
     toggleActivityAutoRefresh,
     navigateToRecord
   }

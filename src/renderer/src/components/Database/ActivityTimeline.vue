@@ -35,13 +35,6 @@ const groupedEntries = computed(() => {
   return groups
 })
 
-// Time range options
-const timeRangeOptions = [
-  { value: 1, label: '1 hour' },
-  { value: 24, label: '24 hours' },
-  { value: 168, label: '7 days' }
-]
-
 function handleEntryClick(entry: ActivityTimelineEntry) {
   databaseStore.navigateToRecord(entry.tableName, entry.recordId)
 }
@@ -84,19 +77,24 @@ onUnmounted(() => {
   <div class="flex flex-col h-full">
     <!-- Controls -->
     <div class="flex items-center gap-1.5 p-2 border-b theme-border">
-      <select
-        :value="databaseStore.activityTimeRange"
-        class="text-[10px] px-1.5 py-1 rounded theme-bg-secondary theme-border border focus:outline-none focus:ring-1 focus:ring-purple-500/50"
-        @change="
-          databaseStore.setActivityTimeRange(
-            Number(($event.target as HTMLSelectElement).value)
-          )
-        "
-      >
-        <option v-for="opt in timeRangeOptions" :key="opt.value" :value="opt.value">
-          {{ opt.label }}
-        </option>
-      </select>
+      <div class="flex items-center gap-0.5">
+        <input
+          type="number"
+          :value="databaseStore.activityTimeRange"
+          min="1"
+          class="w-10 text-[10px] px-1 py-1 rounded-l theme-bg-secondary theme-border border border-r-0 focus:outline-none focus:ring-1 focus:ring-purple-500/50 text-center appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          @change="databaseStore.setActivityTimeRange(Math.max(1, Number(($event.target as HTMLInputElement).value) || 1))"
+        />
+        <select
+          :value="databaseStore.activityTimeUnit"
+          class="text-[10px] px-1 py-1 rounded-r theme-bg-secondary theme-border border focus:outline-none focus:ring-1 focus:ring-purple-500/50"
+          @change="databaseStore.setActivityTimeUnit(($event.target as HTMLSelectElement).value as 'minutes' | 'hours' | 'days')"
+        >
+          <option value="minutes">min</option>
+          <option value="hours">hrs</option>
+          <option value="days">days</option>
+        </select>
+      </div>
 
       <div class="flex-1" />
 
