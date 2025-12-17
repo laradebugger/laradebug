@@ -5,31 +5,14 @@ import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import { format } from 'sql-formatter'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useAI } from '../../composables/useAI'
 import AISqlModal from './AISqlModal.vue'
 import type { FilterOperator } from '@shared/types'
 import type * as Monaco from 'monaco-editor'
 
 const databaseStore = useDatabaseStore()
 const settingsStore = useSettingsStore()
-
-// Check if AI is enabled and configured
-const isAIEnabled = computed(() => {
-  const ai = settingsStore.settings.ai
-  if (!ai?.enabled) return false
-
-  switch (ai.provider) {
-    case 'openai':
-      return !!ai.openaiApiKey
-    case 'anthropic':
-      return !!ai.anthropicApiKey
-    case 'google':
-      return !!ai.googleApiKey
-    case 'ollama':
-      return true
-    default:
-      return false
-  }
-})
+const { isConfigured: isAIEnabled } = useAI()
 
 // AI Modal state
 const showAIModal = ref(false)
