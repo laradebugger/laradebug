@@ -38,21 +38,36 @@ const contentRef = ref<HTMLElement | null>(null)
 const copied = ref(false)
 const currentMatchIndex = ref(0)
 const isSearching = ref(false)
+const formattedContentHtml = ref('')
 let debounceTimeout: ReturnType<typeof setTimeout> | null = null
+
+const MIN_SEARCH_LENGTH = 2 // Minimum characters before searching
 
 // Debounce search to avoid UI freezing on large content
 watch(searchQuery, (newValue) => {
   if (debounceTimeout) clearTimeout(debounceTimeout)
 
-  if (newValue.trim()) {
+  const trimmed = newValue.trim()
+
+  // Only search if we have minimum characters
+  if (trimmed.length > 0 && trimmed.length < MIN_SEARCH_LENGTH) {
+    // Not enough characters - clear search state but don't show loading
+    isSearching.value = false
+    return
+  }
+
+  if (trimmed.length >= MIN_SEARCH_LENGTH) {
     isSearching.value = true
   }
 
   debounceTimeout = setTimeout(() => {
-    debouncedSearchQuery.value = newValue
-    currentMatchIndex.value = 0
+    // Only update debounced value if empty or meets minimum
+    if (trimmed.length === 0 || trimmed.length >= MIN_SEARCH_LENGTH) {
+      debouncedSearchQuery.value = newValue
+      currentMatchIndex.value = 0
+    }
     isSearching.value = false
-  }, 200)
+  }, 250)
 })
 
 const zIndex = computed(() => getZIndex(props.modal.id))
@@ -338,8 +353,8 @@ function formatJson(str: string): string {
   return result
 }
 
-// Get formatted HTML content for display
-const formattedContent = computed(() => {
+// Generate formatted HTML content (called by watcher)
+function generateFormattedContent(): string {
   const { panelType, data } = props.modal
 
   switch (panelType) {
@@ -360,7 +375,27 @@ const formattedContent = computed(() => {
     default:
       return highlightSearchMatches(rawContent.value)
   }
-})
+}
+
+// Watch for search changes and format content asynchronously
+watch(
+  [debouncedSearchQuery, () => props.modal],
+  () => {
+    // Use requestAnimationFrame to yield to the browser before heavy computation
+    requestAnimationFrame(() => {
+      // Use setTimeout to push the work to the next tick, allowing UI to update
+      setTimeout(() => {
+        formattedContentHtml.value = generateFormattedContent()
+
+        // Scroll to first match after formatting
+        if (debouncedSearchQuery.value.trim() && matchCount.value > 0) {
+          nextTick(() => scrollToCurrentMatch())
+        }
+      }, 0)
+    })
+  },
+  { immediate: true }
+)
 
 // Get additional metadata for display
 const metadata = computed(() => {
@@ -693,7 +728,7 @@ onMounted(() => {
       <div ref="contentRef" class="flex-1 overflow-auto p-4 theme-bg-secondary">
         <pre
           class="font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary"
-          v-html="formattedContent"
+          v-html="formattedContentHtml"
         ></pre>
       </div>
 
