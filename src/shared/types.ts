@@ -45,6 +45,29 @@ export interface ExecutionResult {
 
 // ============ Project Types ============
 
+export type ExecutionMode = 'local' | 'sail' | 'docker-compose' | 'docker'
+
+export interface DockerSettings {
+  executionMode: ExecutionMode
+  // For docker-compose mode
+  composePath?: string // Path to docker-compose.yml (default: project root)
+  composeService?: string // Service name (default: 'laravel.test' for Sail, 'app' otherwise)
+  // For plain docker mode
+  containerName?: string // Container name or ID
+  // Common
+  phpPath?: string // Path to PHP inside container (default: 'php')
+  workDir?: string // Working directory inside container (default: /var/www/html)
+}
+
+export interface DockerDetectionResult {
+  hasSail: boolean
+  hasDockerCompose: boolean
+  dockerComposeFiles: string[]
+  sailServiceName: string | null
+  defaultService: string | null
+  services: string[]
+}
+
 export interface Project {
   id: string
   name: string
@@ -52,6 +75,7 @@ export interface Project {
   laravelVersion?: string
   phpVersion?: string
   lastOpened: string
+  docker?: DockerSettings
 }
 
 export interface ValidationResult {

@@ -1,21 +1,27 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, computed } from 'vue'
-import { Bug, Code, Sparkles, RefreshCw, Eye, EyeOff, Check, X, Loader2, SlidersHorizontal, FileText } from 'lucide-vue-next'
+import { Bug, Code, Sparkles, RefreshCw, Eye, EyeOff, Check, X, Loader2, SlidersHorizontal, FileText, AlertCircle } from 'lucide-vue-next'
 import Modal from '../UI/Modal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useProjectStore } from '../../stores/projectStore'
 import { AI_MODEL_OPTIONS, AI_PROVIDER_OPTIONS, AI_AUTOCOMPLETE_MODEL_DEFAULTS } from '@shared/types'
-import type { AISettings, AIAutocompleteSettings } from '@shared/types'
+import type { AISettings, AIAutocompleteSettings, DockerSettings, DockerDetectionResult, ExecutionMode } from '@shared/types'
 
 const settingsStore = useSettingsStore()
+const projectStore = useProjectStore()
+
+// Docker icon path
+const dockerIconPath = '/icons/files/docker.svg'
 
 // Tab configuration
-type TabId = 'debugger' | 'editor' | 'ai'
+type TabId = 'debugger' | 'editor' | 'ai' | 'docker'
 const activeTab = ref<TabId>('debugger')
 
 const tabs = [
   { id: 'debugger' as TabId, label: 'Debugger', icon: Bug },
   { id: 'editor' as TabId, label: 'Editor', icon: Code },
-  { id: 'ai' as TabId, label: 'AI', icon: Sparkles }
+  { id: 'ai' as TabId, label: 'AI', icon: Sparkles },
+  { id: 'docker' as TabId, label: 'Docker', icon: null }  // Uses custom docker icon
 ]
 
 // Watch for initialTab from store to open on correct tab
@@ -103,6 +109,149 @@ const isTestingConnection = ref(false)
 const connectionTestResult = ref<{ success: boolean; error?: string } | null>(null)
 
 const isSaving = ref(false)
+
+// ============ Docker Settings State ============
+const dockerDetection = ref<DockerDetectionResult | null>(null)
+const isDetectingDocker = ref(false)
+const dockerExecutionMode = ref<ExecutionMode>('local')
+const dockerComposePath = ref('')
+const dockerComposeService = ref('')
+const dockerContainerName = ref('')
+const dockerPhpPath = ref('php')
+const dockerWorkDir = ref('/var/www/html')
+const isTestingDockerConnection = ref(false)
+const dockerTestResult = ref<{
+  success: boolean
+  phpVersion?: string
+  laravelVersion?: string
+  error?: string
+} | null>(null)
+const isSavingDocker = ref(false)
+
+// Available Docker services from detection
+const availableDockerServices = computed(() => dockerDetection.value?.services || [])
+
+// Current Docker settings as object
+const currentDockerSettings = computed<DockerSettings | undefined>(() => {
+  if (dockerExecutionMode.value === 'local') {
+    return undefined
+  }
+
+  const settings: DockerSettings = {
+    executionMode: dockerExecutionMode.value
+  }
+
+  if (dockerExecutionMode.value === 'sail') {
+    if (dockerComposeService.value) {
+      settings.composeService = dockerComposeService.value
+    }
+  } else if (dockerExecutionMode.value === 'docker-compose') {
+    if (dockerComposePath.value) settings.composePath = dockerComposePath.value
+    if (dockerComposeService.value) settings.composeService = dockerComposeService.value
+    if (dockerPhpPath.value && dockerPhpPath.value !== 'php') settings.phpPath = dockerPhpPath.value
+    if (dockerWorkDir.value && dockerWorkDir.value !== '/var/www/html') settings.workDir = dockerWorkDir.value
+  } else if (dockerExecutionMode.value === 'docker') {
+    if (dockerContainerName.value) settings.containerName = dockerContainerName.value
+    if (dockerPhpPath.value && dockerPhpPath.value !== 'php') settings.phpPath = dockerPhpPath.value
+    if (dockerWorkDir.value && dockerWorkDir.value !== '/var/www/html') settings.workDir = dockerWorkDir.value
+  }
+
+  return settings
+})
+
+// Load Docker settings when project tab is selected
+async function loadDockerSettings() {
+  if (!projectStore.activeProject) return
+
+  isDetectingDocker.value = true
+  dockerTestResult.value = null
+
+  try {
+    // Detect Docker configuration
+    dockerDetection.value = await window.electronAPI.detectDocker(projectStore.activeProject.path)
+
+    // Load existing project Docker settings
+    const existingSettings = projectStore.activeProject.docker
+
+    if (existingSettings) {
+      dockerExecutionMode.value = existingSettings.executionMode
+      dockerComposePath.value = existingSettings.composePath || ''
+      dockerComposeService.value = existingSettings.composeService || ''
+      dockerContainerName.value = existingSettings.containerName || ''
+      dockerPhpPath.value = existingSettings.phpPath || 'php'
+      dockerWorkDir.value = existingSettings.workDir || '/var/www/html'
+    } else {
+      // Set defaults based on detection
+      dockerExecutionMode.value = 'local'
+      dockerComposePath.value = dockerDetection.value.dockerComposeFiles[0] || ''
+      dockerComposeService.value = dockerDetection.value.defaultService || ''
+      dockerContainerName.value = ''
+      dockerPhpPath.value = 'php'
+      dockerWorkDir.value = '/var/www/html'
+
+      // Auto-suggest Sail if detected
+      if (dockerDetection.value.hasSail && dockerDetection.value.sailServiceName) {
+        dockerExecutionMode.value = 'sail'
+        dockerComposeService.value = dockerDetection.value.sailServiceName
+      }
+    }
+  } catch (err) {
+    console.error('Failed to detect Docker config:', err)
+  } finally {
+    isDetectingDocker.value = false
+  }
+}
+
+// Test Docker connection
+async function testDockerConnection() {
+  if (!projectStore.activeProject) return
+
+  isTestingDockerConnection.value = true
+  dockerTestResult.value = null
+
+  try {
+    dockerTestResult.value = await window.electronAPI.testDockerConnection(
+      projectStore.activeProject.path,
+      currentDockerSettings.value
+    )
+  } catch (err) {
+    dockerTestResult.value = {
+      success: false,
+      error: err instanceof Error ? err.message : 'Unknown error'
+    }
+  } finally {
+    isTestingDockerConnection.value = false
+  }
+}
+
+// Save Docker settings
+async function saveDockerSettings() {
+  if (!projectStore.activeProject) return
+
+  isSavingDocker.value = true
+
+  try {
+    await window.electronAPI.updateProjectDocker(projectStore.activeProject.id, currentDockerSettings.value)
+    // Refresh project data
+    await projectStore.loadProjects()
+  } catch (err) {
+    console.error('Failed to save Docker settings:', err)
+  } finally {
+    isSavingDocker.value = false
+  }
+}
+
+// Watch for tab changes to load Docker settings
+watch(activeTab, (newTab) => {
+  if (newTab === 'docker' && projectStore.activeProject) {
+    loadDockerSettings()
+  }
+})
+
+// Reset Docker test result when mode changes
+watch(dockerExecutionMode, () => {
+  dockerTestResult.value = null
+})
 
 // Timeout slider configuration
 const timeoutConfig = {
@@ -256,7 +405,8 @@ function formatTimeout(ms: number): string {
           "
           :style="activeTab === tab.id ? { color: 'var(--accent-text)' } : {}"
         >
-          <component :is="tab.icon" class="w-4 h-4" />
+          <img v-if="tab.id === 'docker'" :src="dockerIconPath" alt="Docker" class="w-4 h-4" />
+          <component v-else :is="tab.icon" class="w-4 h-4" />
           {{ tab.label }}
         </button>
       </div>
@@ -833,6 +983,275 @@ function formatTimeout(ms: number): string {
             </p>
           </div>
         </div>
+      </div>
+
+      <!-- Docker Tab -->
+      <div v-if="activeTab === 'docker'" class="space-y-4">
+        <!-- Loading state -->
+        <div v-if="isDetectingDocker" class="flex items-center justify-center py-8">
+          <Loader2 class="w-5 h-5 animate-spin theme-text-muted" />
+          <span class="ml-2 text-sm theme-text-muted">Detecting Docker configuration...</span>
+        </div>
+
+        <!-- No project selected -->
+        <div v-else-if="!projectStore.activeProject" class="py-8 text-center">
+          <FolderOpen class="w-8 h-8 mx-auto theme-text-muted mb-2" />
+          <p class="text-sm theme-text-muted">No project selected</p>
+          <p class="text-xs theme-text-muted mt-1">Select a project to configure its execution environment</p>
+        </div>
+
+        <!-- Docker settings content -->
+        <template v-else>
+          <!-- Project info header -->
+          <div class="flex items-center gap-3 py-2 border-b theme-border pb-3 mb-3">
+            <img :src="dockerIconPath" alt="Docker" class="w-6 h-6" />
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-medium theme-text-primary truncate">{{ projectStore.activeProject.name }}</p>
+              <p class="text-xs theme-text-muted truncate">{{ projectStore.activeProject.path }}</p>
+            </div>
+          </div>
+
+          <!-- Detection info banner -->
+          <div
+            v-if="dockerDetection && (dockerDetection.hasSail || dockerDetection.hasDockerCompose)"
+            class="flex items-start gap-2 p-3 rounded-lg theme-bg-tertiary border theme-border"
+          >
+            <AlertCircle class="w-4 h-4 theme-accent-text flex-shrink-0 mt-0.5" />
+            <div class="text-xs theme-text-secondary">
+              <span v-if="dockerDetection.hasSail" class="font-medium">Laravel Sail detected</span>
+              <span v-else-if="dockerDetection.hasDockerCompose" class="font-medium">Docker Compose detected</span>
+              <span v-if="dockerDetection.defaultService"> (service: {{ dockerDetection.defaultService }})</span>
+            </div>
+          </div>
+
+          <!-- Execution Mode Section -->
+          <div class="py-2">
+            <label class="text-sm font-medium theme-text-primary block mb-3">Execution Environment</label>
+
+            <!-- Local PHP -->
+            <label class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary mb-2"
+              :class="dockerExecutionMode === 'local' ? 'theme-bg-tertiary border border-accent' : 'border theme-border'"
+            >
+              <input
+                type="radio"
+                v-model="dockerExecutionMode"
+                value="local"
+                class="mt-0.5 accent-[var(--accent-color)]"
+              />
+              <div>
+                <span class="text-sm theme-text-primary">Local PHP</span>
+                <p class="text-xs theme-text-muted mt-0.5">Run commands using local PHP installation</p>
+              </div>
+            </label>
+
+            <!-- Laravel Sail -->
+            <label
+              class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary mb-2"
+              :class="dockerExecutionMode === 'sail' ? 'theme-bg-tertiary border border-accent' : dockerDetection?.hasSail ? 'border theme-border' : 'border theme-border opacity-50'"
+            >
+              <input
+                type="radio"
+                v-model="dockerExecutionMode"
+                value="sail"
+                :disabled="!dockerDetection?.hasSail"
+                class="mt-0.5 accent-[var(--accent-color)]"
+              />
+              <div class="flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm theme-text-primary">Laravel Sail</span>
+                  <span v-if="dockerDetection?.hasSail" class="text-[10px] px-1.5 py-0.5 rounded theme-accent-bg" style="color: var(--accent-text)">Detected</span>
+                </div>
+                <p class="text-xs theme-text-muted mt-0.5">Run commands inside Sail container</p>
+              </div>
+            </label>
+
+            <!-- Docker Compose -->
+            <label
+              class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary mb-2"
+              :class="dockerExecutionMode === 'docker-compose' ? 'theme-bg-tertiary border border-accent' : 'border theme-border'"
+            >
+              <input
+                type="radio"
+                v-model="dockerExecutionMode"
+                value="docker-compose"
+                class="mt-0.5 accent-[var(--accent-color)]"
+              />
+              <div>
+                <span class="text-sm theme-text-primary">Docker Compose</span>
+                <p class="text-xs theme-text-muted mt-0.5">Run commands inside a Docker Compose service</p>
+              </div>
+            </label>
+
+            <!-- Plain Docker -->
+            <label
+              class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary"
+              :class="dockerExecutionMode === 'docker' ? 'theme-bg-tertiary border border-accent' : 'border theme-border'"
+            >
+              <input
+                type="radio"
+                v-model="dockerExecutionMode"
+                value="docker"
+                class="mt-0.5 accent-[var(--accent-color)]"
+              />
+              <div>
+                <span class="text-sm theme-text-primary">Docker Container</span>
+                <p class="text-xs theme-text-muted mt-0.5">Run commands inside a specific Docker container</p>
+              </div>
+            </label>
+          </div>
+
+          <!-- Service/Container Configuration -->
+          <div v-if="dockerExecutionMode !== 'local'" class="space-y-3 pt-2 border-t theme-border">
+            <!-- Sail service (optional override) -->
+            <div v-if="dockerExecutionMode === 'sail'" class="flex items-center justify-between py-2">
+              <div>
+                <label class="text-sm theme-text-primary">Service Name</label>
+                <p class="text-xs theme-text-muted mt-0.5">Override default Sail service</p>
+              </div>
+              <select
+                v-model="dockerComposeService"
+                class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
+              >
+                <option v-for="service in availableDockerServices" :key="service" :value="service">
+                  {{ service }}
+                </option>
+              </select>
+            </div>
+
+            <!-- Docker Compose configuration -->
+            <template v-if="dockerExecutionMode === 'docker-compose'">
+              <div class="flex items-center justify-between py-2">
+                <div>
+                  <label class="text-sm theme-text-primary">Compose File</label>
+                  <p class="text-xs theme-text-muted mt-0.5">Path to docker-compose.yml</p>
+                </div>
+                <input
+                  v-model="dockerComposePath"
+                  type="text"
+                  placeholder="docker-compose.yml"
+                  class="w-48 px-2 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none"
+                />
+              </div>
+
+              <div class="flex items-center justify-between py-2">
+                <div>
+                  <label class="text-sm theme-text-primary">Service Name</label>
+                  <p class="text-xs theme-text-muted mt-0.5">Container service to run commands in</p>
+                </div>
+                <select
+                  v-if="availableDockerServices.length > 0"
+                  v-model="dockerComposeService"
+                  class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
+                >
+                  <option v-for="service in availableDockerServices" :key="service" :value="service">
+                    {{ service }}
+                  </option>
+                </select>
+                <input
+                  v-else
+                  v-model="dockerComposeService"
+                  type="text"
+                  placeholder="app"
+                  class="w-32 px-2 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none"
+                />
+              </div>
+            </template>
+
+            <!-- Plain Docker configuration -->
+            <div v-if="dockerExecutionMode === 'docker'" class="flex items-center justify-between py-2">
+              <div>
+                <label class="text-sm theme-text-primary">Container Name</label>
+                <p class="text-xs theme-text-muted mt-0.5">Docker container name or ID</p>
+              </div>
+              <input
+                v-model="dockerContainerName"
+                type="text"
+                placeholder="my-laravel-container"
+                class="w-48 px-2 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none"
+              />
+            </div>
+
+            <!-- Advanced options for Docker Compose and plain Docker -->
+            <template v-if="dockerExecutionMode === 'docker-compose' || dockerExecutionMode === 'docker'">
+              <details class="pt-2">
+                <summary class="text-xs theme-text-muted cursor-pointer hover:theme-text-secondary">
+                  Advanced Options
+                </summary>
+                <div class="mt-3 space-y-3 pl-2">
+                  <div class="flex items-center justify-between py-1">
+                    <div>
+                      <label class="text-sm theme-text-primary">PHP Path</label>
+                      <p class="text-xs theme-text-muted mt-0.5">Path to PHP inside container</p>
+                    </div>
+                    <input
+                      v-model="dockerPhpPath"
+                      type="text"
+                      placeholder="php"
+                      class="w-32 px-2 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none"
+                    />
+                  </div>
+
+                  <div class="flex items-center justify-between py-1">
+                    <div>
+                      <label class="text-sm theme-text-primary">Working Directory</label>
+                      <p class="text-xs theme-text-muted mt-0.5">Project path inside container</p>
+                    </div>
+                    <input
+                      v-model="dockerWorkDir"
+                      type="text"
+                      placeholder="/var/www/html"
+                      class="w-40 px-2 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </details>
+            </template>
+          </div>
+
+          <!-- Test result -->
+          <div v-if="dockerTestResult" class="py-2">
+            <div
+              class="flex items-start gap-2 p-3 rounded-lg"
+              :class="dockerTestResult.success ? 'bg-green-500/10 border border-green-500/30' : 'bg-red-500/10 border border-red-500/30'"
+            >
+              <Check v-if="dockerTestResult.success" class="w-4 h-4 text-green-500 flex-shrink-0 mt-0.5" />
+              <X v-else class="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
+              <div class="flex-1">
+                <p v-if="dockerTestResult.success" class="text-sm text-green-500">
+                  Connection successful
+                </p>
+                <p v-else class="text-sm text-red-500">
+                  {{ dockerTestResult.error || 'Connection failed' }}
+                </p>
+                <p v-if="dockerTestResult.phpVersion" class="text-xs theme-text-muted mt-1">
+                  PHP {{ dockerTestResult.phpVersion }}
+                  <span v-if="dockerTestResult.laravelVersion"> • Laravel {{ dockerTestResult.laravelVersion }}</span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Actions -->
+          <div class="flex items-center justify-end gap-2 pt-3 border-t theme-border">
+            <button
+              @click="testDockerConnection"
+              :disabled="isTestingDockerConnection"
+              class="flex items-center gap-2 px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50"
+            >
+              <Loader2 v-if="isTestingDockerConnection" class="w-4 h-4 animate-spin" />
+              <Sparkles v-else class="w-4 h-4" />
+              {{ isTestingDockerConnection ? 'Testing...' : 'Test Connection' }}
+            </button>
+            <button
+              @click="saveDockerSettings"
+              :disabled="isSavingDocker"
+              class="px-4 py-1.5 text-sm font-medium theme-accent-bg rounded transition-colors disabled:opacity-50"
+              style="color: var(--accent-text)"
+            >
+              {{ isSavingDocker ? 'Saving...' : 'Save Docker Settings' }}
+            </button>
+          </div>
+        </template>
       </div>
     </div>
 

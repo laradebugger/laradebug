@@ -2,8 +2,9 @@ import { app, shell, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage } f
 import { join } from 'path'
 import { readFile } from 'fs/promises'
 import { electronApp, is } from '@electron-toolkit/utils'
-import { ProjectService } from './services/ProjectService'
+import { projectService } from './services/ProjectService'
 import { tinkerService } from './services/TinkerService'
+import { dockerDetectionService } from './services/DockerDetectionService'
 import { AutocompleteService } from './services/AutocompleteService'
 import { SnippetsService } from './services/SnippetsService'
 import { DebuggerService } from './services/DebuggerService'
@@ -18,10 +19,9 @@ import { databaseService } from './services/DatabaseService'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
 import { createMenu } from './menu'
-import type { AppSettings, AIMessage, AIContext, QueryOptions, ActivityTimelineOptions } from '../shared/types'
+import type { AppSettings, AIMessage, AIContext, QueryOptions, ActivityTimelineOptions, DockerSettings } from '../shared/types'
 
 // Initialize services
-const projectService = new ProjectService()
 const autocompleteService = new AutocompleteService()
 const snippetsService = new SnippetsService()
 const debuggerService = new DebuggerService()
@@ -216,6 +216,27 @@ ipcMain.handle('project:add', (_event, project) => {
 
 ipcMain.handle('project:remove', (_event, id: string) => {
   projectService.removeProject(id)
+})
+
+ipcMain.handle('project:getById', (_event, id: string) => {
+  return projectService.getProjectById(id)
+})
+
+ipcMain.handle('project:getByPath', (_event, path: string) => {
+  return projectService.getProjectByPath(path)
+})
+
+ipcMain.handle('project:updateDocker', (_event, projectId: string, docker: DockerSettings | undefined) => {
+  projectService.updateProjectDocker(projectId, docker)
+})
+
+// Docker Detection
+ipcMain.handle('docker:detect', async (_event, projectPath: string) => {
+  return await dockerDetectionService.detectProjectType(projectPath)
+})
+
+ipcMain.handle('docker:testConnection', async (_event, projectPath: string, dockerSettings?: DockerSettings) => {
+  return await tinkerService.testConnection(projectPath, dockerSettings)
 })
 
 // Tinker Execution

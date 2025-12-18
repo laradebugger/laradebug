@@ -2,26 +2,7 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { spawn } from 'child_process'
 import Store from 'electron-store'
-
-export interface Project {
-  id: string
-  name: string
-  path: string
-  laravelVersion?: string
-  phpVersion?: string
-  lastOpened: string
-}
-
-export interface ValidationResult {
-  valid: boolean
-  errors: string[]
-  projectInfo?: {
-    name: string
-    laravelVersion: string
-    phpVersion: string
-    hasDebugger: boolean
-  }
-}
+import { Project, ValidationResult, DockerSettings } from '../../shared/types'
 
 interface StoreSchema {
   projects: Project[]
@@ -188,4 +169,60 @@ export class ProjectService {
       projects.filter((p) => p.id !== projectId)
     )
   }
+
+  /**
+   * Get a project by its ID
+   */
+  getProjectById(projectId: string): Project | null {
+    const projects = this.getRecentProjects()
+    return projects.find((p) => p.id === projectId) ?? null
+  }
+
+  /**
+   * Get a project by its path
+   */
+  getProjectByPath(projectPath: string): Project | null {
+    const projects = this.getRecentProjects()
+    return projects.find((p) => p.path === projectPath) ?? null
+  }
+
+  /**
+   * Update Docker settings for a project
+   */
+  updateProjectDocker(projectId: string, docker: DockerSettings | undefined): void {
+    const projects = this.getRecentProjects()
+    const projectIndex = projects.findIndex((p) => p.id === projectId)
+
+    if (projectIndex === -1) {
+      throw new Error(`Project not found: ${projectId}`)
+    }
+
+    projects[projectIndex] = {
+      ...projects[projectIndex],
+      docker
+    }
+
+    this.store.set('projects', projects)
+  }
+
+  /**
+   * Update a project
+   */
+  updateProject(projectId: string, updates: Partial<Project>): void {
+    const projects = this.getRecentProjects()
+    const projectIndex = projects.findIndex((p) => p.id === projectId)
+
+    if (projectIndex === -1) {
+      throw new Error(`Project not found: ${projectId}`)
+    }
+
+    projects[projectIndex] = {
+      ...projects[projectIndex],
+      ...updates
+    }
+
+    this.store.set('projects', projects)
+  }
 }
+
+export const projectService = new ProjectService()

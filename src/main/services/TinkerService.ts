@@ -1,11 +1,18 @@
-import { spawn } from 'child_process'
+import { spawn, SpawnOptions } from 'child_process'
 import { EventEmitter } from 'events'
 import { validateProjectPath } from '../../shared/validation'
 import { settingsService } from './SettingsService'
-import type { OutputFormat, SQLQuery, HttpRequest, ExecutionResult } from '../../shared/types'
+import { projectService } from './ProjectService'
+import type { OutputFormat, SQLQuery, HttpRequest, ExecutionResult, DockerSettings } from '../../shared/types'
 
 // Re-export types for backwards compatibility
 export type { OutputFormat, SQLQuery, HttpRequest, ExecutionResult } from '../../shared/types'
+
+interface TinkerCommand {
+  command: string
+  args: string[]
+  options: SpawnOptions
+}
 
 interface TinkerSession {
   id: string
@@ -31,6 +38,107 @@ export class TinkerService extends EventEmitter {
     // Compile regex patterns once in constructor
     this.sqlLogRegex = new RegExp(`${this.SQL_LOG_MARKER}(.+?)${this.SQL_LOG_MARKER}`, 's')
     this.httpLogRegex = new RegExp(`${this.HTTP_LOG_MARKER}(.+?)${this.HTTP_LOG_MARKER}`, 's')
+  }
+
+  /**
+   * Build the command to execute based on Docker settings
+   */
+  private buildTinkerCommand(
+    projectPath: string,
+    code: string,
+    dockerSettings?: DockerSettings,
+    env?: NodeJS.ProcessEnv
+  ): TinkerCommand {
+    const baseEnv = {
+      ...globalThis.process.env,
+      ...env,
+      COLUMNS: '200',
+      SEND_DUMPS_TO_RAY: 'false',
+      SEND_LOG_CALLS_TO_RAY: 'false'
+    }
+
+    const baseOptions: SpawnOptions = {
+      cwd: projectPath,
+      env: baseEnv
+    }
+
+    // Default to local execution if no Docker settings
+    if (!dockerSettings || dockerSettings.executionMode === 'local') {
+      return {
+        command: 'php',
+        args: ['artisan', 'tinker', `--execute=${code}`],
+        options: baseOptions
+      }
+    }
+
+    switch (dockerSettings.executionMode) {
+      case 'sail':
+        return {
+          command: './vendor/bin/sail',
+          args: ['artisan', 'tinker', `--execute=${code}`],
+          options: baseOptions
+        }
+
+      case 'docker-compose': {
+        const composeFile = dockerSettings.composePath || 'docker-compose.yml'
+        const service = dockerSettings.composeService || 'app'
+        const phpPath = dockerSettings.phpPath || 'php'
+        const workDir = dockerSettings.workDir || '/var/www/html'
+
+        return {
+          command: 'docker',
+          args: [
+            'compose',
+            '-f',
+            composeFile,
+            'exec',
+            '-T', // No TTY
+            '-w',
+            workDir, // Working directory
+            service,
+            phpPath,
+            'artisan',
+            'tinker',
+            `--execute=${code}`
+          ],
+          options: baseOptions
+        }
+      }
+
+      case 'docker': {
+        const containerName = dockerSettings.containerName
+        if (!containerName) {
+          throw new Error('Container name is required for Docker execution mode')
+        }
+
+        const phpPath = dockerSettings.phpPath || 'php'
+        const workDir = dockerSettings.workDir || '/var/www/html'
+
+        return {
+          command: 'docker',
+          args: [
+            'exec',
+            '-T', // No TTY
+            '-w',
+            workDir,
+            containerName,
+            phpPath,
+            'artisan',
+            'tinker',
+            `--execute=${code}`
+          ],
+          // Don't use cwd for plain docker - the container handles paths
+          options: { env: baseEnv }
+        }
+      }
+
+      default:
+        return {
+          command: 'php',
+          args: ['artisan', 'tinker', `--execute=${code}`],
+          options: baseOptions
+        }
+    }
   }
 
   /**
@@ -405,13 +513,15 @@ $__laradebug_http_start = [];
       return 'html'
     }
 
+    // Split into lines for multi-line format detection
+    const lines = trimmed.split('\n')
+
     // Check for CSV (multiple lines with consistent comma/semicolon separation)
     // Skip CSV detection if output contains timeline markers or PHP dump patterns
     const hasTimelineMarkers = /---\s*Expression\s*\d+:/.test(trimmed)
     const hasPhpDumpPatterns = /\{#\d+/.test(trimmed) || /^array:\d+\s*\[/m.test(trimmed)
 
     if (!hasTimelineMarkers && !hasPhpDumpPatterns) {
-      const lines = trimmed.split('\n')
       if (lines.length > 1) {
         const firstLineCommas = (lines[0].match(/,/g) || []).length
         const firstLineSemicolons = (lines[0].match(/;/g) || []).length
@@ -495,21 +605,21 @@ $__laradebug_http_start = [];
     const codeWithQueryLog =
       options.interceptSql !== false ? this.wrapWithQueryLogging(preparedCode) : preparedCode
 
+    // Get Docker settings for this project
+    const project = projectService.getProjectByPath(session.projectPath)
+    const dockerSettings = project?.docker
+
     return new Promise((resolve) => {
-      // Use --execute flag for simpler, more reliable execution
-      const childProc = spawn('php', ['artisan', 'tinker', `--execute=${codeWithQueryLog}`], {
-        cwd: session.projectPath,
-        env: {
-          ...globalThis.process.env,
-          COLUMNS: '200',
-          // Disable Ray's auto-capture of dump() output - we only want explicit ray() calls
-          SEND_DUMPS_TO_RAY: 'false',
-          // Disable Ray's auto-capture of log calls - we handle logs via Pail instead
-          SEND_LOG_CALLS_TO_RAY: 'false',
-          // Pass execution ID for Ray event filtering
-          ...(options.executionId ? { LARADEBUG_EXECUTION_ID: options.executionId } : {})
-        }
-      })
+      // Build command based on Docker settings
+      const extraEnv = options.executionId ? { LARADEBUG_EXECUTION_ID: options.executionId } : {}
+      const { command, args, options: spawnOptions } = this.buildTinkerCommand(
+        session.projectPath,
+        codeWithQueryLog,
+        dockerSettings,
+        extraEnv
+      )
+
+      const childProc = spawn(command, args, spawnOptions)
 
       let stdout = ''
       let stderr = ''
@@ -611,6 +721,94 @@ $__laradebug_http_start = [];
 
   async stopAllSessions(): Promise<void> {
     this.sessions.clear()
+  }
+
+  /**
+   * Test connection to Docker/local PHP by running a simple command
+   */
+  async testConnection(
+    projectPath: string,
+    dockerSettings?: DockerSettings
+  ): Promise<{
+    success: boolean
+    phpVersion?: string
+    laravelVersion?: string
+    error?: string
+  }> {
+    const testCode = 'echo json_encode(["php" => PHP_VERSION, "laravel" => app()->version()])'
+
+    const { command, args, options } = this.buildTinkerCommand(
+      projectPath,
+      testCode,
+      dockerSettings
+    )
+
+    return new Promise((resolve) => {
+      const childProc = spawn(command, args, options)
+      let stdout = ''
+      let stderr = ''
+
+      childProc.stdout?.on('data', (data) => {
+        stdout += data.toString()
+      })
+
+      childProc.stderr?.on('data', (data) => {
+        stderr += data.toString()
+      })
+
+      childProc.on('close', (exitCode) => {
+        if (exitCode === 0) {
+          try {
+            // Parse the JSON output
+            const cleanOutput = stdout.trim()
+            const jsonMatch = cleanOutput.match(/\{[^}]+\}/)
+            if (jsonMatch) {
+              const info = JSON.parse(jsonMatch[0])
+              resolve({
+                success: true,
+                phpVersion: info.php,
+                laravelVersion: info.laravel
+              })
+            } else {
+              resolve({
+                success: true,
+                phpVersion: 'unknown',
+                laravelVersion: 'unknown'
+              })
+            }
+          } catch {
+            resolve({
+              success: true,
+              phpVersion: 'unknown',
+              laravelVersion: 'unknown'
+            })
+          }
+        } else {
+          resolve({
+            success: false,
+            error: stderr.trim() || `Command failed with exit code ${exitCode}`
+          })
+        }
+      })
+
+      childProc.on('error', (err) => {
+        resolve({
+          success: false,
+          error: err.message
+        })
+      })
+
+      // 10 second timeout for connection test
+      setTimeout(() => {
+        if (!childProc.killed) {
+          childProc.kill()
+          resolve({
+            success: false,
+            error: 'Connection test timed out (10s)'
+          })
+        }
+      }, 10000)
+    })
   }
 }
 

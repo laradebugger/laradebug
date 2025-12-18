@@ -1,14 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import type { Project } from '@shared/types'
 
-export interface Project {
-  id: string
-  name: string
-  path: string
-  laravelVersion?: string
-  phpVersion?: string
-  lastOpened: string
-}
+export type { Project }
 
 export const useProjectStore = defineStore('project', () => {
   const projects = ref<Project[]>([])

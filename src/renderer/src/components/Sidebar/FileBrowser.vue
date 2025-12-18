@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { watch, computed, ref } from 'vue'
 import { ArrowLeft, RefreshCw, GitBranch, EyeOff, FilePlus, FolderPlus } from 'lucide-vue-next'
+
+const dockerIconPath = '/icons/files/docker.svg'
 import { useFileStore } from '../../stores/fileStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useFileWatcher } from '../../composables/useFileWatcher'
@@ -9,6 +11,7 @@ import ContextMenu from '../UI/ContextMenu.vue'
 import type { ContextMenuItem } from '../UI/ContextMenu.vue'
 import FileActionModal from '../UI/FileActionModal.vue'
 import type { FileActionType } from '../UI/FileActionModal.vue'
+import DockerSettingsModal from '../Settings/DockerSettingsModal.vue'
 
 const emit = defineEmits<{
   back: []
@@ -19,6 +22,32 @@ const projectStore = useProjectStore()
 
 // Track refreshing state separately from initial loading
 const isRefreshing = ref(false)
+
+// Docker settings modal
+const showDockerSettings = ref(false)
+
+// Docker mode label for display
+const dockerModeLabel = computed(() => {
+  const docker = projectStore.activeProject?.docker
+  if (!docker || docker.executionMode === 'local') return null
+
+  switch (docker.executionMode) {
+    case 'sail':
+      return 'Sail'
+    case 'docker-compose':
+      return 'Compose'
+    case 'docker':
+      return 'Docker'
+    default:
+      return null
+  }
+})
+
+// Handle Docker settings saved
+async function handleDockerSettingsSaved() {
+  // Refresh project data to get updated Docker settings
+  await projectStore.loadProjects()
+}
 
 // Setup file watcher
 const projectPath = computed(() => projectStore.activeProject?.path)
@@ -187,13 +216,29 @@ async function handleActionConfirm(value?: string) {
     </div>
 
     <!-- Project Name -->
-    <div class="px-4 py-2 border-b theme-border theme-bg-secondary">
-      <span class="text-xs font-medium theme-text-primary truncate block">
-        {{ projectStore.activeProject?.name }}
-      </span>
-      <span class="text-[10px] theme-text-muted truncate block">
-        {{ projectStore.activeProject?.path }}
-      </span>
+    <div class="flex items-center justify-between px-4 py-2 border-b theme-border theme-bg-secondary">
+      <div class="flex-1 min-w-0">
+        <span class="text-xs font-medium theme-text-primary truncate block">
+          {{ projectStore.activeProject?.name }}
+        </span>
+        <span class="text-[10px] theme-text-muted truncate block">
+          {{ projectStore.activeProject?.path }}
+        </span>
+      </div>
+      <button
+        class="flex items-center justify-center gap-1 px-1.5 py-0.5 text-[10px] rounded transition-colors flex-shrink-0"
+        :class="
+          dockerModeLabel
+            ? 'theme-accent-bg'
+            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+        "
+        :style="dockerModeLabel ? { color: 'var(--accent-text)' } : {}"
+        :title="dockerModeLabel ? `Running with ${dockerModeLabel}` : 'Configure execution environment'"
+        @click="showDockerSettings = true"
+      >
+        <img :src="dockerIconPath" alt="Docker" class="w-5 h-5" />
+        <span v-if="dockerModeLabel">{{ dockerModeLabel }}</span>
+      </button>
     </div>
 
     <!-- Loading State -->
@@ -252,6 +297,14 @@ async function handleActionConfirm(value?: string) {
       :type="actionModalType"
       @close="showActionModal = false"
       @confirm="handleActionConfirm"
+    />
+
+    <!-- Docker Settings Modal -->
+    <DockerSettingsModal
+      :show="showDockerSettings"
+      :project="projectStore.activeProject"
+      @close="showDockerSettings = false"
+      @saved="handleDockerSettingsSaved"
     />
   </div>
 </template>

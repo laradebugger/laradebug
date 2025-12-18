@@ -34,7 +34,9 @@ import type {
   QueryOptions,
   DbQueryResult,
   ActivityTimelineOptions,
-  ActivityTimelineResult
+  ActivityTimelineResult,
+  DockerSettings,
+  DockerDetectionResult
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -71,7 +73,9 @@ export type {
   QueryOptions,
   DbQueryResult,
   ActivityTimelineOptions,
-  ActivityTimelineResult
+  ActivityTimelineResult,
+  DockerSettings,
+  DockerDetectionResult
 } from '../shared/types'
 
 export interface AppInfo {
@@ -97,8 +101,23 @@ export interface ElectronAPI {
   getRecentProjects: () => Promise<Project[]>
   addProject: (project: Project) => Promise<void>
   removeProject: (id: string) => Promise<void>
+  getProjectById: (id: string) => Promise<Project | null>
+  getProjectByPath: (path: string) => Promise<Project | null>
+  updateProjectDocker: (projectId: string, docker: DockerSettings | undefined) => Promise<void>
   getProjectEnv: (projectPath: string) => Promise<{ env: string }>
   checkDebuggerInstalled: (projectPath: string) => Promise<boolean>
+
+  // Docker Detection
+  detectDocker: (projectPath: string) => Promise<DockerDetectionResult>
+  testDockerConnection: (
+    projectPath: string,
+    dockerSettings?: DockerSettings
+  ) => Promise<{
+    success: boolean
+    phpVersion?: string
+    laravelVersion?: string
+    error?: string
+  }>
 
   // Service Status
   checkServiceStatus: (projectPath: string) => Promise<ServiceCheckResult>
@@ -263,8 +282,17 @@ const electronAPI: ElectronAPI = {
   getRecentProjects: () => ipcRenderer.invoke('project:getRecent'),
   addProject: (project) => ipcRenderer.invoke('project:add', project),
   removeProject: (id) => ipcRenderer.invoke('project:remove', id),
+  getProjectById: (id) => ipcRenderer.invoke('project:getById', id),
+  getProjectByPath: (path) => ipcRenderer.invoke('project:getByPath', path),
+  updateProjectDocker: (projectId, docker) =>
+    ipcRenderer.invoke('project:updateDocker', projectId, docker),
   getProjectEnv: (projectPath) => ipcRenderer.invoke('project:getEnv', projectPath),
   checkDebuggerInstalled: (projectPath) => ipcRenderer.invoke('project:checkRay', projectPath),
+
+  // Docker Detection
+  detectDocker: (projectPath) => ipcRenderer.invoke('docker:detect', projectPath),
+  testDockerConnection: (projectPath, dockerSettings) =>
+    ipcRenderer.invoke('docker:testConnection', projectPath, dockerSettings),
 
   // Service Status
   checkServiceStatus: (projectPath) => ipcRenderer.invoke('status:checkAll', projectPath),
