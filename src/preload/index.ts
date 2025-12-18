@@ -74,7 +74,18 @@ export type {
   ActivityTimelineResult
 } from '../shared/types'
 
+export interface AppInfo {
+  name: string
+  version: string
+  electronVersion: string
+  chromeVersion: string
+  nodeVersion: string
+}
+
 export interface ElectronAPI {
+  // App Info
+  getAppInfo: () => Promise<AppInfo>
+
   // Dialog
   selectDirectory: () => Promise<string | null>
   saveFile: (
@@ -170,6 +181,7 @@ export interface ElectronAPI {
 
   // Menu Events for Settings
   onMenuShowSettings: (callback: () => void) => () => void
+  onMenuShowAbout: (callback: () => void) => () => void
 
   // File System Operations
   readDirectory: (dirPath: string) => Promise<FileEntry[]>
@@ -239,6 +251,9 @@ export interface ElectronAPI {
 
 // Expose the API to the renderer process
 const electronAPI: ElectronAPI = {
+  // App Info
+  getAppInfo: () => ipcRenderer.invoke('app:getInfo'),
+
   // Dialog
   selectDirectory: () => ipcRenderer.invoke('dialog:selectDirectory'),
   saveFile: (options) => ipcRenderer.invoke('dialog:saveFile', options),
@@ -388,6 +403,11 @@ const electronAPI: ElectronAPI = {
     const handler = () => callback()
     ipcRenderer.on('menu:showSettings', handler)
     return () => ipcRenderer.removeListener('menu:showSettings', handler)
+  },
+  onMenuShowAbout: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:showAbout', handler)
+    return () => ipcRenderer.removeListener('menu:showAbout', handler)
   },
 
   // File System Operations

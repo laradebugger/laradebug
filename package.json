@@ -1,5 +1,5 @@
 {
-  "name": "laravel-tinker-app",
+  "name": "laradebug",
   "version": "1.0.0",
   "description": "A Tinkerwell-like desktop app for Laravel",
   "main": "./out/main/index.js",

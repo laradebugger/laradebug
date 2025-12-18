@@ -141,6 +141,17 @@ function createWindow(): void {
 
 // ============ IPC Handlers ============
 
+// App Info
+ipcMain.handle('app:getInfo', () => {
+  return {
+    name: app.getName(),
+    version: app.getVersion(),
+    electronVersion: process.versions.electron,
+    chromeVersion: process.versions.chrome,
+    nodeVersion: process.versions.node
+  }
+})
+
 // Dialog
 ipcMain.handle('dialog:selectDirectory', async () => {
   const result = await dialog.showOpenDialog({

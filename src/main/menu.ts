@@ -10,7 +10,12 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
           {
             label: app.name,
             submenu: [
-              { role: 'about' as const },
+              {
+                label: 'About Laradebug',
+                click: () => {
+                  mainWindow?.webContents.send('menu:showAbout')
+                }
+              },
               { type: 'separator' as const },
               {
                 label: 'Preferences...',

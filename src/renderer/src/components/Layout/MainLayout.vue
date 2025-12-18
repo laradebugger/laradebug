@@ -11,6 +11,7 @@ import EditorContainer from '../Editor/EditorContainer.vue'
 import SettingsModal from '../Settings/SettingsModal.vue'
 import FileSearchModal from '../UI/FileSearchModal.vue'
 import SnippetSearchModal from '../Sidebar/SnippetSearchModal.vue'
+import AboutModal from '../UI/AboutModal.vue'
 import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
 import OnboardingModal from '../Onboarding/OnboardingModal.vue'
 import { useFileStore } from '../../stores/fileStore'
@@ -74,6 +75,9 @@ const showSnippetSearch = ref(false)
 // Onboarding modal
 const showOnboarding = ref(false)
 
+// About modal
+const showAbout = ref(false)
+
 // Fullscreen detection
 const isFullscreen = ref(false)
 let cleanupFullscreenListener: (() => void) | null = null
@@ -92,6 +96,7 @@ function handleKeydown(e: KeyboardEvent) {
 // Menu event listeners
 let cleanupSettingsListener: (() => void) | null = null
 let cleanupSnippetSearchListener: (() => void) | null = null
+let cleanupAboutListener: (() => void) | null = null
 
 onMounted(async () => {
   // Load settings on mount
@@ -115,6 +120,11 @@ onMounted(async () => {
     showSnippetSearch.value = true
   })
 
+  // Listen for menu:showAbout event
+  cleanupAboutListener = window.electronAPI.onMenuShowAbout(() => {
+    showAbout.value = true
+  })
+
   // Register keyboard shortcut
   window.addEventListener('keydown', handleKeydown)
 
@@ -131,6 +141,7 @@ onMounted(async () => {
 onUnmounted(() => {
   cleanupSettingsListener?.()
   cleanupSnippetSearchListener?.()
+  cleanupAboutListener?.()
   cleanupFullscreenListener?.()
   window.removeEventListener('keydown', handleKeydown)
 })
@@ -263,5 +274,8 @@ function handleSnippetSearchInsert(code: string): void {
 
     <!-- Onboarding Modal -->
     <OnboardingModal :show="showOnboarding" @complete="showOnboarding = false" />
+
+    <!-- About Modal -->
+    <AboutModal :show="showAbout" @close="showAbout = false" />
   </div>
 </template>
