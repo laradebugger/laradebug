@@ -6,15 +6,19 @@ import {
   Plus,
   Trash2,
   ChevronRight,
-  FolderOpen,
-  FolderClosed,
   Pencil,
   FolderPlus,
-  FilePlus
+  FilePlus,
+  FolderOpen
 } from 'lucide-vue-next'
 import SnippetModal from './SnippetModal.vue'
 import FolderModal from './FolderModal.vue'
 import ContextMenu from '../UI/ContextMenu.vue'
+import DeleteConfirmModal from '../UI/DeleteConfirmModal.vue'
+import { getFolderIconPath } from '../../utils/fileIcons'
+
+// Icon paths
+const snippetIconPath = '/icons/files/php.svg'
 
 const emit = defineEmits<{
   (e: 'insert', code: string): void
@@ -61,6 +65,21 @@ const contextMenu = ref<{
 // Dropdown menu for + New button
 const showNewMenu = ref(false)
 
+// Delete confirmation modal state
+const deleteModal = ref<{
+  show: boolean
+  type: 'snippet' | 'folder'
+  id: number | string
+  name: string
+  snippetCount: number
+}>({
+  show: false,
+  type: 'snippet',
+  id: 0,
+  name: '',
+  snippetCount: 0
+})
+
 // ============ Snippet Methods ============
 
 function handleInsert(snippet: Snippet): void {
@@ -101,9 +120,21 @@ async function handleSaveSnippet(data: { title: string; code: string; folderId: 
   closeSnippetModal()
 }
 
+function openDeleteSnippetModal(snippet: Snippet): void {
+  deleteModal.value = {
+    show: true,
+    type: 'snippet',
+    id: snippet.id,
+    name: snippet.title,
+    snippetCount: 0
+  }
+}
+
 async function handleDeleteSnippet(id: number): Promise<void> {
-  if (confirm('Delete this snippet?')) {
-    await deleteSnippet(id)
+  const snippet = rootSnippets.value.find(s => s.id === id) ||
+    folders.value.flatMap(f => getSnippetsInFolder(f.id)).find(s => s.id === id)
+  if (snippet) {
+    openDeleteSnippetModal(snippet)
   }
 }
 
@@ -134,17 +165,59 @@ async function handleSaveFolder(name: string): Promise<void> {
   closeFolderModal()
 }
 
-async function handleDeleteFolder(id: string): Promise<void> {
-  const snippetsInFolder = getSnippetsInFolder(id)
-  const message =
-    snippetsInFolder.length > 0
-      ? `Delete this folder and ${snippetsInFolder.length} snippet(s) inside?`
-      : 'Delete this folder?'
-
-  if (confirm(message)) {
-    await deleteFolder(id)
+function openDeleteFolderModal(folder: SnippetFolder): void {
+  const snippetsInFolder = getSnippetsInFolder(folder.id)
+  deleteModal.value = {
+    show: true,
+    type: 'folder',
+    id: folder.id,
+    name: folder.name,
+    snippetCount: snippetsInFolder.length
   }
 }
+
+function handleDeleteFolder(id: string): void {
+  const folder = folders.value.find(f => f.id === id)
+  if (folder) {
+    openDeleteFolderModal(folder)
+  }
+}
+
+async function confirmDelete(): Promise<void> {
+  if (deleteModal.value.type === 'snippet') {
+    await deleteSnippet(deleteModal.value.id as number)
+  } else {
+    await deleteFolder(deleteModal.value.id as string)
+  }
+  closeDeleteModal()
+}
+
+function closeDeleteModal(): void {
+  deleteModal.value = {
+    show: false,
+    type: 'snippet',
+    id: 0,
+    name: '',
+    snippetCount: 0
+  }
+}
+
+const deleteModalTitle = computed(() =>
+  deleteModal.value.type === 'snippet' ? 'Delete Snippet' : 'Delete Folder'
+)
+
+const deleteModalMessage = computed(() =>
+  deleteModal.value.type === 'snippet'
+    ? 'Are you sure you want to delete this snippet?'
+    : 'Are you sure you want to delete this folder?'
+)
+
+const deleteModalWarning = computed(() => {
+  if (deleteModal.value.type === 'folder' && deleteModal.value.snippetCount > 0) {
+    return `This will delete ${deleteModal.value.snippetCount} snippet(s) inside the folder.`
+  }
+  return undefined
+})
 
 // ============ Context Menu ============
 
@@ -183,89 +256,20 @@ const contextMenuItems = computed(() => {
   }
 })
 
-// ============ Helpers ============
-
-function getFirstLine(code: string): string {
-  const firstLine = code.split('\n')[0].trim()
-  return firstLine.length > 40 ? firstLine.slice(0, 40) + '...' : firstLine
-}
-
-function highlightCode(code: string): string {
-  const tokens: { type: string; value: string }[] = []
-  let remaining = code
-
-  const patterns: [RegExp, string][] = [
-    [/^(\$[a-zA-Z_]\w*)/, 'variable'],
-    [/^('[^']*')/, 'string'],
-    [/^("[^"]*")/, 'string'],
-    [/^(->|::)/, 'operator'],
-    [
-      /^\b(new|return|if|else|foreach|for|while|class|function|public|private|protected|static|use|namespace|extends|implements|true|false|null)\b/,
-      'keyword'
-    ],
-    [/^([A-Z][a-zA-Z0-9_]*)/, 'class'],
-    [/^(\d+)/, 'number'],
-    [/^([a-z_][a-zA-Z0-9_]*)/, 'identifier'],
-    [/^(\s+)/, 'whitespace'],
-    [/^(.)/, 'other']
-  ]
-
-  while (remaining.length > 0) {
-    let matched = false
-    for (const [pattern, type] of patterns) {
-      const match = remaining.match(pattern)
-      if (match) {
-        tokens.push({ type, value: match[1] })
-        remaining = remaining.slice(match[1].length)
-        matched = true
-        break
-      }
-    }
-    if (!matched) {
-      tokens.push({ type: 'other', value: remaining[0] })
-      remaining = remaining.slice(1)
-    }
-  }
-
-  const colorMap: Record<string, string> = {
-    variable: 'text-red-400',
-    string: 'text-green-400',
-    keyword: 'text-purple-400',
-    class: 'text-cyan-400',
-    number: 'text-amber-400',
-    operator: 'text-zinc-500'
-  }
-
-  return tokens
-    .map((token) => {
-      const escaped = token.value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      const colorClass = colorMap[token.type]
-      if (colorClass) {
-        return `<span class="${colorClass}">${escaped}</span>`
-      }
-      return escaped
-    })
-    .join('')
-}
-
-function isLastInFolder(index: number, folderId: string): boolean {
-  const snippetsInFolder = getSnippetsInFolder(folderId)
-  return index === snippetsInFolder.length - 1
-}
 </script>
 
 <template>
   <div class="flex flex-col h-full overflow-hidden">
     <!-- Header -->
-    <div class="flex items-center justify-between px-3 py-2 border-b theme-border">
-      <span class="text-xs font-medium theme-text-secondary">Snippets</span>
+    <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
+      <span class="text-[11px] font-semibold uppercase tracking-wide theme-text-muted">Snippets</span>
       <div class="relative">
         <button
-          class="flex items-center gap-1 px-2 py-1 text-[10px] rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
           @click="showNewMenu = !showNewMenu"
+          title="New snippet or folder"
         >
-          <Plus class="w-3 h-3" />
-          New
+          <Plus class="w-4 h-4" />
         </button>
 
         <!-- Dropdown menu -->
@@ -277,14 +281,14 @@ function isLastInFolder(index: number, folderId: string): boolean {
             class="w-full flex items-center gap-2 px-3 py-1.5 text-xs theme-text-primary hover:theme-bg-hover transition-colors"
             @click="openNewSnippetModal(null)"
           >
-            <FilePlus class="w-3.5 h-3.5" />
+            <FilePlus class="w-4 h-4" />
             New Snippet
           </button>
           <button
             class="w-full flex items-center gap-2 px-3 py-1.5 text-xs theme-text-primary hover:theme-bg-hover transition-colors"
             @click="openNewFolderModal"
           >
-            <FolderPlus class="w-3.5 h-3.5" />
+            <FolderPlus class="w-4 h-4" />
             New Folder
           </button>
         </div>
@@ -300,7 +304,7 @@ function isLastInFolder(index: number, folderId: string): boolean {
       v-else-if="folders.length === 0 && rootSnippets.length === 0"
       class="flex-1 flex flex-col items-center justify-center p-6 text-center theme-text-muted"
     >
-      <p class="text-sm mb-3">No snippets yet</p>
+      <p class="text-xs mb-3">No snippets yet</p>
       <button
         class="px-3 py-1.5 text-xs rounded theme-accent-bg transition-colors"
         style="color: var(--accent-text)"
@@ -310,76 +314,87 @@ function isLastInFolder(index: number, folderId: string): boolean {
       </button>
     </div>
     <div v-else class="flex-1 overflow-y-auto py-1">
-      <!-- Root-level snippets -->
+      <!-- Root-level snippets (depth 0) -->
       <div
         v-for="snippet in rootSnippets"
         :key="`snippet-${snippet.id}`"
-        class="group flex items-center gap-1.5 px-3 py-1 cursor-pointer hover:theme-bg-active transition-colors rounded-sm mx-1"
+        class="snippet-item group flex items-center gap-1.5 py-1.5 pr-2 cursor-pointer hover:theme-bg-active transition-colors duration-100"
+        style="padding-left: 8px"
         @click="handleInsert(snippet)"
         @contextmenu="handleContextMenu($event, 'snippet', snippet)"
       >
-        <span class="text-[11px] theme-text-secondary truncate flex-1">{{ snippet.title }}</span>
+        <!-- Spacer for alignment with folders (chevron space) -->
+        <div class="w-4 h-4 flex-shrink-0" />
+        <!-- Snippet icon -->
+        <img :src="snippetIconPath" class="w-4 h-4 flex-shrink-0" alt="" />
+        <span class="text-[12px] theme-text-primary truncate flex-1" style="font-weight: 500; opacity: 0.8">{{ snippet.title }}</span>
         <button
-          class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all"
+          class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all flex-shrink-0"
           @click.stop="handleDeleteSnippet(snippet.id)"
           title="Delete"
         >
-          <Trash2 class="w-2.5 h-2.5" />
+          <Trash2 class="w-3 h-3" />
         </button>
       </div>
 
       <!-- Folders with snippets -->
-      <div v-for="folder in folders" :key="`folder-${folder.id}`" class="folder-group">
-        <!-- Folder header -->
+      <div v-for="folder in folders" :key="`folder-${folder.id}`" class="snippet-item">
+        <!-- Folder header (depth 0) -->
         <div
-          class="group flex items-center gap-1.5 px-2 py-1 cursor-pointer hover:theme-bg-active transition-colors rounded-sm mx-1"
+          class="group flex items-center gap-1.5 py-1.5 pr-2 cursor-pointer hover:theme-bg-active transition-colors duration-100"
+          style="padding-left: 8px"
           @click="toggleFolder(folder.id)"
           @contextmenu="handleContextMenu($event, 'folder', folder)"
         >
-          <ChevronRight
-            class="w-3 h-3 theme-text-muted/60 transition-transform duration-150"
-            :class="{ 'rotate-90': isExpanded(folder.id) }"
-          />
-          <component
-            :is="isExpanded(folder.id) ? FolderOpen : FolderClosed"
-            class="w-3.5 h-3.5 text-amber-500/80"
-          />
-          <span class="text-[11px] font-medium theme-text-primary truncate flex-1">{{ folder.name }}</span>
+          <!-- Chevron -->
+          <div class="w-4 h-4 flex items-center justify-center flex-shrink-0">
+            <ChevronRight
+              class="w-3 h-3 transition-transform duration-150"
+              :class="{ 'rotate-90': isExpanded(folder.id) }"
+              style="color: var(--text-muted)"
+            />
+          </div>
+          <!-- Folder icon -->
+          <img :src="getFolderIconPath(folder.name, isExpanded(folder.id))" class="w-4 h-4 flex-shrink-0" alt="" />
+          <span class="text-[12px] theme-text-primary truncate flex-1" style="font-weight: 500">{{ folder.name }}</span>
           <button
-            class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all"
+            class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all flex-shrink-0"
             @click.stop="handleDeleteFolder(folder.id)"
             title="Delete folder"
           >
-            <Trash2 class="w-2.5 h-2.5" />
+            <Trash2 class="w-3 h-3" />
           </button>
         </div>
 
-        <!-- Folder contents -->
-        <div v-if="isExpanded(folder.id)" class="folder-contents mt-0.5 mb-1">
+        <!-- Folder contents (depth 1 = 20px padding) -->
+        <div v-if="isExpanded(folder.id)">
           <div
             v-for="snippet in getSnippetsInFolder(folder.id)"
             :key="`snippet-${snippet.id}`"
-            class="group flex items-center gap-2 pl-7 pr-2 py-1.5 cursor-pointer hover:theme-bg-active transition-colors rounded-sm mx-1"
+            class="group flex items-center gap-1.5 py-1.5 pr-2 cursor-pointer hover:theme-bg-active transition-colors duration-100"
+            style="padding-left: 20px"
             @click="handleInsert(snippet)"
             @contextmenu="handleContextMenu($event, 'snippet', snippet)"
           >
-            <!-- Snippet title only -->
-            <span class="text-[11px] theme-text-secondary truncate flex-1">{{ snippet.title }}</span>
-
-            <!-- Actions -->
+            <!-- Spacer for alignment -->
+            <div class="w-4 h-4 flex-shrink-0" />
+            <!-- Snippet icon -->
+            <img :src="snippetIconPath" class="w-4 h-4 flex-shrink-0" alt="" />
+            <span class="text-[12px] theme-text-primary truncate flex-1" style="font-weight: 500; opacity: 0.8">{{ snippet.title }}</span>
             <button
               class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all flex-shrink-0"
               @click.stop="handleDeleteSnippet(snippet.id)"
               title="Delete"
             >
-              <Trash2 class="w-2.5 h-2.5" />
+              <Trash2 class="w-3 h-3" />
             </button>
           </div>
 
           <!-- Empty folder message -->
           <div
             v-if="getSnippetsInFolder(folder.id).length === 0"
-            class="pl-7 pr-3 py-1.5 text-[10px] theme-text-muted/50 italic"
+            class="py-1.5 text-[11px] theme-text-muted italic"
+            style="padding-left: 44px"
           >
             Empty folder
           </div>
@@ -413,5 +428,23 @@ function isLastInFolder(index: number, folderId: string): boolean {
       @close="closeFolderModal"
       @save="handleSaveFolder"
     />
+
+    <!-- Delete Confirmation Modal -->
+    <DeleteConfirmModal
+      :show="deleteModal.show"
+      :title="deleteModalTitle"
+      :message="deleteModalMessage"
+      :item-name="deleteModal.name"
+      :warning="deleteModalWarning"
+      @close="closeDeleteModal"
+      @confirm="confirmDelete"
+    />
   </div>
 </template>
+
+<style scoped>
+.snippet-item {
+  user-select: none;
+  -webkit-user-select: none;
+}
+</style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, nextTick } from 'vue'
 import type { SnippetFolder } from '../../types'
 import Modal from '../UI/Modal.vue'
 
@@ -14,13 +14,16 @@ const emit = defineEmits<{
 }>()
 
 const name = ref('')
+const inputRef = ref<HTMLInputElement | null>(null)
 
-// Reset form when modal opens
+// Reset form and focus input when modal opens
 watch(
   () => props.show,
-  (show) => {
+  async (show) => {
     if (show) {
       name.value = props.folder?.name ?? ''
+      await nextTick()
+      inputRef.value?.focus()
     }
   }
 )
@@ -46,12 +49,12 @@ function handleKeydown(event: KeyboardEvent): void {
       <div>
         <label class="block text-xs font-medium theme-text-secondary mb-1.5">Folder Name</label>
         <input
+          ref="inputRef"
           v-model="name"
           type="text"
           placeholder="My Folder"
           class="w-full px-3 py-2 text-sm theme-bg-primary border theme-border rounded-md theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-[var(--accent-color)]"
           @keydown="handleKeydown"
-          autofocus
         />
       </div>
     </div>

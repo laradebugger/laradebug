@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, nextTick } from 'vue'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import Modal from '../UI/Modal.vue'
 import type { Snippet, SnippetFolder } from '../../types'
@@ -20,11 +20,12 @@ const emit = defineEmits<{
 const title = ref('')
 const code = ref('')
 const folderId = ref<string | null>(null)
+const titleInputRef = ref<HTMLInputElement | null>(null)
 
-// Reset form when modal opens
+// Reset form and focus input when modal opens
 watch(
   () => props.show,
-  (show) => {
+  async (show) => {
     if (show) {
       if (props.snippet) {
         title.value = props.snippet.title
@@ -35,6 +36,8 @@ watch(
         code.value = ''
         folderId.value = props.initialFolderId ?? null
       }
+      await nextTick()
+      titleInputRef.value?.focus()
     }
   }
 )
@@ -83,6 +86,7 @@ function handleSave() {
       <div>
         <label class="block text-xs font-medium theme-text-secondary mb-1.5">Title</label>
         <input
+          ref="titleInputRef"
           v-model="title"
           type="text"
           placeholder="My snippet"
