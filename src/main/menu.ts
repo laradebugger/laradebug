@@ -109,6 +109,13 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
           click: () => {
             mainWindow?.webContents.send('menu:saveSnippet')
           }
+        },
+        {
+          label: 'Search Snippets...',
+          accelerator: 'CmdOrCtrl+Shift+S',
+          click: () => {
+            mainWindow?.webContents.send('menu:searchSnippets')
+          }
         }
       ]
     },

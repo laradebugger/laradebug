@@ -303,8 +303,25 @@ ipcMain.handle('snippets:search', (_event, query: string) => {
   return snippetsService.search(query)
 })
 
-ipcMain.handle('snippets:getTags', () => {
-  return snippetsService.getAllTags()
+ipcMain.handle('snippets:moveSnippet', (_event, snippetId: number, folderId: string | null) => {
+  return snippetsService.moveSnippet(snippetId, folderId)
+})
+
+// Snippet Folders
+ipcMain.handle('snippets:getFolders', () => {
+  return snippetsService.getFolders()
+})
+
+ipcMain.handle('snippets:createFolder', (_event, name: string) => {
+  return snippetsService.createFolder(name)
+})
+
+ipcMain.handle('snippets:renameFolder', (_event, id: string, name: string) => {
+  return snippetsService.renameFolder(id, name)
+})
+
+ipcMain.handle('snippets:deleteFolder', (_event, id: string) => {
+  snippetsService.deleteFolder(id)
 })
 
 // Debugger Server

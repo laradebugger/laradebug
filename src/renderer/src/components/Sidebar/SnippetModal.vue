@@ -2,29 +2,24 @@
 import { ref, watch } from 'vue'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import Modal from '../UI/Modal.vue'
-import TagInput from '../UI/TagInput.vue'
-import { useSnippets } from '../../composables/useSnippets'
+import type { Snippet, SnippetFolder } from '../../types'
+import { FolderClosed } from 'lucide-vue-next'
 
 const props = defineProps<{
   show: boolean
-  snippet?: {
-    id?: number
-    title: string
-    code: string
-    tags: string[]
-  }
+  snippet?: Snippet
+  folders: SnippetFolder[]
+  initialFolderId?: string | null
 }>()
 
 const emit = defineEmits<{
   close: []
-  save: [data: { title: string; code: string; tags: string[] }]
+  save: [data: { title: string; code: string; folderId: string | null }]
 }>()
-
-const { tags: existingTags } = useSnippets()
 
 const title = ref('')
 const code = ref('')
-const tags = ref<string[]>([])
+const folderId = ref<string | null>(null)
 
 // Reset form when modal opens
 watch(
@@ -34,11 +29,11 @@ watch(
       if (props.snippet) {
         title.value = props.snippet.title
         code.value = props.snippet.code
-        tags.value = [...props.snippet.tags]
+        folderId.value = props.snippet.folderId
       } else {
         title.value = ''
         code.value = ''
-        tags.value = []
+        folderId.value = props.initialFolderId ?? null
       }
     }
   }
@@ -73,11 +68,10 @@ function handleSave() {
     return
   }
 
-  // Create plain object to avoid Vue proxy serialization issues
   emit('save', {
     title: title.value.trim(),
     code: code.value,
-    tags: [...tags.value] // Spread to create plain array
+    folderId: folderId.value
   })
 }
 </script>
@@ -87,19 +81,19 @@ function handleSave() {
     <div class="space-y-4">
       <!-- Title -->
       <div>
-        <label class="block text-xs font-medium text-zinc-400 mb-1.5">Title</label>
+        <label class="block text-xs font-medium theme-text-secondary mb-1.5">Title</label>
         <input
           v-model="title"
           type="text"
           placeholder="My snippet"
-          class="w-full px-3 py-2 text-sm bg-zinc-950 border border-zinc-700 rounded-md text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-amber-400 transition-colors"
+          class="w-full px-3 py-2 text-sm theme-bg-primary border theme-border rounded-md theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-[var(--accent-color)] transition-colors"
         />
       </div>
 
       <!-- Code Editor -->
       <div>
-        <label class="block text-xs font-medium text-zinc-400 mb-1.5">Code</label>
-        <div class="h-72 border border-zinc-700 rounded-md overflow-hidden">
+        <label class="block text-xs font-medium theme-text-secondary mb-1.5">Code</label>
+        <div class="h-72 border theme-border rounded-md overflow-hidden">
           <VueMonacoEditor
             v-model:value="code"
             language="php"
@@ -109,24 +103,41 @@ function handleSave() {
         </div>
       </div>
 
-      <!-- Tags -->
+      <!-- Folder Selector -->
       <div>
-        <label class="block text-xs font-medium text-zinc-400 mb-1.5">Tags</label>
-        <TagInput v-model="tags" placeholder="Add tags..." :suggestions="existingTags" />
-        <p class="mt-1.5 text-[10px] text-zinc-500">Press Enter or comma to add a tag</p>
+        <label class="block text-xs font-medium theme-text-secondary mb-1.5">Folder</label>
+        <div class="relative">
+          <FolderClosed class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-500 pointer-events-none" />
+          <select
+            v-model="folderId"
+            class="w-full pl-9 pr-3 py-2 text-sm theme-bg-primary border theme-border rounded-md theme-text-primary focus:outline-none focus:border-[var(--accent-color)] transition-colors appearance-none cursor-pointer"
+          >
+            <option :value="null">No folder (root level)</option>
+            <option v-for="folder in folders" :key="folder.id" :value="folder.id">
+              {{ folder.name }}
+            </option>
+          </select>
+          <div class="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+            <svg class="w-4 h-4 theme-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+        </div>
       </div>
     </div>
 
     <template #footer>
       <div class="flex justify-end gap-2">
         <button
-          class="px-4 py-1.5 text-sm rounded-md bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition-colors"
+          class="px-4 py-1.5 text-sm rounded-md theme-bg-tertiary theme-text-secondary hover:theme-bg-hover transition-colors"
           @click="emit('close')"
         >
           Cancel
         </button>
         <button
-          class="px-4 py-1.5 text-sm rounded-md bg-amber-400 text-zinc-900 hover:bg-amber-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          class="px-4 py-1.5 text-sm rounded-md theme-accent-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          style="color: var(--accent-text)"
+          :disabled="!title?.trim() || !code?.trim()"
           @click="handleSave"
         >
           {{ snippet?.id ? 'Update' : 'Save' }}

@@ -10,6 +10,7 @@ import FileBrowser from '../Sidebar/FileBrowser.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
 import SettingsModal from '../Settings/SettingsModal.vue'
 import FileSearchModal from '../UI/FileSearchModal.vue'
+import SnippetSearchModal from '../Sidebar/SnippetSearchModal.vue'
 import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
 import OnboardingModal from '../Onboarding/OnboardingModal.vue'
 import { useFileStore } from '../../stores/fileStore'
@@ -67,6 +68,9 @@ function handleFileBrowserBack(): void {
 // File search modal
 const showFileSearch = ref(false)
 
+// Snippet search modal
+const showSnippetSearch = ref(false)
+
 // Onboarding modal
 const showOnboarding = ref(false)
 
@@ -85,8 +89,9 @@ function handleKeydown(e: KeyboardEvent) {
   }
 }
 
-// Menu event listener for settings
+// Menu event listeners
 let cleanupSettingsListener: (() => void) | null = null
+let cleanupSnippetSearchListener: (() => void) | null = null
 
 onMounted(async () => {
   // Load settings on mount
@@ -105,6 +110,11 @@ onMounted(async () => {
     settingsStore.openModal()
   })
 
+  // Listen for menu:searchSnippets event (Cmd+Shift+S)
+  cleanupSnippetSearchListener = window.electronAPI.onMenuSearchSnippets(() => {
+    showSnippetSearch.value = true
+  })
+
   // Register keyboard shortcut
   window.addEventListener('keydown', handleKeydown)
 
@@ -120,9 +130,15 @@ onMounted(async () => {
 
 onUnmounted(() => {
   cleanupSettingsListener?.()
+  cleanupSnippetSearchListener?.()
   cleanupFullscreenListener?.()
   window.removeEventListener('keydown', handleKeydown)
 })
+
+// Handle snippet insert from search modal
+function handleSnippetSearchInsert(code: string): void {
+  editorContainerRef.value?.insertCode(code)
+}
 </script>
 
 <template>
@@ -237,6 +253,13 @@ onUnmounted(() => {
 
     <!-- File Search Modal -->
     <FileSearchModal :show="showFileSearch" @close="showFileSearch = false" />
+
+    <!-- Snippet Search Modal -->
+    <SnippetSearchModal
+      :show="showSnippetSearch"
+      @close="showSnippetSearch = false"
+      @insert="handleSnippetSearchInsert"
+    />
 
     <!-- Onboarding Modal -->
     <OnboardingModal :show="showOnboarding" @complete="showOnboarding = false" />

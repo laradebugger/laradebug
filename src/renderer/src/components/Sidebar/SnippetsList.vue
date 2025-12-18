@@ -1,89 +1,199 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useSnippets } from '../../composables/useSnippets'
-import type { Snippet } from '../../types'
-import { Plus, Code, Trash2 } from 'lucide-vue-next'
+import type { Snippet, SnippetFolder } from '../../types'
+import {
+  Plus,
+  Trash2,
+  ChevronRight,
+  FolderOpen,
+  FolderClosed,
+  Pencil,
+  FolderPlus,
+  FilePlus
+} from 'lucide-vue-next'
 import SnippetModal from './SnippetModal.vue'
+import FolderModal from './FolderModal.vue'
+import ContextMenu from '../UI/ContextMenu.vue'
 
 const emit = defineEmits<{
   (e: 'insert', code: string): void
 }>()
 
 const {
-  filteredSnippets,
-  tags,
+  folders,
+  rootSnippets,
   isLoading,
-  searchQuery,
-  selectedTag,
   saveSnippet,
+  updateSnippet,
   deleteSnippet,
-  setSearchQuery,
-  setSelectedTag,
-  clearFilters
+  moveSnippet,
+  createFolder,
+  renameFolder,
+  deleteFolder,
+  toggleFolder,
+  isExpanded,
+  getSnippetsInFolder
 } = useSnippets()
 
-const showModal = ref(false)
+// Modal state
+const showSnippetModal = ref(false)
+const showFolderModal = ref(false)
 const editingSnippet = ref<Snippet | null>(null)
+const editingFolder = ref<SnippetFolder | null>(null)
+const newSnippetFolderId = ref<string | null>(null)
 
-const hasFilters = computed(() => searchQuery.value.trim() || selectedTag.value)
+// Context menu state
+const contextMenu = ref<{
+  show: boolean
+  x: number
+  y: number
+  type: 'folder' | 'snippet'
+  item: SnippetFolder | Snippet | null
+}>({
+  show: false,
+  x: 0,
+  y: 0,
+  type: 'folder',
+  item: null
+})
 
-function handleSearch(event: Event): void {
-  const target = event.target as HTMLInputElement
-  setSearchQuery(target.value)
-}
+// Dropdown menu for + New button
+const showNewMenu = ref(false)
 
-function handleTagClick(tag: string): void {
-  if (selectedTag.value === tag) {
-    setSelectedTag(null)
-  } else {
-    setSelectedTag(tag)
-  }
-}
+// ============ Snippet Methods ============
 
 function handleInsert(snippet: Snippet): void {
   emit('insert', snippet.code)
 }
 
-function openNewModal(): void {
+function openNewSnippetModal(folderId: string | null = null): void {
   editingSnippet.value = null
-  showModal.value = true
+  newSnippetFolderId.value = folderId
+  showSnippetModal.value = true
+  showNewMenu.value = false
 }
 
-function closeModal(): void {
-  showModal.value = false
-  editingSnippet.value = null
+function openEditSnippetModal(snippet: Snippet): void {
+  editingSnippet.value = snippet
+  newSnippetFolderId.value = snippet.folderId
+  showSnippetModal.value = true
 }
 
-async function handleSave(data: { title: string; code: string; tags: string[] }): Promise<void> {
-  // Ensure plain data for IPC serialization
+function closeSnippetModal(): void {
+  showSnippetModal.value = false
+  editingSnippet.value = null
+  newSnippetFolderId.value = null
+}
+
+async function handleSaveSnippet(data: { title: string; code: string; folderId: string | null }): Promise<void> {
   const plainData = {
     title: data.title,
     code: data.code,
-    tags: Array.isArray(data.tags) ? [...data.tags] : []
+    folderId: data.folderId
   }
-  await saveSnippet(plainData)
-  closeModal()
+
+  if (editingSnippet.value) {
+    await updateSnippet(editingSnippet.value.id, plainData)
+  } else {
+    await saveSnippet(plainData)
+  }
+  closeSnippetModal()
 }
 
-async function handleDelete(id: number): Promise<void> {
+async function handleDeleteSnippet(id: number): Promise<void> {
   if (confirm('Delete this snippet?')) {
     await deleteSnippet(id)
   }
 }
 
-// Get first line of code for preview
-function getFirstLine(code: string): string {
-  const firstLine = code.split('\n')[0].trim()
-  return firstLine.length > 50 ? firstLine.slice(0, 50) + '...' : firstLine
+// ============ Folder Methods ============
+
+function openNewFolderModal(): void {
+  editingFolder.value = null
+  showFolderModal.value = true
+  showNewMenu.value = false
 }
 
-// Simple syntax highlighting for PHP code preview
+function openEditFolderModal(folder: SnippetFolder): void {
+  editingFolder.value = folder
+  showFolderModal.value = true
+}
+
+function closeFolderModal(): void {
+  showFolderModal.value = false
+  editingFolder.value = null
+}
+
+async function handleSaveFolder(name: string): Promise<void> {
+  if (editingFolder.value) {
+    await renameFolder(editingFolder.value.id, name)
+  } else {
+    await createFolder(name)
+  }
+  closeFolderModal()
+}
+
+async function handleDeleteFolder(id: string): Promise<void> {
+  const snippetsInFolder = getSnippetsInFolder(id)
+  const message =
+    snippetsInFolder.length > 0
+      ? `Delete this folder and ${snippetsInFolder.length} snippet(s) inside?`
+      : 'Delete this folder?'
+
+  if (confirm(message)) {
+    await deleteFolder(id)
+  }
+}
+
+// ============ Context Menu ============
+
+function handleContextMenu(event: MouseEvent, type: 'folder' | 'snippet', item: SnippetFolder | Snippet): void {
+  event.preventDefault()
+  contextMenu.value = {
+    show: true,
+    x: event.clientX,
+    y: event.clientY,
+    type,
+    item
+  }
+}
+
+function closeContextMenu(): void {
+  contextMenu.value = { show: false, x: 0, y: 0, type: 'folder', item: null }
+}
+
+const contextMenuItems = computed(() => {
+  if (!contextMenu.value.item) return []
+
+  if (contextMenu.value.type === 'folder') {
+    const folder = contextMenu.value.item as SnippetFolder
+    return [
+      { label: 'New Snippet in Folder', icon: FilePlus, action: () => openNewSnippetModal(folder.id) },
+      { label: 'Rename Folder', icon: Pencil, action: () => openEditFolderModal(folder) },
+      { label: 'Delete Folder', icon: Trash2, action: () => handleDeleteFolder(folder.id), danger: true }
+    ]
+  } else {
+    const snippet = contextMenu.value.item as Snippet
+    return [
+      { label: 'Edit Snippet', icon: Pencil, action: () => openEditSnippetModal(snippet) },
+      { label: 'Move to Root', icon: FolderOpen, action: () => moveSnippet(snippet.id, null), hidden: !snippet.folderId },
+      { label: 'Delete Snippet', icon: Trash2, action: () => handleDeleteSnippet(snippet.id), danger: true }
+    ].filter(item => !item.hidden)
+  }
+})
+
+// ============ Helpers ============
+
+function getFirstLine(code: string): string {
+  const firstLine = code.split('\n')[0].trim()
+  return firstLine.length > 40 ? firstLine.slice(0, 40) + '...' : firstLine
+}
+
 function highlightCode(code: string): string {
-  // Use placeholders to avoid replacing parts of our own HTML
   const tokens: { type: string; value: string }[] = []
   let remaining = code
 
-  // Tokenize the code first
   const patterns: [RegExp, string][] = [
     [/^(\$[a-zA-Z_]\w*)/, 'variable'],
     [/^('[^']*')/, 'string'],
@@ -117,7 +227,6 @@ function highlightCode(code: string): string {
     }
   }
 
-  // Now render with colors
   const colorMap: Record<string, string> = {
     variable: 'text-red-400',
     string: 'text-green-400',
@@ -130,7 +239,6 @@ function highlightCode(code: string): string {
   return tokens
     .map((token) => {
       const escaped = token.value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
       const colorClass = colorMap[token.type]
       if (colorClass) {
         return `<span class="${colorClass}">${escaped}</span>`
@@ -139,114 +247,171 @@ function highlightCode(code: string): string {
     })
     .join('')
 }
+
+function isLastInFolder(index: number, folderId: string): boolean {
+  const snippetsInFolder = getSnippetsInFolder(folderId)
+  return index === snippetsInFolder.length - 1
+}
 </script>
 
 <template>
   <div class="flex flex-col h-full overflow-hidden">
-    <!-- Search -->
-    <div class="px-3 py-2">
-      <input
-        type="text"
-        placeholder="Search snippets..."
-        :value="searchQuery"
-        @input="handleSearch"
-        class="w-full px-2.5 py-1.5 text-xs theme-bg-primary border theme-border rounded theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-[var(--accent-color)]"
-      />
+    <!-- Header -->
+    <div class="flex items-center justify-between px-3 py-2 border-b theme-border">
+      <span class="text-xs font-medium theme-text-secondary">Snippets</span>
+      <div class="relative">
+        <button
+          class="flex items-center gap-1 px-2 py-1 text-[10px] rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+          @click="showNewMenu = !showNewMenu"
+        >
+          <Plus class="w-3 h-3" />
+          New
+        </button>
+
+        <!-- Dropdown menu -->
+        <div
+          v-if="showNewMenu"
+          class="absolute right-0 top-full mt-1 w-36 py-1 rounded-md shadow-lg theme-bg-secondary border theme-border z-50"
+        >
+          <button
+            class="w-full flex items-center gap-2 px-3 py-1.5 text-xs theme-text-primary hover:theme-bg-hover transition-colors"
+            @click="openNewSnippetModal(null)"
+          >
+            <FilePlus class="w-3.5 h-3.5" />
+            New Snippet
+          </button>
+          <button
+            class="w-full flex items-center gap-2 px-3 py-1.5 text-xs theme-text-primary hover:theme-bg-hover transition-colors"
+            @click="openNewFolderModal"
+          >
+            <FolderPlus class="w-3.5 h-3.5" />
+            New Folder
+          </button>
+        </div>
+      </div>
     </div>
 
-    <!-- Tag filter -->
-    <div v-if="tags.length > 0" class="flex flex-wrap gap-1 px-3 pb-2">
-      <button
-        v-for="tag in tags"
-        :key="tag"
-        class="px-2 py-0.5 text-[10px] rounded-full transition-colors"
-        :class="
-          selectedTag === tag
-            ? 'theme-accent-bg'
-            : 'theme-bg-tertiary theme-text-secondary hover:theme-bg-hover'
-        "
-        :style="selectedTag === tag ? { color: 'var(--accent-text)' } : {}"
-        @click="handleTagClick(tag)"
-      >
-        {{ tag }}
-      </button>
-      <button
-        v-if="hasFilters"
-        class="px-2 py-0.5 text-[10px] rounded-full border theme-border theme-text-muted hover:theme-border-hover transition-colors"
-        @click="clearFilters"
-      >
-        Clear
-      </button>
-    </div>
+    <!-- Click outside to close dropdown -->
+    <div v-if="showNewMenu" class="fixed inset-0 z-40" @click="showNewMenu = false" />
 
-    <!-- Snippets list -->
+    <!-- Tree content -->
     <div v-if="isLoading" class="p-6 text-center theme-text-muted text-sm">Loading...</div>
     <div
-      v-else-if="filteredSnippets.length === 0"
+      v-else-if="folders.length === 0 && rootSnippets.length === 0"
       class="flex-1 flex flex-col items-center justify-center p-6 text-center theme-text-muted"
     >
-      <p class="text-sm mb-3">{{ hasFilters ? 'No matching snippets' : 'No snippets yet' }}</p>
+      <p class="text-sm mb-3">No snippets yet</p>
       <button
-        v-if="!hasFilters"
         class="px-3 py-1.5 text-xs rounded theme-accent-bg transition-colors"
         style="color: var(--accent-text)"
-        @click="openNewModal"
+        @click="openNewSnippetModal(null)"
       >
         Create Snippet
       </button>
     </div>
-    <ul v-else class="flex-1 overflow-y-auto p-2 space-y-0.5">
-      <li
-        v-for="snippet in filteredSnippets"
-        :key="snippet.id"
-        class="group py-2 px-2 rounded-md hover:theme-bg-active transition-all duration-150 cursor-pointer"
+    <div v-else class="flex-1 overflow-y-auto py-1">
+      <!-- Root-level snippets -->
+      <div
+        v-for="snippet in rootSnippets"
+        :key="`snippet-${snippet.id}`"
+        class="group flex items-center gap-1.5 px-3 py-1 cursor-pointer hover:theme-bg-active transition-colors rounded-sm mx-1"
         @click="handleInsert(snippet)"
+        @contextmenu="handleContextMenu($event, 'snippet', snippet)"
       >
-        <div class="flex justify-between items-center gap-2">
-          <span class="text-[12px] font-medium theme-text-primary truncate">{{
-            snippet.title
-          }}</span>
-          <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <span class="text-[11px] theme-text-secondary truncate flex-1">{{ snippet.title }}</span>
+        <button
+          class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all"
+          @click.stop="handleDeleteSnippet(snippet.id)"
+          title="Delete"
+        >
+          <Trash2 class="w-2.5 h-2.5" />
+        </button>
+      </div>
+
+      <!-- Folders with snippets -->
+      <div v-for="folder in folders" :key="`folder-${folder.id}`" class="folder-group">
+        <!-- Folder header -->
+        <div
+          class="group flex items-center gap-1.5 px-2 py-1 cursor-pointer hover:theme-bg-active transition-colors rounded-sm mx-1"
+          @click="toggleFolder(folder.id)"
+          @contextmenu="handleContextMenu($event, 'folder', folder)"
+        >
+          <ChevronRight
+            class="w-3 h-3 theme-text-muted/60 transition-transform duration-150"
+            :class="{ 'rotate-90': isExpanded(folder.id) }"
+          />
+          <component
+            :is="isExpanded(folder.id) ? FolderOpen : FolderClosed"
+            class="w-3.5 h-3.5 text-amber-500/80"
+          />
+          <span class="text-[11px] font-medium theme-text-primary truncate flex-1">{{ folder.name }}</span>
+          <button
+            class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all"
+            @click.stop="handleDeleteFolder(folder.id)"
+            title="Delete folder"
+          >
+            <Trash2 class="w-2.5 h-2.5" />
+          </button>
+        </div>
+
+        <!-- Folder contents -->
+        <div v-if="isExpanded(folder.id)" class="folder-contents mt-0.5 mb-1">
+          <div
+            v-for="snippet in getSnippetsInFolder(folder.id)"
+            :key="`snippet-${snippet.id}`"
+            class="group flex items-center gap-2 pl-7 pr-2 py-1.5 cursor-pointer hover:theme-bg-active transition-colors rounded-sm mx-1"
+            @click="handleInsert(snippet)"
+            @contextmenu="handleContextMenu($event, 'snippet', snippet)"
+          >
+            <!-- Snippet title only -->
+            <span class="text-[11px] theme-text-secondary truncate flex-1">{{ snippet.title }}</span>
+
+            <!-- Actions -->
             <button
-              class="w-5 h-5 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-tertiary hover:theme-text-primary transition-colors"
-              @click.stop="handleInsert(snippet)"
-              title="Insert into editor"
-            >
-              <Code class="w-3 h-3" />
-            </button>
-            <button
-              class="w-5 h-5 flex items-center justify-center rounded theme-text-secondary hover:bg-red-500/20 hover:text-red-400 transition-colors"
-              @click.stop="handleDelete(snippet.id)"
+              class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all flex-shrink-0"
+              @click.stop="handleDeleteSnippet(snippet.id)"
               title="Delete"
             >
-              <Trash2 class="w-3 h-3" />
+              <Trash2 class="w-2.5 h-2.5" />
             </button>
           </div>
-        </div>
-        <code
-          class="block text-[11px] font-mono theme-text-muted truncate mt-0.5"
-          v-html="highlightCode(getFirstLine(snippet.code))"
-        />
-      </li>
-    </ul>
 
-    <!-- Add button -->
-    <div class="p-2 border-t theme-border">
-      <button
-        class="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-        @click="openNewModal"
-      >
-        <Plus class="w-3.5 h-3.5" />
-        New Snippet
-      </button>
+          <!-- Empty folder message -->
+          <div
+            v-if="getSnippetsInFolder(folder.id).length === 0"
+            class="pl-7 pr-3 py-1.5 text-[10px] theme-text-muted/50 italic"
+          >
+            Empty folder
+          </div>
+        </div>
+      </div>
     </div>
 
-    <!-- Modal -->
+    <!-- Context Menu -->
+    <ContextMenu
+      :show="contextMenu.show"
+      :x="contextMenu.x"
+      :y="contextMenu.y"
+      :items="contextMenuItems"
+      @close="closeContextMenu"
+    />
+
+    <!-- Snippet Modal -->
     <SnippetModal
-      :show="showModal"
+      :show="showSnippetModal"
       :snippet="editingSnippet ?? undefined"
-      @close="closeModal"
-      @save="handleSave"
+      :folders="folders"
+      :initial-folder-id="newSnippetFolderId"
+      @close="closeSnippetModal"
+      @save="handleSaveSnippet"
+    />
+
+    <!-- Folder Modal -->
+    <FolderModal
+      :show="showFolderModal"
+      :folder="editingFolder ?? undefined"
+      @close="closeFolderModal"
+      @save="handleSaveFolder"
     />
   </div>
 </template>

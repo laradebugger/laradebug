@@ -12,6 +12,7 @@ import type {
   FunctionInfo,
   FacadeInfo,
   Snippet,
+  SnippetFolder,
   DebuggerEvent,
   PailLogEntry,
   EditorState,
@@ -48,6 +49,7 @@ export type {
   FunctionInfo,
   FacadeInfo,
   Snippet,
+  SnippetFolder,
   DebuggerEvent,
   PailLogEntry,
   EditorState,
@@ -116,7 +118,13 @@ export interface ElectronAPI {
   ) => Promise<Snippet | null>
   deleteSnippet: (id: number) => Promise<void>
   searchSnippets: (query: string) => Promise<Snippet[]>
-  getSnippetTags: () => Promise<string[]>
+  moveSnippet: (snippetId: number, folderId: string | null) => Promise<Snippet | null>
+
+  // Snippet Folders
+  getSnippetFolders: () => Promise<SnippetFolder[]>
+  createSnippetFolder: (name: string) => Promise<SnippetFolder>
+  renameSnippetFolder: (id: string, name: string) => Promise<SnippetFolder | null>
+  deleteSnippetFolder: (id: string) => Promise<void>
 
   // Events
   onTinkerOutput: (callback: (sessionId: string, output: string) => void) => () => void
@@ -127,6 +135,7 @@ export interface ElectronAPI {
   onMenuExecute: (callback: () => void) => () => void
   onMenuClearOutput: (callback: () => void) => () => void
   onMenuSaveSnippet: (callback: () => void) => () => void
+  onMenuSearchSnippets: (callback: () => void) => () => void
   onMenuShowShortcuts: (callback: () => void) => () => void
 
   // Debugger Server
@@ -267,7 +276,13 @@ const electronAPI: ElectronAPI = {
   updateSnippet: (id, snippet) => ipcRenderer.invoke('snippets:update', id, snippet),
   deleteSnippet: (id) => ipcRenderer.invoke('snippets:delete', id),
   searchSnippets: (query) => ipcRenderer.invoke('snippets:search', query),
-  getSnippetTags: () => ipcRenderer.invoke('snippets:getTags'),
+  moveSnippet: (snippetId, folderId) => ipcRenderer.invoke('snippets:moveSnippet', snippetId, folderId),
+
+  // Snippet Folders
+  getSnippetFolders: () => ipcRenderer.invoke('snippets:getFolders'),
+  createSnippetFolder: (name) => ipcRenderer.invoke('snippets:createFolder', name),
+  renameSnippetFolder: (id, name) => ipcRenderer.invoke('snippets:renameFolder', id, name),
+  deleteSnippetFolder: (id) => ipcRenderer.invoke('snippets:deleteFolder', id),
 
   // Events
   onTinkerOutput: (callback) => {
@@ -305,6 +320,11 @@ const electronAPI: ElectronAPI = {
     const handler = () => callback()
     ipcRenderer.on('menu:saveSnippet', handler)
     return () => ipcRenderer.removeListener('menu:saveSnippet', handler)
+  },
+  onMenuSearchSnippets: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:searchSnippets', handler)
+    return () => ipcRenderer.removeListener('menu:searchSnippets', handler)
   },
   onMenuShowShortcuts: (callback) => {
     const handler = () => callback()
