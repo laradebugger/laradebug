@@ -97,7 +97,7 @@ function createWindow(): void {
     autoHideMenuBar: true,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 15, y: 10 },
-    backgroundColor: '#1a1a2e',
+    backgroundColor: '#000000',
     icon: iconPath,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
