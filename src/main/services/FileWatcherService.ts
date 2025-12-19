@@ -83,9 +83,14 @@ export class FileWatcherService extends EventEmitter {
   async stopWatching(projectPath: string): Promise<void> {
     const watcher = this.watchers.get(projectPath)
     if (watcher) {
-      await watcher.close()
-      this.watchers.delete(projectPath)
-      logger.info(`FileWatcher stopped for: ${projectPath}`)
+      try {
+        await watcher.close()
+        logger.info(`FileWatcher stopped for: ${projectPath}`)
+      } catch (error) {
+        logger.error(`Failed to close watcher for ${projectPath}:`, error)
+      } finally {
+        this.watchers.delete(projectPath)
+      }
     }
 
     // Clear any pending debounce timers for this project

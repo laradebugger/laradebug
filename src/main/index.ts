@@ -1,5 +1,5 @@
 import { app, shell, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage } from 'electron'
-import { join } from 'path'
+import { join, normalize, relative, isAbsolute } from 'path'
 import { readFile } from 'fs/promises'
 import { electronApp, is } from '@electron-toolkit/utils'
 import { projectService } from './services/ProjectService'
@@ -32,6 +32,80 @@ const fileService = new FileService()
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
+
+// Track session listeners for cleanup
+interface SessionListeners {
+  outputHandler: (sid: string, output: string) => void
+  errorHandler: (sid: string, error: string) => void
+}
+const sessionListeners = new Map<string, SessionListeners>()
+
+// Rate limiting for IPC handlers
+interface RateLimitEntry {
+  count: number
+  resetAt: number
+}
+const rateLimiter = new Map<string, RateLimitEntry>()
+
+// Rate limit configurations for specific channels
+const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
+  'tinker:execute': { limit: 30, windowMs: 60000 }, // 30 per minute
+  'autocomplete:classes': { limit: 60, windowMs: 60000 }, // 60 per minute
+  'autocomplete:methods': { limit: 60, windowMs: 60000 },
+  'autocomplete:functions': { limit: 60, windowMs: 60000 },
+  'autocomplete:facades': { limit: 60, windowMs: 60000 },
+  'autocomplete:eloquentMethods': { limit: 60, windowMs: 60000 },
+  'autocomplete:modelProperties': { limit: 60, windowMs: 60000 },
+  'ai:chat': { limit: 20, windowMs: 60000 }, // 20 per minute
+  'ai:complete': { limit: 30, windowMs: 60000 }, // 30 per minute
+  'database:getData': { limit: 60, windowMs: 60000 }
+}
+
+/**
+ * Check rate limit for a channel. Throws if limit exceeded.
+ * Call at the start of high-frequency IPC handlers.
+ */
+function checkRateLimit(channel: string): void {
+  const config = RATE_LIMITS[channel]
+  if (!config) return // No limit configured for this channel
+
+  const now = Date.now()
+  const entry = rateLimiter.get(channel) || { count: 0, resetAt: now + config.windowMs }
+
+  // Reset window if expired
+  if (now > entry.resetAt) {
+    entry.count = 0
+    entry.resetAt = now + config.windowMs
+  }
+
+  // Check limit
+  if (entry.count >= config.limit) {
+    throw new Error(`Rate limit exceeded for ${channel}. Please wait before retrying.`)
+  }
+
+  entry.count++
+  rateLimiter.set(channel, entry)
+}
+
+/**
+ * Validates that a file path is within an allowed project directory.
+ * Prevents path traversal attacks that could write to system files.
+ */
+function validatePathWithinProject(filePath: string): void {
+  const normalizedPath = normalize(filePath)
+  const projects = projectService.getRecentProjects()
+
+  // Check if path is within any known project
+  const isWithinProject = projects.some((project) => {
+    const projectPath = normalize(project.path)
+    const rel = relative(projectPath, normalizedPath)
+    return !rel.startsWith('..') && !isAbsolute(rel)
+  })
+
+  if (!isWithinProject) {
+    throw new Error('File path must be within a project directory')
+  }
+}
 
 function createTray(): void {
   // Use the template image - macOS will handle dark/light mode automatically
@@ -244,17 +318,30 @@ ipcMain.handle('tinker:start', async (_event, projectPath: string) => {
   const sessionId = await tinkerService.startSession(projectPath)
 
   // Forward output events to renderer
-  const outputHandler = (sid: string, output: string) => {
+  const outputHandler = (sid: string, output: string): void => {
     if (sid === sessionId && mainWindow) {
       mainWindow.webContents.send('tinker:output', sid, output)
     }
   }
 
-  const errorHandler = (sid: string, error: string) => {
+  const errorHandler = (sid: string, error: string): void => {
     if (sid === sessionId && mainWindow) {
       mainWindow.webContents.send('tinker:error', sid, error)
     }
   }
+
+  // Helper to cleanup this session's listeners
+  const cleanupSession = (): void => {
+    const listeners = sessionListeners.get(sessionId)
+    if (listeners) {
+      tinkerService.off('output', listeners.outputHandler)
+      tinkerService.off('error', listeners.errorHandler)
+      sessionListeners.delete(sessionId)
+    }
+  }
+
+  // Store listeners for later cleanup
+  sessionListeners.set(sessionId, { outputHandler, errorHandler })
 
   tinkerService.on('output', outputHandler)
   tinkerService.on('error', errorHandler)
@@ -262,8 +349,7 @@ ipcMain.handle('tinker:start', async (_event, projectPath: string) => {
   // Clean up listeners when session closes
   tinkerService.once('sessionClosed', (sid: string) => {
     if (sid === sessionId) {
-      tinkerService.off('output', outputHandler)
-      tinkerService.off('error', errorHandler)
+      cleanupSession()
     }
   })
 
@@ -278,6 +364,7 @@ ipcMain.handle(
     code: string,
     options?: { interceptHttp?: boolean; interceptSql?: boolean }
   ) => {
+    checkRateLimit('tinker:execute')
     return await tinkerService.execute(sessionId, code, options)
   }
 )
@@ -288,28 +375,34 @@ ipcMain.handle('tinker:stop', async (_event, sessionId: string) => {
 
 // Autocomplete
 ipcMain.handle('autocomplete:classes', async (_event, projectPath: string) => {
+  checkRateLimit('autocomplete:classes')
   return await autocompleteService.getProjectClasses(projectPath)
 })
 
 ipcMain.handle('autocomplete:methods', async (_event, className: string, projectPath: string) => {
+  checkRateLimit('autocomplete:methods')
   return await autocompleteService.getClassMethods(className, projectPath)
 })
 
 ipcMain.handle('autocomplete:functions', async (_event, projectPath: string) => {
+  checkRateLimit('autocomplete:functions')
   return await autocompleteService.getProjectFunctions(projectPath)
 })
 
 ipcMain.handle('autocomplete:facades', async (_event, projectPath: string) => {
+  checkRateLimit('autocomplete:facades')
   return await autocompleteService.getProjectFacades(projectPath)
 })
 
 ipcMain.handle('autocomplete:eloquent', async (_event, projectPath: string) => {
+  checkRateLimit('autocomplete:eloquentMethods')
   return await autocompleteService.getEloquentMethods(projectPath)
 })
 
 ipcMain.handle(
   'autocomplete:modelProperties',
   async (_event, modelClass: string, projectPath: string) => {
+    checkRateLimit('autocomplete:modelProperties')
     return await autocompleteService.getModelProperties(modelClass, projectPath)
   }
 )
@@ -492,10 +585,12 @@ ipcMain.handle('fs:readFile', async (_event, filePath: string) => {
 })
 
 ipcMain.handle('fs:writeFile', async (_event, filePath: string, content: string) => {
+  validatePathWithinProject(filePath)
   return await fileService.writeFile(filePath, content)
 })
 
 ipcMain.handle('fs:deleteFile', async (_event, filePath: string) => {
+  validatePathWithinProject(filePath)
   const { unlink, rm } = await import('fs/promises')
   const { statSync } = await import('fs')
   try {
@@ -512,6 +607,8 @@ ipcMain.handle('fs:deleteFile', async (_event, filePath: string) => {
 })
 
 ipcMain.handle('fs:renameFile', async (_event, oldPath: string, newPath: string) => {
+  validatePathWithinProject(oldPath)
+  validatePathWithinProject(newPath)
   const { rename } = await import('fs/promises')
   try {
     await rename(oldPath, newPath)
@@ -522,6 +619,7 @@ ipcMain.handle('fs:renameFile', async (_event, oldPath: string, newPath: string)
 })
 
 ipcMain.handle('fs:createFile', async (_event, filePath: string, content: string = '') => {
+  validatePathWithinProject(filePath)
   const { writeFile, mkdir } = await import('fs/promises')
   const { dirname } = await import('path')
   try {
@@ -534,6 +632,7 @@ ipcMain.handle('fs:createFile', async (_event, filePath: string, content: string
 })
 
 ipcMain.handle('fs:createFolder', async (_event, folderPath: string) => {
+  validatePathWithinProject(folderPath)
   const { mkdir } = await import('fs/promises')
   try {
     await mkdir(folderPath, { recursive: true })
@@ -628,6 +727,7 @@ ipcMain.handle('database:getColumns', async (_event, projectPath: string, table:
 ipcMain.handle(
   'database:getData',
   async (_event, projectPath: string, table: string, options: QueryOptions) => {
+    checkRateLimit('database:getData')
     try {
       return await databaseService.getTableData(projectPath, table, options)
     } catch (err) {
@@ -701,6 +801,7 @@ ipcMain.handle('ai:testConnection', async () => {
 })
 
 ipcMain.handle('ai:chat', async (_event, messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>) => {
+  checkRateLimit('ai:chat')
   return await aiService.chat(messages)
 })
 
@@ -719,6 +820,7 @@ ipcMain.handle('ai:getCompletion', async (_event, request: {
   contextLines: number
   maxTokens: number
 }) => {
+  checkRateLimit('ai:complete')
   try {
     return await aiService.getCompletion(request)
   } catch (error) {
@@ -802,7 +904,14 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  // stopAllSessions emits sessionClosed for each, triggering listener cleanup
   tinkerService.stopAllSessions()
+  // Clear any remaining session listeners as safety net
+  for (const listeners of sessionListeners.values()) {
+    tinkerService.off('output', listeners.outputHandler)
+    tinkerService.off('error', listeners.errorHandler)
+  }
+  sessionListeners.clear()
   debuggerService.stopServer()
   pailService.stopAll()
   fileWatcherService.stopAll()

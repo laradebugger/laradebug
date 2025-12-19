@@ -673,20 +673,30 @@ $__laradebug_http_start = [];
 
       let stdout = ''
       let stderr = ''
+      let resolved = false
 
-      childProc.stdout?.on('data', (data) => {
+      // Helper to resolve only once and clean up listeners
+      const resolveOnce = (result: ExecutionResult): void => {
+        if (resolved) return
+        resolved = true
+        cleanup()
+        resolve(result)
+      }
+
+      // Define handlers for proper cleanup
+      const stdoutHandler = (data: Buffer): void => {
         const str = data.toString()
         stdout += str
         this.emit('output', sessionId, str)
-      })
+      }
 
-      childProc.stderr?.on('data', (data) => {
+      const stderrHandler = (data: Buffer): void => {
         const str = data.toString()
         stderr += str
         this.emit('error', sessionId, str)
-      })
+      }
 
-      childProc.on('close', (exitCode) => {
+      const closeHandler = (exitCode: number | null): void => {
         const executionTime = Date.now() - startTime
         // Clean up dump() file path comments and aliasing messages
         const rawOutput = stdout
@@ -703,7 +713,7 @@ $__laradebug_http_start = [];
         const outputFormat = this.detectOutputFormat(cleanOutput)
 
         if (exitCode === 0) {
-          resolve({
+          resolveOnce({
             success: true,
             output: cleanOutput,
             executionTime,
@@ -712,7 +722,7 @@ $__laradebug_http_start = [];
             httpRequests: requests
           })
         } else {
-          resolve({
+          resolveOnce({
             success: false,
             output: cleanOutput,
             error: stderr.trim() || `Process exited with code ${exitCode}`,
@@ -722,10 +732,10 @@ $__laradebug_http_start = [];
             httpRequests: requests
           })
         }
-      })
+      }
 
-      childProc.on('error', (err) => {
-        resolve({
+      const errorHandler = (err: Error): void => {
+        resolveOnce({
           success: false,
           output: '',
           error: err.message,
@@ -734,16 +744,30 @@ $__laradebug_http_start = [];
           sqlQueries: [],
           httpRequests: []
         })
-      })
+      }
+
+      // Cleanup function to remove all listeners
+      const cleanup = (): void => {
+        childProc.stdout?.off('data', stdoutHandler)
+        childProc.stderr?.off('data', stderrHandler)
+        childProc.off('close', closeHandler)
+        childProc.off('error', errorHandler)
+      }
+
+      // Attach listeners
+      childProc.stdout?.on('data', stdoutHandler)
+      childProc.stderr?.on('data', stderrHandler)
+      childProc.on('close', closeHandler)
+      childProc.on('error', errorHandler)
 
       // Timeout handler - use option, settings, or default
       const timeout =
         options.timeout ?? settingsService.get('defaultTimeout') ?? this.DEFAULT_TIMEOUT_MS
       setTimeout(() => {
-        if (!childProc.killed) {
+        if (!childProc.killed && !resolved) {
           childProc.kill()
           const output = stdout.trim()
-          resolve({
+          resolveOnce({
             success: false,
             output,
             error: `Execution timeout (${timeout / 1000}s)`,
@@ -758,7 +782,10 @@ $__laradebug_http_start = [];
   }
 
   async stopSession(sessionId: string): Promise<void> {
-    this.sessions.delete(sessionId)
+    if (this.sessions.has(sessionId)) {
+      this.sessions.delete(sessionId)
+      this.emit('sessionClosed', sessionId)
+    }
   }
 
   isSessionActive(sessionId: string): boolean {
@@ -770,6 +797,10 @@ $__laradebug_http_start = [];
   }
 
   async stopAllSessions(): Promise<void> {
+    // Emit sessionClosed for each session before clearing
+    for (const sessionId of this.sessions.keys()) {
+      this.emit('sessionClosed', sessionId)
+    }
     this.sessions.clear()
   }
 
@@ -796,20 +827,37 @@ $__laradebug_http_start = [];
       dockerSettings
     )
 
+    type TestConnectionResult = {
+      success: boolean
+      phpVersion?: string
+      laravelVersion?: string
+      error?: string
+    }
+
     return new Promise((resolve) => {
       const childProc = spawn(command, args, options)
       let stdout = ''
       let stderr = ''
+      let resolved = false
 
-      childProc.stdout?.on('data', (data) => {
+      // Helper to resolve only once and clean up listeners
+      const resolveOnce = (result: TestConnectionResult): void => {
+        if (resolved) return
+        resolved = true
+        cleanup()
+        resolve(result)
+      }
+
+      // Define handlers for proper cleanup
+      const stdoutHandler = (data: Buffer): void => {
         stdout += data.toString()
-      })
+      }
 
-      childProc.stderr?.on('data', (data) => {
+      const stderrHandler = (data: Buffer): void => {
         stderr += data.toString()
-      })
+      }
 
-      childProc.on('close', (exitCode) => {
+      const closeHandler = (exitCode: number | null): void => {
         if (exitCode === 0) {
           try {
             // Parse the JSON output
@@ -817,45 +865,59 @@ $__laradebug_http_start = [];
             const jsonMatch = cleanOutput.match(/\{[^}]+\}/)
             if (jsonMatch) {
               const info = JSON.parse(jsonMatch[0])
-              resolve({
+              resolveOnce({
                 success: true,
                 phpVersion: info.php,
                 laravelVersion: info.laravel
               })
             } else {
-              resolve({
+              resolveOnce({
                 success: true,
                 phpVersion: 'unknown',
                 laravelVersion: 'unknown'
               })
             }
           } catch {
-            resolve({
+            resolveOnce({
               success: true,
               phpVersion: 'unknown',
               laravelVersion: 'unknown'
             })
           }
         } else {
-          resolve({
+          resolveOnce({
             success: false,
             error: stderr.trim() || `Command failed with exit code ${exitCode}`
           })
         }
-      })
+      }
 
-      childProc.on('error', (err) => {
-        resolve({
+      const errorHandler = (err: Error): void => {
+        resolveOnce({
           success: false,
           error: err.message
         })
-      })
+      }
+
+      // Cleanup function to remove all listeners
+      const cleanup = (): void => {
+        childProc.stdout?.off('data', stdoutHandler)
+        childProc.stderr?.off('data', stderrHandler)
+        childProc.off('close', closeHandler)
+        childProc.off('error', errorHandler)
+      }
+
+      // Attach listeners
+      childProc.stdout?.on('data', stdoutHandler)
+      childProc.stderr?.on('data', stderrHandler)
+      childProc.on('close', closeHandler)
+      childProc.on('error', errorHandler)
 
       // 10 second timeout for connection test
       setTimeout(() => {
-        if (!childProc.killed) {
+        if (!childProc.killed && !resolved) {
           childProc.kill()
-          resolve({
+          resolveOnce({
             success: false,
             error: 'Connection test timed out (10s)'
           })

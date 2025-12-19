@@ -23,21 +23,38 @@ export type {
   ModelPropertyInfo
 } from '../../shared/types'
 
+// Cache TTL: 5 minutes
+const CACHE_TTL_MS = 5 * 60 * 1000
+
+interface CacheEntry<T> {
+  data: T
+  timestamp: number
+}
+
 export class AutocompleteService {
-  private classCache: Map<string, ClassInfo[]> = new Map()
-  private methodCache: Map<string, MethodInfo[]> = new Map()
-  private functionCache: Map<string, FunctionInfo[]> = new Map()
-  private facadeCache: Map<string, FacadeInfo[]> = new Map()
-  private eloquentMethodsCache: Map<string, MethodInfo[]> = new Map()
-  private modelPropertiesCache: Map<string, ModelPropertyInfo[]> = new Map()
+  private classCache: Map<string, CacheEntry<ClassInfo[]>> = new Map()
+  private methodCache: Map<string, CacheEntry<MethodInfo[]>> = new Map()
+  private functionCache: Map<string, CacheEntry<FunctionInfo[]>> = new Map()
+  private facadeCache: Map<string, CacheEntry<FacadeInfo[]>> = new Map()
+  private eloquentMethodsCache: Map<string, CacheEntry<MethodInfo[]>> = new Map()
+  private modelPropertiesCache: Map<string, CacheEntry<ModelPropertyInfo[]>> = new Map()
+
+  /**
+   * Check if a cache entry is still valid (not expired)
+   */
+  private isCacheValid<T>(entry: CacheEntry<T> | undefined): entry is CacheEntry<T> {
+    if (!entry) return false
+    return Date.now() - entry.timestamp < CACHE_TTL_MS
+  }
 
   async getProjectClasses(projectPath: string): Promise<ClassInfo[]> {
     // Validate project path to prevent injection
     validateProjectPath(projectPath)
 
-    // Check cache first
-    if (this.classCache.has(projectPath)) {
-      return this.classCache.get(projectPath)!
+    // Check cache first (with TTL)
+    const cached = this.classCache.get(projectPath)
+    if (this.isCacheValid(cached)) {
+      return cached.data
     }
 
     // Sanitize paths for use in PHP strings
@@ -87,7 +104,7 @@ export class AutocompleteService {
         return a.shortName.localeCompare(b.shortName)
       })
 
-      this.classCache.set(projectPath, classes)
+      this.classCache.set(projectPath, { data: classes, timestamp: Date.now() })
       return classes
     } catch (error) {
       logger.error('Failed to get project classes:', error)
@@ -102,8 +119,10 @@ export class AutocompleteService {
 
     const cacheKey = `${projectPath}:${className}`
 
-    if (this.methodCache.has(cacheKey)) {
-      return this.methodCache.get(cacheKey)!
+    // Check cache first (with TTL)
+    const cached = this.methodCache.get(cacheKey)
+    if (this.isCacheValid(cached)) {
+      return cached.data
     }
 
     // Sanitize for use in PHP strings
@@ -164,7 +183,7 @@ export class AutocompleteService {
       // Sort by name
       methods.sort((a, b) => a.name.localeCompare(b.name))
 
-      this.methodCache.set(cacheKey, methods)
+      this.methodCache.set(cacheKey, { data: methods, timestamp: Date.now() })
       return methods
     } catch (error) {
       logger.error('Failed to get class methods:', error)
@@ -210,9 +229,10 @@ export class AutocompleteService {
     // Validate project path to prevent injection
     validateProjectPath(projectPath)
 
-    // Check cache first
-    if (this.functionCache.has(projectPath)) {
-      return this.functionCache.get(projectPath)!
+    // Check cache first (with TTL)
+    const cached = this.functionCache.get(projectPath)
+    if (this.isCacheValid(cached)) {
+      return cached.data
     }
 
     // Sanitize for use in PHP strings
@@ -290,7 +310,7 @@ export class AutocompleteService {
         return a.name.localeCompare(b.name)
       })
 
-      this.functionCache.set(projectPath, functions)
+      this.functionCache.set(projectPath, { data: functions, timestamp: Date.now() })
       return functions
     } catch (error) {
       logger.error('Failed to get project functions:', error)
@@ -302,9 +322,10 @@ export class AutocompleteService {
     // Validate project path to prevent injection
     validateProjectPath(projectPath)
 
-    // Check cache first
-    if (this.facadeCache.has(projectPath)) {
-      return this.facadeCache.get(projectPath)!
+    // Check cache first (with TTL)
+    const cached = this.facadeCache.get(projectPath)
+    if (this.isCacheValid(cached)) {
+      return cached.data
     }
 
     // Sanitize for use in PHP strings
@@ -472,7 +493,7 @@ export class AutocompleteService {
         uniqueFacades.map((f) => `${f.name} -> ${f.accessorClass}`).join(', ')
       )
 
-      this.facadeCache.set(projectPath, uniqueFacades)
+      this.facadeCache.set(projectPath, { data: uniqueFacades, timestamp: Date.now() })
       return uniqueFacades
     } catch (error) {
       logger.error('Failed to get project facades:', error)
@@ -484,9 +505,10 @@ export class AutocompleteService {
     // Validate project path to prevent injection
     validateProjectPath(projectPath)
 
-    // Check cache first
-    if (this.eloquentMethodsCache.has(projectPath)) {
-      return this.eloquentMethodsCache.get(projectPath)!
+    // Check cache first (with TTL)
+    const cached = this.eloquentMethodsCache.get(projectPath)
+    if (this.isCacheValid(cached)) {
+      return cached.data
     }
 
     // Sanitize for use in PHP strings
@@ -575,7 +597,7 @@ export class AutocompleteService {
       const output = await this.executePhp(projectPath, phpScript)
       const methods: MethodInfo[] = JSON.parse(output)
 
-      this.eloquentMethodsCache.set(projectPath, methods)
+      this.eloquentMethodsCache.set(projectPath, { data: methods, timestamp: Date.now() })
       return methods
     } catch (error) {
       logger.error('Failed to get Eloquent methods:', error)
@@ -590,8 +612,10 @@ export class AutocompleteService {
 
     const cacheKey = `${projectPath}:${modelClass}`
 
-    if (this.modelPropertiesCache.has(cacheKey)) {
-      return this.modelPropertiesCache.get(cacheKey)!
+    // Check cache first (with TTL)
+    const cached = this.modelPropertiesCache.get(cacheKey)
+    if (this.isCacheValid(cached)) {
+      return cached.data
     }
 
     // Sanitize for use in PHP strings
@@ -776,7 +800,7 @@ export class AutocompleteService {
         return a.name.localeCompare(b.name)
       })
 
-      this.modelPropertiesCache.set(cacheKey, properties)
+      this.modelPropertiesCache.set(cacheKey, { data: properties, timestamp: Date.now() })
       return properties
     } catch (error) {
       logger.error('Failed to get model properties:', error)

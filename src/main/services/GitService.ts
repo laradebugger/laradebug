@@ -6,16 +6,42 @@ import ignore, { Ignore } from 'ignore'
 import { logger } from './LoggerService'
 import type { GitStatus, GitFileStatus } from '../../shared/types'
 
+// Maximum number of projects to cache before cleanup
+const MAX_CACHED_PROJECTS = 20
+
 export class GitService extends EventEmitter {
   private gitInstances: Map<string, SimpleGit> = new Map()
   private ignoreInstances: Map<string, Ignore> = new Map()
   private statusCache: Map<string, GitStatus> = new Map()
   private refreshTimers: Map<string, NodeJS.Timeout> = new Map()
+  private accessOrder: string[] = [] // Track access order for LRU eviction
+
+  /**
+   * Track project access and evict least recently used if over limit
+   */
+  private trackAccess(projectPath: string): void {
+    // Remove existing entry and add to end (most recent)
+    const index = this.accessOrder.indexOf(projectPath)
+    if (index !== -1) {
+      this.accessOrder.splice(index, 1)
+    }
+    this.accessOrder.push(projectPath)
+
+    // Evict oldest entries if over limit
+    while (this.accessOrder.length > MAX_CACHED_PROJECTS) {
+      const oldest = this.accessOrder.shift()
+      if (oldest) {
+        logger.debug(`Evicting LRU git cache entry: ${oldest}`)
+        this.cleanup(oldest)
+      }
+    }
+  }
 
   /**
    * Initialize git service for a project
    */
   async initialize(projectPath: string): Promise<GitStatus> {
+    this.trackAccess(projectPath)
     const isRepo = await this.isGitRepository(projectPath)
 
     if (!isRepo) {
@@ -223,6 +249,12 @@ export class GitService extends EventEmitter {
       this.refreshTimers.delete(projectPath)
     }
 
+    // Remove from access order
+    const index = this.accessOrder.indexOf(projectPath)
+    if (index !== -1) {
+      this.accessOrder.splice(index, 1)
+    }
+
     logger.debug(`Git service cleaned up for: ${projectPath}`)
   }
 
@@ -233,6 +265,7 @@ export class GitService extends EventEmitter {
     for (const projectPath of this.gitInstances.keys()) {
       this.cleanup(projectPath)
     }
+    this.accessOrder = []
   }
 }
 

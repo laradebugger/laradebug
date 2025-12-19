@@ -36,11 +36,70 @@ interface PendingToolCall {
   resolve: (result: unknown) => void
   reject: (error: Error) => void
   conversationId: string
+  timestamp: number
+}
+
+// Timeout for pending tool calls (5 minutes)
+const TOOL_CALL_TIMEOUT_MS = 5 * 60 * 1000
+// Cleanup interval (1 minute)
+const TOOL_CALL_CLEANUP_INTERVAL_MS = 60 * 1000
+
+// Model cache entry
+interface CachedModel {
+  model: LanguageModel
+  apiKeyHash: string
 }
 
 export class AIService extends EventEmitter {
   private activeStreams: Map<string, ActiveStream> = new Map()
   private pendingToolCalls: Map<string, PendingToolCall> = new Map()
+  private toolCallCleanupInterval: ReturnType<typeof setInterval> | null = null
+  // Cache model instances to avoid recreating on every request
+  private modelCache: Map<string, CachedModel> = new Map()
+
+  constructor() {
+    super()
+    this.startToolCallCleanup()
+  }
+
+  /**
+   * Simple hash function for API key to detect changes without storing the key
+   */
+  private hashApiKey(key: string): string {
+    let hash = 0
+    for (let i = 0; i < key.length; i++) {
+      const char = key.charCodeAt(i)
+      hash = (hash << 5) - hash + char
+      hash = hash & hash // Convert to 32-bit integer
+    }
+    return hash.toString(16)
+  }
+
+  /**
+   * Start periodic cleanup of stale pending tool calls
+   */
+  private startToolCallCleanup(): void {
+    this.toolCallCleanupInterval = setInterval(() => {
+      const now = Date.now()
+      for (const [id, pending] of this.pendingToolCalls) {
+        if (now - pending.timestamp > TOOL_CALL_TIMEOUT_MS) {
+          pending.reject(new Error('Tool call timed out'))
+          this.pendingToolCalls.delete(id)
+          logger.warn(`Cleaned up stale tool call: ${id}`)
+        }
+      }
+    }, TOOL_CALL_CLEANUP_INTERVAL_MS)
+  }
+
+  /**
+   * Stop the cleanup interval (for testing or shutdown)
+   */
+  stopCleanup(): void {
+    if (this.toolCallCleanupInterval) {
+      clearInterval(this.toolCallCleanupInterval)
+      this.toolCallCleanupInterval = null
+    }
+  }
 
   // Files/patterns the AI is not allowed to read
   private readonly fileBlacklist: string[] = [
@@ -190,7 +249,8 @@ export class AIService extends EventEmitter {
               args: { code },
               resolve,
               reject,
-              conversationId: '' // Will be set by the caller
+              conversationId: '', // Will be set by the caller
+              timestamp: Date.now()
             }
             this.pendingToolCalls.set(toolCallId, pendingCall)
 
@@ -237,44 +297,100 @@ export class AIService extends EventEmitter {
   }
 
   /**
-   * Get language model based on current settings
+   * Get language model based on current settings (with caching)
    */
   private getModel(): LanguageModel {
     const settings = settingsService.get('ai') as AISettings
+    const modelName = settings.model || this.getDefaultModel(settings.provider)
+    const cacheKey = `${settings.provider}:${modelName}`
 
-    switch (settings.provider) {
-      case 'openai': {
-        if (!settings.openaiApiKey) {
-          throw new Error('OpenAI API key not configured')
-        }
-        const openai = createOpenAI({ apiKey: settings.openaiApiKey })
-        return openai(settings.model || 'gpt-4o')
-      }
-      case 'anthropic': {
-        if (!settings.anthropicApiKey) {
-          throw new Error('Anthropic API key not configured')
-        }
-        const anthropic = createAnthropic({ apiKey: settings.anthropicApiKey })
-        return anthropic(settings.model || 'claude-opus-4-5-20251101')
-      }
-      case 'google': {
-        if (!settings.googleApiKey) {
-          throw new Error('Google API key not configured')
-        }
-        const google = createGoogleGenerativeAI({ apiKey: settings.googleApiKey })
-        return google(settings.model || 'gemini-2.0-flash')
-      }
-      case 'ollama': {
-        // Ollama uses OpenAI-compatible API
-        const ollama = createOpenAI({
-          baseURL: `${settings.ollamaBaseUrl || 'http://localhost:11434'}/v1`,
-          apiKey: 'ollama' // Ollama doesn't need a real API key
-        })
-        return ollama(settings.model || 'llama3.2')
-      }
-      default:
-        throw new Error(`Unknown AI provider: ${settings.provider}`)
+    // Get API key for this provider
+    const apiKey = this.getApiKeyForProvider(settings)
+    const apiKeyHash = this.hashApiKey(apiKey)
+
+    // Check cache
+    const cached = this.modelCache.get(cacheKey)
+    if (cached && cached.apiKeyHash === apiKeyHash) {
+      return cached.model
     }
+
+    // Create new model
+    const model = this.createModel(settings, modelName)
+
+    // Cache it
+    this.modelCache.set(cacheKey, { model, apiKeyHash })
+
+    return model
+  }
+
+  // Default models per provider
+  private static readonly DEFAULT_MODELS: Record<string, string> = {
+    openai: 'gpt-4o',
+    anthropic: 'claude-opus-4-5-20251101',
+    google: 'gemini-2.0-flash',
+    ollama: 'llama3.2'
+  }
+
+  private static readonly DEFAULT_OLLAMA_URL = 'http://localhost:11434'
+
+  /**
+   * Get the default model name for a provider
+   */
+  private getDefaultModel(provider: string): string {
+    return AIService.DEFAULT_MODELS[provider] || AIService.DEFAULT_MODELS.openai
+  }
+
+  /**
+   * Get API key for the current provider
+   */
+  private getApiKeyForProvider(settings: AISettings): string {
+    const { provider } = settings
+
+    if (provider === 'ollama') {
+      return settings.ollamaBaseUrl || AIService.DEFAULT_OLLAMA_URL
+    }
+
+    const keyMap: Record<string, string | undefined> = {
+      openai: settings.openaiApiKey,
+      anthropic: settings.anthropicApiKey,
+      google: settings.googleApiKey
+    }
+
+    const apiKey = keyMap[provider]
+    if (!apiKey) {
+      throw new Error(`${provider.charAt(0).toUpperCase() + provider.slice(1)} API key not configured`)
+    }
+    return apiKey
+  }
+
+  /**
+   * Create a new model instance
+   */
+  private createModel(settings: AISettings, modelName: string): LanguageModel {
+    const { provider } = settings
+
+    switch (provider) {
+      case 'openai':
+        return createOpenAI({ apiKey: settings.openaiApiKey! })(modelName)
+      case 'anthropic':
+        return createAnthropic({ apiKey: settings.anthropicApiKey! })(modelName)
+      case 'google':
+        return createGoogleGenerativeAI({ apiKey: settings.googleApiKey! })(modelName)
+      case 'ollama':
+        return createOpenAI({
+          baseURL: `${settings.ollamaBaseUrl || AIService.DEFAULT_OLLAMA_URL}/v1`,
+          apiKey: 'ollama'
+        })(modelName)
+      default:
+        throw new Error(`Unknown AI provider: ${provider}`)
+    }
+  }
+
+  /**
+   * Clear the model cache (useful when settings change)
+   */
+  clearModelCache(): void {
+    this.modelCache.clear()
   }
 
   /**

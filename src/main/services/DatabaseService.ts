@@ -15,6 +15,7 @@ import type {
 
 export class DatabaseService {
   private readonly DEFAULT_TIMEOUT_MS = 30000
+  private readonly MAX_ROWS_PER_PAGE = 1000
 
   /**
    * Execute PHP code via artisan tinker and return JSON result
@@ -213,7 +214,9 @@ export class DatabaseService {
     table: string,
     options: QueryOptions
   ): Promise<DbQueryResult> {
-    const { page = 1, perPage = 25, orderBy = '', orderDir = 'asc', filters = [] } = options
+    const { page = 1, orderBy = '', orderDir = 'asc', filters = [] } = options
+    // Enforce max rows limit to prevent loading huge datasets
+    const perPage = Math.min(options.perPage || 25, this.MAX_ROWS_PER_PAGE)
 
     const escapedTable = table.replace(/[^a-zA-Z0-9_]/g, '')
     const escapedOrderBy = orderBy.replace(/[^a-zA-Z0-9_]/g, '')
