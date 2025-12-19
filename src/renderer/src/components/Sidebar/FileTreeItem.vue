@@ -85,7 +85,7 @@ const gitStatusLetter = computed(() => {
 })
 
 // Git status color
-const gitStatusColor = computed(() => {
+const gitStatusColor = computed((): string | undefined => {
   switch (gitStatus.value) {
     case 'modified':
       return 'rgb(234, 179, 8)' // yellow/orange
@@ -102,7 +102,7 @@ const gitStatusColor = computed(() => {
     case 'renamed':
       return 'rgb(96, 165, 250)' // blue
     default:
-      return null
+      return undefined
   }
 })
 

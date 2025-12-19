@@ -1,6 +1,7 @@
 import { spawn } from 'child_process'
 import * as fs from 'fs/promises'
 import * as path from 'path'
+import { getSafeEnvironment } from '../utils/safeEnvironment'
 import { logger } from './LoggerService'
 import type {
   TableInfo,
@@ -26,7 +27,7 @@ export class DatabaseService {
       const childProc = spawn('php', ['artisan', 'tinker', `--execute=${wrappedCode}`], {
         cwd: projectPath,
         env: {
-          ...globalThis.process.env,
+          ...getSafeEnvironment(),
           COLUMNS: '200'
         }
       })

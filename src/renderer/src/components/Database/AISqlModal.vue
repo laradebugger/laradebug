@@ -2,7 +2,6 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { X, Send, Loader2, Sparkles, Copy, Check } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
-import { useSettingsStore } from '../../stores/settingsStore'
 import { format } from 'sql-formatter'
 import { Marked } from 'marked'
 import { markedHighlight } from 'marked-highlight'
@@ -38,7 +37,6 @@ const emit = defineEmits<{
 }>()
 
 const databaseStore = useDatabaseStore()
-const settingsStore = useSettingsStore()
 
 // Chat state
 const messages = ref<Array<{ role: 'user' | 'assistant'; content: string }>>([])
@@ -103,7 +101,7 @@ const schemaContext = computed(() => {
       for (const col of columns) {
         const nullable = col.nullable ? 'NULL' : 'NOT NULL'
         const primary = col.isPrimary ? ' PK' : ''
-        schema += `  - ${col.name} (${col.type}${primary})\n`
+        schema += `  - ${col.name} (${col.type}, ${nullable}${primary})\n`
       }
     } else {
       schema += `  (columns not loaded)\n`

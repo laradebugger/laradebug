@@ -566,7 +566,7 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
           role: m.role,
           content: m.content
         })),
-        maxTokens: 2000
+        maxOutputTokens: 2000
       })
 
       return { content: result.text }
@@ -722,7 +722,7 @@ Complete the code at the cursor position:`
       const result = await generateText({
         model: this.getModelForCompletion(model),
         prompt,
-        maxTokens: request.maxTokens,
+        maxOutputTokens: request.maxTokens,
         temperature: 0.1 // Low for predictable completions
         // Note: stopSequences removed as some providers (Anthropic) reject whitespace-only sequences
       })

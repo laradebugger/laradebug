@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { X, AlertTriangle } from 'lucide-vue-next'
 
-const props = defineProps<{
+defineProps<{
   show: boolean
   title: string
   message: string

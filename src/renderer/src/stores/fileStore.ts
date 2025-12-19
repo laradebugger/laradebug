@@ -116,6 +116,13 @@ export const useFileStore = defineStore('file', () => {
     }
   }
 
+  // Refresh the current file tree (preserving expanded folders)
+  async function refresh(): Promise<void> {
+    if (currentProjectPath.value) {
+      await loadFileTree(currentProjectPath.value, true)
+    }
+  }
+
   // Collect all visible file paths from the tree
   function collectFilePaths(entries: FileEntry[], paths: string[] = []): string[] {
     for (const entry of entries) {
@@ -490,6 +497,7 @@ export const useFileStore = defineStore('file', () => {
 
     // Actions
     loadFileTree,
+    refresh,
     toggleFolder,
     isFolderExpanded,
     openFile,

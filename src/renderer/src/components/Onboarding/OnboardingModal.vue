@@ -6,7 +6,7 @@ import { AlertTriangle, Sun, Moon, Sparkles, Check, Loader2, X } from 'lucide-vu
 import { AI_MODEL_OPTIONS } from '@shared/types'
 import type { AIProvider } from '@shared/types'
 
-const props = defineProps<{
+defineProps<{
   show: boolean
 }>()
 

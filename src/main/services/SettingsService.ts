@@ -1,6 +1,18 @@
 import Store from 'electron-store'
 import { logger } from './LoggerService'
+import { secureStorageService } from './SecureStorageService'
 import type { AppSettings, AISettings, AIAutocompleteSettings } from '../../shared/types'
+
+// API key field names and their secure storage keys
+const API_KEY_MAPPINGS: Array<{
+  field: 'openaiApiKey' | 'anthropicApiKey' | 'googleApiKey'
+  secureKey: string
+  name: string
+}> = [
+  { field: 'openaiApiKey', secureKey: 'ai.openaiApiKey', name: 'OpenAI' },
+  { field: 'anthropicApiKey', secureKey: 'ai.anthropicApiKey', name: 'Anthropic' },
+  { field: 'googleApiKey', secureKey: 'ai.googleApiKey', name: 'Google' }
+]
 
 // Re-export for backwards compatibility
 export type { AppSettings } from '../../shared/types'
@@ -93,11 +105,13 @@ export class SettingsService {
 
   /**
    * Get all settings (deep merged with defaults for new fields)
+   * API keys are retrieved from secure storage
    */
   getAll(): AppSettings {
     const stored = this.store.get('settings', DEFAULT_SETTINGS)
+
     // Deep merge to ensure new default fields are available
-    return {
+    const settings: AppSettings = {
       ...DEFAULT_SETTINGS,
       ...stored,
       ai: {
@@ -108,6 +122,48 @@ export class SettingsService {
           ...(stored.ai?.autocomplete || {})
         }
       }
+    }
+
+    // Retrieve API keys from secure storage and migrate any plaintext keys
+    for (const { field, secureKey } of API_KEY_MAPPINGS) {
+      const secureValue = secureStorageService.getSecureValue(secureKey)
+      if (secureValue) {
+        settings.ai[field] = secureValue
+      }
+    }
+
+    // Migration: move any plaintext keys to secure storage
+    this.migrateApiKeysToSecureStorage(stored)
+
+    return settings
+  }
+
+  /**
+   * Migrate any plaintext API keys to secure storage (one-time migration)
+   */
+  private migrateApiKeysToSecureStorage(stored: AppSettings): void {
+    const ai = stored.ai
+    if (!ai) return
+
+    const keysToMigrate = API_KEY_MAPPINGS.filter(
+      ({ field, secureKey }) => ai[field] && !secureStorageService.hasSecureValue(secureKey)
+    )
+
+    if (keysToMigrate.length === 0) return
+
+    // Migrate each key to secure storage
+    for (const { field, secureKey, name } of keysToMigrate) {
+      secureStorageService.setSecureValue(secureKey, ai[field]!)
+      logger.info(`Migrated ${name} API key to secure storage`)
+    }
+
+    // Clear all migrated keys from plaintext store in one operation
+    const settings = this.store.get('settings', DEFAULT_SETTINGS)
+    if (settings.ai) {
+      for (const { field } of keysToMigrate) {
+        delete settings.ai[field]
+      }
+      this.store.set('settings', settings)
     }
   }
 
@@ -131,20 +187,44 @@ export class SettingsService {
 
   /**
    * Update multiple settings at once
+   * API keys are stored in secure storage, not in the regular store
    */
   update(updates: Partial<AppSettings>): void {
     const settings = this.getAll()
     const newSettings = { ...settings, ...updates }
+
+    // Handle API keys: store securely and remove from regular settings
+    if (updates.ai) {
+      for (const { field, secureKey } of API_KEY_MAPPINGS) {
+        if (field in updates.ai) {
+          const value = updates.ai[field]
+          if (value) {
+            secureStorageService.setSecureValue(secureKey, value)
+          } else {
+            secureStorageService.deleteSecureValue(secureKey)
+          }
+          delete newSettings.ai[field]
+        }
+      }
+    }
+
     this.store.set('settings', newSettings)
     logger.debug('Settings updated:', updates)
   }
 
   /**
    * Reset all settings to defaults
+   * Also clears API keys from secure storage
    */
   reset(): void {
     this.store.set('settings', DEFAULT_SETTINGS)
-    logger.info('Settings reset to defaults')
+
+    // Clear all API keys from secure storage
+    for (const { secureKey } of API_KEY_MAPPINGS) {
+      secureStorageService.deleteSecureValue(secureKey)
+    }
+
+    logger.info('Settings reset to defaults (including secure storage)')
   }
 
   /**

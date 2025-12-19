@@ -6,7 +6,15 @@ const DEFAULT_AI_SETTINGS: AISettings = {
   enabled: false,
   provider: 'openai',
   ollamaBaseUrl: 'http://localhost:11434',
-  model: 'gpt-4o'
+  model: 'gpt-4o',
+  autocomplete: {
+    enabled: false,
+    triggerDelay: 300,
+    contextLines: 50,
+    model: '',
+    maxTokens: 128
+  },
+  basePrompt: ''
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -18,7 +26,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,
   theme: 'dark',
-  ai: DEFAULT_AI_SETTINGS
+  ai: DEFAULT_AI_SETTINGS,
+  onboardingComplete: false
 }
 
 export type SettingsTab = 'debugger' | 'editor' | 'ai'
