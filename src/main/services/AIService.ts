@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events'
-import { streamText, generateText, LanguageModel, CoreMessage, Tool, stepCountIs } from 'ai'
+import { streamText, generateText, LanguageModel, CoreMessage, Tool } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
@@ -547,15 +547,17 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
     const messageId = `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
 
     try {
+      const settings = settingsService.get('ai') as AISettings
       const model = this.getModel()
       const coreMessages = this.convertMessages(messages, context)
-      const tools = this.createTools(context?.projectPath)
+      // Skip tools for Ollama as many models don't support them
+      const tools = settings.provider === 'ollama' ? undefined : this.createTools(context?.projectPath)
 
       const result = streamText({
         model,
         messages: coreMessages,
         tools,
-        stopWhen: stepCountIs(5), // Allow up to 5 tool call rounds
+        maxSteps: tools ? 5 : 1, // Only allow multi-step if tools are available
         abortSignal: abortController.signal,
         onStepFinish: (step) => {
           // Log tool usage for debugging
@@ -822,7 +824,9 @@ Complete the code at the cursor position:`
 
       // Determine which model to use
       const autocompleteModel = settings.ai.autocomplete.model
-      const model = autocompleteModel || AI_AUTOCOMPLETE_MODEL_DEFAULTS[settings.ai.provider]
+      // For Ollama, fall back to main model if no autocomplete model set (don't use hardcoded defaults)
+      const model = autocompleteModel ||
+        (settings.ai.provider === 'ollama' ? settings.ai.model : AI_AUTOCOMPLETE_MODEL_DEFAULTS[settings.ai.provider])
 
       // Build FIM prompt
       const prompt = this.buildFIMPrompt(prefix, suffix, request.language)
@@ -856,6 +860,54 @@ Complete the code at the cursor position:`
     } catch (error) {
       logger.error('AI completion error:', error)
       return null
+    }
+  }
+
+  /**
+   * Check if Ollama is installed and running, and get list of installed models
+   */
+  async getOllamaModels(): Promise<{ available: boolean; models: string[]; error?: string }> {
+    const settings = settingsService.get('ai') as AISettings
+    const baseUrl = settings.ollamaBaseUrl || AIService.DEFAULT_OLLAMA_URL
+
+    try {
+      // Use the Ollama API to get list of models
+      const response = await fetch(`${baseUrl}/api/tags`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(5000) // 5 second timeout
+      })
+
+      if (!response.ok) {
+        return {
+          available: false,
+          models: [],
+          error: `Ollama returned status ${response.status}`
+        }
+      }
+
+      const data = await response.json() as { models?: Array<{ name: string; model?: string }> }
+      const models = (data.models || []).map(m => m.name || m.model || '').filter(Boolean)
+
+      return {
+        available: true,
+        models: models.length > 0 ? models : []
+      }
+    } catch (error) {
+      // Check if it's a connection error (Ollama not running)
+      if (error instanceof Error) {
+        if (error.name === 'AbortError') {
+          return { available: false, models: [], error: 'Connection timed out' }
+        }
+        if (error.message.includes('ECONNREFUSED') || error.message.includes('fetch failed')) {
+          return { available: false, models: [], error: 'Ollama is not running' }
+        }
+      }
+      return {
+        available: false,
+        models: [],
+        error: error instanceof Error ? error.message : 'Unknown error'
+      }
     }
   }
 }

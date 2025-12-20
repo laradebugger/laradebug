@@ -829,6 +829,10 @@ ipcMain.handle('ai:getCompletion', async (_event, request: {
   }
 })
 
+ipcMain.handle('ai:getOllamaModels', async () => {
+  return await aiService.getOllamaModels()
+})
+
 // Forward AI events to renderer
 aiService.on('streamChunk', (chunk) => {
   if (mainWindow) {

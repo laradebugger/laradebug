@@ -108,6 +108,11 @@ const showGoogleKey = ref(false)
 const isTestingConnection = ref(false)
 const connectionTestResult = ref<{ success: boolean; error?: string } | null>(null)
 
+// Ollama models state
+const ollamaModels = ref<string[]>([])
+const isLoadingOllamaModels = ref(false)
+const ollamaError = ref<string | null>(null)
+
 const isSaving = ref(false)
 
 // ============ Docker Settings State ============
@@ -290,6 +295,11 @@ function syncFormWithSettings() {
   }
   // Reset connection test when syncing
   connectionTestResult.value = null
+
+  // Fetch Ollama models if that's the current provider
+  if (form.value.ai.provider === 'ollama') {
+    fetchOllamaModels()
+  }
 }
 
 // Reset base prompt to default
@@ -297,18 +307,53 @@ function resetBasePrompt() {
   form.value.ai.basePrompt = defaultBasePrompt
 }
 
+// Fetch Ollama models from the server
+async function fetchOllamaModels() {
+  isLoadingOllamaModels.value = true
+  ollamaError.value = null
+
+  try {
+    const result = await window.electronAPI.aiGetOllamaModels()
+    if (result.available) {
+      ollamaModels.value = result.models
+      // If current model is not in the list, select the first one
+      if (result.models.length > 0 && !result.models.includes(form.value.ai.model)) {
+        form.value.ai.model = result.models[0]
+      }
+    } else {
+      ollamaModels.value = []
+      ollamaError.value = result.error || 'Ollama is not available'
+    }
+  } catch (error) {
+    ollamaModels.value = []
+    ollamaError.value = error instanceof Error ? error.message : 'Failed to fetch models'
+  } finally {
+    isLoadingOllamaModels.value = false
+  }
+}
+
 // Available models for current provider
 const availableModels = computed(() => {
+  if (form.value.ai.provider === 'ollama') {
+    return ollamaModels.value
+  }
   return AI_MODEL_OPTIONS[form.value.ai.provider] || []
 })
 
 // Available autocomplete models (all models from current provider)
 const availableAutocompleteModels = computed(() => {
+  if (form.value.ai.provider === 'ollama') {
+    return ollamaModels.value
+  }
   return AI_MODEL_OPTIONS[form.value.ai.provider] || []
 })
 
 // Default fast model for autocomplete (varies by provider)
 const defaultFastModel = computed(() => {
+  if (form.value.ai.provider === 'ollama') {
+    // For Ollama, use the first available model or indicate none available
+    return ollamaModels.value.length > 0 ? ollamaModels.value[0] : 'none'
+  }
   return AI_AUTOCOMPLETE_MODEL_DEFAULTS[form.value.ai.provider] || ''
 })
 
@@ -316,12 +361,19 @@ const defaultFastModel = computed(() => {
 watch(
   () => form.value.ai.provider,
   (newProvider) => {
-    const models = AI_MODEL_OPTIONS[newProvider]
-    if (models && !models.includes(form.value.ai.model)) {
-      form.value.ai.model = models[0]
-    }
     // Reset connection test result when provider changes
     connectionTestResult.value = null
+
+    if (newProvider === 'ollama') {
+      // Fetch available Ollama models
+      fetchOllamaModels()
+    } else {
+      // For other providers, use hardcoded models
+      const models = AI_MODEL_OPTIONS[newProvider]
+      if (models && !models.includes(form.value.ai.model)) {
+        form.value.ai.model = models[0]
+      }
+    }
   }
 )
 
@@ -768,12 +820,42 @@ function formatTimeout(ms: number): string {
               <p class="text-xs theme-text-muted mt-0.5">URL of your Ollama server</p>
             </div>
           </div>
-          <input
-            v-model="form.ai.ollamaBaseUrl"
-            type="text"
-            placeholder="http://localhost:11434"
-            class="w-full px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
-          />
+          <div class="flex gap-2">
+            <input
+              v-model="form.ai.ollamaBaseUrl"
+              type="text"
+              placeholder="http://localhost:11434"
+              class="flex-1 px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+            />
+            <button
+              @click="fetchOllamaModels"
+              :disabled="isLoadingOllamaModels"
+              class="px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50"
+              title="Refresh models"
+            >
+              <RefreshCw v-if="!isLoadingOllamaModels" class="w-4 h-4" />
+              <Loader2 v-else class="w-4 h-4 animate-spin" />
+            </button>
+          </div>
+          <!-- Ollama status/error -->
+          <div v-if="ollamaError" class="mt-2 flex items-center gap-1.5 text-xs text-red-500">
+            <X class="w-3 h-3" />
+            {{ ollamaError }}
+          </div>
+          <div v-else-if="ollamaModels.length > 0" class="mt-2 flex items-center gap-1.5 text-xs text-green-500">
+            <Check class="w-3 h-3" />
+            {{ ollamaModels.length }} model{{ ollamaModels.length === 1 ? '' : 's' }} available
+          </div>
+          <!-- Ollama tool calling info -->
+          <div class="mt-3 flex items-start gap-2 p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30">
+            <AlertCircle class="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
+            <div class="text-xs text-blue-600 dark:text-blue-400">
+              <span class="font-medium">Tool calling:</span> Currently disabled for Ollama. Models like
+              <span class="font-mono">llama3.1</span>, <span class="font-mono">qwen2.5</span>, and
+              <span class="font-mono">mistral</span> support it.
+              <a href="https://ollama.com/search?c=tools" target="_blank" class="underline hover:no-underline ml-1">See compatible models</a>
+            </div>
+          </div>
         </div>
 
         <!-- Model selection -->
@@ -782,14 +864,21 @@ function formatTimeout(ms: number): string {
             <label class="text-sm theme-text-primary">Model</label>
             <p class="text-xs theme-text-muted mt-0.5">AI model to use</p>
           </div>
-          <select
-            v-model="form.ai.model"
-            class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
-          >
-            <option v-for="model in availableModels" :key="model" :value="model">
-              {{ model }}
-            </option>
-          </select>
+          <div class="flex items-center gap-2">
+            <Loader2 v-if="form.ai.provider === 'ollama' && isLoadingOllamaModels" class="w-4 h-4 animate-spin theme-text-muted" />
+            <select
+              v-model="form.ai.model"
+              :disabled="form.ai.provider === 'ollama' && (isLoadingOllamaModels || availableModels.length === 0)"
+              class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer disabled:opacity-50"
+            >
+              <option v-if="form.ai.provider === 'ollama' && availableModels.length === 0" value="" disabled>
+                {{ isLoadingOllamaModels ? 'Loading...' : 'No models found' }}
+              </option>
+              <option v-for="model in availableModels" :key="model" :value="model">
+                {{ model }}
+              </option>
+            </select>
+          </div>
         </div>
 
         <!-- Test connection -->
@@ -912,16 +1001,22 @@ function formatTimeout(ms: number): string {
                 Fast model recommended for quick responses
               </p>
             </div>
-            <select
-              v-model="form.ai.autocomplete.model"
-              :disabled="!form.ai.autocomplete.enabled"
-              class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <option value="">Default ({{ defaultFastModel }})</option>
-              <option v-for="model in availableAutocompleteModels" :key="model" :value="model">
-                {{ model }}
-              </option>
-            </select>
+            <div class="flex items-center gap-2">
+              <Loader2 v-if="form.ai.provider === 'ollama' && isLoadingOllamaModels" class="w-4 h-4 animate-spin theme-text-muted" />
+              <select
+                v-model="form.ai.autocomplete.model"
+                :disabled="!form.ai.autocomplete.enabled || (form.ai.provider === 'ollama' && (isLoadingOllamaModels || availableAutocompleteModels.length === 0))"
+                class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="">Default ({{ defaultFastModel }})</option>
+                <option v-if="form.ai.provider === 'ollama' && availableAutocompleteModels.length === 0 && !isLoadingOllamaModels" value="" disabled>
+                  No models found
+                </option>
+                <option v-for="model in availableAutocompleteModels" :key="model" :value="model">
+                  {{ model }}
+                </option>
+              </select>
+            </div>
           </div>
 
           <!-- Max tokens slider -->

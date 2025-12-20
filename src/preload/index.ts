@@ -262,6 +262,7 @@ export interface ElectronAPI {
     contextLines: number
     maxTokens: number
   }) => Promise<{ text: string } | null>
+  aiGetOllamaModels: () => Promise<{ available: boolean; models: string[]; error?: string }>
   onAIStreamChunk: (callback: (chunk: AIStreamChunk) => void) => () => void
   onAIStreamError: (callback: (error: { conversationId: string; error: string }) => void) => () => void
   onAIToolApprovalRequired: (callback: (toolCall: { id: string; toolName: string; args: Record<string, unknown>; description: string }) => void) => () => void
@@ -532,6 +533,7 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('ai:resolveToolResult', toolCallId, result),
   aiRejectTool: (toolCallId) => ipcRenderer.invoke('ai:rejectTool', toolCallId),
   aiGetCompletion: (request) => ipcRenderer.invoke('ai:getCompletion', request),
+  aiGetOllamaModels: () => ipcRenderer.invoke('ai:getOllamaModels') as Promise<{ available: boolean; models: string[]; error?: string }>,
   onAIStreamChunk: (callback) => {
     const handler = (_event: Electron.IpcRendererEvent, chunk: AIStreamChunk) => {
       callback(chunk)
