@@ -377,10 +377,11 @@ export class AIService extends EventEmitter {
       case 'google':
         return createGoogleGenerativeAI({ apiKey: settings.googleApiKey! })(modelName)
       case 'ollama':
+        // Use .chat() to force Chat Completions API instead of Responses API
         return createOpenAI({
           baseURL: `${settings.ollamaBaseUrl || AIService.DEFAULT_OLLAMA_URL}/v1`,
           apiKey: 'ollama'
-        })(modelName)
+        }).chat(modelName)
       default:
         throw new Error(`Unknown AI provider: ${provider}`)
     }
@@ -676,15 +677,49 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
   ): Promise<{ content?: string; error?: string }> {
     try {
+      const settings = settingsService.get('ai') as AISettings
       const model = this.getModel()
+
+      // Debug: Log message info
+      const systemMessage = messages.find(m => m.role === 'system')
+      logger.debug('AI chat request:', {
+        messageCount: messages.length,
+        systemMessageLength: systemMessage?.content.length || 0,
+        hasSystemMessage: !!systemMessage,
+        roles: messages.map(m => m.role),
+        provider: settings.provider
+      })
+
+      // For Ollama, merge system message into first user message
+      // as some models don't handle system messages well via OpenAI-compatible API
+      let processedMessages = messages.map(m => ({
+        role: m.role,
+        content: m.content
+      }))
+
+      if (settings.provider === 'ollama' && systemMessage) {
+        const nonSystemMessages = messages.filter(m => m.role !== 'system')
+        if (nonSystemMessages.length > 0 && nonSystemMessages[0].role === 'user') {
+          // Prepend system context to first user message
+          processedMessages = nonSystemMessages.map((m, index) => ({
+            role: m.role as 'user' | 'assistant',
+            content: index === 0
+              ? `<context>\n${systemMessage.content}\n</context>\n\n${m.content}`
+              : m.content
+          }))
+          logger.debug('Ollama: Merged system message into first user message')
+        }
+      }
 
       const result = await generateText({
         model,
-        messages: messages.map(m => ({
-          role: m.role,
-          content: m.content
-        })),
+        messages: processedMessages,
         maxOutputTokens: 2000
+      })
+
+      logger.debug('AI chat response:', {
+        responseLength: result.text.length,
+        usage: result.usage
       })
 
       return { content: result.text }
@@ -725,11 +760,12 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
         return google(modelName)
       }
       case 'ollama': {
+        // Use .chat() to force Chat Completions API instead of Responses API
         const ollama = createOpenAI({
           baseURL: `${settings.ollamaBaseUrl || 'http://localhost:11434'}/v1`,
           apiKey: 'ollama'
         })
-        return ollama(modelName)
+        return ollama.chat(modelName)
       }
       default:
         throw new Error(`Unknown AI provider: ${settings.provider}`)

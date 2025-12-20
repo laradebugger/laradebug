@@ -1,10 +1,11 @@
 import type * as Monaco from 'monaco-editor'
-import type { AIAutocompleteSettings } from '@shared/types'
+import type { AIAutocompleteSettings, AIProvider } from '@shared/types'
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
 export interface AICompletionProviderOptions {
   getSettings: () => AIAutocompleteSettings | undefined
+  getProvider: () => AIProvider | undefined
 }
 
 /**
@@ -63,8 +64,14 @@ export function createAIInlineCompletionProvider(
           maxTokens: settings.maxTokens
         })
 
-        // Check if cancelled during API call
-        if (token.isCancellationRequested || !result?.text) {
+        // For fast providers (OpenAI, Anthropic, Google), respect cancellation
+        // For slower providers like Ollama, show result anyway since user is waiting
+        const provider = options.getProvider()
+        if (provider !== 'ollama' && token.isCancellationRequested) {
+          return { items: [] }
+        }
+
+        if (!result?.text) {
           return { items: [] }
         }
 

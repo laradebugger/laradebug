@@ -392,9 +392,11 @@ function handleBeforeMount(monaco: any) {
   // Register AI inline completion provider for all supported languages
   try {
     const getAutocompleteSettings = () => settingsStore.settings.ai?.autocomplete
+    const getProvider = () => settingsStore.settings.ai?.provider
 
     const aiInlineProvider = createAIInlineCompletionProvider(monaco, {
-      getSettings: getAutocompleteSettings
+      getSettings: getAutocompleteSettings,
+      getProvider: getProvider
     })
 
     // Languages to support AI autocomplete
