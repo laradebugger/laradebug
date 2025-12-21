@@ -173,6 +173,7 @@ export interface ElectronAPI {
   debuggerStop: () => Promise<{ success: boolean; error?: string }>
   debuggerStatus: () => Promise<{ isRunning: boolean }>
   onDebuggerEvent: (callback: (event: DebuggerEvent) => void) => () => void
+  onDebuggerPortConflict: (callback: (data: { port: number }) => void) => () => void
 
   // Pail (Laravel log tailing)
   pailStart: (projectPath: string) => Promise<{ success: boolean; error?: string }>
@@ -386,6 +387,13 @@ const electronAPI: ElectronAPI = {
     }
     ipcRenderer.on('ray:event', handler)
     return () => ipcRenderer.removeListener('ray:event', handler)
+  },
+  onDebuggerPortConflict: (callback: (data: { port: number }) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, data: { port: number }) => {
+      callback(data)
+    }
+    ipcRenderer.on('ray:portConflict', handler)
+    return () => ipcRenderer.removeListener('ray:portConflict', handler)
   },
 
   // Pail (Laravel log tailing)

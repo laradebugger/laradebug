@@ -12,6 +12,7 @@ import SettingsModal from '../Settings/SettingsModal.vue'
 import FileSearchModal from '../UI/FileSearchModal.vue'
 import SnippetSearchModal from '../Sidebar/SnippetSearchModal.vue'
 import AboutModal from '../UI/AboutModal.vue'
+import PortConflictModal from '../UI/PortConflictModal.vue'
 import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
 import OnboardingModal from '../Onboarding/OnboardingModal.vue'
 import { useFileStore } from '../../stores/fileStore'
@@ -78,6 +79,10 @@ const showOnboarding = ref(false)
 // About modal
 const showAbout = ref(false)
 
+// Port conflict modal
+const showPortConflict = ref(false)
+const conflictPort = ref(23517)
+
 // Fullscreen detection
 const isFullscreen = ref(false)
 let cleanupFullscreenListener: (() => void) | null = null
@@ -97,6 +102,7 @@ function handleKeydown(e: KeyboardEvent) {
 let cleanupSettingsListener: (() => void) | null = null
 let cleanupSnippetSearchListener: (() => void) | null = null
 let cleanupAboutListener: (() => void) | null = null
+let cleanupPortConflictListener: (() => void) | null = null
 
 onMounted(async () => {
   // Load settings on mount
@@ -125,6 +131,12 @@ onMounted(async () => {
     showAbout.value = true
   })
 
+  // Listen for debugger port conflict event
+  cleanupPortConflictListener = window.electronAPI.onDebuggerPortConflict((port) => {
+    conflictPort.value = port
+    showPortConflict.value = true
+  })
+
   // Register keyboard shortcut
   window.addEventListener('keydown', handleKeydown)
 
@@ -143,12 +155,34 @@ onUnmounted(() => {
   cleanupSnippetSearchListener?.()
   cleanupAboutListener?.()
   cleanupFullscreenListener?.()
+  cleanupPortConflictListener?.()
   window.removeEventListener('keydown', handleKeydown)
 })
 
 // Handle snippet insert from search modal
 function handleSnippetSearchInsert(code: string): void {
   editorContainerRef.value?.insertCode(code)
+}
+
+// Port conflict modal handlers
+function handlePortConflictOpenSettings(): void {
+  showPortConflict.value = false
+  settingsStore.openModal()
+}
+
+async function handlePortConflictRetry(): Promise<void> {
+  showPortConflict.value = false
+  try {
+    await window.electronAPI.rayStart()
+  } catch {
+    // If it fails again, the port conflict event will re-show the modal
+  }
+}
+
+async function handlePortConflictDisableAutoStart(): Promise<void> {
+  showPortConflict.value = false
+  // Update settings to disable auto-start
+  await settingsStore.updateSettings({ rayAutoStart: false })
 }
 </script>
 
@@ -277,5 +311,15 @@ function handleSnippetSearchInsert(code: string): void {
 
     <!-- About Modal -->
     <AboutModal :show="showAbout" @close="showAbout = false" />
+
+    <!-- Port Conflict Modal -->
+    <PortConflictModal
+      :show="showPortConflict"
+      :port="conflictPort"
+      @close="showPortConflict = false"
+      @open-settings="handlePortConflictOpenSettings"
+      @retry="handlePortConflictRetry"
+      @disable-auto-start="handlePortConflictDisableAutoStart"
+    />
   </div>
 </template>

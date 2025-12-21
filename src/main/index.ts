@@ -452,6 +452,10 @@ ipcMain.handle('snippets:deleteFolder', (_event, id: string) => {
 // Debugger Server
 ipcMain.handle('ray:start', async (_event, port?: number) => {
   const result = await debuggerService.startServer(port)
+  // Notify renderer if port is in use - it will show a styled modal
+  if (!result.success && result.error?.includes('already in use')) {
+    mainWindow?.webContents.send('ray:portConflict', { port: port || 23517 })
+  }
   return result
 })
 
@@ -886,6 +890,11 @@ app.whenReady().then(() => {
         logger.info(`Debugger server auto-started on port ${settings.rayPort}`)
       } else {
         logger.error('Failed to auto-start Debugger server:', result.error)
+        // Notify renderer about the failure - it will show a styled modal
+        if (result.error?.includes('already in use')) {
+          mainWindow?.webContents.send('ray:portConflict', { port: settings.rayPort })
+        }
+        mainWindow?.webContents.send('ray:status', { running: false, error: result.error })
       }
     })
   } else {
