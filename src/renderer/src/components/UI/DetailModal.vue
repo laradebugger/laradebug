@@ -395,6 +395,17 @@ watch(
   { immediate: true }
 )
 
+// Slow query detection thresholds
+function getQuerySpeedBgClass(timeMs: number): string {
+  if (timeMs < 10) {
+    return 'bg-emerald-500/20 text-emerald-400' // Fast: < 10ms
+  } else if (timeMs < 100) {
+    return 'bg-amber-500/20 text-amber-400' // Medium: 10-100ms
+  } else {
+    return 'bg-red-500/20 text-red-400' // Slow: > 100ms
+  }
+}
+
 // Get additional metadata for display
 const metadata = computed(() => {
   const { panelType, data } = props.modal
@@ -404,6 +415,7 @@ const metadata = computed(() => {
       const query = data as SQLQuery
       return {
         time: `${query.time.toFixed(2)}ms`,
+        timeMs: query.time,
         bindings: query.bindings
       }
     }
@@ -599,8 +611,13 @@ onMounted(() => {
           <!-- Metadata badges -->
           <div v-if="metadata" class="flex items-center gap-2">
             <!-- SQL metadata -->
-            <template v-if="modal.panelType === 'sql'">
-              <span class="text-xs theme-text-muted">{{ metadata.time }}</span>
+            <template v-if="modal.panelType === 'sql' && metadata.timeMs !== undefined">
+              <span
+                class="px-1.5 py-0.5 text-[10px] font-medium rounded"
+                :class="getQuerySpeedBgClass(metadata.timeMs)"
+              >
+                {{ metadata.time }}
+              </span>
             </template>
 
             <!-- Debugger metadata -->

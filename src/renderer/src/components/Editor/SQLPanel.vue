@@ -63,6 +63,17 @@ function openDetailModal(query: SQLQuery, index: number) {
   pushDetailModal('sql', query, `SQL Query #${index + 1}`, index)
 }
 
+// Slow query detection thresholds
+function getQuerySpeedBgClass(timeMs: number): string {
+  if (timeMs < 10) {
+    return 'bg-emerald-500/20 text-emerald-400' // Fast
+  } else if (timeMs < 100) {
+    return 'bg-amber-500/20 text-amber-400' // Medium
+  } else {
+    return 'bg-red-500/20 text-red-400' // Slow
+  }
+}
+
 // prettier-ignore
 const keywords = new Set([
   'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER', 'ON',
@@ -291,8 +302,11 @@ function tokenize(query: string): Token[] {
               >
                 {{ index + 1 }}
               </span>
-              <span class="text-xs theme-text-muted">
-                <Clock class="w-3 h-3 inline mr-1" />
+              <span
+                class="flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded"
+                :class="getQuerySpeedBgClass(query.time)"
+              >
+                <Clock class="w-3 h-3" />
                 {{ query.time.toFixed(2) }}ms
               </span>
             </div>
