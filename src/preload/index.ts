@@ -218,6 +218,7 @@ export interface ElectronAPI {
   createFile: (filePath: string, content?: string) => Promise<{ success: boolean; error?: string }>
   createFolder: (folderPath: string) => Promise<{ success: boolean; error?: string }>
   showInFinder: (filePath: string) => Promise<{ success: boolean }>
+  openInExternalEditor: (filePath: string) => Promise<{ success: boolean; error?: string }>
   searchFiles: (baseDir: string, query: string) => Promise<{ name: string; path: string }[]>
 
   // File Watcher
@@ -527,6 +528,7 @@ const electronAPI: ElectronAPI = {
   createFile: (filePath, content) => ipcRenderer.invoke('fs:createFile', filePath, content || ''),
   createFolder: (folderPath) => ipcRenderer.invoke('fs:createFolder', folderPath),
   showInFinder: (filePath) => ipcRenderer.invoke('fs:showInFinder', filePath),
+  openInExternalEditor: (filePath) => ipcRenderer.invoke('fs:openInExternalEditor', filePath),
   searchFiles: (baseDir, query) => ipcRenderer.invoke('fs:searchFiles', baseDir, query),
 
   // File Watcher

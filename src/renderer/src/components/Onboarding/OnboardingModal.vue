@@ -2,9 +2,9 @@
 import { ref, computed, watch } from 'vue'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useTheme } from '../../composables/useTheme'
-import { AlertTriangle, Sun, Moon, Sparkles, Check, Loader2, X } from 'lucide-vue-next'
-import { AI_MODEL_OPTIONS } from '@shared/types'
-import type { AIProvider } from '@shared/types'
+import { AlertTriangle, Sun, Moon, Sparkles, Check, Loader2, X, RefreshCw } from 'lucide-vue-next'
+import { AI_MODEL_OPTIONS, EXTERNAL_EDITOR_OPTIONS } from '@shared/types'
+import type { AIProvider, ExternalEditor } from '@shared/types'
 
 defineProps<{
   show: boolean
@@ -19,8 +19,10 @@ const { applyTheme } = useTheme()
 
 // Form state
 const currentStep = ref(1)
-const totalSteps = 4
+const totalSteps = 5
 const selectedTheme = ref<'dark' | 'light'>(settingsStore.settings.theme || 'dark')
+const selectedEditor = ref<ExternalEditor>(settingsStore.settings.externalEditor || 'vscode')
+const customEditorCommand = ref(settingsStore.settings.externalEditorCustomCommand || '')
 const aiEnabled = ref(settingsStore.settings.ai?.enabled ?? false)
 const aiProvider = ref<AIProvider>(settingsStore.settings.ai?.provider || 'anthropic')
 const anthropicApiKey = ref(settingsStore.settings.ai?.anthropicApiKey || '')
@@ -30,16 +32,72 @@ const ollamaBaseUrl = ref(settingsStore.settings.ai?.ollamaBaseUrl || 'http://lo
 
 const aiModel = ref(settingsStore.settings.ai?.model || AI_MODEL_OPTIONS[aiProvider.value][0])
 
+// Ollama models state
+const ollamaModels = ref<string[]>([])
+const isLoadingOllamaModels = ref(false)
+const ollamaModelsError = ref<string | null>(null)
+
+// Fetch Ollama models
+async function fetchOllamaModels() {
+  if (aiProvider.value !== 'ollama') return
+
+  isLoadingOllamaModels.value = true
+  ollamaModelsError.value = null
+
+  try {
+    const result = await window.electronAPI.aiGetOllamaModels()
+    if (result.available && result.models.length > 0) {
+      ollamaModels.value = result.models
+      // Set first model if current selection isn't in the list
+      if (!result.models.includes(aiModel.value)) {
+        aiModel.value = result.models[0]
+      }
+    } else if (result.error) {
+      ollamaModelsError.value = result.error
+      ollamaModels.value = []
+    } else {
+      ollamaModelsError.value = 'No models installed. Run: ollama pull <model>'
+      ollamaModels.value = []
+    }
+  } catch (error) {
+    ollamaModelsError.value = 'Failed to connect to Ollama'
+    ollamaModels.value = []
+  } finally {
+    isLoadingOllamaModels.value = false
+  }
+}
+
 // Available models for current provider
-const availableModels = computed(() => AI_MODEL_OPTIONS[aiProvider.value] || [])
+const availableModels = computed(() => {
+  if (aiProvider.value === 'ollama') {
+    return ollamaModels.value
+  }
+  return AI_MODEL_OPTIONS[aiProvider.value] || []
+})
 
 // Reset model when provider changes
 watch(aiProvider, (newProvider) => {
-  const models = AI_MODEL_OPTIONS[newProvider]
-  if (models && !models.includes(aiModel.value)) {
-    aiModel.value = models[0]
-  }
   connectionTestResult.value = null
+
+  if (newProvider === 'ollama') {
+    fetchOllamaModels()
+  } else {
+    const models = AI_MODEL_OPTIONS[newProvider]
+    if (models && !models.includes(aiModel.value)) {
+      aiModel.value = models[0]
+    }
+  }
+})
+
+// Refetch Ollama models when base URL changes (debounced)
+let ollamaUrlTimeout: ReturnType<typeof setTimeout> | null = null
+watch(ollamaBaseUrl, () => {
+  if (aiProvider.value === 'ollama') {
+    if (ollamaUrlTimeout) clearTimeout(ollamaUrlTimeout)
+    ollamaUrlTimeout = setTimeout(() => {
+      fetchOllamaModels()
+    }, 500)
+  }
 })
 
 // Connection test state
@@ -116,6 +174,8 @@ async function skipOnboarding() {
 async function completeOnboarding() {
   await settingsStore.updateSettings({
     theme: selectedTheme.value,
+    externalEditor: selectedEditor.value,
+    externalEditorCustomCommand: customEditorCommand.value,
     ai: {
       ...settingsStore.settings.ai,
       enabled: aiEnabled.value,
@@ -487,10 +547,39 @@ async function completeOnboarding() {
 
                   <!-- Model selection -->
                   <div>
-                    <label class="block text-sm font-medium theme-text-secondary mb-2">Model</label>
+                    <div class="flex items-center justify-between mb-2">
+                      <label class="text-sm font-medium theme-text-secondary">Model</label>
+                      <button
+                        v-if="aiProvider === 'ollama'"
+                        @click="fetchOllamaModels"
+                        :disabled="isLoadingOllamaModels"
+                        class="flex items-center gap-1 text-xs theme-text-muted hover:theme-text-primary transition-colors disabled:opacity-50"
+                      >
+                        <RefreshCw class="w-3 h-3" :class="{ 'animate-spin': isLoadingOllamaModels }" />
+                        Refresh
+                      </button>
+                    </div>
+                    <!-- Loading state for Ollama -->
+                    <div
+                      v-if="aiProvider === 'ollama' && isLoadingOllamaModels"
+                      class="flex items-center gap-2 px-3 py-2 rounded-lg theme-bg-secondary text-sm theme-text-muted"
+                    >
+                      <Loader2 class="w-4 h-4 animate-spin" />
+                      Loading models...
+                    </div>
+                    <!-- Error state for Ollama -->
+                    <div
+                      v-else-if="aiProvider === 'ollama' && ollamaModelsError"
+                      class="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-400"
+                    >
+                      {{ ollamaModelsError }}
+                    </div>
+                    <!-- Model dropdown -->
                     <select
+                      v-else
                       v-model="aiModel"
-                      class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-border focus:border-blue-500 focus:outline-none text-sm"
+                      :disabled="aiProvider === 'ollama' && availableModels.length === 0"
+                      class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-border focus:border-blue-500 focus:outline-none text-sm disabled:opacity-50"
                     >
                       <option v-for="model in availableModels" :key="model" :value="model">
                         {{ model }}
@@ -533,8 +622,92 @@ async function completeOnboarding() {
                 </div>
               </div>
 
-              <!-- Step 4: Ready -->
-              <div v-else-if="currentStep === 4" key="step4" class="text-center">
+              <!-- Step 4: External Editor -->
+              <div v-else-if="currentStep === 4" key="step4">
+                <div class="text-center mb-6">
+                  <div
+                    class="w-12 h-12 mx-auto mb-4 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center"
+                  >
+                    <svg
+                      class="w-6 h-6 text-white"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"
+                      />
+                    </svg>
+                  </div>
+                  <h2 class="text-xl font-bold theme-text-primary mb-2">External Editor</h2>
+                  <p class="theme-text-secondary text-sm">
+                    Choose your preferred code editor for opening files
+                  </p>
+                </div>
+
+                <!-- Editor selection grid -->
+                <div class="grid grid-cols-2 gap-2 mb-4">
+                  <button
+                    v-for="editor in EXTERNAL_EDITOR_OPTIONS.filter((e) => e.value !== 'custom')"
+                    :key="editor.value"
+                    @click="selectedEditor = editor.value"
+                    class="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-left"
+                    :class="
+                      selectedEditor === editor.value
+                        ? 'bg-blue-500 text-white'
+                        : 'theme-bg-secondary theme-text-primary hover:theme-bg-tertiary'
+                    "
+                  >
+                    <span class="flex-1">{{ editor.label }}</span>
+                    <Check v-if="selectedEditor === editor.value" class="w-4 h-4" />
+                  </button>
+                </div>
+
+                <!-- Custom option -->
+                <button
+                  @click="selectedEditor = 'custom'"
+                  class="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-left mb-4"
+                  :class="
+                    selectedEditor === 'custom'
+                      ? 'bg-blue-500 text-white'
+                      : 'theme-bg-secondary theme-text-primary hover:theme-bg-tertiary'
+                  "
+                >
+                  <span class="flex-1">Custom Command</span>
+                  <Check v-if="selectedEditor === 'custom'" class="w-4 h-4" />
+                </button>
+
+                <!-- Custom command input -->
+                <div v-if="selectedEditor === 'custom'" class="mb-4">
+                  <label class="block text-sm font-medium theme-text-secondary mb-2"
+                    >Custom Editor Command</label
+                  >
+                  <input
+                    type="text"
+                    v-model="customEditorCommand"
+                    placeholder="e.g., nvim, vim, emacs"
+                    class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-border focus:border-blue-500 focus:outline-none text-sm"
+                  />
+                  <p class="text-xs theme-text-muted mt-1.5">
+                    Enter the CLI command for your editor (must be in PATH)
+                  </p>
+                </div>
+
+                <p class="text-xs theme-text-muted text-center mb-4">
+                  Right-click files in the sidebar to open them in your editor
+                </p>
+
+                <div class="flex gap-3">
+                  <button @click="prevStep" class="btn btn-secondary flex-1">Back</button>
+                  <button @click="nextStep" class="btn btn-primary flex-1">Continue</button>
+                </div>
+              </div>
+
+              <!-- Step 5: Ready -->
+              <div v-else-if="currentStep === 5" key="step5" class="text-center">
                 <div class="mb-6">
                   <div
                     class="w-16 h-16 mx-auto mb-4 rounded-full bg-green-500/20 flex items-center justify-center"

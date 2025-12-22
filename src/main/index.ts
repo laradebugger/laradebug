@@ -35,8 +35,10 @@ import type {
   AIContext,
   QueryOptions,
   ActivityTimelineOptions,
-  DockerSettings
+  DockerSettings,
+  ExternalEditor
 } from '../shared/types'
+import { EXTERNAL_EDITOR_OPTIONS } from '../shared/types'
 
 // Initialize services
 const autocompleteService = new AutocompleteService()
@@ -683,6 +685,70 @@ ipcMain.handle('fs:showInFinder', async (_event, filePath: string) => {
 
 ipcMain.handle('fs:searchFiles', async (_event, baseDir: string, query: string) => {
   return await fileService.searchFiles(baseDir, query)
+})
+
+ipcMain.handle('fs:openInExternalEditor', async (_event, filePath: string) => {
+  const { spawn } = await import('child_process')
+  const settings = settingsService.getAll()
+  const editor: ExternalEditor = settings.externalEditor || 'vscode'
+  const customCommand = settings.externalEditorCustomCommand || ''
+
+  // macOS app names for editors that may not have CLI tools installed
+  const macOSAppNames: Partial<Record<ExternalEditor, string>> = {
+    phpstorm: 'PhpStorm',
+    zed: 'Zed',
+    sublime: 'Sublime Text',
+    atom: 'Atom'
+  }
+
+  // Get the command for the selected editor
+  let command: string
+  let args: string[]
+
+  if (editor === 'custom') {
+    if (!customCommand) {
+      return { success: false, error: 'No custom editor command configured' }
+    }
+    command = customCommand
+    args = [filePath]
+  } else {
+    const editorOption = EXTERNAL_EDITOR_OPTIONS.find((e) => e.value === editor)
+    if (!editorOption) {
+      return { success: false, error: `Unknown editor: ${editor}` }
+    }
+
+    // On macOS, use 'open -a' for apps that may not have CLI tools in PATH
+    if (process.platform === 'darwin' && macOSAppNames[editor]) {
+      command = 'open'
+      args = ['-a', macOSAppNames[editor]!, filePath]
+    } else {
+      command = editorOption.command
+      args = [filePath]
+    }
+  }
+
+  return new Promise((resolve) => {
+    const child = spawn(command, args, {
+      detached: true,
+      stdio: 'ignore'
+    })
+
+    child.on('error', (error) => {
+      logger.error(`Failed to open in external editor (${command}):`, error)
+      resolve({
+        success: false,
+        error: `Failed to open with ${command}. Make sure the editor is installed.`
+      })
+    })
+
+    // Unref to allow the parent process to exit independently
+    child.unref()
+
+    // If no error within 500ms, consider it successful
+    setTimeout(() => {
+      resolve({ success: true })
+    }, 500)
+  })
 })
 
 // ============ File Watcher IPC Handlers ============

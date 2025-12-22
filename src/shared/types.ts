@@ -237,6 +237,10 @@ export interface AppSettings {
   editorLineHeight: number
   theme: 'dark' | 'light'
 
+  // External editor settings
+  externalEditor: ExternalEditor
+  externalEditorCustomCommand: string // Custom command when externalEditor is 'custom'
+
   // AI settings
   ai: AISettings
 
@@ -565,3 +569,23 @@ export interface ActivityTimelineResult {
   entries: ActivityTimelineEntry[]
   executionTime: number
 }
+
+// ============ External Editor Types ============
+
+export type ExternalEditor = 'vscode' | 'phpstorm' | 'sublime' | 'atom' | 'zed' | 'cursor' | 'custom'
+
+export interface ExternalEditorOption {
+  value: ExternalEditor
+  label: string
+  command: string // Shell command to open file
+}
+
+export const EXTERNAL_EDITOR_OPTIONS: ExternalEditorOption[] = [
+  { value: 'vscode', label: 'VS Code', command: 'code' },
+  { value: 'cursor', label: 'Cursor', command: 'cursor' },
+  { value: 'phpstorm', label: 'PhpStorm', command: 'phpstorm' },
+  { value: 'zed', label: 'Zed', command: 'zed' },
+  { value: 'sublime', label: 'Sublime Text', command: 'subl' },
+  { value: 'atom', label: 'Atom', command: 'atom' },
+  { value: 'custom', label: 'Custom', command: '' }
+]

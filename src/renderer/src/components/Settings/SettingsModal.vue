@@ -12,7 +12,8 @@ import {
   Loader2,
   SlidersHorizontal,
   FileText,
-  AlertCircle
+  AlertCircle,
+  ExternalLink
 } from 'lucide-vue-next'
 import Modal from '../UI/Modal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
@@ -20,14 +21,16 @@ import { useProjectStore } from '../../stores/projectStore'
 import {
   AI_MODEL_OPTIONS,
   AI_PROVIDER_OPTIONS,
-  AI_AUTOCOMPLETE_MODEL_DEFAULTS
+  AI_AUTOCOMPLETE_MODEL_DEFAULTS,
+  EXTERNAL_EDITOR_OPTIONS
 } from '@shared/types'
 import type {
   AISettings,
   AIAutocompleteSettings,
   DockerSettings,
   DockerDetectionResult,
-  ExecutionMode
+  ExecutionMode,
+  ExternalEditor
 } from '@shared/types'
 
 const settingsStore = useSettingsStore()
@@ -113,6 +116,8 @@ const defaultForm = {
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,
   theme: 'dark' as 'dark' | 'light',
+  externalEditor: 'vscode' as ExternalEditor,
+  externalEditorCustomCommand: '',
   ai: { ...defaultAISettings }
 }
 
@@ -684,6 +689,55 @@ function formatTimeout(ms: number): string {
             >
               +
             </button>
+          </div>
+        </div>
+
+        <!-- External Editor Section -->
+        <div class="border-t theme-border pt-4 mt-4">
+          <div class="flex items-center gap-2 mb-3">
+            <ExternalLink class="w-4 h-4 theme-text-secondary" />
+            <h3 class="text-sm font-medium theme-text-primary">External Editor</h3>
+          </div>
+
+          <!-- Editor selection -->
+          <div class="flex items-center justify-between py-2">
+            <div>
+              <label class="text-sm theme-text-primary">Preferred editor</label>
+              <p class="text-xs theme-text-muted mt-0.5">
+                Used when opening files externally from the file browser
+              </p>
+            </div>
+            <select
+              v-model="form.externalEditor"
+              class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
+            >
+              <option
+                v-for="editor in EXTERNAL_EDITOR_OPTIONS"
+                :key="editor.value"
+                :value="editor.value"
+              >
+                {{ editor.label }}
+              </option>
+            </select>
+          </div>
+
+          <!-- Custom command input -->
+          <div v-if="form.externalEditor === 'custom'" class="py-2">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <label class="text-sm theme-text-primary">Custom command</label>
+                <p class="text-xs theme-text-muted mt-0.5">CLI command for your editor</p>
+              </div>
+            </div>
+            <input
+              v-model="form.externalEditorCustomCommand"
+              type="text"
+              placeholder="e.g., nvim, vim, emacs"
+              class="w-full px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+            />
+            <p class="text-xs theme-text-muted mt-1.5">
+              The command must be available in your PATH
+            </p>
           </div>
         </div>
       </div>

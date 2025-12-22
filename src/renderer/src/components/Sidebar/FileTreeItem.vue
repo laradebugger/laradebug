@@ -11,7 +11,8 @@ import {
   Copy,
   FileText,
   Link,
-  Home
+  Home,
+  ExternalLink
 } from 'lucide-vue-next'
 import { useFileStore } from '../../stores/fileStore'
 import type { FileEntry } from '@shared/types'
@@ -157,6 +158,11 @@ const contextMenuItems = computed<ContextMenuItem[]>(() => {
       label: 'Open in Editor',
       icon: FileCode,
       action: handleOpenInEditor
+    })
+    items.push({
+      label: 'Open in External Editor',
+      icon: ExternalLink,
+      action: handleOpenInExternalEditor
     })
     items.push({ label: '', separator: true, action: () => {} })
   }
@@ -306,6 +312,16 @@ async function handleShowInFinder() {
 function handleOpenInEditor() {
   if (!props.entry.isDirectory) {
     fileStore.openFile(props.entry.path)
+  }
+}
+
+async function handleOpenInExternalEditor() {
+  if (!props.entry.isDirectory) {
+    const result = await window.electronAPI.openInExternalEditor(props.entry.path)
+    if (!result.success && result.error) {
+      console.error('Failed to open in external editor:', result.error)
+      // Could show a toast notification here if needed
+    }
   }
 }
 
