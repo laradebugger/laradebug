@@ -338,10 +338,11 @@ watch(executionMode, () => {
 
               <!-- Docker Compose Options -->
               <div
-                v-if="executionMode === 'docker-compose' || executionMode === 'sail'"
+                v-if="executionMode === 'docker-compose'"
                 class="space-y-3 pt-2"
               >
-                <div>
+                <!-- Only show service dropdown if there are multiple services -->
+                <div v-if="availableServices.length > 1">
                   <label class="block text-xs font-medium theme-text-muted mb-1">Service</label>
                   <select
                     v-model="composeService"
@@ -353,7 +354,7 @@ watch(executionMode, () => {
                   </select>
                 </div>
 
-                <div v-if="executionMode === 'docker-compose'">
+                <div>
                   <label class="block text-xs font-medium theme-text-muted mb-1"
                     >Compose file</label
                   >

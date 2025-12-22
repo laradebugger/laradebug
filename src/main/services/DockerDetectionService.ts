@@ -37,11 +37,14 @@ export class DockerDetectionService {
     // Parse the first compose file found to get services
     if (dockerComposeFiles.length > 0) {
       const primaryCompose = dockerComposeFiles[0]
-      services = await this.parseComposeServices(primaryCompose)
+      const allServices = await this.parseComposeServices(primaryCompose)
+
+      // Filter to only show PHP-capable services (exclude mysql, redis, etc.)
+      services = this.filterPhpCapableServices(allServices)
 
       // Check for Sail's default service name
       if (hasSail) {
-        sailServiceName = this.detectSailService(services)
+        sailServiceName = this.detectSailService(allServices)
       }
 
       // Set default service
@@ -141,6 +144,23 @@ export class DockerDetectionService {
       console.error(`Failed to parse compose file ${composePath}:`, error)
       return []
     }
+  }
+
+  /**
+   * Filter out services that cannot run PHP/Tinker commands
+   * These are typically database, cache, mail, and other infrastructure services
+   */
+  private filterPhpCapableServices(services: string[]): string[] {
+    const nonPhpPatterns = [
+      'mysql', 'mariadb', 'postgres', 'pgsql', 'mongo', 'redis', 'memcached',
+      'mailpit', 'mailhog', 'minio', 'meilisearch', 'typesense', 'soketi',
+      'selenium', 'database', 'db', 'cache', 'queue', 'scheduler'
+    ]
+
+    return services.filter((service) => {
+      const lower = service.toLowerCase()
+      return !nonPhpPatterns.some((pattern) => lower.includes(pattern))
+    })
   }
 
   /**

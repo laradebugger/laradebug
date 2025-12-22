@@ -1,8 +1,9 @@
 import { spawn } from 'child_process'
 import * as fs from 'fs/promises'
 import * as path from 'path'
-import { getSafeEnvironment } from '../utils/safeEnvironment'
+import { validateDockerSettings, buildTinkerCommand } from '../utils'
 import { logger } from './LoggerService'
+import { projectService } from './ProjectService'
 import type {
   TableInfo,
   ColumnInfo,
@@ -21,17 +22,21 @@ export class DatabaseService {
    * Execute PHP code via artisan tinker and return JSON result
    */
   private async executePHP(projectPath: string, code: string): Promise<unknown> {
+    // Get Docker settings for this project
+    const project = projectService.getProjectByPath(projectPath)
+    const dockerSettings = project?.docker
+
+    // Validate Docker settings for security
+    validateDockerSettings(projectPath, dockerSettings)
+
     return new Promise((resolve, reject) => {
       // Wrap code to output JSON
       const wrappedCode = `echo json_encode((function() { ${code} })());`
 
-      const childProc = spawn('php', ['artisan', 'tinker', `--execute=${wrappedCode}`], {
-        cwd: projectPath,
-        env: {
-          ...getSafeEnvironment(),
-          COLUMNS: '200'
-        }
-      })
+      // Build command based on Docker settings
+      const { command, args, options } = buildTinkerCommand(projectPath, wrappedCode, dockerSettings)
+
+      const childProc = spawn(command, args, options)
 
       let stdout = ''
       let stderr = ''

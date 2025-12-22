@@ -1,20 +1,14 @@
-import { spawn, SpawnOptions } from 'child_process'
+import { spawn } from 'child_process'
 import { EventEmitter } from 'events'
-import * as path from 'path'
 import { validateProjectPath } from '../../shared/validation'
-import { getSafeEnvironment } from '../utils/safeEnvironment'
+import { validateDockerSettings, buildTinkerCommand } from '../utils'
 import { settingsService } from './SettingsService'
 import { projectService } from './ProjectService'
 import type { OutputFormat, SQLQuery, HttpRequest, ExecutionResult, DockerSettings } from '../../shared/types'
+import type { ChildProcess } from 'child_process'
 
 // Re-export types for backwards compatibility
 export type { OutputFormat, SQLQuery, HttpRequest, ExecutionResult } from '../../shared/types'
-
-interface TinkerCommand {
-  command: string
-  args: string[]
-  options: SpawnOptions
-}
 
 interface TinkerSession {
   id: string
@@ -42,150 +36,24 @@ export class TinkerService extends EventEmitter {
     this.httpLogRegex = new RegExp(`${this.HTTP_LOG_MARKER}(.+?)${this.HTTP_LOG_MARKER}`, 's')
   }
 
-
   /**
-   * Validate Docker settings for security
-   * - Prevents path traversal for compose files
-   * - Validates container/service names to prevent injection
+   * Attach or detach handlers to/from child process
    */
-  private validateDockerSettings(projectPath: string, settings?: DockerSettings): void {
-    if (!settings || settings.executionMode === 'local') {
-      return
-    }
-
-    // Pattern for valid Docker names: alphanumeric, dots, hyphens, underscores
-    // Must start with alphanumeric
-    const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/
-
-    // Validate composePath stays within project directory
-    if (settings.composePath) {
-      const fullPath = path.resolve(projectPath, settings.composePath)
-      const relative = path.relative(projectPath, fullPath)
-      if (relative.startsWith('..') || path.isAbsolute(relative)) {
-        throw new Error('Compose file path must be within project directory')
-      }
-    }
-
-    // Validate container name
-    if (settings.containerName && !namePattern.test(settings.containerName)) {
-      throw new Error('Invalid container name: must be alphanumeric with dots, hyphens, or underscores')
-    }
-
-    // Validate service name
-    if (settings.composeService && !namePattern.test(settings.composeService)) {
-      throw new Error('Invalid service name: must be alphanumeric with dots, hyphens, or underscores')
-    }
-
-    // Validate PHP path (basic check - no shell metacharacters)
-    if (settings.phpPath && /[;&|`$]/.test(settings.phpPath)) {
-      throw new Error('Invalid PHP path: contains forbidden characters')
-    }
-
-    // Validate work directory (basic check - must be absolute path)
-    if (settings.workDir && !settings.workDir.startsWith('/')) {
-      throw new Error('Invalid work directory: must be an absolute path')
-    }
-  }
-
-  /**
-   * Build the command to execute based on Docker settings
-   */
-  private buildTinkerCommand(
-    projectPath: string,
-    code: string,
-    dockerSettings?: DockerSettings,
-    env?: NodeJS.ProcessEnv
-  ): TinkerCommand {
-    const baseEnv = {
-      ...getSafeEnvironment(),
-      ...env,
-      COLUMNS: '200',
-      SEND_DUMPS_TO_RAY: 'false',
-      SEND_LOG_CALLS_TO_RAY: 'false'
-    }
-
-    const baseOptions: SpawnOptions = {
-      cwd: projectPath,
-      env: baseEnv
-    }
-
-    // Default to local execution if no Docker settings
-    if (!dockerSettings || dockerSettings.executionMode === 'local') {
-      return {
-        command: 'php',
-        args: ['artisan', 'tinker', `--execute=${code}`],
-        options: baseOptions
-      }
-    }
-
-    switch (dockerSettings.executionMode) {
-      case 'sail':
-        return {
-          command: './vendor/bin/sail',
-          args: ['artisan', 'tinker', `--execute=${code}`],
-          options: baseOptions
-        }
-
-      case 'docker-compose': {
-        const composeFile = dockerSettings.composePath || 'docker-compose.yml'
-        const service = dockerSettings.composeService || 'app'
-        const phpPath = dockerSettings.phpPath || 'php'
-        const workDir = dockerSettings.workDir || '/var/www/html'
-
-        return {
-          command: 'docker',
-          args: [
-            'compose',
-            '-f',
-            composeFile,
-            'exec',
-            '-T', // No TTY
-            '-w',
-            workDir, // Working directory
-            service,
-            phpPath,
-            'artisan',
-            'tinker',
-            `--execute=${code}`
-          ],
-          options: baseOptions
-        }
-      }
-
-      case 'docker': {
-        const containerName = dockerSettings.containerName
-        if (!containerName) {
-          throw new Error('Container name is required for Docker execution mode')
-        }
-
-        const phpPath = dockerSettings.phpPath || 'php'
-        const workDir = dockerSettings.workDir || '/var/www/html'
-
-        return {
-          command: 'docker',
-          args: [
-            'exec',
-            '-T', // No TTY
-            '-w',
-            workDir,
-            containerName,
-            phpPath,
-            'artisan',
-            'tinker',
-            `--execute=${code}`
-          ],
-          // Don't use cwd for plain docker - the container handles paths
-          options: { env: baseEnv }
-        }
-      }
-
-      default:
-        return {
-          command: 'php',
-          args: ['artisan', 'tinker', `--execute=${code}`],
-          options: baseOptions
-        }
-    }
+  private manageProcessHandlers(
+    childProc: ChildProcess,
+    handlers: {
+      stdout?: (data: Buffer) => void
+      stderr?: (data: Buffer) => void
+      close: (code: number | null) => void
+      error: (err: Error) => void
+    },
+    attach: boolean
+  ): void {
+    const method = attach ? 'on' : 'off'
+    if (handlers.stdout) childProc.stdout?.[method]('data', handlers.stdout)
+    if (handlers.stderr) childProc.stderr?.[method]('data', handlers.stderr)
+    childProc[method]('close', handlers.close)
+    childProc[method]('error', handlers.error)
   }
 
   /**
@@ -657,12 +525,12 @@ $__laradebug_http_start = [];
     const dockerSettings = project?.docker
 
     // Validate Docker settings for security
-    this.validateDockerSettings(session.projectPath, dockerSettings)
+    validateDockerSettings(session.projectPath, dockerSettings)
 
     return new Promise((resolve) => {
       // Build command based on Docker settings
       const extraEnv = options.executionId ? { LARADEBUG_EXECUTION_ID: options.executionId } : {}
-      const { command, args, options: spawnOptions } = this.buildTinkerCommand(
+      const { command, args, options: spawnOptions } = buildTinkerCommand(
         session.projectPath,
         codeWithQueryLog,
         dockerSettings,
@@ -674,6 +542,7 @@ $__laradebug_http_start = [];
       let stdout = ''
       let stderr = ''
       let resolved = false
+      let cleanup: () => void
 
       // Helper to resolve only once and clean up listeners
       const resolveOnce = (result: ExecutionResult): void => {
@@ -683,82 +552,69 @@ $__laradebug_http_start = [];
         resolve(result)
       }
 
-      // Define handlers for proper cleanup
-      const stdoutHandler = (data: Buffer): void => {
-        const str = data.toString()
-        stdout += str
-        this.emit('output', sessionId, str)
-      }
+      const handlers = {
+        stdout: (data: Buffer): void => {
+          const str = data.toString()
+          stdout += str
+          this.emit('output', sessionId, str)
+        },
+        stderr: (data: Buffer): void => {
+          const str = data.toString()
+          stderr += str
+          this.emit('error', sessionId, str)
+        },
+        close: (exitCode: number | null): void => {
+          const executionTime = Date.now() - startTime
+          // Clean up dump() file path comments and aliasing messages
+          const rawOutput = stdout
+            .trim()
+            .replace(/\s*\/\/\s*vendor\/.*?:\d+$/gm, '')
+            .replace(/^\[!\].*?Tinker session\.?\s*\n?/gm, '')
+            .trim()
 
-      const stderrHandler = (data: Buffer): void => {
-        const str = data.toString()
-        stderr += str
-        this.emit('error', sessionId, str)
-      }
+          // Extract SQL queries from output
+          const { cleanOutput: afterSql, queries } = this.extractSqlQueries(rawOutput)
 
-      const closeHandler = (exitCode: number | null): void => {
-        const executionTime = Date.now() - startTime
-        // Clean up dump() file path comments and aliasing messages
-        const rawOutput = stdout
-          .trim()
-          .replace(/\s*\/\/\s*vendor\/.*?:\d+$/gm, '')
-          .replace(/^\[!\].*?Tinker session\.?\s*\n?/gm, '')
-          .trim()
+          // Extract HTTP requests from output
+          const { cleanOutput, requests } = this.extractHttpRequests(afterSql)
+          const outputFormat = this.detectOutputFormat(cleanOutput)
 
-        // Extract SQL queries from output
-        const { cleanOutput: afterSql, queries } = this.extractSqlQueries(rawOutput)
-
-        // Extract HTTP requests from output
-        const { cleanOutput, requests } = this.extractHttpRequests(afterSql)
-        const outputFormat = this.detectOutputFormat(cleanOutput)
-
-        if (exitCode === 0) {
-          resolveOnce({
-            success: true,
-            output: cleanOutput,
-            executionTime,
-            outputFormat,
-            sqlQueries: queries,
-            httpRequests: requests
-          })
-        } else {
+          if (exitCode === 0) {
+            resolveOnce({
+              success: true,
+              output: cleanOutput,
+              executionTime,
+              outputFormat,
+              sqlQueries: queries,
+              httpRequests: requests
+            })
+          } else {
+            resolveOnce({
+              success: false,
+              output: cleanOutput,
+              error: stderr.trim() || `Process exited with code ${exitCode}`,
+              executionTime,
+              outputFormat,
+              sqlQueries: queries,
+              httpRequests: requests
+            })
+          }
+        },
+        error: (err: Error): void => {
           resolveOnce({
             success: false,
-            output: cleanOutput,
-            error: stderr.trim() || `Process exited with code ${exitCode}`,
-            executionTime,
-            outputFormat,
-            sqlQueries: queries,
-            httpRequests: requests
+            output: '',
+            error: err.message,
+            executionTime: Date.now() - startTime,
+            outputFormat: 'plain',
+            sqlQueries: [],
+            httpRequests: []
           })
         }
       }
 
-      const errorHandler = (err: Error): void => {
-        resolveOnce({
-          success: false,
-          output: '',
-          error: err.message,
-          executionTime: Date.now() - startTime,
-          outputFormat: 'plain',
-          sqlQueries: [],
-          httpRequests: []
-        })
-      }
-
-      // Cleanup function to remove all listeners
-      const cleanup = (): void => {
-        childProc.stdout?.off('data', stdoutHandler)
-        childProc.stderr?.off('data', stderrHandler)
-        childProc.off('close', closeHandler)
-        childProc.off('error', errorHandler)
-      }
-
-      // Attach listeners
-      childProc.stdout?.on('data', stdoutHandler)
-      childProc.stderr?.on('data', stderrHandler)
-      childProc.on('close', closeHandler)
-      childProc.on('error', errorHandler)
+      cleanup = () => this.manageProcessHandlers(childProc, handlers, false)
+      this.manageProcessHandlers(childProc, handlers, true)
 
       // Timeout handler - use option, settings, or default
       const timeout =
@@ -817,11 +673,11 @@ $__laradebug_http_start = [];
     error?: string
   }> {
     // Validate Docker settings for security
-    this.validateDockerSettings(projectPath, dockerSettings)
+    validateDockerSettings(projectPath, dockerSettings)
 
     const testCode = 'echo json_encode(["php" => PHP_VERSION, "laravel" => app()->version()])'
 
-    const { command, args, options } = this.buildTinkerCommand(
+    const { command, args, options } = buildTinkerCommand(
       projectPath,
       testCode,
       dockerSettings
@@ -839,6 +695,7 @@ $__laradebug_http_start = [];
       let stdout = ''
       let stderr = ''
       let resolved = false
+      let cleanup: () => void
 
       // Helper to resolve only once and clean up listeners
       const resolveOnce = (result: TestConnectionResult): void => {
@@ -848,70 +705,57 @@ $__laradebug_http_start = [];
         resolve(result)
       }
 
-      // Define handlers for proper cleanup
-      const stdoutHandler = (data: Buffer): void => {
-        stdout += data.toString()
-      }
-
-      const stderrHandler = (data: Buffer): void => {
-        stderr += data.toString()
-      }
-
-      const closeHandler = (exitCode: number | null): void => {
-        if (exitCode === 0) {
-          try {
-            // Parse the JSON output
-            const cleanOutput = stdout.trim()
-            const jsonMatch = cleanOutput.match(/\{[^}]+\}/)
-            if (jsonMatch) {
-              const info = JSON.parse(jsonMatch[0])
-              resolveOnce({
-                success: true,
-                phpVersion: info.php,
-                laravelVersion: info.laravel
-              })
-            } else {
+      const handlers = {
+        stdout: (data: Buffer): void => {
+          stdout += data.toString()
+        },
+        stderr: (data: Buffer): void => {
+          stderr += data.toString()
+        },
+        close: (exitCode: number | null): void => {
+          if (exitCode === 0) {
+            try {
+              // Parse the JSON output
+              const cleanOutput = stdout.trim()
+              const jsonMatch = cleanOutput.match(/\{[^}]+\}/)
+              if (jsonMatch) {
+                const info = JSON.parse(jsonMatch[0])
+                resolveOnce({
+                  success: true,
+                  phpVersion: info.php,
+                  laravelVersion: info.laravel
+                })
+              } else {
+                resolveOnce({
+                  success: true,
+                  phpVersion: 'unknown',
+                  laravelVersion: 'unknown'
+                })
+              }
+            } catch {
               resolveOnce({
                 success: true,
                 phpVersion: 'unknown',
                 laravelVersion: 'unknown'
               })
             }
-          } catch {
+          } else {
             resolveOnce({
-              success: true,
-              phpVersion: 'unknown',
-              laravelVersion: 'unknown'
+              success: false,
+              error: stderr.trim() || `Command failed with exit code ${exitCode}`
             })
           }
-        } else {
+        },
+        error: (err: Error): void => {
           resolveOnce({
             success: false,
-            error: stderr.trim() || `Command failed with exit code ${exitCode}`
+            error: err.message
           })
         }
       }
 
-      const errorHandler = (err: Error): void => {
-        resolveOnce({
-          success: false,
-          error: err.message
-        })
-      }
-
-      // Cleanup function to remove all listeners
-      const cleanup = (): void => {
-        childProc.stdout?.off('data', stdoutHandler)
-        childProc.stderr?.off('data', stderrHandler)
-        childProc.off('close', closeHandler)
-        childProc.off('error', errorHandler)
-      }
-
-      // Attach listeners
-      childProc.stdout?.on('data', stdoutHandler)
-      childProc.stderr?.on('data', stderrHandler)
-      childProc.on('close', closeHandler)
-      childProc.on('error', errorHandler)
+      cleanup = () => this.manageProcessHandlers(childProc, handlers, false)
+      this.manageProcessHandlers(childProc, handlers, true)
 
       // 10 second timeout for connection test
       setTimeout(() => {

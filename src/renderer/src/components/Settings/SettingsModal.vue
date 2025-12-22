@@ -1196,23 +1196,7 @@ function formatTimeout(ms: number): string {
           </div>
 
           <!-- Service/Container Configuration -->
-          <div v-if="dockerExecutionMode !== 'local'" class="space-y-3 pt-2 border-t theme-border">
-            <!-- Sail service (optional override) -->
-            <div v-if="dockerExecutionMode === 'sail'" class="flex items-center justify-between py-2">
-              <div>
-                <label class="text-sm theme-text-primary">Service Name</label>
-                <p class="text-xs theme-text-muted mt-0.5">Override default Sail service</p>
-              </div>
-              <select
-                v-model="dockerComposeService"
-                class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
-              >
-                <option v-for="service in availableDockerServices" :key="service" :value="service">
-                  {{ service }}
-                </option>
-              </select>
-            </div>
-
+          <div v-if="dockerExecutionMode !== 'local' && dockerExecutionMode !== 'sail'" class="space-y-3 pt-2 border-t theme-border">
             <!-- Docker Compose configuration -->
             <template v-if="dockerExecutionMode === 'docker-compose'">
               <div class="flex items-center justify-between py-2">
@@ -1228,13 +1212,13 @@ function formatTimeout(ms: number): string {
                 />
               </div>
 
-              <div class="flex items-center justify-between py-2">
+              <!-- Only show service dropdown if there are multiple services -->
+              <div v-if="availableDockerServices.length > 1" class="flex items-center justify-between py-2">
                 <div>
                   <label class="text-sm theme-text-primary">Service Name</label>
                   <p class="text-xs theme-text-muted mt-0.5">Container service to run commands in</p>
                 </div>
                 <select
-                  v-if="availableDockerServices.length > 0"
                   v-model="dockerComposeService"
                   class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
                 >
@@ -1242,13 +1226,6 @@ function formatTimeout(ms: number): string {
                     {{ service }}
                   </option>
                 </select>
-                <input
-                  v-else
-                  v-model="dockerComposeService"
-                  type="text"
-                  placeholder="app"
-                  class="w-32 px-2 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none"
-                />
               </div>
             </template>
 
