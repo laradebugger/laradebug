@@ -64,9 +64,7 @@ export function createMockStore<T extends Record<string, unknown>>(
     private data: T
 
     constructor(options?: { name?: string; defaults?: { settings: T } }) {
-      this.data = options?.defaults?.settings
-        ? { ...options.defaults.settings }
-        : { ...storeData }
+      this.data = options?.defaults?.settings ? { ...options.defaults.settings } : { ...storeData }
     }
 
     get<K extends keyof T>(key: K, defaultValue?: T[K]): T[K] {
@@ -158,9 +156,7 @@ export function createMockDialog(): typeof import('electron').dialog {
     showOpenDialog: vi.fn(() =>
       Promise.resolve({ canceled: false, filePaths: ['/mock/selected/path'] })
     ),
-    showSaveDialog: vi.fn(() =>
-      Promise.resolve({ canceled: false, filePath: '/mock/save/path' })
-    ),
+    showSaveDialog: vi.fn(() => Promise.resolve({ canceled: false, filePath: '/mock/save/path' })),
     showMessageBox: vi.fn(() => Promise.resolve({ response: 0, checkboxChecked: false })),
     showErrorBox: vi.fn()
   } as unknown as typeof import('electron').dialog

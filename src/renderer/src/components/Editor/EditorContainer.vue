@@ -15,7 +15,18 @@ import InfoModal from '../UI/InfoModal.vue'
 import AIAssistantPanel from './AIAssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
 import DatabasePanel from '../Database/DatabasePanel.vue'
-import { Play, Trash2, PanelsLeftBottom, History, Loader2, Save, Info, Settings2, Sparkles, Database } from 'lucide-vue-next'
+import {
+  Play,
+  Trash2,
+  PanelsLeftBottom,
+  History,
+  Loader2,
+  Save,
+  Info,
+  Settings2,
+  Sparkles,
+  Database
+} from 'lucide-vue-next'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
@@ -324,7 +335,10 @@ function onResizeDatabase(e: MouseEvent) {
   const posFromTop = ((e.clientY - rect.top) / rect.height) * 100
   const editorMinHeight = 30
   const dbMinHeight = 15
-  databasePanelHeight.value = Math.max(dbMinHeight, Math.min(100 - editorMinHeight, 100 - posFromTop))
+  databasePanelHeight.value = Math.max(
+    dbMinHeight,
+    Math.min(100 - editorMinHeight, 100 - posFromTop)
+  )
 }
 
 function stopResizeDatabase() {
@@ -356,10 +370,16 @@ function optimizePanels() {
     aiPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(aiPanelWidth.value, maxAIPanelPercent))
   }
   if (showData.value) {
-    dataPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(dataPanelWidth.value, maxPanelPercent))
+    dataPanelWidth.value = Math.max(
+      MIN_PANEL_WIDTH,
+      Math.min(dataPanelWidth.value, maxPanelPercent)
+    )
   }
   if (showEvents.value) {
-    eventsPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(eventsPanelWidth.value, maxPanelPercent))
+    eventsPanelWidth.value = Math.max(
+      MIN_PANEL_WIDTH,
+      Math.min(eventsPanelWidth.value, maxPanelPercent)
+    )
   }
 
   // Calculate remaining space
@@ -664,231 +684,238 @@ defineExpose({
       v-if="activeSession || isFileEditMode"
       ref="containerRef"
       class="flex-1 flex flex-col overflow-hidden relative"
-      :class="{ 'select-none': isResizing || isResizingAI || isResizingData || isResizingEvents || isResizingDatabase }"
+      :class="{
+        'select-none':
+          isResizing || isResizingAI || isResizingData || isResizingEvents || isResizingDatabase
+      }"
     >
       <!-- Horizontal Panels (Editor + Output + Data + Events) -->
       <div
         class="flex overflow-hidden"
         :style="{ height: databaseStore.isOpen ? `${100 - databasePanelHeight}%` : '100%' }"
       >
-      <!-- Code Editor Pane -->
-      <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${codeWidth}%` }">
-        <div class="h-full flex flex-col min-h-0 theme-bg-secondary">
-          <div
-            class="flex items-center justify-between theme-bg-primary border-b theme-border flex-shrink-0"
-            :class="isFileEditMode ? '' : 'px-3 py-1.5'"
-          >
-            <!-- Left: Code/File label -->
-            <template v-if="isFileEditMode">
-              <div class="flex items-center flex-1">
-                <button
-                  class="text-xs font-medium px-4 py-1.5 theme-accent-bg hover:brightness-110 transition-all self-stretch"
-                  style="color: var(--accent-text)"
-                  @click="handleBackToTinker"
-                  title="Back to Tinker"
-                >
-                  ← Tinker
-                </button>
-                <div class="flex items-center gap-2 px-3">
-                  <span class="text-xs font-medium theme-text-primary">{{
-                    activeOpenFile?.name
-                  }}</span>
-                  <span v-if="activeOpenFile?.isDirty" class="text-amber-400 text-xs">●</span>
-                </div>
-              </div>
-            </template>
-            <span v-else class="text-xs font-medium theme-text-muted uppercase tracking-wider"
-              >Code</span
+        <!-- Code Editor Pane -->
+        <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${codeWidth}%` }">
+          <div class="h-full flex flex-col min-h-0 theme-bg-secondary">
+            <div
+              class="flex items-center justify-between theme-bg-primary border-b theme-border flex-shrink-0"
+              :class="isFileEditMode ? '' : 'px-3 py-1.5'"
             >
-
-            <!-- Center: Capture settings and AI buttons -->
-            <div class="flex items-center gap-2">
-              <!-- Capture button (only for Tinker mode) -->
-              <button
-                v-if="!isFileEditMode"
-                class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors theme-text-muted hover:theme-text-primary hover:theme-bg-hover"
-                @click="showCaptureSettings = true"
-                title="Configure what data to capture"
+              <!-- Left: Code/File label -->
+              <template v-if="isFileEditMode">
+                <div class="flex items-center flex-1">
+                  <button
+                    class="text-xs font-medium px-4 py-1.5 theme-accent-bg hover:brightness-110 transition-all self-stretch"
+                    style="color: var(--accent-text)"
+                    @click="handleBackToTinker"
+                    title="Back to Tinker"
+                  >
+                    ← Tinker
+                  </button>
+                  <div class="flex items-center gap-2 px-3">
+                    <span class="text-xs font-medium theme-text-primary">{{
+                      activeOpenFile?.name
+                    }}</span>
+                    <span v-if="activeOpenFile?.isDirty" class="text-amber-400 text-xs">●</span>
+                  </div>
+                </div>
+              </template>
+              <span v-else class="text-xs font-medium theme-text-muted uppercase tracking-wider"
+                >Code</span
               >
-                <Settings2 class="w-4 h-4" />
-                <span>Capture</span>
-                <span
-                  v-if="enabledCaptureCount > 0"
-                  class="text-[9px] px-1 py-0.5 rounded theme-bg-tertiary"
+
+              <!-- Center: Capture settings and AI buttons -->
+              <div class="flex items-center gap-2">
+                <!-- Capture button (only for Tinker mode) -->
+                <button
+                  v-if="!isFileEditMode"
+                  class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors theme-text-muted hover:theme-text-primary hover:theme-bg-hover"
+                  @click="showCaptureSettings = true"
+                  title="Configure what data to capture"
                 >
-                  {{ enabledCaptureCount }}/4
+                  <Settings2 class="w-4 h-4" />
+                  <span>Capture</span>
+                  <span
+                    v-if="enabledCaptureCount > 0"
+                    class="text-[9px] px-1 py-0.5 rounded theme-bg-tertiary"
+                  >
+                    {{ enabledCaptureCount }}/4
+                  </span>
+                </button>
+
+                <!-- Database button -->
+                <button
+                  class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors"
+                  :class="
+                    databaseStore.isOpen
+                      ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
+                      : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
+                  "
+                  @click="databaseStore.togglePanel()"
+                  title="Toggle database viewer"
+                >
+                  <Database class="w-4 h-4" />
+                  <span>Database</span>
+                </button>
+
+                <!-- AI Assistant button -->
+                <button
+                  class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors"
+                  :class="
+                    showAIAssistant
+                      ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
+                      : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
+                  "
+                  @click="toggleAIAssistant"
+                  title="Toggle AI Assistant"
+                >
+                  <Sparkles class="w-4 h-4" />
+                  <span>AI</span>
+                </button>
+              </div>
+
+              <!-- Right: History button (Tinker mode) or Save button (File mode) -->
+              <template v-if="isFileEditMode">
+                <button
+                  class="text-xs px-2 py-1 rounded transition-colors"
+                  :class="
+                    activeOpenFile?.isDirty
+                      ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
+                      : 'theme-text-muted'
+                  "
+                  :disabled="!activeOpenFile?.isDirty"
+                  @click="handleFileSave"
+                  title="Save file (Cmd+S)"
+                >
+                  Save
+                </button>
+              </template>
+              <button
+                v-else
+                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
+                :class="
+                  historyStore.isModalOpen
+                    ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
+                    : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+                "
+                @click="historyStore.toggleModal"
+                title="View run history"
+              >
+                <History class="w-3.5 h-3.5" />
+                <span
+                  v-if="historyStore.entries.length > 0"
+                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-amber-500 text-black"
+                >
+                  {{ historyStore.entries.length }}
                 </span>
               </button>
-
-              <!-- Database button -->
-              <button
-                class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors"
-                :class="databaseStore.isOpen
-                  ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
-                  : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
-                @click="databaseStore.togglePanel()"
-                title="Toggle database viewer"
-              >
-                <Database class="w-4 h-4" />
-                <span>Database</span>
-              </button>
-
-              <!-- AI Assistant button -->
-              <button
-                class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors"
-                :class="showAIAssistant
-                  ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
-                  : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'"
-                @click="toggleAIAssistant"
-                title="Toggle AI Assistant"
-              >
-                <Sparkles class="w-4 h-4" />
-                <span>AI</span>
-              </button>
             </div>
-
-            <!-- Right: History button (Tinker mode) or Save button (File mode) -->
-            <template v-if="isFileEditMode">
-              <button
-                class="text-xs px-2 py-1 rounded transition-colors"
-                :class="
-                  activeOpenFile?.isDirty
-                    ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
-                    : 'theme-text-muted'
-                "
-                :disabled="!activeOpenFile?.isDirty"
-                @click="handleFileSave"
-                title="Save file (Cmd+S)"
-              >
-                Save
-              </button>
-            </template>
-            <button
-              v-else
-              class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
-              :class="
-                historyStore.isModalOpen
-                  ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
-                  : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-              "
-              @click="historyStore.toggleModal"
-              title="View run history"
-            >
-              <History class="w-3.5 h-3.5" />
-              <span
-                v-if="historyStore.entries.length > 0"
-                class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-amber-500 text-black"
-              >
-                {{ historyStore.entries.length }}
-              </span>
-            </button>
-          </div>
-          <div class="flex-1 min-h-0 overflow-hidden">
-            <!-- File Editor (when file is active) -->
-            <CodeEditor
-              v-if="isFileEditMode && activeOpenFile"
-              key="file-editor"
-              :model-value="activeOpenFile.content"
-              :language="activeOpenFile.language"
-              @update:model-value="handleFileContentChange"
-              @save="handleFileSave"
-              @open-file-search="emit('openFileSearch')"
-            />
-            <!-- Tinker Editor (default) -->
-            <CodeEditor
-              v-else-if="activeSession"
-              key="tinker-editor"
-              :model-value="activeSession.code"
-              @update:model-value="handleCodeChange"
-              @execute="handleExecute"
-              @open-file-search="emit('openFileSearch')"
-            />
+            <div class="flex-1 min-h-0 overflow-hidden">
+              <!-- File Editor (when file is active) -->
+              <CodeEditor
+                v-if="isFileEditMode && activeOpenFile"
+                key="file-editor"
+                :model-value="activeOpenFile.content"
+                :language="activeOpenFile.language"
+                @update:model-value="handleFileContentChange"
+                @save="handleFileSave"
+                @open-file-search="emit('openFileSearch')"
+              />
+              <!-- Tinker Editor (default) -->
+              <CodeEditor
+                v-else-if="activeSession"
+                key="tinker-editor"
+                :model-value="activeSession.code"
+                @update:model-value="handleCodeChange"
+                @execute="handleExecute"
+                @open-file-search="emit('openFileSearch')"
+              />
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Resize Handle (Code ↔ AI/Output) -->
-      <div
-        class="w-1 theme-border-bg hover:bg-amber-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
-        @mousedown="startResize"
-      >
-        <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-amber-400/20"></div>
-      </div>
-
-      <!-- AI Assistant Panel (between code and output) -->
-      <template v-if="showAIAssistant">
-        <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${aiPanelWidth}%` }">
-          <AIAssistantPanel :show="showAIAssistant" @close="showAIAssistant = false" />
-        </div>
-
-        <!-- Resize Handle (AI ↔ Output) -->
+        <!-- Resize Handle (Code ↔ AI/Output) -->
         <div
-          class="w-1 theme-border-bg hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
-          @mousedown="startResizeAI"
+          class="w-1 theme-border-bg hover:bg-amber-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+          @mousedown="startResize"
         >
-          <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
+          <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-amber-400/20"></div>
         </div>
-      </template>
 
-      <!-- Output Pane -->
-      <div class="h-full overflow-hidden flex-1 min-w-0">
-        <OutputPanel
-          :output="activeSession?.output || ''"
-          :output-format="activeSession?.outputFormat || 'plain'"
-        />
-      </div>
+        <!-- AI Assistant Panel (between code and output) -->
+        <template v-if="showAIAssistant">
+          <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${aiPanelWidth}%` }">
+            <AIAssistantPanel :show="showAIAssistant" @close="showAIAssistant = false" />
+          </div>
 
-      <!-- Data Panel (SQL + HTTP) -->
-      <Transition name="slide" @before-enter="onBeforeEnterData" @after-enter="onAfterEnterData">
-        <template v-if="showData">
-          <!-- Data Panel Resize Handle -->
+          <!-- Resize Handle (AI ↔ Output) -->
           <div
             class="w-1 theme-border-bg hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
-            @mousedown="startResizeData"
+            @mousedown="startResizeAI"
           >
             <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
           </div>
         </template>
-      </Transition>
-      <Transition name="slide" @before-enter="onBeforeEnterData" @after-enter="onAfterEnterData">
-        <div
-          v-if="showData"
-          class="h-full overflow-hidden flex-shrink-0"
-          :style="{ width: `${dataPanelWidth}%` }"
-        >
-          <DataPanel :queries="activeSession?.sqlQueries || []" @close="handleCloseDataPanel" />
-        </div>
-      </Transition>
 
-      <!-- Events Panel (Debugger + Pail) -->
-      <Transition
-        name="slide"
-        @before-enter="onBeforeEnterEvents"
-        @after-enter="onAfterEnterEvents"
-      >
-        <template v-if="showEvents">
-          <!-- Events Panel Resize Handle -->
-          <div
-            class="w-1 theme-border-bg hover:bg-emerald-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
-            @mousedown="startResizeEvents"
-          >
-            <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-emerald-400/20"></div>
-          </div>
-        </template>
-      </Transition>
-      <Transition
-        name="slide"
-        @before-enter="onBeforeEnterEvents"
-        @after-enter="onAfterEnterEvents"
-      >
-        <div
-          v-if="showEvents"
-          class="h-full overflow-hidden flex-shrink-0"
-          :style="{ width: `${eventsPanelWidth}%` }"
-        >
-          <EventsPanel @close="handleCloseEventsPanel" />
+        <!-- Output Pane -->
+        <div class="h-full overflow-hidden flex-1 min-w-0">
+          <OutputPanel
+            :output="activeSession?.output || ''"
+            :output-format="activeSession?.outputFormat || 'plain'"
+          />
         </div>
-      </Transition>
+
+        <!-- Data Panel (SQL + HTTP) -->
+        <Transition name="slide" @before-enter="onBeforeEnterData" @after-enter="onAfterEnterData">
+          <template v-if="showData">
+            <!-- Data Panel Resize Handle -->
+            <div
+              class="w-1 theme-border-bg hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+              @mousedown="startResizeData"
+            >
+              <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
+            </div>
+          </template>
+        </Transition>
+        <Transition name="slide" @before-enter="onBeforeEnterData" @after-enter="onAfterEnterData">
+          <div
+            v-if="showData"
+            class="h-full overflow-hidden flex-shrink-0"
+            :style="{ width: `${dataPanelWidth}%` }"
+          >
+            <DataPanel :queries="activeSession?.sqlQueries || []" @close="handleCloseDataPanel" />
+          </div>
+        </Transition>
+
+        <!-- Events Panel (Debugger + Pail) -->
+        <Transition
+          name="slide"
+          @before-enter="onBeforeEnterEvents"
+          @after-enter="onAfterEnterEvents"
+        >
+          <template v-if="showEvents">
+            <!-- Events Panel Resize Handle -->
+            <div
+              class="w-1 theme-border-bg hover:bg-emerald-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+              @mousedown="startResizeEvents"
+            >
+              <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-emerald-400/20"></div>
+            </div>
+          </template>
+        </Transition>
+        <Transition
+          name="slide"
+          @before-enter="onBeforeEnterEvents"
+          @after-enter="onAfterEnterEvents"
+        >
+          <div
+            v-if="showEvents"
+            class="h-full overflow-hidden flex-shrink-0"
+            :style="{ width: `${eventsPanelWidth}%` }"
+          >
+            <EventsPanel @close="handleCloseEventsPanel" />
+          </div>
+        </Transition>
       </div>
 
       <!-- Database Panel Resize Handle -->

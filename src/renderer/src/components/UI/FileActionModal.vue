@@ -67,10 +67,7 @@ function handleBackdropClick(event: MouseEvent) {
       @click="handleBackdropClick"
       @keydown="handleKeydown"
     >
-      <div
-        class="w-[400px] rounded-lg shadow-2xl theme-bg-primary border theme-border"
-        @click.stop
-      >
+      <div class="w-[400px] rounded-lg shadow-2xl theme-bg-primary border theme-border" @click.stop>
         <!-- Header -->
         <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
           <div class="flex items-center gap-2">
@@ -78,13 +75,16 @@ function handleBackdropClick(event: MouseEvent) {
             <FilePlus v-else-if="type === 'newFile'" class="w-4 h-4 text-blue-400" />
             <FolderPlus v-else class="w-4 h-4 text-yellow-400" />
             <span class="text-sm font-medium theme-text-primary">
-              {{ type === 'delete' ? 'Confirm Delete' : type === 'newFile' ? 'New File' : 'New Folder' }}
+              {{
+                type === 'delete'
+                  ? 'Confirm Delete'
+                  : type === 'newFile'
+                    ? 'New File'
+                    : 'New Folder'
+              }}
             </span>
           </div>
-          <button
-            @click="emit('close')"
-            class="p-1 rounded hover:theme-bg-hover transition-colors"
-          >
+          <button @click="emit('close')" class="p-1 rounded hover:theme-bg-hover transition-colors">
             <X class="w-4 h-4 theme-text-muted" />
           </button>
         </div>
@@ -96,7 +96,9 @@ function handleBackdropClick(event: MouseEvent) {
             <p class="text-sm theme-text-primary mb-2">
               Are you sure you want to delete this {{ isDirectory ? 'folder' : 'file' }}?
             </p>
-            <p class="text-sm font-medium theme-text-primary bg-red-500/10 px-3 py-2 rounded border border-red-500/20">
+            <p
+              class="text-sm font-medium theme-text-primary bg-red-500/10 px-3 py-2 rounded border border-red-500/20"
+            >
               {{ targetName }}
             </p>
             <p v-if="isDirectory" class="text-xs text-red-400 mt-2">

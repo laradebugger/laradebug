@@ -164,9 +164,11 @@ function openDetailModal(event: DebuggerEvent) {
               : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
           "
           @click="handleToggleFilter"
-          :title="debuggerStore.filterToCurrentExecution
-            ? `Showing events from current run (${events.length}/${debuggerStore.totalEventCount} total)`
-            : 'Show all events (click to filter to current run)'"
+          :title="
+            debuggerStore.filterToCurrentExecution
+              ? `Showing events from current run (${events.length}/${debuggerStore.totalEventCount} total)`
+              : 'Show all events (click to filter to current run)'
+          "
         >
           <Filter class="w-3 h-3" />
           <span>Current run</span>

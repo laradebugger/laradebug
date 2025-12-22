@@ -288,7 +288,7 @@ export function createPhpCompletionProvider(
       const isAfterArrow = /->[\w]*$/.test(textBeforeCursor)
       const isAfterDoubleColon = /::[\w]*$/.test(textBeforeCursor)
       const _isInNamespace = /\\[\w\\]*$/.test(textBeforeCursor)
-      void _isAfterNew, _isInNamespace // Reserved for future use
+      ;(void _isAfterNew, _isInNamespace) // Reserved for future use
 
       // Trigger data load if not loaded yet
       if (!dataLoaded) {
@@ -594,7 +594,6 @@ export function createPhpCompletionProvider(
             if (isAfterDoubleColon) {
               const accessorClass = getFacadeAccessor(shortClassName)
               if (accessorClass) {
-
                 // Get methods from the accessor class
                 let accessorMethods = methodCache.get(accessorClass)
                 if (!accessorMethods) {

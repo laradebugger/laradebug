@@ -141,13 +141,16 @@ function formatToolArgs(toolName: string, args?: Record<string, unknown>): strin
   if (!args) return ''
   switch (toolName) {
     case 'read_file':
-      return args.path as string || ''
+      return (args.path as string) || ''
     case 'list_directory':
-      return args.path as string || ''
+      return (args.path as string) || ''
     case 'find_file':
-      return args.filename as string || ''
+      return (args.filename as string) || ''
     case 'execute_tinker':
-      return (args.code as string || '').slice(0, 50) + ((args.code as string || '').length > 50 ? '...' : '')
+      return (
+        ((args.code as string) || '').slice(0, 50) +
+        (((args.code as string) || '').length > 50 ? '...' : '')
+      )
     default:
       return JSON.stringify(args).slice(0, 50)
   }
@@ -214,7 +217,7 @@ function openSettings() {
 interface CodeBlock {
   code: string
   language: string
-  filePath?: string  // Optional file path for "Apply to File" feature
+  filePath?: string // Optional file path for "Apply to File" feature
 }
 
 function extractCodeBlocks(content: string): CodeBlock[] {
@@ -354,7 +357,9 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
       >
         <Sparkles class="w-10 h-10 theme-text-muted mb-3 opacity-50" />
         <p class="text-sm theme-text-primary mb-1">How can I help?</p>
-        <p class="text-xs theme-text-muted">Ask about your code, debug issues, or get suggestions</p>
+        <p class="text-xs theme-text-muted">
+          Ask about your code, debug issues, or get suggestions
+        </p>
       </div>
 
       <!-- Messages -->
@@ -406,11 +411,17 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
                 class="code-block-wrapper mb-3 last:mb-0"
               >
                 <!-- Code block header with identifier -->
-                <div class="flex items-center justify-between px-3 py-1.5 rounded-t theme-bg-primary border border-b-0 theme-border">
+                <div
+                  class="flex items-center justify-between px-3 py-1.5 rounded-t theme-bg-primary border border-b-0 theme-border"
+                >
                   <div class="flex items-center gap-2">
-                    <span class="text-xs font-mono theme-accent-text font-medium">#{{ idx + 1 }}</span>
+                    <span class="text-xs font-mono theme-accent-text font-medium"
+                      >#{{ idx + 1 }}</span
+                    >
                     <span class="text-xs theme-text-muted uppercase">{{ block.language }}</span>
-                    <span v-if="block.filePath" class="text-xs theme-text-muted">→ {{ block.filePath }}</span>
+                    <span v-if="block.filePath" class="text-xs theme-text-muted"
+                      >→ {{ block.filePath }}</span
+                    >
                   </div>
                   <div class="flex items-center gap-1">
                     <button
@@ -420,7 +431,9 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
                     >
                       <Check v-if="copiedCode === block.code" class="w-3 h-3 text-green-500" />
                       <Copy v-else class="w-3 h-3 theme-text-muted" />
-                      <span class="theme-text-muted">{{ copiedCode === block.code ? 'Copied' : 'Copy' }}</span>
+                      <span class="theme-text-muted">{{
+                        copiedCode === block.code ? 'Copied' : 'Copy'
+                      }}</span>
                     </button>
                     <!-- Apply to File button (when file path is specified) -->
                     <button
@@ -430,10 +443,17 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
                       :disabled="applyingFile === block.filePath"
                       @click="handleApplyToFile(block.filePath!, block.code)"
                     >
-                      <Loader2 v-if="applyingFile === block.filePath" class="w-3 h-3 animate-spin" />
+                      <Loader2
+                        v-if="applyingFile === block.filePath"
+                        class="w-3 h-3 animate-spin"
+                      />
                       <Check v-else-if="appliedFile === block.filePath" class="w-3 h-3" />
                       <FileCode v-else class="w-3 h-3" />
-                      {{ appliedFile === block.filePath ? 'Applied!' : `Apply to ${getFileName(block.filePath)}` }}
+                      {{
+                        appliedFile === block.filePath
+                          ? 'Applied!'
+                          : `Apply to ${getFileName(block.filePath)}`
+                      }}
                     </button>
                     <!-- Apply to Editor button (for PHP code without file path) -->
                     <button
@@ -448,7 +468,9 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
                   </div>
                 </div>
                 <!-- Code block content -->
-                <pre class="!mt-0 !rounded-t-none border border-t-0 theme-border"><code :class="`hljs language-${block.language}`" v-html="highlightCode(block.code, block.language)"></code></pre>
+                <pre
+                  class="!mt-0 !rounded-t-none border border-t-0 theme-border"
+                ><code :class="`hljs language-${block.language}`" v-html="highlightCode(block.code, block.language)"></code></pre>
               </div>
             </div>
 
@@ -462,7 +484,12 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
                   :is="expandedToolActivity.has(message.id) ? ChevronDown : ChevronRight"
                   class="w-3 h-3"
                 />
-                <span>{{ getToolActivity(message.id).length }} tool{{ getToolActivity(message.id).length > 1 ? 's' : '' }} used</span>
+                <span
+                  >{{ getToolActivity(message.id).length }} tool{{
+                    getToolActivity(message.id).length > 1 ? 's' : ''
+                  }}
+                  used</span
+                >
               </button>
               <div v-if="expandedToolActivity.has(message.id)" class="mt-1.5 pl-4 space-y-1">
                 <div
@@ -470,9 +497,14 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
                   :key="actIdx"
                   class="flex items-center gap-2 text-xs"
                 >
-                  <component :is="getToolIcon(activity.toolName)" class="w-3 h-3 theme-text-muted" />
+                  <component
+                    :is="getToolIcon(activity.toolName)"
+                    class="w-3 h-3 theme-text-muted"
+                  />
                   <span class="theme-text-muted">{{ activity.toolName }}</span>
-                  <span class="theme-text-secondary font-mono truncate max-w-[200px]">{{ formatToolArgs(activity.toolName, activity.args) }}</span>
+                  <span class="theme-text-secondary font-mono truncate max-w-[200px]">{{
+                    formatToolArgs(activity.toolName, activity.args)
+                  }}</span>
                   <Check v-if="activity.status === 'completed'" class="w-3 h-3 text-green-500" />
                   <Loader2 v-else class="w-3 h-3 animate-spin theme-text-muted" />
                 </div>
@@ -493,14 +525,22 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
 
         <!-- Streaming Response -->
         <div v-if="isStreaming && streamingContent" class="space-y-2">
-          <div class="ai-message-content p-3 rounded-lg theme-bg-tertiary text-sm theme-text-primary">
-            <div class="prose prose-sm prose-invert max-w-none" v-html="renderedStreamingContent"></div>
+          <div
+            class="ai-message-content p-3 rounded-lg theme-bg-tertiary text-sm theme-text-primary"
+          >
+            <div
+              class="prose prose-sm prose-invert max-w-none"
+              v-html="renderedStreamingContent"
+            ></div>
             <span class="inline-block w-2 h-4 ml-0.5 bg-current animate-pulse"></span>
           </div>
         </div>
 
         <!-- Tool Activity During Streaming -->
-        <div v-if="aiStore.streamingToolActivity.length > 0" class="space-y-1 px-3 py-2 rounded-lg theme-bg-primary border theme-border">
+        <div
+          v-if="aiStore.streamingToolActivity.length > 0"
+          class="space-y-1 px-3 py-2 rounded-lg theme-bg-primary border theme-border"
+        >
           <div class="flex items-center gap-1 text-xs theme-text-muted mb-1">
             <Loader2 class="w-3 h-3 animate-spin" />
             <span>Working...</span>
@@ -512,7 +552,9 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
           >
             <component :is="getToolIcon(activity.toolName)" class="w-3 h-3 theme-text-muted" />
             <span class="theme-text-muted">{{ activity.toolName }}</span>
-            <span class="theme-text-secondary font-mono truncate max-w-[200px]">{{ formatToolArgs(activity.toolName, activity.args) }}</span>
+            <span class="theme-text-secondary font-mono truncate max-w-[200px]">{{
+              formatToolArgs(activity.toolName, activity.args)
+            }}</span>
             <Check v-if="activity.status === 'completed'" class="w-3 h-3 text-green-500" />
             <Loader2 v-else class="w-3 h-3 animate-spin text-blue-400" />
           </div>
@@ -526,7 +568,9 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
               <span class="text-sm font-medium text-amber-400">Execute Code</span>
             </div>
             <p class="text-xs theme-text-muted mb-2">AI wants to run this code in Tinker:</p>
-            <pre class="text-xs p-2 rounded theme-bg-primary border theme-border overflow-x-auto mb-3"><code class="text-amber-300">{{ toolCall.args.code }}</code></pre>
+            <pre
+              class="text-xs p-2 rounded theme-bg-primary border theme-border overflow-x-auto mb-3"
+            ><code class="text-amber-300">{{ toolCall.args.code }}</code></pre>
             <div class="flex items-center gap-2">
               <button
                 class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
@@ -547,7 +591,10 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
         </div>
 
         <!-- Error -->
-        <div v-if="error" class="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/30">
+        <div
+          v-if="error"
+          class="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/30"
+        >
           <AlertCircle class="w-4 h-4 text-red-500 mt-0.5 flex-shrink-0" />
           <p class="text-sm text-red-500">{{ error }}</p>
         </div>
@@ -561,7 +608,9 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
     >
       <div class="flex items-center gap-2">
         <Loader2 class="w-3.5 h-3.5 theme-text-muted animate-spin" />
-        <span class="text-xs theme-text-muted">{{ isWaiting && !isStreaming ? 'Sending...' : 'Generating...' }}</span>
+        <span class="text-xs theme-text-muted">{{
+          isWaiting && !isStreaming ? 'Sending...' : 'Generating...'
+        }}</span>
       </div>
       <button
         class="flex items-center gap-1 px-2 py-1 text-xs theme-text-muted hover:theme-text-primary transition-colors"
@@ -735,10 +784,18 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
   margin-top: 0;
 }
 
-.ai-message-content .prose h1 { font-size: 1.25em; }
-.ai-message-content .prose h2 { font-size: 1.125em; }
-.ai-message-content .prose h3 { font-size: 1em; }
-.ai-message-content .prose h4 { font-size: 0.875em; }
+.ai-message-content .prose h1 {
+  font-size: 1.25em;
+}
+.ai-message-content .prose h2 {
+  font-size: 1.125em;
+}
+.ai-message-content .prose h3 {
+  font-size: 1em;
+}
+.ai-message-content .prose h4 {
+  font-size: 0.875em;
+}
 
 .ai-message-content .prose blockquote {
   border-left: 3px solid var(--border-color, #3a3a5a);

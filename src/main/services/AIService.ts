@@ -8,12 +8,7 @@ import { readFile, readdir } from 'fs/promises'
 import { join, relative } from 'path'
 import { logger } from './LoggerService'
 import { settingsService } from './SettingsService'
-import type {
-  AIMessage,
-  AIStreamChunk,
-  AIContext,
-  AISettings
-} from '../../shared/types'
+import type { AIMessage, AIStreamChunk, AIContext, AISettings } from '../../shared/types'
 import { AI_AUTOCOMPLETE_MODEL_DEFAULTS } from '../../shared/types'
 
 export interface AICompletionRequest {
@@ -115,7 +110,7 @@ export class AIService extends EventEmitter {
     'id_rsa',
     'id_ed25519',
     '.npmrc',
-    '.pypirc',
+    '.pypirc'
   ]
 
   // Patterns to block (checked with includes)
@@ -125,7 +120,7 @@ export class AIService extends EventEmitter {
     'credential',
     'private_key',
     '.pem',
-    '.key',
+    '.key'
   ]
 
   /**
@@ -136,12 +131,14 @@ export class AIService extends EventEmitter {
     const fileName = normalizedPath.split('/').pop() || ''
 
     // Check exact matches
-    if (this.fileBlacklist.some(blocked => fileName === blocked.toLowerCase())) {
+    if (this.fileBlacklist.some((blocked) => fileName === blocked.toLowerCase())) {
       return true
     }
 
     // Check patterns
-    if (this.fileBlacklistPatterns.some(pattern => normalizedPath.includes(pattern.toLowerCase()))) {
+    if (
+      this.fileBlacklistPatterns.some((pattern) => normalizedPath.includes(pattern.toLowerCase()))
+    ) {
       return true
     }
 
@@ -158,15 +155,22 @@ export class AIService extends EventEmitter {
 
     return {
       read_file: {
-        description: 'Read the contents of a file from the Laravel project. Use this to examine models, controllers, migrations, etc. Note: sensitive files like .env are blocked.',
+        description:
+          'Read the contents of a file from the Laravel project. Use this to examine models, controllers, migrations, etc. Note: sensitive files like .env are blocked.',
         inputSchema: z.object({
-          path: z.string().describe('Relative path from project root (e.g., "app/Models/User.php", "database/migrations/2024_01_01_create_users_table.php")')
+          path: z
+            .string()
+            .describe(
+              'Relative path from project root (e.g., "app/Models/User.php", "database/migrations/2024_01_01_create_users_table.php")'
+            )
         }),
         execute: async ({ path: filePath }: { path: string }) => {
           try {
             // Security: check blacklist first
             if (this.isFileBlacklisted(filePath)) {
-              return { error: 'Access denied: this file contains sensitive information and cannot be read' }
+              return {
+                error: 'Access denied: this file contains sensitive information and cannot be read'
+              }
             }
 
             const fullPath = join(basePath, filePath)
@@ -178,7 +182,9 @@ export class AIService extends EventEmitter {
             const content = await readFile(fullPath, 'utf-8')
             return { path: filePath, content: content.slice(0, 10000) }
           } catch (error) {
-            return { error: `Failed to read file: ${error instanceof Error ? error.message : 'Unknown error'}` }
+            return {
+              error: `Failed to read file: ${error instanceof Error ? error.message : 'Unknown error'}`
+            }
           }
         }
       },
@@ -186,7 +192,9 @@ export class AIService extends EventEmitter {
       list_directory: {
         description: 'List files in a directory. Use this to explore the project structure.',
         inputSchema: z.object({
-          path: z.string().describe('Relative path from project root (e.g., "app/Models", "database/migrations")')
+          path: z
+            .string()
+            .describe('Relative path from project root (e.g., "app/Models", "database/migrations")')
         }),
         execute: async ({ path: dirPath }: { path: string }) => {
           try {
@@ -196,13 +204,15 @@ export class AIService extends EventEmitter {
               return { error: 'Access denied: path outside project directory' }
             }
             const entries = await readdir(fullPath, { withFileTypes: true })
-            const files = entries.map(e => ({
+            const files = entries.map((e) => ({
               name: e.name,
               type: e.isDirectory() ? 'directory' : 'file'
             }))
             return { path: dirPath, files }
           } catch (error) {
-            return { error: `Failed to list directory: ${error instanceof Error ? error.message : 'Unknown error'}` }
+            return {
+              error: `Failed to list directory: ${error instanceof Error ? error.message : 'Unknown error'}`
+            }
           }
         }
       },
@@ -210,10 +220,19 @@ export class AIService extends EventEmitter {
       find_file: {
         description: 'Search for files by name pattern in common Laravel directories.',
         inputSchema: z.object({
-          filename: z.string().describe('Filename or partial name to search for (e.g., "User", "CreateUsersTable")')
+          filename: z
+            .string()
+            .describe('Filename or partial name to search for (e.g., "User", "CreateUsersTable")')
         }),
         execute: async ({ filename }: { filename: string }) => {
-          const searchDirs = ['app/Models', 'app/Http/Controllers', 'database/migrations', 'app/Services', 'config', 'routes']
+          const searchDirs = [
+            'app/Models',
+            'app/Http/Controllers',
+            'database/migrations',
+            'app/Services',
+            'config',
+            'routes'
+          ]
           const results: string[] = []
           const searchLower = filename.toLowerCase()
 
@@ -236,7 +255,8 @@ export class AIService extends EventEmitter {
       },
 
       execute_tinker: {
-        description: 'Execute PHP code in Laravel Tinker. Use this to test code, query the database, or verify implementations. REQUIRES USER APPROVAL before execution.',
+        description:
+          'Execute PHP code in Laravel Tinker. Use this to test code, query the database, or verify implementations. REQUIRES USER APPROVAL before execution.',
         inputSchema: z.object({
           code: z.string().describe('PHP code to execute in Tinker (without <?php tags)')
         }),
@@ -358,7 +378,9 @@ export class AIService extends EventEmitter {
 
     const apiKey = keyMap[provider]
     if (!apiKey) {
-      throw new Error(`${provider.charAt(0).toUpperCase() + provider.slice(1)} API key not configured`)
+      throw new Error(
+        `${provider.charAt(0).toUpperCase() + provider.slice(1)} API key not configured`
+      )
     }
     return apiKey
   }
@@ -552,15 +574,20 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
       const model = this.getModel()
       const coreMessages = this.convertMessages(messages, context)
       // Skip tools for Ollama as many models don't support them
-      const tools = settings.provider === 'ollama' ? undefined : this.createTools(context?.projectPath)
+      const tools =
+        settings.provider === 'ollama' ? undefined : this.createTools(context?.projectPath)
 
-      const result = streamText({
+      // Build options - maxSteps is valid but types are overly strict
+      const streamOptions = {
         model,
         messages: coreMessages,
         tools,
         maxSteps: tools ? 5 : 1, // Only allow multi-step if tools are available
         abortSignal: abortController.signal,
-        onStepFinish: (step) => {
+        onStepFinish: (step: {
+          toolCalls?: Array<{ toolName: string; input: unknown }>
+          toolResults?: Array<{ toolName: string; output: unknown }>
+        }) => {
           // Log tool usage for debugging
           if (step.toolCalls && step.toolCalls.length > 0) {
             for (const toolCall of step.toolCalls) {
@@ -569,14 +596,18 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
           }
           if (step.toolResults && step.toolResults.length > 0) {
             for (const toolResult of step.toolResults) {
-              logger.debug(`AI tool result: ${toolResult.toolName}`,
+              logger.debug(
+                `AI tool result: ${toolResult.toolName}`,
                 typeof toolResult.output === 'string'
                   ? toolResult.output.slice(0, 200)
-                  : toolResult.output)
+                  : toolResult.output
+              )
             }
           }
         }
-      })
+      }
+
+      const result = streamText(streamOptions as Parameters<typeof streamText>[0])
 
       // Use fullStream to see all events including tool calls
       for await (const part of result.fullStream) {
@@ -606,9 +637,10 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
             messageId,
             type: 'result',
             toolName: part.toolName,
-            result: typeof part.output === 'string'
-              ? part.output.slice(0, 500)
-              : JSON.stringify(part.output).slice(0, 500)
+            result:
+              typeof part.output === 'string'
+                ? part.output.slice(0, 500)
+                : JSON.stringify(part.output).slice(0, 500)
           })
         }
       }
@@ -681,31 +713,32 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
       const model = this.getModel()
 
       // Debug: Log message info
-      const systemMessage = messages.find(m => m.role === 'system')
+      const systemMessage = messages.find((m) => m.role === 'system')
       logger.debug('AI chat request:', {
         messageCount: messages.length,
         systemMessageLength: systemMessage?.content.length || 0,
         hasSystemMessage: !!systemMessage,
-        roles: messages.map(m => m.role),
+        roles: messages.map((m) => m.role),
         provider: settings.provider
       })
 
       // For Ollama, merge system message into first user message
       // as some models don't handle system messages well via OpenAI-compatible API
-      let processedMessages = messages.map(m => ({
+      let processedMessages = messages.map((m) => ({
         role: m.role,
         content: m.content
       }))
 
       if (settings.provider === 'ollama' && systemMessage) {
-        const nonSystemMessages = messages.filter(m => m.role !== 'system')
+        const nonSystemMessages = messages.filter((m) => m.role !== 'system')
         if (nonSystemMessages.length > 0 && nonSystemMessages[0].role === 'user') {
           // Prepend system context to first user message
           processedMessages = nonSystemMessages.map((m, index) => ({
             role: m.role as 'user' | 'assistant',
-            content: index === 0
-              ? `<context>\n${systemMessage.content}\n</context>\n\n${m.content}`
-              : m.content
+            content:
+              index === 0
+                ? `<context>\n${systemMessage.content}\n</context>\n\n${m.content}`
+                : m.content
           }))
           logger.debug('Ollama: Merged system message into first user message')
         }
@@ -821,9 +854,11 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
     const settings = settingsService.getAll()
 
     // Use custom base prompt for PHP, empty for other languages
-    const context = language === 'php' && settings.ai.basePrompt
-      ? settings.ai.basePrompt + '\n\n- Keep completions concise - complete the current statement or block only\n'
-      : ''
+    const context =
+      language === 'php' && settings.ai.basePrompt
+        ? settings.ai.basePrompt +
+          '\n\n- Keep completions concise - complete the current statement or block only\n'
+        : ''
 
     return `${context}
 Complete the following ${language} code. Only output the completion text, no explanation, no markdown code blocks, no backticks. Output exactly the code that should be inserted at the cursor position.
@@ -861,8 +896,11 @@ Complete the code at the cursor position:`
       // Determine which model to use
       const autocompleteModel = settings.ai.autocomplete.model
       // For Ollama, fall back to main model if no autocomplete model set (don't use hardcoded defaults)
-      const model = autocompleteModel ||
-        (settings.ai.provider === 'ollama' ? settings.ai.model : AI_AUTOCOMPLETE_MODEL_DEFAULTS[settings.ai.provider])
+      const model =
+        autocompleteModel ||
+        (settings.ai.provider === 'ollama'
+          ? settings.ai.model
+          : AI_AUTOCOMPLETE_MODEL_DEFAULTS[settings.ai.provider])
 
       // Build FIM prompt
       const prompt = this.buildFIMPrompt(prefix, suffix, request.language)
@@ -922,8 +960,8 @@ Complete the code at the cursor position:`
         }
       }
 
-      const data = await response.json() as { models?: Array<{ name: string; model?: string }> }
-      const models = (data.models || []).map(m => m.name || m.model || '').filter(Boolean)
+      const data = (await response.json()) as { models?: Array<{ name: string; model?: string }> }
+      const models = (data.models || []).map((m) => m.name || m.model || '').filter(Boolean)
 
       return {
         available: true,

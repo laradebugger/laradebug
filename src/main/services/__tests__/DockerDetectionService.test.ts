@@ -14,7 +14,9 @@ vi.mock('fs/promises', () => ({
 
 describe('DockerDetectionService', () => {
   let DockerDetectionService: typeof import('../DockerDetectionService').DockerDetectionService
-  let dockerDetectionService: InstanceType<typeof import('../DockerDetectionService').DockerDetectionService>
+  let dockerDetectionService: InstanceType<
+    typeof import('../DockerDetectionService').DockerDetectionService
+  >
 
   beforeEach(async () => {
     vi.resetModules()
@@ -68,7 +70,8 @@ services:
       expect(result.sailServiceName).toBe('laravel.test')
       expect(result.defaultService).toBe('laravel.test')
       expect(result.services).toContain('laravel.test')
-      expect(result.services).toContain('mysql')
+      // mysql is filtered out as it's not a PHP-capable service
+      expect(result.services).not.toContain('mysql')
     })
 
     it('should not detect Sail when Docker is not installed', async () => {
@@ -153,7 +156,8 @@ services:
       expect(result.sailServiceName).toBeNull()
       expect(result.defaultService).toBe('app')
       expect(result.services).toContain('app')
-      expect(result.services).toContain('db')
+      // db is filtered out as it's not a PHP-capable service
+      expect(result.services).not.toContain('db')
     })
 
     it('should return empty results when no Docker setup found', async () => {
@@ -313,7 +317,8 @@ services:
 
       const result = await dockerDetectionService.detectProjectType('/project')
 
-      expect(result.services).toEqual(['web', 'api', 'worker', 'redis'])
+      // redis is filtered out as it's not a PHP-capable service
+      expect(result.services).toEqual(['web', 'api', 'worker'])
     })
 
     it('should handle invalid YAML gracefully', async () => {

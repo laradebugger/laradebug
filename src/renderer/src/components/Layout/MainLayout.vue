@@ -132,7 +132,7 @@ onMounted(async () => {
   })
 
   // Listen for debugger port conflict event
-  cleanupPortConflictListener = window.electronAPI.onDebuggerPortConflict((port) => {
+  cleanupPortConflictListener = window.electronAPI.onDebuggerPortConflict(({ port }) => {
     conflictPort.value = port
     showPortConflict.value = true
   })
@@ -173,7 +173,7 @@ function handlePortConflictOpenSettings(): void {
 async function handlePortConflictRetry(): Promise<void> {
   showPortConflict.value = false
   try {
-    await window.electronAPI.rayStart()
+    await window.electronAPI.debuggerStart()
   } catch {
     // If it fails again, the port conflict event will re-show the modal
   }

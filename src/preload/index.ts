@@ -229,7 +229,10 @@ export interface ElectronAPI {
   gitRefreshStatus: (projectPath: string) => Promise<GitStatus>
   gitIsIgnored: (projectPath: string, filePath: string) => Promise<boolean>
   gitGetFileStatus: (projectPath: string, filePath: string) => Promise<GitFileStatus | undefined>
-  gitGetIgnoredFiles: (projectPath: string, filePaths: string[]) => Promise<Record<string, GitFileStatus>>
+  gitGetIgnoredFiles: (
+    projectPath: string,
+    filePaths: string[]
+  ) => Promise<Record<string, GitFileStatus>>
   gitCleanup: (projectPath: string) => Promise<{ success: boolean }>
   onGitStatusChanged: (callback: (projectPath: string, status: GitStatus) => void) => () => void
 
@@ -237,9 +240,16 @@ export interface ElectronAPI {
   databaseGetConnectionInfo: (projectPath: string) => Promise<ConnectionInfo>
   databaseGetTables: (projectPath: string) => Promise<TableInfo[]>
   databaseGetColumns: (projectPath: string, table: string) => Promise<ColumnInfo[]>
-  databaseGetData: (projectPath: string, table: string, options: QueryOptions) => Promise<DbQueryResult>
+  databaseGetData: (
+    projectPath: string,
+    table: string,
+    options: QueryOptions
+  ) => Promise<DbQueryResult>
   databaseExecuteRaw: (projectPath: string, sql: string) => Promise<DbQueryResult>
-  databaseGetRecentActivity: (projectPath: string, options: ActivityTimelineOptions) => Promise<ActivityTimelineResult>
+  databaseGetRecentActivity: (
+    projectPath: string,
+    options: ActivityTimelineOptions
+  ) => Promise<ActivityTimelineResult>
 
   // Window State
   isFullscreen: () => Promise<boolean>
@@ -253,8 +263,13 @@ export interface ElectronAPI {
   ) => Promise<void>
   aiCancelStream: (conversationId: string) => void
   aiTestConnection: () => Promise<{ success: boolean; error?: string }>
-  aiChat: (messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>) => Promise<{ content?: string; error?: string }>
-  aiResolveToolResult: (toolCallId: string, result: { output: string; error?: string }) => Promise<void>
+  aiChat: (
+    messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
+  ) => Promise<{ content?: string; error?: string }>
+  aiResolveToolResult: (
+    toolCallId: string,
+    result: { output: string; error?: string }
+  ) => Promise<void>
   aiRejectTool: (toolCallId: string) => void
   aiGetCompletion: (request: {
     code: string
@@ -265,9 +280,27 @@ export interface ElectronAPI {
   }) => Promise<{ text: string } | null>
   aiGetOllamaModels: () => Promise<{ available: boolean; models: string[]; error?: string }>
   onAIStreamChunk: (callback: (chunk: AIStreamChunk) => void) => () => void
-  onAIStreamError: (callback: (error: { conversationId: string; error: string }) => void) => () => void
-  onAIToolApprovalRequired: (callback: (toolCall: { id: string; toolName: string; args: Record<string, unknown>; description: string }) => void) => () => void
-  onAIToolActivity: (callback: (activity: { conversationId: string; messageId: string; type: 'call' | 'result'; toolName: string; args?: Record<string, unknown>; result?: string }) => void) => () => void
+  onAIStreamError: (
+    callback: (error: { conversationId: string; error: string }) => void
+  ) => () => void
+  onAIToolApprovalRequired: (
+    callback: (toolCall: {
+      id: string
+      toolName: string
+      args: Record<string, unknown>
+      description: string
+    }) => void
+  ) => () => void
+  onAIToolActivity: (
+    callback: (activity: {
+      conversationId: string
+      messageId: string
+      type: 'call' | 'result'
+      toolName: string
+      args?: Record<string, unknown>
+      result?: string
+    }) => void
+  ) => () => void
 }
 
 // Expose the API to the renderer process
@@ -321,7 +354,8 @@ const electronAPI: ElectronAPI = {
   updateSnippet: (id, snippet) => ipcRenderer.invoke('snippets:update', id, snippet),
   deleteSnippet: (id) => ipcRenderer.invoke('snippets:delete', id),
   searchSnippets: (query) => ipcRenderer.invoke('snippets:search', query),
-  moveSnippet: (snippetId, folderId) => ipcRenderer.invoke('snippets:moveSnippet', snippetId, folderId),
+  moveSnippet: (snippetId, folderId) =>
+    ipcRenderer.invoke('snippets:moveSnippet', snippetId, folderId),
 
   // Snippet Folders
   getSnippetFolders: () => ipcRenderer.invoke('snippets:getFolders'),
@@ -474,11 +508,7 @@ const electronAPI: ElectronAPI = {
     return () => ipcRenderer.removeListener('watcher:fileChange', handler)
   },
   onWatcherError: (callback) => {
-    const handler = (
-      _event: Electron.IpcRendererEvent,
-      projectPath: string,
-      error: string
-    ) => {
+    const handler = (_event: Electron.IpcRendererEvent, projectPath: string, error: string) => {
       callback(projectPath, error)
     }
     ipcRenderer.on('watcher:error', handler)
@@ -489,18 +519,15 @@ const electronAPI: ElectronAPI = {
   gitInitialize: (projectPath) => ipcRenderer.invoke('git:initialize', projectPath),
   gitGetStatus: (projectPath) => ipcRenderer.invoke('git:getStatus', projectPath),
   gitRefreshStatus: (projectPath) => ipcRenderer.invoke('git:refreshStatus', projectPath),
-  gitIsIgnored: (projectPath, filePath) => ipcRenderer.invoke('git:isIgnored', projectPath, filePath),
+  gitIsIgnored: (projectPath, filePath) =>
+    ipcRenderer.invoke('git:isIgnored', projectPath, filePath),
   gitGetFileStatus: (projectPath, filePath) =>
     ipcRenderer.invoke('git:getFileStatus', projectPath, filePath),
   gitGetIgnoredFiles: (projectPath, filePaths) =>
     ipcRenderer.invoke('git:getIgnoredFiles', projectPath, filePaths),
   gitCleanup: (projectPath) => ipcRenderer.invoke('git:cleanup', projectPath),
   onGitStatusChanged: (callback) => {
-    const handler = (
-      _event: Electron.IpcRendererEvent,
-      projectPath: string,
-      status: GitStatus
-    ) => {
+    const handler = (_event: Electron.IpcRendererEvent, projectPath: string, status: GitStatus) => {
       callback(projectPath, status)
     }
     ipcRenderer.on('git:statusChanged', handler)
@@ -510,8 +537,7 @@ const electronAPI: ElectronAPI = {
   // Database Viewer
   databaseGetConnectionInfo: (projectPath) =>
     ipcRenderer.invoke('database:getConnectionInfo', projectPath),
-  databaseGetTables: (projectPath) =>
-    ipcRenderer.invoke('database:getTables', projectPath),
+  databaseGetTables: (projectPath) => ipcRenderer.invoke('database:getTables', projectPath),
   databaseGetColumns: (projectPath, table) =>
     ipcRenderer.invoke('database:getColumns', projectPath, table),
   databaseGetData: (projectPath, table, options) =>
@@ -541,7 +567,12 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('ai:resolveToolResult', toolCallId, result),
   aiRejectTool: (toolCallId) => ipcRenderer.invoke('ai:rejectTool', toolCallId),
   aiGetCompletion: (request) => ipcRenderer.invoke('ai:getCompletion', request),
-  aiGetOllamaModels: () => ipcRenderer.invoke('ai:getOllamaModels') as Promise<{ available: boolean; models: string[]; error?: string }>,
+  aiGetOllamaModels: () =>
+    ipcRenderer.invoke('ai:getOllamaModels') as Promise<{
+      available: boolean
+      models: string[]
+      error?: string
+    }>,
   onAIStreamChunk: (callback) => {
     const handler = (_event: Electron.IpcRendererEvent, chunk: AIStreamChunk) => {
       callback(chunk)
@@ -572,7 +603,14 @@ const electronAPI: ElectronAPI = {
   onAIToolActivity: (callback) => {
     const handler = (
       _event: Electron.IpcRendererEvent,
-      activity: { conversationId: string; messageId: string; type: 'call' | 'result'; toolName: string; args?: Record<string, unknown>; result?: string }
+      activity: {
+        conversationId: string
+        messageId: string
+        type: 'call' | 'result'
+        toolName: string
+        args?: Record<string, unknown>
+        result?: string
+      }
     ) => {
       callback(activity)
     }

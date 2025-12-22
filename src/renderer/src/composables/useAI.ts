@@ -71,10 +71,7 @@ export function useAI() {
   /**
    * Send a message to the AI
    */
-  async function sendMessage(
-    content: string,
-    attachments?: AIAttachment[]
-  ): Promise<void> {
+  async function sendMessage(content: string, attachments?: AIAttachment[]): Promise<void> {
     if (!isEnabled.value) {
       aiStore.setError('AI is not enabled. Please enable it in settings.')
       return
@@ -101,11 +98,7 @@ export function useAI() {
       const plainMessages = JSON.parse(JSON.stringify(toRaw(aiStore.messages)))
       const plainContext = JSON.parse(JSON.stringify(context))
 
-      await window.electronAPI.aiSendMessage(
-        aiStore.conversationId!,
-        plainMessages,
-        plainContext
-      )
+      await window.electronAPI.aiSendMessage(aiStore.conversationId!, plainMessages, plainContext)
     } catch (error) {
       aiStore.setError(error instanceof Error ? error.message : 'Failed to send message')
     }
@@ -134,7 +127,10 @@ export function useAI() {
   /**
    * Apply suggested code to a file in the project
    */
-  async function applyToFile(relativePath: string, content: string): Promise<{ success: boolean; error?: string }> {
+  async function applyToFile(
+    relativePath: string,
+    content: string
+  ): Promise<{ success: boolean; error?: string }> {
     const projectPath = projectStore.activeProject?.path
     if (!projectPath) {
       return { success: false, error: 'No active project' }
@@ -147,7 +143,10 @@ export function useAI() {
       const result = await window.electronAPI.writeFile(fullPath, content)
       return result
     } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : 'Failed to write file' }
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to write file'
+      }
     }
   }
 
@@ -199,7 +198,7 @@ export function useAI() {
     }
 
     // Find the pending tool call to get the code
-    const toolCall = aiStore.pendingToolCalls.find(tc => tc.id === toolCallId)
+    const toolCall = aiStore.pendingToolCalls.find((tc) => tc.id === toolCallId)
     if (!toolCall) {
       console.error('Tool call not found:', toolCallId)
       return

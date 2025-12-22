@@ -4,7 +4,13 @@ import { validateProjectPath } from '../../shared/validation'
 import { validateDockerSettings, buildTinkerCommand } from '../utils'
 import { settingsService } from './SettingsService'
 import { projectService } from './ProjectService'
-import type { OutputFormat, SQLQuery, HttpRequest, ExecutionResult, DockerSettings } from '../../shared/types'
+import type {
+  OutputFormat,
+  SQLQuery,
+  HttpRequest,
+  ExecutionResult,
+  DockerSettings
+} from '../../shared/types'
 import type { ChildProcess } from 'child_process'
 
 // Re-export types for backwards compatibility
@@ -490,7 +496,12 @@ $__laradebug_http_start = [];
   async execute(
     sessionId: string,
     code: string,
-    options: { interceptHttp?: boolean; interceptSql?: boolean; timeout?: number; executionId?: string } = {}
+    options: {
+      interceptHttp?: boolean
+      interceptSql?: boolean
+      timeout?: number
+      executionId?: string
+    } = {}
   ): Promise<ExecutionResult> {
     const session = this.sessions.get(sessionId)
 
@@ -530,12 +541,11 @@ $__laradebug_http_start = [];
     return new Promise((resolve) => {
       // Build command based on Docker settings
       const extraEnv = options.executionId ? { LARADEBUG_EXECUTION_ID: options.executionId } : {}
-      const { command, args, options: spawnOptions } = buildTinkerCommand(
-        session.projectPath,
-        codeWithQueryLog,
-        dockerSettings,
-        extraEnv
-      )
+      const {
+        command,
+        args,
+        options: spawnOptions
+      } = buildTinkerCommand(session.projectPath, codeWithQueryLog, dockerSettings, extraEnv)
 
       const childProc = spawn(command, args, spawnOptions)
 
@@ -677,11 +687,7 @@ $__laradebug_http_start = [];
 
     const testCode = 'echo json_encode(["php" => PHP_VERSION, "laravel" => app()->version()])'
 
-    const { command, args, options } = buildTinkerCommand(
-      projectPath,
-      testCode,
-      dockerSettings
-    )
+    const { command, args, options } = buildTinkerCommand(projectPath, testCode, dockerSettings)
 
     type TestConnectionResult = {
       success: boolean

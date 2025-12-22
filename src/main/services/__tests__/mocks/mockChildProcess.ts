@@ -108,11 +108,7 @@ export function createMockSpawn(): {
   const processes: MockChildProcess[] = []
 
   const mockSpawn = vi.fn(
-    (
-      _command: string,
-      _args?: readonly string[],
-      _options?: SpawnOptions
-    ): ChildProcess => {
+    (_command: string, _args?: readonly string[], _options?: SpawnOptions): ChildProcess => {
       const proc = new MockChildProcess()
       processes.push(proc)
       return proc as unknown as ChildProcess
@@ -164,7 +160,10 @@ export function createMockExec(): {
 /**
  * Helper to create a spawn mock that returns specific output
  */
-export function createSpawnWithOutput(stdout: string, exitCode = 0): {
+export function createSpawnWithOutput(
+  stdout: string,
+  exitCode = 0
+): {
   spawn: typeof import('child_process').spawn
   process: MockChildProcess
 } {
@@ -187,7 +186,10 @@ export function createSpawnWithOutput(stdout: string, exitCode = 0): {
 /**
  * Helper to create a spawn mock that returns an error
  */
-export function createSpawnWithError(stderr: string, exitCode = 1): {
+export function createSpawnWithError(
+  stderr: string,
+  exitCode = 1
+): {
   spawn: typeof import('child_process').spawn
   process: MockChildProcess
 } {

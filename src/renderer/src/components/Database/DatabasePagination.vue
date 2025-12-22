@@ -10,8 +10,18 @@ const localOffset = ref(databaseStore.offset)
 const localLimit = ref(databaseStore.perPage)
 
 // Sync local values with store
-watch(() => databaseStore.offset, (val) => { localOffset.value = val })
-watch(() => databaseStore.perPage, (val) => { localLimit.value = val })
+watch(
+  () => databaseStore.offset,
+  (val) => {
+    localOffset.value = val
+  }
+)
+watch(
+  () => databaseStore.perPage,
+  (val) => {
+    localLimit.value = val
+  }
+)
 
 function handleOffsetChange() {
   const val = parseInt(String(localOffset.value), 10)

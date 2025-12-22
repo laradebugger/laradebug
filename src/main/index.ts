@@ -19,7 +19,14 @@ import { databaseService } from './services/DatabaseService'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
 import { createMenu } from './menu'
-import type { AppSettings, AIMessage, AIContext, QueryOptions, ActivityTimelineOptions, DockerSettings } from '../shared/types'
+import type {
+  AppSettings,
+  AIMessage,
+  AIContext,
+  QueryOptions,
+  ActivityTimelineOptions,
+  DockerSettings
+} from '../shared/types'
 
 // Initialize services
 const autocompleteService = new AutocompleteService()
@@ -300,18 +307,24 @@ ipcMain.handle('project:getByPath', (_event, path: string) => {
   return projectService.getProjectByPath(path)
 })
 
-ipcMain.handle('project:updateDocker', (_event, projectId: string, docker: DockerSettings | undefined) => {
-  projectService.updateProjectDocker(projectId, docker)
-})
+ipcMain.handle(
+  'project:updateDocker',
+  (_event, projectId: string, docker: DockerSettings | undefined) => {
+    projectService.updateProjectDocker(projectId, docker)
+  }
+)
 
 // Docker Detection
 ipcMain.handle('docker:detect', async (_event, projectPath: string) => {
   return await dockerDetectionService.detectProjectType(projectPath)
 })
 
-ipcMain.handle('docker:testConnection', async (_event, projectPath: string, dockerSettings?: DockerSettings) => {
-  return await tinkerService.testConnection(projectPath, dockerSettings)
-})
+ipcMain.handle(
+  'docker:testConnection',
+  async (_event, projectPath: string, dockerSettings?: DockerSettings) => {
+    return await tinkerService.testConnection(projectPath, dockerSettings)
+  }
+)
 
 // Tinker Execution
 ipcMain.handle('tinker:start', async (_event, projectPath: string) => {
@@ -631,7 +644,10 @@ ipcMain.handle('fs:createFile', async (_event, filePath: string, content: string
     await writeFile(filePath, content, 'utf-8')
     return { success: true }
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to create file' }
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to create file'
+    }
   }
 })
 
@@ -642,7 +658,10 @@ ipcMain.handle('fs:createFolder', async (_event, folderPath: string) => {
     await mkdir(folderPath, { recursive: true })
     return { success: true }
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to create folder' }
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to create folder'
+    }
   }
 })
 
@@ -804,34 +823,46 @@ ipcMain.handle('ai:testConnection', async () => {
   return await aiService.testConnection()
 })
 
-ipcMain.handle('ai:chat', async (_event, messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>) => {
-  checkRateLimit('ai:chat')
-  return await aiService.chat(messages)
-})
+ipcMain.handle(
+  'ai:chat',
+  async (_event, messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>) => {
+    checkRateLimit('ai:chat')
+    return await aiService.chat(messages)
+  }
+)
 
-ipcMain.handle('ai:resolveToolResult', (_event, toolCallId: string, result: { output: string; error?: string }) => {
-  aiService.resolveToolWithResult(toolCallId, result)
-})
+ipcMain.handle(
+  'ai:resolveToolResult',
+  (_event, toolCallId: string, result: { output: string; error?: string }) => {
+    aiService.resolveToolWithResult(toolCallId, result)
+  }
+)
 
 ipcMain.handle('ai:rejectTool', (_event, toolCallId: string) => {
   aiService.rejectTool(toolCallId)
 })
 
-ipcMain.handle('ai:getCompletion', async (_event, request: {
-  code: string
-  cursorOffset: number
-  language: string
-  contextLines: number
-  maxTokens: number
-}) => {
-  checkRateLimit('ai:complete')
-  try {
-    return await aiService.getCompletion(request)
-  } catch (error) {
-    logger.error('AI completion error:', error)
-    return null
+ipcMain.handle(
+  'ai:getCompletion',
+  async (
+    _event,
+    request: {
+      code: string
+      cursorOffset: number
+      language: string
+      contextLines: number
+      maxTokens: number
+    }
+  ) => {
+    checkRateLimit('ai:complete')
+    try {
+      return await aiService.getCompletion(request)
+    } catch (error) {
+      logger.error('AI completion error:', error)
+      return null
+    }
   }
-})
+)
 
 ipcMain.handle('ai:getOllamaModels', async () => {
   return await aiService.getOllamaModels()

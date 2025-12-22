@@ -87,9 +87,21 @@ onUnmounted(() => {
           <div class="px-6 pb-6 text-center">
             <!-- App Icon -->
             <div class="flex justify-center mb-4">
-              <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shadow-lg">
-                <svg class="w-12 h-12 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
+              <div
+                class="w-20 h-20 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shadow-lg"
+              >
+                <svg
+                  class="w-12 h-12 text-white"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5"
+                  />
                 </svg>
               </div>
             </div>
@@ -100,7 +112,8 @@ onUnmounted(() => {
 
             <!-- Description -->
             <p class="text-xs theme-text-secondary mb-6 leading-relaxed">
-              A powerful desktop application for Laravel developers to run Tinker commands with enhanced debugging features.
+              A powerful desktop application for Laravel developers to run Tinker commands with
+              enhanced debugging features.
             </p>
 
             <!-- Tech Info -->

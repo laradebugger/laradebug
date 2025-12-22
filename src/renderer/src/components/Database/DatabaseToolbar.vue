@@ -76,9 +76,7 @@ watch(
 )
 
 // Editor theme based on app theme
-const editorTheme = computed(() =>
-  settingsStore.settings.theme === 'light' ? 'vs' : 'vs-dark'
-)
+const editorTheme = computed(() => (settingsStore.settings.theme === 'light' ? 'vs' : 'vs-dark'))
 
 // Monaco editor options
 const editorOptions: Monaco.editor.IStandaloneEditorConstructionOptions = {
@@ -152,7 +150,7 @@ async function handleExecuteRawSql() {
     const remaining = MIN_LOADING_DURATION - elapsed
 
     if (remaining > 0) {
-      await new Promise(resolve => setTimeout(resolve, remaining))
+      await new Promise((resolve) => setTimeout(resolve, remaining))
     }
 
     isRunning.value = false
@@ -207,7 +205,7 @@ async function handleAddFilter() {
     const remaining = MIN_LOADING_DURATION - elapsed
 
     if (remaining > 0) {
-      await new Promise(resolve => setTimeout(resolve, remaining))
+      await new Promise((resolve) => setTimeout(resolve, remaining))
     }
 
     isAddingFilter.value = false
@@ -236,10 +234,7 @@ async function handleAddFilter() {
     <div class="flex-1" />
 
     <!-- Execution time -->
-    <span
-      v-if="databaseStore.lastExecutionTime > 0"
-      class="text-[10px] theme-text-muted"
-    >
+    <span v-if="databaseStore.lastExecutionTime > 0" class="text-[10px] theme-text-muted">
       {{ databaseStore.lastExecutionTime }}ms
     </span>
 
@@ -291,10 +286,7 @@ async function handleAddFilter() {
         <span class="font-medium">{{ filter.column }}</span>
         <span class="opacity-70">{{ filter.operator }}</span>
         <span v-if="filter.value">{{ filter.value }}</span>
-        <button
-          class="ml-1 opacity-60 hover:opacity-100"
-          @click="handleRemoveFilter(index)"
-        >
+        <button class="ml-1 opacity-60 hover:opacity-100" @click="handleRemoveFilter(index)">
           <X class="w-3 h-3" />
         </button>
       </div>
@@ -401,17 +393,11 @@ async function handleAddFilter() {
         </button>
       </div>
     </div>
-    <div class="mt-1 text-[10px] theme-text-muted">
-      Cmd+Enter to run • SQL syntax highlighting
-    </div>
+    <div class="mt-1 text-[10px] theme-text-muted">Cmd+Enter to run • SQL syntax highlighting</div>
   </div>
 
   <!-- AI SQL Modal -->
-  <AISqlModal
-    :show="showAIModal"
-    @close="showAIModal = false"
-    @apply="handleApplyAIQuery"
-  />
+  <AISqlModal :show="showAIModal" @close="showAIModal = false" @apply="handleApplyAIQuery" />
 </template>
 
 <style scoped>

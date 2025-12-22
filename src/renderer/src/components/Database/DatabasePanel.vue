@@ -102,7 +102,9 @@ onUnmounted(() => {
         >
           <RefreshCw
             class="w-3.5 h-3.5"
-            :class="{ 'animate-spin': databaseStore.isLoadingData || databaseStore.isLoadingTables }"
+            :class="{
+              'animate-spin': databaseStore.isLoadingData || databaseStore.isLoadingTables
+            }"
           />
         </button>
         <button

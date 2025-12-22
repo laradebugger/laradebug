@@ -79,7 +79,12 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   // Add tool activity during streaming
-  function addToolActivity(activity: { type: 'call' | 'result'; toolName: string; args?: Record<string, unknown>; result?: string }): void {
+  function addToolActivity(activity: {
+    type: 'call' | 'result'
+    toolName: string
+    args?: Record<string, unknown>
+    result?: string
+  }): void {
     if (activity.type === 'call') {
       streamingToolActivity.value.push({
         toolName: activity.toolName,
@@ -88,7 +93,9 @@ export const useAIStore = defineStore('ai', () => {
       })
     } else if (activity.type === 'result') {
       // Update the existing activity to completed
-      const existing = streamingToolActivity.value.find(a => a.toolName === activity.toolName && a.status === 'calling')
+      const existing = streamingToolActivity.value.find(
+        (a) => a.toolName === activity.toolName && a.status === 'calling'
+      )
       if (existing) {
         existing.status = 'completed'
         existing.result = activity.result
@@ -164,7 +171,7 @@ export const useAIStore = defineStore('ai', () => {
 
   // Remove a pending tool call
   function removePendingToolCall(toolCallId: string): void {
-    pendingToolCalls.value = pendingToolCalls.value.filter(tc => tc.id !== toolCallId)
+    pendingToolCalls.value = pendingToolCalls.value.filter((tc) => tc.id !== toolCallId)
   }
 
   // Toggle panel visibility

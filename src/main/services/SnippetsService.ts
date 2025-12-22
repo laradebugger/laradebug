@@ -89,7 +89,9 @@ export class SnippetsService {
     this.store.set('snippets', updatedSnippets)
     this.store.set('migrated', true)
 
-    console.log(`Migrated ${snippets.length} snippets and created ${folders.length} folders from tags`)
+    console.log(
+      `Migrated ${snippets.length} snippets and created ${folders.length} folders from tags`
+    )
   }
 
   // ============ Snippet Methods ============

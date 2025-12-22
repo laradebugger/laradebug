@@ -81,7 +81,7 @@ const _newLineKeywords = new Set([
 
 // prettier-ignore
 const _indentKeywords = new Set(['AND', 'OR', 'ON'])
-void _newLineKeywords, _indentKeywords // Reserved for advanced formatting
+;(void _newLineKeywords, _indentKeywords) // Reserved for advanced formatting
 
 function formatSql(query: string): string {
   // Normalize whitespace
@@ -219,9 +219,11 @@ function tokenize(query: string): Token[] {
         <!-- Database Icon -->
         <button
           class="w-5 h-5 flex items-center justify-center rounded transition-colors"
-          :class="databaseStore.isOpen
-            ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
-            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'"
+          :class="
+            databaseStore.isOpen
+              ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
+              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+          "
           @click="databaseStore.togglePanel()"
           title="Toggle database viewer"
         >

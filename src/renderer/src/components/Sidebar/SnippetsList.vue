@@ -105,7 +105,11 @@ function closeSnippetModal(): void {
   newSnippetFolderId.value = null
 }
 
-async function handleSaveSnippet(data: { title: string; code: string; folderId: string | null }): Promise<void> {
+async function handleSaveSnippet(data: {
+  title: string
+  code: string
+  folderId: string | null
+}): Promise<void> {
   const plainData = {
     title: data.title,
     code: data.code,
@@ -131,8 +135,9 @@ function openDeleteSnippetModal(snippet: Snippet): void {
 }
 
 async function handleDeleteSnippet(id: number): Promise<void> {
-  const snippet = rootSnippets.value.find(s => s.id === id) ||
-    folders.value.flatMap(f => getSnippetsInFolder(f.id)).find(s => s.id === id)
+  const snippet =
+    rootSnippets.value.find((s) => s.id === id) ||
+    folders.value.flatMap((f) => getSnippetsInFolder(f.id)).find((s) => s.id === id)
   if (snippet) {
     openDeleteSnippetModal(snippet)
   }
@@ -177,7 +182,7 @@ function openDeleteFolderModal(folder: SnippetFolder): void {
 }
 
 function handleDeleteFolder(id: string): void {
-  const folder = folders.value.find(f => f.id === id)
+  const folder = folders.value.find((f) => f.id === id)
   if (folder) {
     openDeleteFolderModal(folder)
   }
@@ -221,7 +226,11 @@ const deleteModalWarning = computed(() => {
 
 // ============ Context Menu ============
 
-function handleContextMenu(event: MouseEvent, type: 'folder' | 'snippet', item: SnippetFolder | Snippet): void {
+function handleContextMenu(
+  event: MouseEvent,
+  type: 'folder' | 'snippet',
+  item: SnippetFolder | Snippet
+): void {
   event.preventDefault()
   contextMenu.value = {
     show: true,
@@ -242,27 +251,47 @@ const contextMenuItems = computed(() => {
   if (contextMenu.value.type === 'folder') {
     const folder = contextMenu.value.item as SnippetFolder
     return [
-      { label: 'New Snippet in Folder', icon: FilePlus, action: () => openNewSnippetModal(folder.id) },
+      {
+        label: 'New Snippet in Folder',
+        icon: FilePlus,
+        action: () => openNewSnippetModal(folder.id)
+      },
       { label: 'Rename Folder', icon: Pencil, action: () => openEditFolderModal(folder) },
-      { label: 'Delete Folder', icon: Trash2, action: () => handleDeleteFolder(folder.id), danger: true }
+      {
+        label: 'Delete Folder',
+        icon: Trash2,
+        action: () => handleDeleteFolder(folder.id),
+        danger: true
+      }
     ]
   } else {
     const snippet = contextMenu.value.item as Snippet
     return [
       { label: 'Edit Snippet', icon: Pencil, action: () => openEditSnippetModal(snippet) },
-      { label: 'Move to Root', icon: FolderOpen, action: () => moveSnippet(snippet.id, null), hidden: !snippet.folderId },
-      { label: 'Delete Snippet', icon: Trash2, action: () => handleDeleteSnippet(snippet.id), danger: true }
-    ].filter(item => !item.hidden)
+      {
+        label: 'Move to Root',
+        icon: FolderOpen,
+        action: () => moveSnippet(snippet.id, null),
+        hidden: !snippet.folderId
+      },
+      {
+        label: 'Delete Snippet',
+        icon: Trash2,
+        action: () => handleDeleteSnippet(snippet.id),
+        danger: true
+      }
+    ].filter((item) => !item.hidden)
   }
 })
-
 </script>
 
 <template>
   <div class="flex flex-col h-full overflow-hidden">
     <!-- Header -->
     <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
-      <span class="text-[11px] font-semibold uppercase tracking-wide theme-text-muted">Snippets</span>
+      <span class="text-[11px] font-semibold uppercase tracking-wide theme-text-muted"
+        >Snippets</span
+      >
       <div class="relative">
         <button
           class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
@@ -327,7 +356,11 @@ const contextMenuItems = computed(() => {
         <div class="w-4 h-4 flex-shrink-0" />
         <!-- Snippet icon -->
         <img :src="snippetIconPath" class="w-4 h-4 flex-shrink-0" alt="" />
-        <span class="text-[12px] theme-text-primary truncate flex-1" style="font-weight: 500; opacity: 0.8">{{ snippet.title }}</span>
+        <span
+          class="text-[12px] theme-text-primary truncate flex-1"
+          style="font-weight: 500; opacity: 0.8"
+          >{{ snippet.title }}</span
+        >
         <button
           class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all flex-shrink-0"
           @click.stop="handleDeleteSnippet(snippet.id)"
@@ -355,8 +388,14 @@ const contextMenuItems = computed(() => {
             />
           </div>
           <!-- Folder icon -->
-          <img :src="getFolderIconPath(folder.name, isExpanded(folder.id))" class="w-4 h-4 flex-shrink-0" alt="" />
-          <span class="text-[12px] theme-text-primary truncate flex-1" style="font-weight: 500">{{ folder.name }}</span>
+          <img
+            :src="getFolderIconPath(folder.name, isExpanded(folder.id))"
+            class="w-4 h-4 flex-shrink-0"
+            alt=""
+          />
+          <span class="text-[12px] theme-text-primary truncate flex-1" style="font-weight: 500">{{
+            folder.name
+          }}</span>
           <button
             class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all flex-shrink-0"
             @click.stop="handleDeleteFolder(folder.id)"
@@ -380,7 +419,11 @@ const contextMenuItems = computed(() => {
             <div class="w-4 h-4 flex-shrink-0" />
             <!-- Snippet icon -->
             <img :src="snippetIconPath" class="w-4 h-4 flex-shrink-0" alt="" />
-            <span class="text-[12px] theme-text-primary truncate flex-1" style="font-weight: 500; opacity: 0.8">{{ snippet.title }}</span>
+            <span
+              class="text-[12px] theme-text-primary truncate flex-1"
+              style="font-weight: 500; opacity: 0.8"
+              >{{ snippet.title }}</span
+            >
             <button
               class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all flex-shrink-0"
               @click.stop="handleDeleteSnippet(snippet.id)"

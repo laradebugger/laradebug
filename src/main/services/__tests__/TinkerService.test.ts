@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createMockSpawn } from './mocks/mockChildProcess'
-import type { DockerSettings } from '../../../shared/types'
+import { validateDockerSettings } from '../../utils/validateDockerSettings'
+import { buildTinkerCommand } from '../../utils/tinkerCommand'
 
 // Mock child_process
 vi.mock('child_process', () => ({
@@ -66,22 +67,14 @@ describe('TinkerService', () => {
   // Note: getSafeEnvironment is now tested in src/main/utils/__tests__/safeEnvironment.test.ts
 
   describe('validateDockerSettings', () => {
-    let service: InstanceType<typeof TinkerService>
-    let validateMethod: (projectPath: string, settings?: DockerSettings) => void
-
-    beforeEach(() => {
-      service = new TinkerService()
-      validateMethod = (service as unknown as { validateDockerSettings: typeof validateMethod }).validateDockerSettings.bind(service)
-    })
-
     it('should skip validation for local execution mode', () => {
-      expect(() => validateMethod('/project', { executionMode: 'local' })).not.toThrow()
-      expect(() => validateMethod('/project', undefined)).not.toThrow()
+      expect(() => validateDockerSettings('/project', { executionMode: 'local' })).not.toThrow()
+      expect(() => validateDockerSettings('/project', undefined)).not.toThrow()
     })
 
     it('should reject compose path outside project directory', () => {
       expect(() =>
-        validateMethod('/project', {
+        validateDockerSettings('/project', {
           executionMode: 'docker-compose',
           composePath: '../outside/docker-compose.yml'
         })
@@ -90,7 +83,7 @@ describe('TinkerService', () => {
 
     it('should reject absolute compose path', () => {
       expect(() =>
-        validateMethod('/project', {
+        validateDockerSettings('/project', {
           executionMode: 'docker-compose',
           composePath: '/etc/docker-compose.yml'
         })
@@ -99,7 +92,7 @@ describe('TinkerService', () => {
 
     it('should accept valid compose path within project', () => {
       expect(() =>
-        validateMethod('/project', {
+        validateDockerSettings('/project', {
           executionMode: 'docker-compose',
           composePath: 'docker/docker-compose.yml'
         })
@@ -107,17 +100,11 @@ describe('TinkerService', () => {
     })
 
     it('should reject invalid container names', () => {
-      const invalidNames = [
-        '-invalid',
-        'in valid',
-        'in;ject',
-        'container`name',
-        'con$tainer'
-      ]
+      const invalidNames = ['-invalid', 'in valid', 'in;ject', 'container`name', 'con$tainer']
 
       for (const name of invalidNames) {
         expect(() =>
-          validateMethod('/project', {
+          validateDockerSettings('/project', {
             executionMode: 'docker',
             containerName: name
           })
@@ -130,7 +117,7 @@ describe('TinkerService', () => {
 
       for (const name of validNames) {
         expect(() =>
-          validateMethod('/project', {
+          validateDockerSettings('/project', {
             executionMode: 'docker',
             containerName: name
           })
@@ -140,7 +127,7 @@ describe('TinkerService', () => {
 
     it('should reject invalid service names', () => {
       expect(() =>
-        validateMethod('/project', {
+        validateDockerSettings('/project', {
           executionMode: 'docker-compose',
           composeService: 'service;rm -rf'
         })
@@ -158,7 +145,7 @@ describe('TinkerService', () => {
 
       for (const phpPath of dangerousPaths) {
         expect(() =>
-          validateMethod('/project', {
+          validateDockerSettings('/project', {
             executionMode: 'docker',
             containerName: 'app',
             phpPath
@@ -169,7 +156,7 @@ describe('TinkerService', () => {
 
     it('should reject relative work directory', () => {
       expect(() =>
-        validateMethod('/project', {
+        validateDockerSettings('/project', {
           executionMode: 'docker',
           containerName: 'app',
           workDir: 'relative/path'
@@ -179,7 +166,7 @@ describe('TinkerService', () => {
 
     it('should accept valid work directory', () => {
       expect(() =>
-        validateMethod('/project', {
+        validateDockerSettings('/project', {
           executionMode: 'docker',
           containerName: 'app',
           workDir: '/var/www/html'
@@ -189,21 +176,8 @@ describe('TinkerService', () => {
   })
 
   describe('buildTinkerCommand', () => {
-    let service: InstanceType<typeof TinkerService>
-    let buildMethod: (
-      projectPath: string,
-      code: string,
-      dockerSettings?: DockerSettings,
-      env?: NodeJS.ProcessEnv
-    ) => { command: string; args: string[]; options: { env: NodeJS.ProcessEnv; cwd?: string } }
-
-    beforeEach(() => {
-      service = new TinkerService()
-      buildMethod = (service as unknown as { buildTinkerCommand: typeof buildMethod }).buildTinkerCommand.bind(service)
-    })
-
     it('should build local PHP command by default', () => {
-      const result = buildMethod('/project', 'echo "test"')
+      const result = buildTinkerCommand('/project', 'echo "test"')
 
       expect(result.command).toBe('php')
       expect(result.args).toEqual(['artisan', 'tinker', '--execute=echo "test"'])
@@ -211,7 +185,7 @@ describe('TinkerService', () => {
     })
 
     it('should build Sail command', () => {
-      const result = buildMethod('/project', 'echo "test"', {
+      const result = buildTinkerCommand('/project', 'echo "test"', {
         executionMode: 'sail'
       })
 
@@ -221,7 +195,7 @@ describe('TinkerService', () => {
     })
 
     it('should build docker-compose command', () => {
-      const result = buildMethod('/project', 'echo "test"', {
+      const result = buildTinkerCommand('/project', 'echo "test"', {
         executionMode: 'docker-compose',
         composePath: 'docker-compose.yml',
         composeService: 'app',
@@ -244,7 +218,7 @@ describe('TinkerService', () => {
     })
 
     it('should build plain docker command', () => {
-      const result = buildMethod('/project', 'echo "test"', {
+      const result = buildTinkerCommand('/project', 'echo "test"', {
         executionMode: 'docker',
         containerName: 'my-container',
         phpPath: 'php8.2',
@@ -263,14 +237,14 @@ describe('TinkerService', () => {
 
     it('should throw if docker mode without container name', () => {
       expect(() =>
-        buildMethod('/project', 'echo "test"', {
+        buildTinkerCommand('/project', 'echo "test"', {
           executionMode: 'docker'
         })
       ).toThrow('Container name is required')
     })
 
     it('should use default values for docker-compose', () => {
-      const result = buildMethod('/project', 'echo "test"', {
+      const result = buildTinkerCommand('/project', 'echo "test"', {
         executionMode: 'docker-compose'
       })
 
@@ -286,7 +260,9 @@ describe('TinkerService', () => {
 
     beforeEach(() => {
       service = new TinkerService()
-      prepareMethod = (service as unknown as { prepareCode: typeof prepareMethod }).prepareCode.bind(service)
+      prepareMethod = (
+        service as unknown as { prepareCode: typeof prepareMethod }
+      ).prepareCode.bind(service)
     })
 
     it('should not wrap code with explicit output statements', () => {
@@ -349,7 +325,9 @@ describe('TinkerService', () => {
 
     beforeEach(() => {
       service = new TinkerService()
-      splitMethod = (service as unknown as { splitStatements: typeof splitMethod }).splitStatements.bind(service)
+      splitMethod = (
+        service as unknown as { splitStatements: typeof splitMethod }
+      ).splitStatements.bind(service)
     })
 
     it('should split simple statements', () => {
@@ -383,11 +361,16 @@ describe('TinkerService', () => {
 
   describe('extractSqlQueries', () => {
     let service: InstanceType<typeof TinkerService>
-    let extractMethod: (output: string) => { cleanOutput: string; queries: Array<{ query: string; bindings: unknown[]; time: number }> }
+    let extractMethod: (output: string) => {
+      cleanOutput: string
+      queries: Array<{ query: string; bindings: unknown[]; time: number }>
+    }
 
     beforeEach(() => {
       service = new TinkerService()
-      extractMethod = (service as unknown as { extractSqlQueries: typeof extractMethod }).extractSqlQueries.bind(service)
+      extractMethod = (
+        service as unknown as { extractSqlQueries: typeof extractMethod }
+      ).extractSqlQueries.bind(service)
     })
 
     it('should extract SQL queries from output', () => {
@@ -426,7 +409,9 @@ describe('TinkerService', () => {
 
     beforeEach(() => {
       service = new TinkerService()
-      detectMethod = (service as unknown as { detectOutputFormat: typeof detectMethod }).detectOutputFormat.bind(service)
+      detectMethod = (
+        service as unknown as { detectOutputFormat: typeof detectMethod }
+      ).detectOutputFormat.bind(service)
     })
 
     it('should detect empty output as plain', () => {

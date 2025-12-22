@@ -76,8 +76,9 @@ onUnmounted(() => {
           <!-- Content -->
           <div class="px-5 py-4">
             <p class="text-sm theme-text-secondary mb-4">
-              Port <span class="font-mono font-semibold text-yellow-500">{{ port }}</span> is already in use by another application.
-              Ray/Laradump debugging is currently unavailable.
+              Port <span class="font-mono font-semibold text-yellow-500">{{ port }}</span> is
+              already in use by another application. Ray/Laradump debugging is currently
+              unavailable.
             </p>
 
             <div class="space-y-2">
@@ -99,7 +100,9 @@ onUnmounted(() => {
                 <RefreshCw class="w-5 h-5 text-green-400" />
                 <div>
                   <div class="text-sm font-medium theme-text-primary">Try Again</div>
-                  <div class="text-xs theme-text-muted">Retry starting the server (if you closed the other app)</div>
+                  <div class="text-xs theme-text-muted">
+                    Retry starting the server (if you closed the other app)
+                  </div>
                 </div>
               </button>
 
@@ -110,7 +113,9 @@ onUnmounted(() => {
                 <PowerOff class="w-5 h-5 text-gray-400" />
                 <div>
                   <div class="text-sm font-medium theme-text-primary">Disable Auto-Start</div>
-                  <div class="text-xs theme-text-muted">Don't automatically start the server on launch</div>
+                  <div class="text-xs theme-text-muted">
+                    Don't automatically start the server on launch
+                  </div>
                 </div>
               </button>
             </div>

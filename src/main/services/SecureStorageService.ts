@@ -26,7 +26,9 @@ export class SecureStorageService {
     this.encryptionAvailable = safeStorage.isEncryptionAvailable()
 
     if (!this.encryptionAvailable) {
-      logger.warn('Secure storage encryption is not available on this system. API keys will be stored in plaintext.')
+      logger.warn(
+        'Secure storage encryption is not available on this system. API keys will be stored in plaintext.'
+      )
     } else {
       logger.debug('Secure storage initialized with encryption')
     }

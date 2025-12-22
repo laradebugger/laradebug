@@ -511,7 +511,16 @@ export interface ConnectionInfo {
   database: string
 }
 
-export type FilterOperator = '=' | '!=' | 'like' | '>' | '<' | '>=' | '<=' | 'is null' | 'is not null'
+export type FilterOperator =
+  | '='
+  | '!='
+  | 'like'
+  | '>'
+  | '<'
+  | '>='
+  | '<='
+  | 'is null'
+  | 'is not null'
 
 export interface FilterCondition {
   column: string

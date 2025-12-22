@@ -26,7 +26,9 @@ export function validateDockerSettings(projectPath: string, settings?: DockerSet
 
   // Validate container name
   if (settings.containerName && !namePattern.test(settings.containerName)) {
-    throw new Error('Invalid container name: must be alphanumeric with dots, hyphens, or underscores')
+    throw new Error(
+      'Invalid container name: must be alphanumeric with dots, hyphens, or underscores'
+    )
   }
 
   // Validate service name

@@ -173,9 +173,8 @@ export const useDatabaseStore = defineStore('database', () => {
 
     try {
       // Convert Vue reactive proxies to plain objects for IPC serialization
-      const plainFilters = filters.value.length > 0
-        ? JSON.parse(JSON.stringify(filters.value))
-        : undefined
+      const plainFilters =
+        filters.value.length > 0 ? JSON.parse(JSON.stringify(filters.value)) : undefined
 
       const options: QueryOptions = {
         page: currentPage.value,

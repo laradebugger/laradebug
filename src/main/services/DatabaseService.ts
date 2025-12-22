@@ -34,7 +34,11 @@ export class DatabaseService {
       const wrappedCode = `echo json_encode((function() { ${code} })());`
 
       // Build command based on Docker settings
-      const { command, args, options } = buildTinkerCommand(projectPath, wrappedCode, dockerSettings)
+      const { command, args, options } = buildTinkerCommand(
+        projectPath,
+        wrappedCode,
+        dockerSettings
+      )
 
       const childProc = spawn(command, args, options)
 
@@ -252,9 +256,7 @@ export class DatabaseService {
     }
 
     // Build orderBy clause (only if column specified)
-    const orderByCode = escapedOrderBy
-      ? `->orderBy('${escapedOrderBy}', '${escapedOrderDir}')`
-      : ''
+    const orderByCode = escapedOrderBy ? `->orderBy('${escapedOrderBy}', '${escapedOrderDir}')` : ''
 
     const phpCode = `
       $startTime = microtime(true);

@@ -152,9 +152,25 @@ export class DockerDetectionService {
    */
   private filterPhpCapableServices(services: string[]): string[] {
     const nonPhpPatterns = [
-      'mysql', 'mariadb', 'postgres', 'pgsql', 'mongo', 'redis', 'memcached',
-      'mailpit', 'mailhog', 'minio', 'meilisearch', 'typesense', 'soketi',
-      'selenium', 'database', 'db', 'cache', 'queue', 'scheduler'
+      'mysql',
+      'mariadb',
+      'postgres',
+      'pgsql',
+      'mongo',
+      'redis',
+      'memcached',
+      'mailpit',
+      'mailhog',
+      'minio',
+      'meilisearch',
+      'typesense',
+      'soketi',
+      'selenium',
+      'database',
+      'db',
+      'cache',
+      'queue',
+      'scheduler'
     ]
 
     return services.filter((service) => {

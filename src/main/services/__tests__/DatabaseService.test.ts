@@ -21,6 +21,13 @@ vi.mock('../../utils/safeEnvironment', () => ({
   }))
 }))
 
+// Mock ProjectService
+vi.mock('../ProjectService', () => ({
+  projectService: {
+    getProjectByPath: vi.fn(() => null)
+  }
+}))
+
 describe('DatabaseService', () => {
   let DatabaseService: typeof import('../DatabaseService').DatabaseService
   let databaseService: InstanceType<typeof import('../DatabaseService').DatabaseService>
@@ -101,9 +108,7 @@ describe('DatabaseService', () => {
       const childProcess = await import('child_process')
 
       // Mock env file for mysql
-      vi.mocked(fs.readFile).mockResolvedValueOnce(
-        createMockEnvFile({ DB_CONNECTION: 'mysql' })
-      )
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
 
       // Mock spawn to return table list
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
@@ -125,9 +130,7 @@ describe('DatabaseService', () => {
       const fs = await import('fs/promises')
       const childProcess = await import('child_process')
 
-      vi.mocked(fs.readFile).mockResolvedValueOnce(
-        createMockEnvFile({ DB_CONNECTION: 'sqlite' })
-      )
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'sqlite' }))
 
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
@@ -147,9 +150,7 @@ describe('DatabaseService', () => {
       const fs = await import('fs/promises')
       const childProcess = await import('child_process')
 
-      vi.mocked(fs.readFile).mockResolvedValueOnce(
-        createMockEnvFile({ DB_CONNECTION: 'mysql' })
-      )
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
 
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
@@ -168,18 +169,31 @@ describe('DatabaseService', () => {
       const fs = await import('fs/promises')
       const childProcess = await import('child_process')
 
-      vi.mocked(fs.readFile).mockResolvedValueOnce(
-        createMockEnvFile({ DB_CONNECTION: 'mysql' })
-      )
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
 
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify([
-            { name: 'id', type: 'bigint', nullable: false, default: null, isPrimary: true },
-            { name: 'email', type: 'varchar(255)', nullable: false, default: null, isPrimary: false },
-            { name: 'created_at', type: 'timestamp', nullable: true, default: null, isPrimary: false }
-          ]), 0)
+          proc.simulateOutput(
+            JSON.stringify([
+              { name: 'id', type: 'bigint', nullable: false, default: null, isPrimary: true },
+              {
+                name: 'email',
+                type: 'varchar(255)',
+                nullable: false,
+                default: null,
+                isPrimary: false
+              },
+              {
+                name: 'created_at',
+                type: 'timestamp',
+                nullable: true,
+                default: null,
+                isPrimary: false
+              }
+            ]),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -197,9 +211,7 @@ describe('DatabaseService', () => {
       const fs = await import('fs/promises')
       const childProcess = await import('child_process')
 
-      vi.mocked(fs.readFile).mockResolvedValueOnce(
-        createMockEnvFile({ DB_CONNECTION: 'mysql' })
-      )
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
 
       let capturedArgs: string[] = []
       vi.mocked(childProcess.spawn).mockImplementationOnce((_cmd, args) => {
@@ -215,7 +227,7 @@ describe('DatabaseService', () => {
       await databaseService.getTableColumns('/project', "users'; DROP TABLE users;--")
 
       // Check that special characters were stripped from table name
-      const executeArg = capturedArgs.find(a => a.includes('--execute='))
+      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
       expect(executeArg).toBeDefined()
       // The sanitized table name should only contain alphanumeric and underscores
       // It should strip out the dangerous ; DROP TABLE portion
@@ -230,9 +242,7 @@ describe('DatabaseService', () => {
   describe('getTableData', () => {
     beforeEach(async () => {
       const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValue(
-        createMockEnvFile({ DB_CONNECTION: 'mysql' })
-      )
+      vi.mocked(fs.readFile).mockResolvedValue(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
     })
 
     it('should return paginated data', async () => {
@@ -241,18 +251,21 @@ describe('DatabaseService', () => {
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify({
-            columns: ['id', 'name', 'email'],
-            rows: [
-              { id: 1, name: 'John', email: 'john@example.com' },
-              { id: 2, name: 'Jane', email: 'jane@example.com' }
-            ],
-            total: 100,
-            page: 1,
-            perPage: 25,
-            executionTime: 5,
-            sql: 'SELECT * FROM users LIMIT 25 OFFSET 0'
-          }), 0)
+          proc.simulateOutput(
+            JSON.stringify({
+              columns: ['id', 'name', 'email'],
+              rows: [
+                { id: 1, name: 'John', email: 'john@example.com' },
+                { id: 2, name: 'Jane', email: 'jane@example.com' }
+              ],
+              total: 100,
+              page: 1,
+              perPage: 25,
+              executionTime: 5,
+              sql: 'SELECT * FROM users LIMIT 25 OFFSET 0'
+            }),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -279,15 +292,18 @@ describe('DatabaseService', () => {
         capturedArgs = args as string[]
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify({
-            columns: ['id', 'email'],
-            rows: [{ id: 1, email: 'john@example.com' }],
-            total: 1,
-            page: 1,
-            perPage: 25,
-            executionTime: 3,
-            sql: "SELECT * FROM users WHERE email = 'john@example.com'"
-          }), 0)
+          proc.simulateOutput(
+            JSON.stringify({
+              columns: ['id', 'email'],
+              rows: [{ id: 1, email: 'john@example.com' }],
+              total: 1,
+              page: 1,
+              perPage: 25,
+              executionTime: 3,
+              sql: "SELECT * FROM users WHERE email = 'john@example.com'"
+            }),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -297,12 +313,10 @@ describe('DatabaseService', () => {
         perPage: 25,
         orderBy: '',
         orderDir: 'asc',
-        filters: [
-          { column: 'email', operator: '=', value: 'john@example.com' }
-        ]
+        filters: [{ column: 'email', operator: '=', value: 'john@example.com' }]
       })
 
-      const executeArg = capturedArgs.find(a => a.includes('--execute='))
+      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
       expect(executeArg).toContain("where('email'")
     })
 
@@ -314,15 +328,18 @@ describe('DatabaseService', () => {
         capturedArgs = args as string[]
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify({
-            columns: ['id', 'created_at'],
-            rows: [],
-            total: 0,
-            page: 1,
-            perPage: 25,
-            executionTime: 2,
-            sql: 'SELECT * FROM users ORDER BY created_at DESC'
-          }), 0)
+          proc.simulateOutput(
+            JSON.stringify({
+              columns: ['id', 'created_at'],
+              rows: [],
+              total: 0,
+              page: 1,
+              perPage: 25,
+              executionTime: 2,
+              sql: 'SELECT * FROM users ORDER BY created_at DESC'
+            }),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -334,7 +351,7 @@ describe('DatabaseService', () => {
         orderDir: 'desc'
       })
 
-      const executeArg = capturedArgs.find(a => a.includes('--execute='))
+      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
       expect(executeArg).toContain("orderBy('created_at', 'desc')")
     })
 
@@ -346,15 +363,18 @@ describe('DatabaseService', () => {
         capturedArgs = args as string[]
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify({
-            columns: [],
-            rows: [],
-            total: 0,
-            page: 1,
-            perPage: 25,
-            executionTime: 1,
-            sql: 'SELECT * FROM users WHERE deleted_at IS NULL'
-          }), 0)
+          proc.simulateOutput(
+            JSON.stringify({
+              columns: [],
+              rows: [],
+              total: 0,
+              page: 1,
+              perPage: 25,
+              executionTime: 1,
+              sql: 'SELECT * FROM users WHERE deleted_at IS NULL'
+            }),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -364,12 +384,10 @@ describe('DatabaseService', () => {
         perPage: 25,
         orderBy: 'id',
         orderDir: 'asc',
-        filters: [
-          { column: 'deleted_at', operator: 'is null', value: '' }
-        ]
+        filters: [{ column: 'deleted_at', operator: 'is null', value: '' }]
       })
 
-      const executeArg = capturedArgs.find(a => a.includes('--execute='))
+      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
       expect(executeArg).toContain("whereNull('deleted_at')")
     })
 
@@ -381,15 +399,18 @@ describe('DatabaseService', () => {
         capturedArgs = args as string[]
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify({
-            columns: [],
-            rows: [],
-            total: 0,
-            page: 1,
-            perPage: 25,
-            executionTime: 1,
-            sql: "SELECT * FROM users WHERE name LIKE '%john%'"
-          }), 0)
+          proc.simulateOutput(
+            JSON.stringify({
+              columns: [],
+              rows: [],
+              total: 0,
+              page: 1,
+              perPage: 25,
+              executionTime: 1,
+              sql: "SELECT * FROM users WHERE name LIKE '%john%'"
+            }),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -399,12 +420,10 @@ describe('DatabaseService', () => {
         perPage: 25,
         orderBy: 'id',
         orderDir: 'asc',
-        filters: [
-          { column: 'name', operator: 'like', value: 'john' }
-        ]
+        filters: [{ column: 'name', operator: 'like', value: 'john' }]
       })
 
-      const executeArg = capturedArgs.find(a => a.includes('--execute='))
+      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
       expect(executeArg).toContain("where('name', 'like', '%john%')")
     })
   })
@@ -412,9 +431,7 @@ describe('DatabaseService', () => {
   describe('executeRawSql', () => {
     beforeEach(async () => {
       const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValue(
-        createMockEnvFile({ DB_CONNECTION: 'mysql' })
-      )
+      vi.mocked(fs.readFile).mockResolvedValue(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
     })
 
     it('should execute SELECT queries', async () => {
@@ -423,15 +440,18 @@ describe('DatabaseService', () => {
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify({
-            columns: ['id', 'name'],
-            rows: [{ id: 1, name: 'Test' }],
-            total: 1,
-            page: 1,
-            perPage: 1,
-            executionTime: 2,
-            sql: 'SELECT id, name FROM users WHERE id = 1'
-          }), 0)
+          proc.simulateOutput(
+            JSON.stringify({
+              columns: ['id', 'name'],
+              rows: [{ id: 1, name: 'Test' }],
+              total: 1,
+              page: 1,
+              perPage: 1,
+              executionTime: 2,
+              sql: 'SELECT id, name FROM users WHERE id = 1'
+            }),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -451,15 +471,18 @@ describe('DatabaseService', () => {
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify({
-            columns: ['Tables_in_db'],
-            rows: [{ Tables_in_db: 'users' }, { Tables_in_db: 'posts' }],
-            total: 2,
-            page: 1,
-            perPage: 2,
-            executionTime: 1,
-            sql: 'SHOW TABLES'
-          }), 0)
+          proc.simulateOutput(
+            JSON.stringify({
+              columns: ['Tables_in_db'],
+              rows: [{ Tables_in_db: 'users' }, { Tables_in_db: 'posts' }],
+              total: 2,
+              page: 1,
+              perPage: 2,
+              executionTime: 1,
+              sql: 'SHOW TABLES'
+            }),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -477,15 +500,18 @@ describe('DatabaseService', () => {
         capturedArgs = args as string[]
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify({
-            columns: [],
-            rows: [],
-            total: 0,
-            page: 1,
-            perPage: 0,
-            executionTime: 1,
-            sql: ''
-          }), 0)
+          proc.simulateOutput(
+            JSON.stringify({
+              columns: [],
+              rows: [],
+              total: 0,
+              page: 1,
+              perPage: 0,
+              executionTime: 1,
+              sql: ''
+            }),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -495,7 +521,7 @@ describe('DatabaseService', () => {
         "SELECT * FROM users WHERE name = 'O\\'Brien'"
       )
 
-      const executeArg = capturedArgs.find(a => a.includes('--execute='))
+      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
       expect(executeArg).toBeDefined()
       // Should have escaped quotes and backslashes
       expect(executeArg).toContain('O')
@@ -505,9 +531,7 @@ describe('DatabaseService', () => {
   describe('getRecentActivity', () => {
     beforeEach(async () => {
       const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValue(
-        createMockEnvFile({ DB_CONNECTION: 'mysql' })
-      )
+      vi.mocked(fs.readFile).mockResolvedValue(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
     })
 
     it('should return recent activity entries', async () => {
@@ -516,13 +540,26 @@ describe('DatabaseService', () => {
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify({
-            entries: [
-              { tableName: 'users', recordId: 1, eventType: 'created', timestamp: '2024-01-15T10:00:00Z' },
-              { tableName: 'posts', recordId: 5, eventType: 'updated', timestamp: '2024-01-15T09:30:00Z' }
-            ],
-            executionTime: 150
-          }), 0)
+          proc.simulateOutput(
+            JSON.stringify({
+              entries: [
+                {
+                  tableName: 'users',
+                  recordId: 1,
+                  eventType: 'created',
+                  timestamp: '2024-01-15T10:00:00Z'
+                },
+                {
+                  tableName: 'posts',
+                  recordId: 5,
+                  eventType: 'updated',
+                  timestamp: '2024-01-15T09:30:00Z'
+                }
+              ],
+              executionTime: 150
+            }),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -547,10 +584,13 @@ describe('DatabaseService', () => {
         capturedArgs = args as string[]
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify({
-            entries: [],
-            executionTime: 10
-          }), 0)
+          proc.simulateOutput(
+            JSON.stringify({
+              entries: [],
+              executionTime: 10
+            }),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -559,7 +599,7 @@ describe('DatabaseService', () => {
         hoursBack: 24
       })
 
-      const executeArg = capturedArgs.find(a => a.includes('--execute='))
+      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
       expect(executeArg).toContain('$hoursBack = 24')
     })
 
@@ -569,10 +609,13 @@ describe('DatabaseService', () => {
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify({
-            entries: [],
-            executionTime: 5
-          }), 0)
+          proc.simulateOutput(
+            JSON.stringify({
+              entries: [],
+              executionTime: 5
+            }),
+            0
+          )
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })

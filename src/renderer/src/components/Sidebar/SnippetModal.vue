@@ -111,7 +111,9 @@ function handleSave() {
       <div>
         <label class="block text-xs font-medium theme-text-secondary mb-1.5">Folder</label>
         <div class="relative">
-          <FolderClosed class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-500 pointer-events-none" />
+          <FolderClosed
+            class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-500 pointer-events-none"
+          />
           <select
             v-model="folderId"
             class="w-full pl-9 pr-3 py-2 text-sm theme-bg-primary border theme-border rounded-md theme-text-primary focus:outline-none focus:border-[var(--accent-color)] transition-colors appearance-none cursor-pointer"
@@ -122,8 +124,18 @@ function handleSave() {
             </option>
           </select>
           <div class="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
-            <svg class="w-4 h-4 theme-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            <svg
+              class="w-4 h-4 theme-text-muted"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M19 9l-7 7-7-7"
+              />
             </svg>
           </div>
         </div>

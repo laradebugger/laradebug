@@ -49,7 +49,7 @@ export const useDebuggerStore = defineStore('debugger', () => {
       ? new Date(ctx.endTime).getTime() + gracePeriod
       : Date.now() + gracePeriod
 
-    return events.value.filter(event => {
+    return events.value.filter((event) => {
       const eventTime = new Date(event.timestamp).getTime()
       return eventTime >= startTime && eventTime <= endTime
     })

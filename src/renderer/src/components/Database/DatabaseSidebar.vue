@@ -93,25 +93,24 @@ function selectTable(tableName: string) {
           :key="table.name"
           class="w-full flex items-center gap-2 px-3 py-1.5 text-left transition-colors"
           :class="[
-            databaseStore.selectedTable === table.name
-              ? 'theme-accent-bg'
-              : 'hover:theme-bg-hover'
+            databaseStore.selectedTable === table.name ? 'theme-accent-bg' : 'hover:theme-bg-hover'
           ]"
           :style="databaseStore.selectedTable === table.name ? { color: 'var(--accent-text)' } : {}"
           @click="selectTable(table.name)"
         >
-          <Table2 class="w-3.5 h-3.5 flex-shrink-0" :class="[
-            databaseStore.selectedTable === table.name ? '' : 'theme-text-muted'
-          ]" />
-          <span class="text-xs truncate" :class="[
-            databaseStore.selectedTable === table.name ? 'font-medium' : 'theme-text-primary'
-          ]">
+          <Table2
+            class="w-3.5 h-3.5 flex-shrink-0"
+            :class="[databaseStore.selectedTable === table.name ? '' : 'theme-text-muted']"
+          />
+          <span
+            class="text-xs truncate"
+            :class="[
+              databaseStore.selectedTable === table.name ? 'font-medium' : 'theme-text-primary'
+            ]"
+          >
             {{ table.name }}
           </span>
-          <span
-            v-if="table.rowCount !== undefined"
-            class="ml-auto text-[10px] opacity-60"
-          >
+          <span v-if="table.rowCount !== undefined" class="ml-auto text-[10px] opacity-60">
             {{ table.rowCount }}
           </span>
         </button>

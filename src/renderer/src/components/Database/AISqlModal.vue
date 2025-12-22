@@ -87,7 +87,7 @@ const schemaContext = computed(() => {
 
   if (fullSchema.value.size === 0) {
     // Fallback to basic table list
-    schema += `Tables: ${tables.map(t => t.name).join(', ')}\n`
+    schema += `Tables: ${tables.map((t) => t.name).join(', ')}\n`
     return schema
   }
 
@@ -142,7 +142,7 @@ async function sendMessage() {
     // Build messages for API
     const apiMessages = [
       { role: 'system' as const, content: systemPrompt.value },
-      ...messages.value.map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }))
+      ...messages.value.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }))
     ]
 
     const response = await window.electronAPI.aiChat(apiMessages)
@@ -238,15 +238,18 @@ watch(inputMessage, () => {
 })
 
 // Reset and load schema on open
-watch(() => props.show, async (show) => {
-  if (show) {
-    messages.value = []
-    inputMessage.value = ''
-    error.value = null
-    // Load full schema for all tables
-    await loadFullSchema()
+watch(
+  () => props.show,
+  async (show) => {
+    if (show) {
+      messages.value = []
+      inputMessage.value = ''
+      error.value = null
+      // Load full schema for all tables
+      await loadFullSchema()
+    }
   }
-})
+)
 </script>
 
 <template>
@@ -288,7 +291,9 @@ watch(() => props.show, async (show) => {
           </div>
 
           <!-- Schema Info -->
-          <div class="px-4 py-2 text-xs theme-text-muted border-b theme-border bg-purple-500/5 flex items-center gap-2">
+          <div
+            class="px-4 py-2 text-xs theme-text-muted border-b theme-border bg-purple-500/5 flex items-center gap-2"
+          >
             <span class="font-medium">Context:</span>
             <span v-if="isLoadingSchema" class="flex items-center gap-1">
               <Loader2 class="w-3 h-3 animate-spin" />
@@ -297,7 +302,10 @@ watch(() => props.show, async (show) => {
             <span v-else>
               {{ databaseStore.tables.length }} tables
               <span v-if="fullSchema.size > 0">
-                ({{ Array.from(fullSchema.values()).reduce((sum, cols) => sum + cols.length, 0) }} columns)
+                ({{
+                  Array.from(fullSchema.values()).reduce((sum, cols) => sum + cols.length, 0)
+                }}
+                columns)
               </span>
             </span>
           </div>
@@ -308,7 +316,10 @@ watch(() => props.show, async (show) => {
             class="flex-1 overflow-y-auto p-4 min-h-[300px] flex flex-col"
           >
             <!-- Empty state -->
-            <div v-if="messages.length === 0" class="flex-1 flex flex-col items-center justify-center text-center">
+            <div
+              v-if="messages.length === 0"
+              class="flex-1 flex flex-col items-center justify-center text-center"
+            >
               <Sparkles class="w-10 h-10 text-purple-400/50 mb-3" />
               <p class="text-sm theme-text-secondary mb-1">Ask me to help write SQL queries</p>
               <p class="text-xs theme-text-muted">
@@ -321,53 +332,56 @@ watch(() => props.show, async (show) => {
               <div
                 v-for="(message, index) in messages"
                 :key="index"
-                :class="[
-                  'flex',
-                  message.role === 'user' ? 'justify-end' : 'justify-start'
-                ]"
-              >
-              <div
-                :class="[
-                  'max-w-[85%] rounded-lg px-3 py-2 text-sm',
-                  message.role === 'user'
-                    ? 'bg-purple-600 text-white'
-                    : 'theme-bg-secondary theme-text-primary'
-                ]"
+                :class="['flex', message.role === 'user' ? 'justify-end' : 'justify-start']"
               >
                 <div
-                  v-if="message.role === 'assistant'"
-                  class="prose prose-sm prose-invert max-w-none ai-message-content"
-                  v-html="renderMarkdown(message.content)"
-                />
-                <div v-else>{{ message.content }}</div>
-
-                <!-- Action buttons for each SQL block in assistant messages -->
-                <div
-                  v-for="(sql, blockIndex) in extractAllSqlFromMessage(message.content)"
-                  :key="blockIndex"
-                  class="flex items-center gap-2 mt-2 pt-2 border-t border-white/10"
+                  :class="[
+                    'max-w-[85%] rounded-lg px-3 py-2 text-sm',
+                    message.role === 'user'
+                      ? 'bg-purple-600 text-white'
+                      : 'theme-bg-secondary theme-text-primary'
+                  ]"
                 >
-                  <span v-if="extractAllSqlFromMessage(message.content).length > 1" class="text-[10px] theme-text-muted">
-                    Query {{ blockIndex + 1 }}:
-                  </span>
-                  <button
-                    @click="applyQuery(sql)"
-                    class="flex items-center gap-1 px-2 py-1 text-xs rounded bg-purple-600 hover:bg-purple-500 text-white transition-colors"
+                  <div
+                    v-if="message.role === 'assistant'"
+                    class="prose prose-sm prose-invert max-w-none ai-message-content"
+                    v-html="renderMarkdown(message.content)"
+                  />
+                  <div v-else>{{ message.content }}</div>
+
+                  <!-- Action buttons for each SQL block in assistant messages -->
+                  <div
+                    v-for="(sql, blockIndex) in extractAllSqlFromMessage(message.content)"
+                    :key="blockIndex"
+                    class="flex items-center gap-2 mt-2 pt-2 border-t border-white/10"
                   >
-                    <Sparkles class="w-3 h-3" />
-                    Use Query
-                  </button>
-                  <button
-                    @click="copyToClipboard(sql, index, blockIndex)"
-                    class="flex items-center gap-1 px-2 py-1 text-xs rounded theme-bg-tertiary hover:theme-bg-hover theme-text-secondary transition-colors"
-                  >
-                    <Check v-if="copiedIndex === `${index}-${blockIndex}`" class="w-3 h-3 text-green-400" />
-                    <Copy v-else class="w-3 h-3" />
-                    {{ copiedIndex === `${index}-${blockIndex}` ? 'Copied' : 'Copy' }}
-                  </button>
+                    <span
+                      v-if="extractAllSqlFromMessage(message.content).length > 1"
+                      class="text-[10px] theme-text-muted"
+                    >
+                      Query {{ blockIndex + 1 }}:
+                    </span>
+                    <button
+                      @click="applyQuery(sql)"
+                      class="flex items-center gap-1 px-2 py-1 text-xs rounded bg-purple-600 hover:bg-purple-500 text-white transition-colors"
+                    >
+                      <Sparkles class="w-3 h-3" />
+                      Use Query
+                    </button>
+                    <button
+                      @click="copyToClipboard(sql, index, blockIndex)"
+                      class="flex items-center gap-1 px-2 py-1 text-xs rounded theme-bg-tertiary hover:theme-bg-hover theme-text-secondary transition-colors"
+                    >
+                      <Check
+                        v-if="copiedIndex === `${index}-${blockIndex}`"
+                        class="w-3 h-3 text-green-400"
+                      />
+                      <Copy v-else class="w-3 h-3" />
+                      {{ copiedIndex === `${index}-${blockIndex}` ? 'Copied' : 'Copy' }}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
             </div>
 
             <!-- Loading indicator -->
@@ -379,7 +393,10 @@ watch(() => props.show, async (show) => {
           </div>
 
           <!-- Error -->
-          <div v-if="error" class="px-4 py-2 text-xs text-red-400 bg-red-900/20 border-t theme-border">
+          <div
+            v-if="error"
+            class="px-4 py-2 text-xs text-red-400 bg-red-900/20 border-t theme-border"
+          >
             {{ error }}
           </div>
 

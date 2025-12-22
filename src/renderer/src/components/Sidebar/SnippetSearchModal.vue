@@ -212,10 +212,14 @@ function highlightCode(code: string): string {
               <div class="flex items-center gap-2 mb-1">
                 <template v-if="getFolderName(snippet.folderId)">
                   <FolderClosed class="w-3 h-3 text-amber-500 flex-shrink-0" />
-                  <span class="text-xs theme-text-muted">{{ getFolderName(snippet.folderId) }}</span>
+                  <span class="text-xs theme-text-muted">{{
+                    getFolderName(snippet.folderId)
+                  }}</span>
                   <span class="text-xs theme-text-muted">/</span>
                 </template>
-                <span class="text-sm font-medium theme-text-primary truncate">{{ snippet.title }}</span>
+                <span class="text-sm font-medium theme-text-primary truncate">{{
+                  snippet.title
+                }}</span>
               </div>
 
               <!-- Code preview -->

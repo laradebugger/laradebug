@@ -77,19 +77,30 @@ onUnmounted(() => {
   <div class="flex flex-col h-full">
     <!-- Controls -->
     <div class="flex items-center gap-1.5 p-2 border-b theme-border">
-      <div class="flex items-center rounded theme-bg-secondary overflow-hidden" style="border: 1px solid var(--border-color)">
+      <div
+        class="flex items-center rounded theme-bg-secondary overflow-hidden"
+        style="border: 1px solid var(--border-color)"
+      >
         <input
           type="number"
           :value="databaseStore.activityTimeRange"
           min="1"
           class="w-10 text-[10px] px-1.5 py-1 bg-transparent focus:outline-none text-center appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none theme-text-primary border-none outline-none"
-          @change="databaseStore.setActivityTimeRange(Math.max(1, Number(($event.target as HTMLInputElement).value) || 1))"
+          @change="
+            databaseStore.setActivityTimeRange(
+              Math.max(1, Number(($event.target as HTMLInputElement).value) || 1)
+            )
+          "
         />
         <div class="w-px h-4 opacity-30" style="background: var(--border-color)" />
         <select
           :value="databaseStore.activityTimeUnit"
           class="text-[10px] px-1.5 py-1 bg-transparent focus:outline-none theme-text-primary cursor-pointer border-none outline-none"
-          @change="databaseStore.setActivityTimeUnit(($event.target as HTMLSelectElement).value as 'minutes' | 'hours' | 'days')"
+          @change="
+            databaseStore.setActivityTimeUnit(
+              ($event.target as HTMLSelectElement).value as 'minutes' | 'hours' | 'days'
+            )
+          "
         >
           <option value="minutes">min</option>
           <option value="hours">hrs</option>
@@ -106,7 +117,9 @@ onUnmounted(() => {
         :disabled="databaseStore.isLoadingActivity"
         @click="databaseStore.loadActivity()"
       >
-        <RotateCcw :class="['w-3.5 h-3.5', databaseStore.isLoadingActivity ? 'animate-spin' : '']" />
+        <RotateCcw
+          :class="['w-3.5 h-3.5', databaseStore.isLoadingActivity ? 'animate-spin' : '']"
+        />
       </button>
 
       <!-- Auto-refresh toggle -->
@@ -117,7 +130,11 @@ onUnmounted(() => {
             ? 'bg-green-500/20 text-green-400'
             : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
         ]"
-        :title="databaseStore.activityAutoRefresh ? 'Auto-refresh ON (30s) - Click to disable' : 'Enable auto-refresh (30s)'"
+        :title="
+          databaseStore.activityAutoRefresh
+            ? 'Auto-refresh ON (30s) - Click to disable'
+            : 'Enable auto-refresh (30s)'
+        "
         @click="databaseStore.toggleActivityAutoRefresh()"
       >
         <Timer class="w-3.5 h-3.5" />
@@ -133,10 +150,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Error state -->
-      <div
-        v-else-if="databaseStore.activityError"
-        class="p-3 text-center text-[10px] text-red-400"
-      >
+      <div v-else-if="databaseStore.activityError" class="p-3 text-center text-[10px] text-red-400">
         {{ databaseStore.activityError }}
       </div>
 

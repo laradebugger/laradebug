@@ -1,11 +1,34 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, computed } from 'vue'
-import { Bug, Code, Sparkles, RefreshCw, Eye, EyeOff, Check, X, Loader2, SlidersHorizontal, FileText, AlertCircle } from 'lucide-vue-next'
+import {
+  Bug,
+  Code,
+  Sparkles,
+  RefreshCw,
+  Eye,
+  EyeOff,
+  Check,
+  X,
+  Loader2,
+  SlidersHorizontal,
+  FileText,
+  AlertCircle
+} from 'lucide-vue-next'
 import Modal from '../UI/Modal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useProjectStore } from '../../stores/projectStore'
-import { AI_MODEL_OPTIONS, AI_PROVIDER_OPTIONS, AI_AUTOCOMPLETE_MODEL_DEFAULTS } from '@shared/types'
-import type { AISettings, AIAutocompleteSettings, DockerSettings, DockerDetectionResult, ExecutionMode } from '@shared/types'
+import {
+  AI_MODEL_OPTIONS,
+  AI_PROVIDER_OPTIONS,
+  AI_AUTOCOMPLETE_MODEL_DEFAULTS
+} from '@shared/types'
+import type {
+  AISettings,
+  AIAutocompleteSettings,
+  DockerSettings,
+  DockerDetectionResult,
+  ExecutionMode
+} from '@shared/types'
 
 const settingsStore = useSettingsStore()
 const projectStore = useProjectStore()
@@ -21,7 +44,7 @@ const tabs = [
   { id: 'debugger' as TabId, label: 'Debugger', icon: Bug },
   { id: 'editor' as TabId, label: 'Editor', icon: Code },
   { id: 'ai' as TabId, label: 'AI', icon: Sparkles },
-  { id: 'docker' as TabId, label: 'Docker', icon: null }  // Uses custom docker icon
+  { id: 'docker' as TabId, label: 'Docker', icon: null } // Uses custom docker icon
 ]
 
 // Watch for initialTab from store to open on correct tab
@@ -154,11 +177,13 @@ const currentDockerSettings = computed<DockerSettings | undefined>(() => {
     if (dockerComposePath.value) settings.composePath = dockerComposePath.value
     if (dockerComposeService.value) settings.composeService = dockerComposeService.value
     if (dockerPhpPath.value && dockerPhpPath.value !== 'php') settings.phpPath = dockerPhpPath.value
-    if (dockerWorkDir.value && dockerWorkDir.value !== '/var/www/html') settings.workDir = dockerWorkDir.value
+    if (dockerWorkDir.value && dockerWorkDir.value !== '/var/www/html')
+      settings.workDir = dockerWorkDir.value
   } else if (dockerExecutionMode.value === 'docker') {
     if (dockerContainerName.value) settings.containerName = dockerContainerName.value
     if (dockerPhpPath.value && dockerPhpPath.value !== 'php') settings.phpPath = dockerPhpPath.value
-    if (dockerWorkDir.value && dockerWorkDir.value !== '/var/www/html') settings.workDir = dockerWorkDir.value
+    if (dockerWorkDir.value && dockerWorkDir.value !== '/var/www/html')
+      settings.workDir = dockerWorkDir.value
   }
 
   return settings
@@ -236,7 +261,10 @@ async function saveDockerSettings() {
   isSavingDocker.value = true
 
   try {
-    await window.electronAPI.updateProjectDocker(projectStore.activeProject.id, currentDockerSettings.value)
+    await window.electronAPI.updateProjectDocker(
+      projectStore.activeProject.id,
+      currentDockerSettings.value
+    )
     // Refresh project data
     await projectStore.loadProjects()
   } catch (err) {
@@ -696,358 +724,394 @@ function formatTimeout(ms: number): string {
         <div v-if="activeAISubTab === 'settings'" class="space-y-4">
           <!-- Enable AI toggle -->
           <div class="flex items-center justify-between py-2">
-          <div>
-            <label class="text-sm theme-text-primary">Enable AI Assistant</label>
-            <p class="text-xs theme-text-muted mt-0.5">
-              Use AI to help with code suggestions and debugging
-            </p>
-          </div>
-          <button
-            @click="form.ai.enabled = !form.ai.enabled"
-            :class="[
-              'relative w-11 h-6 rounded-full transition-colors',
-              form.ai.enabled ? 'theme-accent-bg' : 'theme-bg-tertiary'
-            ]"
-          >
-            <span
-              :class="[
-                'absolute top-1 w-4 h-4 rounded-full bg-white transition-all',
-                form.ai.enabled ? 'left-6' : 'left-1'
-              ]"
-            />
-          </button>
-        </div>
-
-        <!-- Provider selection -->
-        <div class="flex items-center justify-between py-2">
-          <div>
-            <label class="text-sm theme-text-primary">Provider</label>
-            <p class="text-xs theme-text-muted mt-0.5">AI service provider</p>
-          </div>
-          <select
-            v-model="form.ai.provider"
-            class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
-          >
-            <option v-for="opt in AI_PROVIDER_OPTIONS" :key="opt.value" :value="opt.value">
-              {{ opt.label }}
-            </option>
-          </select>
-        </div>
-
-        <!-- OpenAI API Key -->
-        <div v-if="form.ai.provider === 'openai'" class="py-2">
-          <div class="flex items-center justify-between mb-2">
             <div>
-              <label class="text-sm theme-text-primary">OpenAI API Key</label>
-              <p class="text-xs theme-text-muted mt-0.5">Your OpenAI API key</p>
-            </div>
-          </div>
-          <div class="relative">
-            <input
-              v-model="form.ai.openaiApiKey"
-              :type="showOpenAIKey ? 'text' : 'password'"
-              placeholder="sk-..."
-              class="w-full px-3 py-2 pr-10 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
-            />
-            <button
-              type="button"
-              @click="showOpenAIKey = !showOpenAIKey"
-              class="absolute right-2 top-1/2 -translate-y-1/2 theme-text-muted hover:theme-text-primary"
-            >
-              <Eye v-if="!showOpenAIKey" class="w-4 h-4" />
-              <EyeOff v-else class="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <!-- Anthropic API Key -->
-        <div v-if="form.ai.provider === 'anthropic'" class="py-2">
-          <div class="flex items-center justify-between mb-2">
-            <div>
-              <label class="text-sm theme-text-primary">Anthropic API Key</label>
-              <p class="text-xs theme-text-muted mt-0.5">Your Anthropic API key</p>
-            </div>
-          </div>
-          <div class="relative">
-            <input
-              v-model="form.ai.anthropicApiKey"
-              :type="showAnthropicKey ? 'text' : 'password'"
-              placeholder="sk-ant-..."
-              class="w-full px-3 py-2 pr-10 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
-            />
-            <button
-              type="button"
-              @click="showAnthropicKey = !showAnthropicKey"
-              class="absolute right-2 top-1/2 -translate-y-1/2 theme-text-muted hover:theme-text-primary"
-            >
-              <Eye v-if="!showAnthropicKey" class="w-4 h-4" />
-              <EyeOff v-else class="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <!-- Google API Key -->
-        <div v-if="form.ai.provider === 'google'" class="py-2">
-          <div class="flex items-center justify-between mb-2">
-            <div>
-              <label class="text-sm theme-text-primary">Google API Key</label>
-              <p class="text-xs theme-text-muted mt-0.5">Your Google AI API key</p>
-            </div>
-          </div>
-          <div class="relative">
-            <input
-              v-model="form.ai.googleApiKey"
-              :type="showGoogleKey ? 'text' : 'password'"
-              placeholder="AIza..."
-              class="w-full px-3 py-2 pr-10 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
-            />
-            <button
-              type="button"
-              @click="showGoogleKey = !showGoogleKey"
-              class="absolute right-2 top-1/2 -translate-y-1/2 theme-text-muted hover:theme-text-primary"
-            >
-              <Eye v-if="!showGoogleKey" class="w-4 h-4" />
-              <EyeOff v-else class="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <!-- Ollama Base URL -->
-        <div v-if="form.ai.provider === 'ollama'" class="py-2">
-          <div class="flex items-center justify-between mb-2">
-            <div>
-              <label class="text-sm theme-text-primary">Ollama URL</label>
-              <p class="text-xs theme-text-muted mt-0.5">URL of your Ollama server</p>
-            </div>
-          </div>
-          <div class="flex gap-2">
-            <input
-              v-model="form.ai.ollamaBaseUrl"
-              type="text"
-              placeholder="http://localhost:11434"
-              class="flex-1 px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
-            />
-            <button
-              @click="fetchOllamaModels"
-              :disabled="isLoadingOllamaModels"
-              class="px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50"
-              title="Refresh models"
-            >
-              <RefreshCw v-if="!isLoadingOllamaModels" class="w-4 h-4" />
-              <Loader2 v-else class="w-4 h-4 animate-spin" />
-            </button>
-          </div>
-          <!-- Ollama status/error -->
-          <div v-if="ollamaError" class="mt-2 flex items-center gap-1.5 text-xs text-red-500">
-            <X class="w-3 h-3" />
-            {{ ollamaError }}
-          </div>
-          <div v-else-if="ollamaModels.length > 0" class="mt-2 flex items-center gap-1.5 text-xs text-green-500">
-            <Check class="w-3 h-3" />
-            {{ ollamaModels.length }} model{{ ollamaModels.length === 1 ? '' : 's' }} available
-          </div>
-          <!-- Ollama tool calling info -->
-          <div class="mt-3 flex items-start gap-2 p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30">
-            <AlertCircle class="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
-            <div class="text-xs text-blue-600 dark:text-blue-400">
-              <span class="font-medium">Tool calling:</span> Currently disabled for Ollama. Models like
-              <span class="font-mono">llama3.1</span>, <span class="font-mono">qwen2.5</span>, and
-              <span class="font-mono">mistral</span> support it.
-              <a href="https://ollama.com/search?c=tools" target="_blank" class="underline hover:no-underline ml-1">See compatible models</a>
-            </div>
-          </div>
-        </div>
-
-        <!-- Model selection -->
-        <div class="flex items-center justify-between py-2">
-          <div>
-            <label class="text-sm theme-text-primary">Model</label>
-            <p class="text-xs theme-text-muted mt-0.5">AI model to use</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <Loader2 v-if="form.ai.provider === 'ollama' && isLoadingOllamaModels" class="w-4 h-4 animate-spin theme-text-muted" />
-            <select
-              v-model="form.ai.model"
-              :disabled="form.ai.provider === 'ollama' && (isLoadingOllamaModels || availableModels.length === 0)"
-              class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer disabled:opacity-50"
-            >
-              <option v-if="form.ai.provider === 'ollama' && availableModels.length === 0" value="" disabled>
-                {{ isLoadingOllamaModels ? 'Loading...' : 'No models found' }}
-              </option>
-              <option v-for="model in availableModels" :key="model" :value="model">
-                {{ model }}
-              </option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Test connection -->
-        <div class="py-2">
-          <div class="flex items-center gap-3">
-            <button
-              @click="testConnection"
-              :disabled="isTestingConnection || !form.ai.enabled"
-              class="flex items-center gap-2 px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Loader2 v-if="isTestingConnection" class="w-4 h-4 animate-spin" />
-              <Sparkles v-else class="w-4 h-4" />
-              {{ isTestingConnection ? 'Testing...' : 'Test Connection' }}
-            </button>
-            <div v-if="connectionTestResult" class="flex items-center gap-1.5 text-sm">
-              <Check v-if="connectionTestResult.success" class="w-4 h-4 text-green-500" />
-              <X v-else class="w-4 h-4 text-red-500" />
-              <span :class="connectionTestResult.success ? 'text-green-500' : 'text-red-500'">
-                {{ connectionTestResult.success ? 'Connected' : connectionTestResult.error }}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Code Autocomplete Section -->
-        <div class="border-t theme-border pt-4 mt-4">
-          <h3 class="text-sm font-medium theme-text-primary mb-3">Code Autocomplete</h3>
-
-          <!-- Enable toggle -->
-          <div class="flex items-center justify-between py-2">
-            <div>
-              <label class="text-sm theme-text-primary">Enable AI Autocomplete</label>
+              <label class="text-sm theme-text-primary">Enable AI Assistant</label>
               <p class="text-xs theme-text-muted mt-0.5">
-                Get inline ghost text suggestions as you type
+                Use AI to help with code suggestions and debugging
               </p>
             </div>
             <button
-              @click="form.ai.autocomplete.enabled = !form.ai.autocomplete.enabled"
-              :disabled="!form.ai.enabled"
+              @click="form.ai.enabled = !form.ai.enabled"
               :class="[
                 'relative w-11 h-6 rounded-full transition-colors',
-                form.ai.autocomplete.enabled && form.ai.enabled
-                  ? 'theme-accent-bg'
-                  : 'theme-bg-tertiary',
-                !form.ai.enabled ? 'opacity-50 cursor-not-allowed' : ''
+                form.ai.enabled ? 'theme-accent-bg' : 'theme-bg-tertiary'
               ]"
             >
               <span
                 :class="[
                   'absolute top-1 w-4 h-4 rounded-full bg-white transition-all',
-                  form.ai.autocomplete.enabled && form.ai.enabled ? 'left-6' : 'left-1'
+                  form.ai.enabled ? 'left-6' : 'left-1'
                 ]"
               />
             </button>
           </div>
 
-          <!-- Trigger delay slider -->
-          <div class="py-2">
-            <div class="flex items-center justify-between mb-2">
-              <div>
-                <label class="text-sm theme-text-primary">Trigger Delay</label>
-                <p class="text-xs theme-text-muted mt-0.5">
-                  Time to wait after typing stops before requesting suggestions
-                </p>
-              </div>
-              <span class="text-sm theme-text-secondary font-mono"
-                >{{ form.ai.autocomplete.triggerDelay }}ms</span
-              >
-            </div>
-            <input
-              v-model.number="form.ai.autocomplete.triggerDelay"
-              type="range"
-              min="100"
-              max="1000"
-              step="50"
-              :disabled="!form.ai.autocomplete.enabled"
-              class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0 disabled:opacity-50 disabled:cursor-not-allowed"
-              style="-webkit-appearance: none; outline: none"
-            />
-            <div class="flex justify-between text-[10px] theme-text-muted mt-1 px-[2px]">
-              <span>100ms</span>
-              <span>1000ms</span>
-            </div>
-          </div>
-
-          <!-- Context lines slider -->
-          <div class="py-2">
-            <div class="flex items-center justify-between mb-2">
-              <div>
-                <label class="text-sm theme-text-primary">Context Lines</label>
-                <p class="text-xs theme-text-muted mt-0.5">
-                  Lines of surrounding code to send for context
-                </p>
-              </div>
-              <span class="text-sm theme-text-secondary font-mono"
-                >{{ form.ai.autocomplete.contextLines }}</span
-              >
-            </div>
-            <input
-              v-model.number="form.ai.autocomplete.contextLines"
-              type="range"
-              min="10"
-              max="200"
-              step="10"
-              :disabled="!form.ai.autocomplete.enabled"
-              class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0 disabled:opacity-50 disabled:cursor-not-allowed"
-              style="-webkit-appearance: none; outline: none"
-            />
-            <div class="flex justify-between text-[10px] theme-text-muted mt-1 px-[2px]">
-              <span>10</span>
-              <span>200</span>
-            </div>
-          </div>
-
-          <!-- Model override -->
+          <!-- Provider selection -->
           <div class="flex items-center justify-between py-2">
             <div>
-              <label class="text-sm theme-text-primary">Completion Model</label>
-              <p class="text-xs theme-text-muted mt-0.5">
-                Fast model recommended for quick responses
-              </p>
+              <label class="text-sm theme-text-primary">Provider</label>
+              <p class="text-xs theme-text-muted mt-0.5">AI service provider</p>
+            </div>
+            <select
+              v-model="form.ai.provider"
+              class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
+            >
+              <option v-for="opt in AI_PROVIDER_OPTIONS" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </option>
+            </select>
+          </div>
+
+          <!-- OpenAI API Key -->
+          <div v-if="form.ai.provider === 'openai'" class="py-2">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <label class="text-sm theme-text-primary">OpenAI API Key</label>
+                <p class="text-xs theme-text-muted mt-0.5">Your OpenAI API key</p>
+              </div>
+            </div>
+            <div class="relative">
+              <input
+                v-model="form.ai.openaiApiKey"
+                :type="showOpenAIKey ? 'text' : 'password'"
+                placeholder="sk-..."
+                class="w-full px-3 py-2 pr-10 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+              />
+              <button
+                type="button"
+                @click="showOpenAIKey = !showOpenAIKey"
+                class="absolute right-2 top-1/2 -translate-y-1/2 theme-text-muted hover:theme-text-primary"
+              >
+                <Eye v-if="!showOpenAIKey" class="w-4 h-4" />
+                <EyeOff v-else class="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Anthropic API Key -->
+          <div v-if="form.ai.provider === 'anthropic'" class="py-2">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <label class="text-sm theme-text-primary">Anthropic API Key</label>
+                <p class="text-xs theme-text-muted mt-0.5">Your Anthropic API key</p>
+              </div>
+            </div>
+            <div class="relative">
+              <input
+                v-model="form.ai.anthropicApiKey"
+                :type="showAnthropicKey ? 'text' : 'password'"
+                placeholder="sk-ant-..."
+                class="w-full px-3 py-2 pr-10 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+              />
+              <button
+                type="button"
+                @click="showAnthropicKey = !showAnthropicKey"
+                class="absolute right-2 top-1/2 -translate-y-1/2 theme-text-muted hover:theme-text-primary"
+              >
+                <Eye v-if="!showAnthropicKey" class="w-4 h-4" />
+                <EyeOff v-else class="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Google API Key -->
+          <div v-if="form.ai.provider === 'google'" class="py-2">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <label class="text-sm theme-text-primary">Google API Key</label>
+                <p class="text-xs theme-text-muted mt-0.5">Your Google AI API key</p>
+              </div>
+            </div>
+            <div class="relative">
+              <input
+                v-model="form.ai.googleApiKey"
+                :type="showGoogleKey ? 'text' : 'password'"
+                placeholder="AIza..."
+                class="w-full px-3 py-2 pr-10 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+              />
+              <button
+                type="button"
+                @click="showGoogleKey = !showGoogleKey"
+                class="absolute right-2 top-1/2 -translate-y-1/2 theme-text-muted hover:theme-text-primary"
+              >
+                <Eye v-if="!showGoogleKey" class="w-4 h-4" />
+                <EyeOff v-else class="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Ollama Base URL -->
+          <div v-if="form.ai.provider === 'ollama'" class="py-2">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <label class="text-sm theme-text-primary">Ollama URL</label>
+                <p class="text-xs theme-text-muted mt-0.5">URL of your Ollama server</p>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <input
+                v-model="form.ai.ollamaBaseUrl"
+                type="text"
+                placeholder="http://localhost:11434"
+                class="flex-1 px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+              />
+              <button
+                @click="fetchOllamaModels"
+                :disabled="isLoadingOllamaModels"
+                class="px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50"
+                title="Refresh models"
+              >
+                <RefreshCw v-if="!isLoadingOllamaModels" class="w-4 h-4" />
+                <Loader2 v-else class="w-4 h-4 animate-spin" />
+              </button>
+            </div>
+            <!-- Ollama status/error -->
+            <div v-if="ollamaError" class="mt-2 flex items-center gap-1.5 text-xs text-red-500">
+              <X class="w-3 h-3" />
+              {{ ollamaError }}
+            </div>
+            <div
+              v-else-if="ollamaModels.length > 0"
+              class="mt-2 flex items-center gap-1.5 text-xs text-green-500"
+            >
+              <Check class="w-3 h-3" />
+              {{ ollamaModels.length }} model{{ ollamaModels.length === 1 ? '' : 's' }} available
+            </div>
+            <!-- Ollama tool calling info -->
+            <div
+              class="mt-3 flex items-start gap-2 p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30"
+            >
+              <AlertCircle class="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
+              <div class="text-xs text-blue-600 dark:text-blue-400">
+                <span class="font-medium">Tool calling:</span> Currently disabled for Ollama. Models
+                like <span class="font-mono">llama3.1</span>,
+                <span class="font-mono">qwen2.5</span>, and
+                <span class="font-mono">mistral</span> support it.
+                <a
+                  href="https://ollama.com/search?c=tools"
+                  target="_blank"
+                  class="underline hover:no-underline ml-1"
+                  >See compatible models</a
+                >
+              </div>
+            </div>
+          </div>
+
+          <!-- Model selection -->
+          <div class="flex items-center justify-between py-2">
+            <div>
+              <label class="text-sm theme-text-primary">Model</label>
+              <p class="text-xs theme-text-muted mt-0.5">AI model to use</p>
             </div>
             <div class="flex items-center gap-2">
-              <Loader2 v-if="form.ai.provider === 'ollama' && isLoadingOllamaModels" class="w-4 h-4 animate-spin theme-text-muted" />
+              <Loader2
+                v-if="form.ai.provider === 'ollama' && isLoadingOllamaModels"
+                class="w-4 h-4 animate-spin theme-text-muted"
+              />
               <select
-                v-model="form.ai.autocomplete.model"
-                :disabled="!form.ai.autocomplete.enabled || (form.ai.provider === 'ollama' && (isLoadingOllamaModels || availableAutocompleteModels.length === 0))"
-                class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                v-model="form.ai.model"
+                :disabled="
+                  form.ai.provider === 'ollama' &&
+                  (isLoadingOllamaModels || availableModels.length === 0)
+                "
+                class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer disabled:opacity-50"
               >
-                <option value="">Default ({{ defaultFastModel }})</option>
-                <option v-if="form.ai.provider === 'ollama' && availableAutocompleteModels.length === 0 && !isLoadingOllamaModels" value="" disabled>
-                  No models found
+                <option
+                  v-if="form.ai.provider === 'ollama' && availableModels.length === 0"
+                  value=""
+                  disabled
+                >
+                  {{ isLoadingOllamaModels ? 'Loading...' : 'No models found' }}
                 </option>
-                <option v-for="model in availableAutocompleteModels" :key="model" :value="model">
+                <option v-for="model in availableModels" :key="model" :value="model">
                   {{ model }}
                 </option>
               </select>
             </div>
           </div>
 
-          <!-- Max tokens slider -->
+          <!-- Test connection -->
           <div class="py-2">
-            <div class="flex items-center justify-between mb-2">
-              <div>
-                <label class="text-sm theme-text-primary">Max Tokens</label>
-                <p class="text-xs theme-text-muted mt-0.5">
-                  Maximum length of completion suggestions
-                </p>
-              </div>
-              <span class="text-sm theme-text-secondary font-mono"
-                >{{ form.ai.autocomplete.maxTokens }}</span
+            <div class="flex items-center gap-3">
+              <button
+                @click="testConnection"
+                :disabled="isTestingConnection || !form.ai.enabled"
+                class="flex items-center gap-2 px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-            </div>
-            <input
-              v-model.number="form.ai.autocomplete.maxTokens"
-              type="range"
-              min="64"
-              max="512"
-              step="32"
-              :disabled="!form.ai.autocomplete.enabled"
-              class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0 disabled:opacity-50 disabled:cursor-not-allowed"
-              style="-webkit-appearance: none; outline: none"
-            />
-            <div class="flex justify-between text-[10px] theme-text-muted mt-1 px-[2px]">
-              <span>64</span>
-              <span>512</span>
+                <Loader2 v-if="isTestingConnection" class="w-4 h-4 animate-spin" />
+                <Sparkles v-else class="w-4 h-4" />
+                {{ isTestingConnection ? 'Testing...' : 'Test Connection' }}
+              </button>
+              <div v-if="connectionTestResult" class="flex items-center gap-1.5 text-sm">
+                <Check v-if="connectionTestResult.success" class="w-4 h-4 text-green-500" />
+                <X v-else class="w-4 h-4 text-red-500" />
+                <span :class="connectionTestResult.success ? 'text-green-500' : 'text-red-500'">
+                  {{ connectionTestResult.success ? 'Connected' : connectionTestResult.error }}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
+
+          <!-- Code Autocomplete Section -->
+          <div class="border-t theme-border pt-4 mt-4">
+            <h3 class="text-sm font-medium theme-text-primary mb-3">Code Autocomplete</h3>
+
+            <!-- Enable toggle -->
+            <div class="flex items-center justify-between py-2">
+              <div>
+                <label class="text-sm theme-text-primary">Enable AI Autocomplete</label>
+                <p class="text-xs theme-text-muted mt-0.5">
+                  Get inline ghost text suggestions as you type
+                </p>
+              </div>
+              <button
+                @click="form.ai.autocomplete.enabled = !form.ai.autocomplete.enabled"
+                :disabled="!form.ai.enabled"
+                :class="[
+                  'relative w-11 h-6 rounded-full transition-colors',
+                  form.ai.autocomplete.enabled && form.ai.enabled
+                    ? 'theme-accent-bg'
+                    : 'theme-bg-tertiary',
+                  !form.ai.enabled ? 'opacity-50 cursor-not-allowed' : ''
+                ]"
+              >
+                <span
+                  :class="[
+                    'absolute top-1 w-4 h-4 rounded-full bg-white transition-all',
+                    form.ai.autocomplete.enabled && form.ai.enabled ? 'left-6' : 'left-1'
+                  ]"
+                />
+              </button>
+            </div>
+
+            <!-- Trigger delay slider -->
+            <div class="py-2">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <label class="text-sm theme-text-primary">Trigger Delay</label>
+                  <p class="text-xs theme-text-muted mt-0.5">
+                    Time to wait after typing stops before requesting suggestions
+                  </p>
+                </div>
+                <span class="text-sm theme-text-secondary font-mono"
+                  >{{ form.ai.autocomplete.triggerDelay }}ms</span
+                >
+              </div>
+              <input
+                v-model.number="form.ai.autocomplete.triggerDelay"
+                type="range"
+                min="100"
+                max="1000"
+                step="50"
+                :disabled="!form.ai.autocomplete.enabled"
+                class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                style="-webkit-appearance: none; outline: none"
+              />
+              <div class="flex justify-between text-[10px] theme-text-muted mt-1 px-[2px]">
+                <span>100ms</span>
+                <span>1000ms</span>
+              </div>
+            </div>
+
+            <!-- Context lines slider -->
+            <div class="py-2">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <label class="text-sm theme-text-primary">Context Lines</label>
+                  <p class="text-xs theme-text-muted mt-0.5">
+                    Lines of surrounding code to send for context
+                  </p>
+                </div>
+                <span class="text-sm theme-text-secondary font-mono">{{
+                  form.ai.autocomplete.contextLines
+                }}</span>
+              </div>
+              <input
+                v-model.number="form.ai.autocomplete.contextLines"
+                type="range"
+                min="10"
+                max="200"
+                step="10"
+                :disabled="!form.ai.autocomplete.enabled"
+                class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                style="-webkit-appearance: none; outline: none"
+              />
+              <div class="flex justify-between text-[10px] theme-text-muted mt-1 px-[2px]">
+                <span>10</span>
+                <span>200</span>
+              </div>
+            </div>
+
+            <!-- Model override -->
+            <div class="flex items-center justify-between py-2">
+              <div>
+                <label class="text-sm theme-text-primary">Completion Model</label>
+                <p class="text-xs theme-text-muted mt-0.5">
+                  Fast model recommended for quick responses
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <Loader2
+                  v-if="form.ai.provider === 'ollama' && isLoadingOllamaModels"
+                  class="w-4 h-4 animate-spin theme-text-muted"
+                />
+                <select
+                  v-model="form.ai.autocomplete.model"
+                  :disabled="
+                    !form.ai.autocomplete.enabled ||
+                    (form.ai.provider === 'ollama' &&
+                      (isLoadingOllamaModels || availableAutocompleteModels.length === 0))
+                  "
+                  class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <option value="">Default ({{ defaultFastModel }})</option>
+                  <option
+                    v-if="
+                      form.ai.provider === 'ollama' &&
+                      availableAutocompleteModels.length === 0 &&
+                      !isLoadingOllamaModels
+                    "
+                    value=""
+                    disabled
+                  >
+                    No models found
+                  </option>
+                  <option v-for="model in availableAutocompleteModels" :key="model" :value="model">
+                    {{ model }}
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Max tokens slider -->
+            <div class="py-2">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <label class="text-sm theme-text-primary">Max Tokens</label>
+                  <p class="text-xs theme-text-muted mt-0.5">
+                    Maximum length of completion suggestions
+                  </p>
+                </div>
+                <span class="text-sm theme-text-secondary font-mono">{{
+                  form.ai.autocomplete.maxTokens
+                }}</span>
+              </div>
+              <input
+                v-model.number="form.ai.autocomplete.maxTokens"
+                type="range"
+                min="64"
+                max="512"
+                step="32"
+                :disabled="!form.ai.autocomplete.enabled"
+                class="w-full h-2 theme-bg-tertiary rounded-lg appearance-none cursor-pointer accent-[var(--accent-color)] focus:outline-none focus:ring-0 border-0 focus:border-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                style="-webkit-appearance: none; outline: none"
+              />
+              <div class="flex justify-between text-[10px] theme-text-muted mt-1 px-[2px]">
+                <span>64</span>
+                <span>512</span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Prompt Sub-tab -->
@@ -1057,7 +1121,8 @@ function formatTimeout(ms: number): string {
               <div>
                 <label class="text-sm theme-text-primary">Laravel Context Prompt</label>
                 <p class="text-xs theme-text-muted mt-0.5">
-                  This prompt is used for both AI chat and code autocomplete to provide Laravel context
+                  This prompt is used for both AI chat and code autocomplete to provide Laravel
+                  context
                 </p>
               </div>
               <button
@@ -1092,7 +1157,9 @@ function formatTimeout(ms: number): string {
         <div v-else-if="!projectStore.activeProject" class="py-8 text-center">
           <FolderOpen class="w-8 h-8 mx-auto theme-text-muted mb-2" />
           <p class="text-sm theme-text-muted">No project selected</p>
-          <p class="text-xs theme-text-muted mt-1">Select a project to configure its execution environment</p>
+          <p class="text-xs theme-text-muted mt-1">
+            Select a project to configure its execution environment
+          </p>
         </div>
 
         <!-- Docker settings content -->
@@ -1101,7 +1168,9 @@ function formatTimeout(ms: number): string {
           <div class="flex items-center gap-3 py-2 border-b theme-border pb-3 mb-3">
             <img :src="dockerIconPath" alt="Docker" class="w-6 h-6" />
             <div class="flex-1 min-w-0">
-              <p class="text-sm font-medium theme-text-primary truncate">{{ projectStore.activeProject.name }}</p>
+              <p class="text-sm font-medium theme-text-primary truncate">
+                {{ projectStore.activeProject.name }}
+              </p>
               <p class="text-xs theme-text-muted truncate">{{ projectStore.activeProject.path }}</p>
             </div>
           </div>
@@ -1114,18 +1183,29 @@ function formatTimeout(ms: number): string {
             <AlertCircle class="w-4 h-4 theme-accent-text flex-shrink-0 mt-0.5" />
             <div class="text-xs theme-text-secondary">
               <span v-if="dockerDetection.hasSail" class="font-medium">Laravel Sail detected</span>
-              <span v-else-if="dockerDetection.hasDockerCompose" class="font-medium">Docker Compose detected</span>
-              <span v-if="dockerDetection.defaultService"> (service: {{ dockerDetection.defaultService }})</span>
+              <span v-else-if="dockerDetection.hasDockerCompose" class="font-medium"
+                >Docker Compose detected</span
+              >
+              <span v-if="dockerDetection.defaultService">
+                (service: {{ dockerDetection.defaultService }})</span
+              >
             </div>
           </div>
 
           <!-- Execution Mode Section -->
           <div class="py-2">
-            <label class="text-sm font-medium theme-text-primary block mb-3">Execution Environment</label>
+            <label class="text-sm font-medium theme-text-primary block mb-3"
+              >Execution Environment</label
+            >
 
             <!-- Local PHP -->
-            <label class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary mb-2"
-              :class="dockerExecutionMode === 'local' ? 'theme-bg-tertiary border border-accent' : 'border theme-border'"
+            <label
+              class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary mb-2"
+              :class="
+                dockerExecutionMode === 'local'
+                  ? 'theme-bg-tertiary border border-accent'
+                  : 'border theme-border'
+              "
             >
               <input
                 type="radio"
@@ -1135,14 +1215,22 @@ function formatTimeout(ms: number): string {
               />
               <div>
                 <span class="text-sm theme-text-primary">Local PHP</span>
-                <p class="text-xs theme-text-muted mt-0.5">Run commands using local PHP installation</p>
+                <p class="text-xs theme-text-muted mt-0.5">
+                  Run commands using local PHP installation
+                </p>
               </div>
             </label>
 
             <!-- Laravel Sail -->
             <label
               class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary mb-2"
-              :class="dockerExecutionMode === 'sail' ? 'theme-bg-tertiary border border-accent' : dockerDetection?.hasSail ? 'border theme-border' : 'border theme-border opacity-50'"
+              :class="
+                dockerExecutionMode === 'sail'
+                  ? 'theme-bg-tertiary border border-accent'
+                  : dockerDetection?.hasSail
+                    ? 'border theme-border'
+                    : 'border theme-border opacity-50'
+              "
             >
               <input
                 type="radio"
@@ -1154,7 +1242,12 @@ function formatTimeout(ms: number): string {
               <div class="flex-1">
                 <div class="flex items-center gap-2">
                   <span class="text-sm theme-text-primary">Laravel Sail</span>
-                  <span v-if="dockerDetection?.hasSail" class="text-[10px] px-1.5 py-0.5 rounded theme-accent-bg" style="color: var(--accent-text)">Detected</span>
+                  <span
+                    v-if="dockerDetection?.hasSail"
+                    class="text-[10px] px-1.5 py-0.5 rounded theme-accent-bg"
+                    style="color: var(--accent-text)"
+                    >Detected</span
+                  >
                 </div>
                 <p class="text-xs theme-text-muted mt-0.5">Run commands inside Sail container</p>
               </div>
@@ -1163,7 +1256,11 @@ function formatTimeout(ms: number): string {
             <!-- Docker Compose -->
             <label
               class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary mb-2"
-              :class="dockerExecutionMode === 'docker-compose' ? 'theme-bg-tertiary border border-accent' : 'border theme-border'"
+              :class="
+                dockerExecutionMode === 'docker-compose'
+                  ? 'theme-bg-tertiary border border-accent'
+                  : 'border theme-border'
+              "
             >
               <input
                 type="radio"
@@ -1173,14 +1270,20 @@ function formatTimeout(ms: number): string {
               />
               <div>
                 <span class="text-sm theme-text-primary">Docker Compose</span>
-                <p class="text-xs theme-text-muted mt-0.5">Run commands inside a Docker Compose service</p>
+                <p class="text-xs theme-text-muted mt-0.5">
+                  Run commands inside a Docker Compose service
+                </p>
               </div>
             </label>
 
             <!-- Plain Docker -->
             <label
               class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary"
-              :class="dockerExecutionMode === 'docker' ? 'theme-bg-tertiary border border-accent' : 'border theme-border'"
+              :class="
+                dockerExecutionMode === 'docker'
+                  ? 'theme-bg-tertiary border border-accent'
+                  : 'border theme-border'
+              "
             >
               <input
                 type="radio"
@@ -1190,13 +1293,18 @@ function formatTimeout(ms: number): string {
               />
               <div>
                 <span class="text-sm theme-text-primary">Docker Container</span>
-                <p class="text-xs theme-text-muted mt-0.5">Run commands inside a specific Docker container</p>
+                <p class="text-xs theme-text-muted mt-0.5">
+                  Run commands inside a specific Docker container
+                </p>
               </div>
             </label>
           </div>
 
           <!-- Service/Container Configuration -->
-          <div v-if="dockerExecutionMode !== 'local' && dockerExecutionMode !== 'sail'" class="space-y-3 pt-2 border-t theme-border">
+          <div
+            v-if="dockerExecutionMode !== 'local' && dockerExecutionMode !== 'sail'"
+            class="space-y-3 pt-2 border-t theme-border"
+          >
             <!-- Docker Compose configuration -->
             <template v-if="dockerExecutionMode === 'docker-compose'">
               <div class="flex items-center justify-between py-2">
@@ -1213,16 +1321,25 @@ function formatTimeout(ms: number): string {
               </div>
 
               <!-- Only show service dropdown if there are multiple services -->
-              <div v-if="availableDockerServices.length > 1" class="flex items-center justify-between py-2">
+              <div
+                v-if="availableDockerServices.length > 1"
+                class="flex items-center justify-between py-2"
+              >
                 <div>
                   <label class="text-sm theme-text-primary">Service Name</label>
-                  <p class="text-xs theme-text-muted mt-0.5">Container service to run commands in</p>
+                  <p class="text-xs theme-text-muted mt-0.5">
+                    Container service to run commands in
+                  </p>
                 </div>
                 <select
                   v-model="dockerComposeService"
                   class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer"
                 >
-                  <option v-for="service in availableDockerServices" :key="service" :value="service">
+                  <option
+                    v-for="service in availableDockerServices"
+                    :key="service"
+                    :value="service"
+                  >
                     {{ service }}
                   </option>
                 </select>
@@ -1230,7 +1347,10 @@ function formatTimeout(ms: number): string {
             </template>
 
             <!-- Plain Docker configuration -->
-            <div v-if="dockerExecutionMode === 'docker'" class="flex items-center justify-between py-2">
+            <div
+              v-if="dockerExecutionMode === 'docker'"
+              class="flex items-center justify-between py-2"
+            >
               <div>
                 <label class="text-sm theme-text-primary">Container Name</label>
                 <p class="text-xs theme-text-muted mt-0.5">Docker container name or ID</p>
@@ -1244,7 +1364,9 @@ function formatTimeout(ms: number): string {
             </div>
 
             <!-- Advanced options for Docker Compose and plain Docker -->
-            <template v-if="dockerExecutionMode === 'docker-compose' || dockerExecutionMode === 'docker'">
+            <template
+              v-if="dockerExecutionMode === 'docker-compose' || dockerExecutionMode === 'docker'"
+            >
               <details class="pt-2">
                 <summary class="text-xs theme-text-muted cursor-pointer hover:theme-text-secondary">
                   Advanced Options
@@ -1284,9 +1406,16 @@ function formatTimeout(ms: number): string {
           <div v-if="dockerTestResult" class="py-2">
             <div
               class="flex items-start gap-2 p-3 rounded-lg"
-              :class="dockerTestResult.success ? 'bg-green-500/10 border border-green-500/30' : 'bg-red-500/10 border border-red-500/30'"
+              :class="
+                dockerTestResult.success
+                  ? 'bg-green-500/10 border border-green-500/30'
+                  : 'bg-red-500/10 border border-red-500/30'
+              "
             >
-              <Check v-if="dockerTestResult.success" class="w-4 h-4 text-green-500 flex-shrink-0 mt-0.5" />
+              <Check
+                v-if="dockerTestResult.success"
+                class="w-4 h-4 text-green-500 flex-shrink-0 mt-0.5"
+              />
               <X v-else class="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
               <div class="flex-1">
                 <p v-if="dockerTestResult.success" class="text-sm text-green-500">
@@ -1297,7 +1426,9 @@ function formatTimeout(ms: number): string {
                 </p>
                 <p v-if="dockerTestResult.phpVersion" class="text-xs theme-text-muted mt-1">
                   PHP {{ dockerTestResult.phpVersion }}
-                  <span v-if="dockerTestResult.laravelVersion"> • Laravel {{ dockerTestResult.laravelVersion }}</span>
+                  <span v-if="dockerTestResult.laravelVersion">
+                    • Laravel {{ dockerTestResult.laravelVersion }}</span
+                  >
                 </p>
               </div>
             </div>

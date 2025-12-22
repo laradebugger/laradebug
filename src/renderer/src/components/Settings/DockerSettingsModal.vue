@@ -337,10 +337,7 @@ watch(executionMode, () => {
               </div>
 
               <!-- Docker Compose Options -->
-              <div
-                v-if="executionMode === 'docker-compose'"
-                class="space-y-3 pt-2"
-              >
+              <div v-if="executionMode === 'docker-compose'" class="space-y-3 pt-2">
                 <!-- Only show service dropdown if there are multiple services -->
                 <div v-if="availableServices.length > 1">
                   <label class="block text-xs font-medium theme-text-muted mb-1">Service</label>
@@ -420,7 +417,10 @@ watch(executionMode, () => {
                 class="flex items-start gap-2 p-3 rounded-lg text-xs"
                 :class="testResult.success ? 'bg-green-500/10' : 'bg-red-500/10'"
               >
-                <Check v-if="testResult.success" class="w-4 h-4 text-green-500 flex-shrink-0 mt-0.5" />
+                <Check
+                  v-if="testResult.success"
+                  class="w-4 h-4 text-green-500 flex-shrink-0 mt-0.5"
+                />
                 <AlertCircle v-else class="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
                 <div>
                   <p v-if="testResult.success" class="text-green-500">
@@ -434,7 +434,9 @@ watch(executionMode, () => {
           </div>
 
           <!-- Footer -->
-          <div class="flex items-center justify-between px-4 py-3 border-t theme-border theme-bg-primary">
+          <div
+            class="flex items-center justify-between px-4 py-3 border-t theme-border theme-bg-primary"
+          >
             <button
               type="button"
               class="px-3 py-1.5 text-xs font-medium rounded-lg theme-text-secondary hover:theme-text-primary hover:theme-bg-hover transition-colors"
@@ -461,9 +463,7 @@ watch(executionMode, () => {
                 class="px-4 py-1.5 text-xs font-medium rounded-lg theme-accent-bg transition-colors disabled:opacity-50"
                 style="color: var(--accent-text)"
                 :disabled="
-                  isSaving ||
-                  isDetecting ||
-                  (executionMode === 'docker' && !containerName)
+                  isSaving || isDetecting || (executionMode === 'docker' && !containerName)
                 "
                 @click="saveSettings"
               >

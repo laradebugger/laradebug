@@ -154,18 +154,16 @@ const matchCount = computed(() => {
 // Navigate to previous match
 function goToPreviousMatch() {
   if (matchCount.value === 0) return
-  currentMatchIndex.value = currentMatchIndex.value <= 0
-    ? matchCount.value - 1
-    : currentMatchIndex.value - 1
+  currentMatchIndex.value =
+    currentMatchIndex.value <= 0 ? matchCount.value - 1 : currentMatchIndex.value - 1
   nextTick(() => scrollToCurrentMatch())
 }
 
 // Navigate to next match
 function goToNextMatch() {
   if (matchCount.value === 0) return
-  currentMatchIndex.value = currentMatchIndex.value >= matchCount.value - 1
-    ? 0
-    : currentMatchIndex.value + 1
+  currentMatchIndex.value =
+    currentMatchIndex.value >= matchCount.value - 1 ? 0 : currentMatchIndex.value + 1
   nextTick(() => scrollToCurrentMatch())
 }
 
@@ -612,7 +610,10 @@ onMounted(() => {
                 class="w-3.5 h-3.5"
                 :class="getEventColor(metadata?.type ?? '')"
               />
-              <span class="text-[10px] font-medium uppercase" :class="getEventColor(metadata?.type ?? '')">
+              <span
+                class="text-[10px] font-medium uppercase"
+                :class="getEventColor(metadata?.type ?? '')"
+              >
                 {{ metadata?.type }}
               </span>
               <span
@@ -662,10 +663,7 @@ onMounted(() => {
                 class="w-48 pl-7 pr-14 py-1 text-xs rounded theme-bg-tertiary border theme-border theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-accent"
                 @keydown.enter.prevent="$event.shiftKey ? goToPreviousMatch() : goToNextMatch()"
               />
-              <span
-                v-if="isSearching"
-                class="absolute right-2 text-[10px] theme-text-muted"
-              >
+              <span v-if="isSearching" class="absolute right-2 text-[10px] theme-text-muted">
                 ...
               </span>
               <span

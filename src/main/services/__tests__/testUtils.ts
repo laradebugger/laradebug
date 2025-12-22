@@ -19,9 +19,7 @@ export function createMockProject(overrides: Partial<Project> = {}): Project {
 /**
  * Create mock Docker settings for testing
  */
-export function createMockDockerSettings(
-  overrides: Partial<DockerSettings> = {}
-): DockerSettings {
+export function createMockDockerSettings(overrides: Partial<DockerSettings> = {}): DockerSettings {
   return {
     executionMode: 'docker-compose',
     composePath: 'docker-compose.yml',
@@ -76,9 +74,7 @@ export function createMockEnvFile(overrides: Record<string, string> = {}): strin
 /**
  * Create a mock composer.json content
  */
-export function createMockComposerJson(
-  overrides: Record<string, unknown> = {}
-): string {
+export function createMockComposerJson(overrides: Record<string, unknown> = {}): string {
   const defaults = {
     name: 'laravel/laravel',
     type: 'project',
@@ -178,7 +174,9 @@ export function createMockFileSystem(): {
     readFile: vi.fn(async (path: string) => {
       const content = files.get(path)
       if (content === undefined) {
-        const error = new Error(`ENOENT: no such file or directory, open '${path}'`) as NodeJS.ErrnoException
+        const error = new Error(
+          `ENOENT: no such file or directory, open '${path}'`
+        ) as NodeJS.ErrnoException
         error.code = 'ENOENT'
         throw error
       }
@@ -192,7 +190,9 @@ export function createMockFileSystem(): {
     readdir: vi.fn(async (path: string) => {
       const dirFiles = directories.get(path)
       if (!dirFiles) {
-        const error = new Error(`ENOENT: no such file or directory, scandir '${path}'`) as NodeJS.ErrnoException
+        const error = new Error(
+          `ENOENT: no such file or directory, scandir '${path}'`
+        ) as NodeJS.ErrnoException
         error.code = 'ENOENT'
         throw error
       }
@@ -204,7 +204,9 @@ export function createMockFileSystem(): {
       const isDir = directories.has(path)
 
       if (!isFile && !isDir) {
-        const error = new Error(`ENOENT: no such file or directory, stat '${path}'`) as NodeJS.ErrnoException
+        const error = new Error(
+          `ENOENT: no such file or directory, stat '${path}'`
+        ) as NodeJS.ErrnoException
         error.code = 'ENOENT'
         throw error
       }
@@ -220,7 +222,9 @@ export function createMockFileSystem(): {
 
     access: vi.fn(async (path: string) => {
       if (!files.has(path) && !directories.has(path)) {
-        const error = new Error(`ENOENT: no such file or directory, access '${path}'`) as NodeJS.ErrnoException
+        const error = new Error(
+          `ENOENT: no such file or directory, access '${path}'`
+        ) as NodeJS.ErrnoException
         error.code = 'ENOENT'
         throw error
       }

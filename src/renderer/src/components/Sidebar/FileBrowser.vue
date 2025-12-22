@@ -216,7 +216,9 @@ async function handleActionConfirm(value?: string) {
     </div>
 
     <!-- Project Name -->
-    <div class="flex items-center justify-between px-4 py-2 border-b theme-border theme-bg-secondary">
+    <div
+      class="flex items-center justify-between px-4 py-2 border-b theme-border theme-bg-secondary"
+    >
       <div class="flex-1 min-w-0">
         <span class="text-xs font-medium theme-text-primary truncate block">
           {{ projectStore.activeProject?.name }}
@@ -233,7 +235,9 @@ async function handleActionConfirm(value?: string) {
             : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
         "
         :style="dockerModeLabel ? { color: 'var(--accent-text)' } : {}"
-        :title="dockerModeLabel ? `Running with ${dockerModeLabel}` : 'Configure execution environment'"
+        :title="
+          dockerModeLabel ? `Running with ${dockerModeLabel}` : 'Configure execution environment'
+        "
         @click="showDockerSettings = true"
       >
         <img :src="dockerIconPath" alt="Docker" class="w-5 h-5" />
@@ -261,11 +265,7 @@ async function handleActionConfirm(value?: string) {
     </div>
 
     <!-- File Tree -->
-    <div
-      v-else
-      class="flex-1 overflow-y-auto py-1 relative"
-      @contextmenu="handleRootContextMenu"
-    >
+    <div v-else class="flex-1 overflow-y-auto py-1 relative" @contextmenu="handleRootContextMenu">
       <FileTreeItem
         v-for="entry in visibleRootEntries"
         :key="entry.path"

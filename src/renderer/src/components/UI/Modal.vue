@@ -29,7 +29,10 @@ function handleBackdropClick(e: MouseEvent) {
           class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
         >
           <!-- Header -->
-          <div class="flex items-center justify-between px-4 py-3" :class="{ 'border-b theme-border': !$slots.tabs }">
+          <div
+            class="flex items-center justify-between px-4 py-3"
+            :class="{ 'border-b theme-border': !$slots.tabs }"
+          >
             <h2 class="text-sm font-semibold theme-text-primary">{{ title }}</h2>
             <button
               class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"

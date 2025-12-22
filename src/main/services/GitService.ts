@@ -128,7 +128,9 @@ export class GitService extends EventEmitter {
         }
       }
 
-      logger.debug(`Git status: ${statusResult.files.length} files, ${Object.keys(files).length} with status`)
+      logger.debug(
+        `Git status: ${statusResult.files.length} files, ${Object.keys(files).length} with status`
+      )
 
       const status: GitStatus = {
         isGitRepo: true,
@@ -139,7 +141,9 @@ export class GitService extends EventEmitter {
       }
 
       this.statusCache.set(projectPath, status)
-      logger.debug(`Git status refreshed for ${projectPath}: ${Object.keys(files).length} changed files`)
+      logger.debug(
+        `Git status refreshed for ${projectPath}: ${Object.keys(files).length} changed files`
+      )
       return status
     } catch (err) {
       logger.error('Failed to get git status:', err)
