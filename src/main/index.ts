@@ -878,6 +878,23 @@ ipcMain.handle('ai:getOllamaModels', async () => {
   return await aiService.getOllamaModels()
 })
 
+ipcMain.handle('ai:checkOllamaStatus', async () => {
+  const settings = settingsService.getAll()
+  const baseUrl = settings.ai?.ollamaBaseUrl || 'http://localhost:11434'
+  try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 3000)
+    const response = await fetch(`${baseUrl}/api/tags`, {
+      method: 'GET',
+      signal: controller.signal
+    })
+    clearTimeout(timeout)
+    return { running: response.ok }
+  } catch {
+    return { running: false }
+  }
+})
+
 // Forward AI events to renderer
 aiService.on('streamChunk', (chunk) => {
   if (mainWindow) {

@@ -285,6 +285,7 @@ export interface ElectronAPI {
     maxTokens: number
   }) => Promise<{ text: string } | null>
   aiGetOllamaModels: () => Promise<{ available: boolean; models: string[]; error?: string }>
+  aiCheckOllamaStatus: () => Promise<{ running: boolean }>
   onAIStreamChunk: (callback: (chunk: AIStreamChunk) => void) => () => void
   onAIStreamError: (
     callback: (error: { conversationId: string; error: string }) => void
@@ -609,6 +610,8 @@ const electronAPI: ElectronAPI = {
       models: string[]
       error?: string
     }>,
+  aiCheckOllamaStatus: () =>
+    ipcRenderer.invoke('ai:checkOllamaStatus') as Promise<{ running: boolean }>,
   onAIStreamChunk: (callback) => {
     const handler = (_event: Electron.IpcRendererEvent, chunk: AIStreamChunk) => {
       callback(chunk)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useServiceStatusStore } from '../../stores/serviceStatusStore'
+import { useSettingsStore } from '../../stores/settingsStore'
 import { RefreshCw } from 'lucide-vue-next'
 import type { ServiceStatus } from '../../../../shared/types'
 
@@ -13,6 +14,38 @@ const emit = defineEmits<{
 }>()
 
 const statusStore = useServiceStatusStore()
+const settingsStore = useSettingsStore()
+
+// Ollama status
+const ollamaStatus = ref<ServiceStatus>('unknown')
+const isOllamaProvider = computed(() => settingsStore.settings.ai?.provider === 'ollama')
+
+async function checkOllamaStatus() {
+  if (!isOllamaProvider.value) return
+
+  ollamaStatus.value = 'checking'
+  try {
+    const result = await window.electronAPI.aiCheckOllamaStatus()
+    ollamaStatus.value = result.running ? 'running' : 'stopped'
+  } catch {
+    ollamaStatus.value = 'stopped'
+  }
+}
+
+// Check Ollama status on mount and when provider changes
+onMounted(() => {
+  if (isOllamaProvider.value) {
+    checkOllamaStatus()
+  }
+})
+
+watch(isOllamaProvider, (isOllama) => {
+  if (isOllama) {
+    checkOllamaStatus()
+  } else {
+    ollamaStatus.value = 'unknown'
+  }
+})
 
 // Color classes based on status
 function getStatusColor(status: ServiceStatus): string {
@@ -29,36 +62,60 @@ function getStatusColor(status: ServiceStatus): string {
   }
 }
 
-const indicators = computed(() => [
-  {
-    key: 'nginx',
-    label: 'Nginx',
-    status: statusStore.statuses.nginx,
-    tooltip: statusStore.nginxTooltip
-  },
-  {
-    key: 'database',
-    label: 'DB',
-    status: statusStore.statuses.database,
-    tooltip: statusStore.databaseTooltip
-  },
-  {
-    key: 'queue',
-    label: 'Queue',
-    status: statusStore.statuses.queue,
-    tooltip: statusStore.queueTooltip
-  },
-  {
-    key: 'cache',
-    label: 'Cache',
-    status: statusStore.statuses.cache,
-    tooltip: statusStore.cacheTooltip
+const ollamaTooltip = computed(() => {
+  const baseUrl = settingsStore.settings.ai?.ollamaBaseUrl || 'http://localhost:11434'
+  const status = ollamaStatus.value
+  return `Ollama: ${status}\n${baseUrl}`
+})
+
+const indicators = computed(() => {
+  const base = [
+    {
+      key: 'nginx',
+      label: 'Nginx',
+      status: statusStore.statuses.nginx,
+      tooltip: statusStore.nginxTooltip
+    },
+    {
+      key: 'database',
+      label: 'DB',
+      status: statusStore.statuses.database,
+      tooltip: statusStore.databaseTooltip
+    },
+    {
+      key: 'queue',
+      label: 'Queue',
+      status: statusStore.statuses.queue,
+      tooltip: statusStore.queueTooltip
+    },
+    {
+      key: 'cache',
+      label: 'Cache',
+      status: statusStore.statuses.cache,
+      tooltip: statusStore.cacheTooltip
+    }
+  ]
+
+  // Add Ollama indicator if it's the selected AI provider
+  if (isOllamaProvider.value) {
+    base.push({
+      key: 'ollama',
+      label: 'Ollama',
+      status: ollamaStatus.value,
+      tooltip: ollamaTooltip.value
+    })
   }
-])
+
+  return base
+})
 
 function handleRefresh() {
   if (props.projectPath) {
     emit('refresh')
+  }
+  // Also refresh Ollama status
+  if (isOllamaProvider.value) {
+    checkOllamaStatus()
   }
 }
 </script>
