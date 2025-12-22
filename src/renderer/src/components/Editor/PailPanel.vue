@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, nextTick, watch } from 'vue'
-import { X, Trash2, RotateCcw, Search } from 'lucide-vue-next'
+import { X, Trash2, RotateCcw, Search, Filter } from 'lucide-vue-next'
 import { usePailStore, type PailLogEntry } from '../../stores/pailStore'
 import { useModalStack } from '../../composables/useModalStack'
 
@@ -22,6 +22,64 @@ const emit = defineEmits<{
 
 const logs = computed(() => pailStore.logs)
 const logListRef = ref<HTMLDivElement | null>(null)
+
+// Filter state - which levels are active (empty = show all)
+const activeFilters = ref<Set<PailLogEntry['level']>>(new Set())
+
+// Get unique log levels from current logs, ordered by severity
+const levelOrder: PailLogEntry['level'][] = [
+  'debug',
+  'info',
+  'notice',
+  'warning',
+  'error',
+  'critical',
+  'alert',
+  'emergency'
+]
+
+const availableLevels = computed(() => {
+  const levels = new Set(logs.value.map((log) => log.level))
+  return levelOrder.filter((level) => levels.has(level))
+})
+
+// Count logs per level
+const levelCounts = computed(() => {
+  const counts: Partial<Record<PailLogEntry['level'], number>> = {}
+  for (const log of logs.value) {
+    counts[log.level] = (counts[log.level] || 0) + 1
+  }
+  return counts
+})
+
+// Filtered logs based on active filters
+const filteredLogs = computed(() => {
+  if (activeFilters.value.size === 0) {
+    return logs.value
+  }
+  return logs.value.filter((log) => activeFilters.value.has(log.level))
+})
+
+// Toggle a filter level
+function toggleFilter(level: PailLogEntry['level']) {
+  const newFilters = new Set(activeFilters.value)
+  if (newFilters.has(level)) {
+    newFilters.delete(level)
+  } else {
+    newFilters.add(level)
+  }
+  activeFilters.value = newFilters
+}
+
+// Clear all filters
+function clearFilters() {
+  activeFilters.value = new Set()
+}
+
+// Check if a level is active
+function isFilterActive(level: PailLogEntry['level']): boolean {
+  return activeFilters.value.size === 0 || activeFilters.value.has(level)
+}
 
 // Auto-scroll to bottom on new logs
 watch(
@@ -100,7 +158,7 @@ function handleToggleClearOnRun() {
 }
 
 function openSearchModal() {
-  pushSearchModal('pail', logs.value, 'Application Logs')
+  pushSearchModal('pail', filteredLogs.value, 'Application Logs')
 }
 
 function openDetailModal(log: PailLogEntry) {
@@ -129,7 +187,12 @@ function openDetailModal(log: PailLogEntry) {
           v-if="logs.length > 0"
           class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-blue-500/20 text-blue-400"
         >
-          {{ logs.length }}
+          <template v-if="activeFilters.size > 0">
+            {{ filteredLogs.length }}/{{ logs.length }}
+          </template>
+          <template v-else>
+            {{ logs.length }}
+          </template>
         </span>
       </div>
       <div class="flex items-center gap-2">
@@ -170,6 +233,35 @@ function openDetailModal(log: PailLogEntry) {
       </div>
     </div>
 
+    <!-- Filter Bar -->
+    <div
+      v-if="availableLevels.length > 1"
+      class="flex items-center gap-1.5 px-3 py-1.5 border-b theme-border overflow-x-auto"
+    >
+      <Filter class="w-3 h-3 theme-text-muted flex-shrink-0" />
+      <button
+        v-for="level in availableLevels"
+        :key="level"
+        @click="toggleFilter(level)"
+        class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition-all flex-shrink-0"
+        :class="[
+          isFilterActive(level)
+            ? getLevelBgColor(level) + ' ' + getLevelColor(level)
+            : 'theme-bg-tertiary theme-text-muted opacity-50 hover:opacity-75'
+        ]"
+      >
+        <span class="uppercase">{{ level }}</span>
+        <span class="opacity-70">{{ levelCounts[level] }}</span>
+      </button>
+      <button
+        v-if="activeFilters.size > 0"
+        @click="clearFilters"
+        class="ml-1 px-1.5 py-0.5 rounded text-[10px] theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors flex-shrink-0"
+      >
+        Clear
+      </button>
+    </div>
+
     <!-- Content -->
     <div ref="logListRef" class="flex-1 overflow-auto p-2">
       <div
@@ -184,9 +276,24 @@ function openDetailModal(log: PailLogEntry) {
         </div>
       </div>
 
+      <div
+        v-else-if="filteredLogs.length === 0"
+        class="flex items-center justify-center h-full theme-text-muted text-sm"
+      >
+        <div class="text-center">
+          <p>No logs match filter</p>
+          <button
+            @click="clearFilters"
+            class="text-xs text-blue-400 hover:text-blue-300 mt-1"
+          >
+            Clear filters
+          </button>
+        </div>
+      </div>
+
       <div v-else class="space-y-1">
         <div
-          v-for="log in logs"
+          v-for="log in filteredLogs"
           :key="log.id"
           class="flex items-start gap-2 px-2 py-1 rounded font-mono text-xs cursor-pointer hover:ring-1 hover:ring-accent/50 transition-all"
           :class="getLevelBgColor(log.level)"
