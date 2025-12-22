@@ -1,6 +1,18 @@
 import { Menu, app, BrowserWindow, MenuItemConstructorOptions } from 'electron'
 
-export function createMenu(mainWindow: BrowserWindow | null): void {
+/**
+ * Safely sends an IPC message to the focused window.
+ * Uses BrowserWindow.getFocusedWindow() to avoid "Object has been destroyed" errors
+ * when windows are recreated (e.g., on macOS activate).
+ */
+function sendToFocusedWindow(channel: string, ...args: unknown[]): void {
+  const win = BrowserWindow.getFocusedWindow()
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+    win.webContents.send(channel, ...args)
+  }
+}
+
+export function createMenu(): void {
   const isMac = process.platform === 'darwin'
 
   const template: MenuItemConstructorOptions[] = [
@@ -13,7 +25,7 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
               {
                 label: 'About Laradebug',
                 click: () => {
-                  mainWindow?.webContents.send('menu:showAbout')
+                  sendToFocusedWindow('menu:showAbout')
                 }
               },
               { type: 'separator' as const },
@@ -21,7 +33,7 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
                 label: 'Preferences...',
                 accelerator: 'CmdOrCtrl+,',
                 click: () => {
-                  mainWindow?.webContents.send('menu:showSettings')
+                  sendToFocusedWindow('menu:showSettings')
                 }
               },
               { type: 'separator' as const },
@@ -45,7 +57,7 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
           label: 'Open Project...',
           accelerator: 'CmdOrCtrl+O',
           click: () => {
-            mainWindow?.webContents.send('menu:openProject')
+            sendToFocusedWindow('menu:openProject')
           }
         },
         { type: 'separator' },
@@ -55,7 +67,7 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
                 label: 'Preferences',
                 accelerator: 'CmdOrCtrl+,',
                 click: () => {
-                  mainWindow?.webContents.send('menu:showSettings')
+                  sendToFocusedWindow('menu:showSettings')
                 }
               },
               { type: 'separator' as const }
@@ -97,14 +109,14 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
           label: 'Run Code',
           accelerator: 'CmdOrCtrl+R',
           click: () => {
-            mainWindow?.webContents.send('menu:execute')
+            sendToFocusedWindow('menu:execute')
           }
         },
         {
           label: 'Clear Output',
           accelerator: 'CmdOrCtrl+K',
           click: () => {
-            mainWindow?.webContents.send('menu:clearOutput')
+            sendToFocusedWindow('menu:clearOutput')
           }
         },
         { type: 'separator' },
@@ -112,14 +124,14 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
           label: 'Save as Snippet...',
           accelerator: 'CmdOrCtrl+S',
           click: () => {
-            mainWindow?.webContents.send('menu:saveSnippet')
+            sendToFocusedWindow('menu:saveSnippet')
           }
         },
         {
           label: 'Search Snippets...',
           accelerator: 'CmdOrCtrl+Shift+S',
           click: () => {
-            mainWindow?.webContents.send('menu:searchSnippets')
+            sendToFocusedWindow('menu:searchSnippets')
           }
         }
       ]
@@ -159,7 +171,7 @@ export function createMenu(mainWindow: BrowserWindow | null): void {
           label: 'Keyboard Shortcuts',
           accelerator: 'CmdOrCtrl+P',
           click: () => {
-            mainWindow?.webContents.send('menu:showShortcuts')
+            sendToFocusedWindow('menu:showShortcuts')
           }
         },
         { type: 'separator' },

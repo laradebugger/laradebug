@@ -911,7 +911,7 @@ app.whenReady().then(() => {
 
   createTray()
   createWindow()
-  createMenu(mainWindow)
+  createMenu()
 
   // Auto-start Debugger server based on settings
   const settings = settingsService.getAll()
