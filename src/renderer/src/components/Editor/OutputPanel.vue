@@ -504,6 +504,13 @@ function openBlockDetailModal(block: ExpressionBlock) {
     `Output #${block.index}`
   )
 }
+
+// Expose focus method
+function focus() {
+  outputRef.value?.focus()
+}
+
+defineExpose({ focus })
 </script>
 
 <template>
@@ -557,7 +564,7 @@ function openBlockDetailModal(block: ExpressionBlock) {
     </div>
 
     <!-- Content -->
-    <div ref="outputRef" class="flex-1 overflow-auto p-3">
+    <div ref="outputRef" class="flex-1 overflow-auto p-3 outline-none" tabindex="-1">
       <QueryTable v-if="showAsTable && parsedData" :data="parsedData" @copy="handleTableCopy" />
       <!-- Timeline View for multiple expressions -->
       <div v-else-if="hasTimeline && timelineBlocks" class="space-y-2">

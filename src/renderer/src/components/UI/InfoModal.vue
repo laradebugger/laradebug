@@ -20,7 +20,7 @@ const shortcutGroups: ShortcutGroup[] = [
     title: 'General',
     shortcuts: [
       { keys: ['⌘', ','], description: 'Open Settings' },
-      { keys: ['⌘', 'P'], description: 'Keyboard Shortcuts' },
+      { keys: ['⌘', 'I'], description: 'Keyboard Shortcuts' },
       { keys: ['⌘', 'F'], description: 'Search Files' },
       { keys: ['⌘', 'O'], description: 'Open Project' }
     ]
@@ -30,7 +30,18 @@ const shortcutGroups: ShortcutGroup[] = [
     shortcuts: [
       { keys: ['⌘', 'Enter'], description: 'Run Code' },
       { keys: ['⌘', 'R'], description: 'Run Code (alternative)' },
-      { keys: ['⌘', 'K'], description: 'Clear Output' }
+      { keys: ['⌘', 'K'], description: 'Clear Output' },
+      { keys: ['⌘', '⇧', 'K'], description: 'Clear All Panels' }
+    ]
+  },
+  {
+    title: 'Navigation',
+    shortcuts: [
+      { keys: ['⌘', 'E'], description: 'Focus Editor' },
+      { keys: ['⌘', 'T'], description: 'Focus Tinker Output' },
+      { keys: ['⌘', 'W'], description: 'Close Tab' },
+      { keys: ['Ctrl', 'Tab'], description: 'Next Tab' },
+      { keys: ['Ctrl', '⇧', 'Tab'], description: 'Previous Tab' }
     ]
   },
   {

@@ -25,6 +25,11 @@ const emit = defineEmits<{
   (e: 'execute'): void
   (e: 'save'): void
   (e: 'openFileSearch'): void
+  (e: 'focusOutput'): void
+  (e: 'focusEditor'): void
+  (e: 'showShortcuts'): void
+  (e: 'clearOutput'): void
+  (e: 'clearAllPanels'): void
 }>()
 
 const projectStore = useProjectStore()
@@ -439,6 +444,31 @@ function handleEditorMount(editor: any, monaco: any) {
     emit('openFileSearch')
   })
 
+  // Override Cmd+E (Monaco's "Find with Selection") - emit event to restore previous file
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyE, () => {
+    emit('focusEditor')
+  })
+
+  // Override Cmd+T - focus output panel
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyT, () => {
+    emit('focusOutput')
+  })
+
+  // Override Cmd+I - show keyboard shortcuts
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyI, () => {
+    emit('showShortcuts')
+  })
+
+  // Override Cmd+K - clear output
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, () => {
+    emit('clearOutput')
+  })
+
+  // Override Cmd+Shift+K - clear all panels
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyK, () => {
+    emit('clearAllPanels')
+  })
+
   // Log model information for debugging
   const model = editor.getModel()
   console.log('[CodeEditor] Model URI:', model?.uri?.toString())
@@ -513,6 +543,13 @@ watch(
     }
   }
 )
+
+// Expose focus method
+function focus() {
+  editorRef.value?.focus()
+}
+
+defineExpose({ focus })
 </script>
 
 <template>

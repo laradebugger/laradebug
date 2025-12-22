@@ -60,6 +60,28 @@ export function createMenu(): void {
             sendToFocusedWindow('menu:openProject')
           }
         },
+        {
+          label: 'Close Tab',
+          accelerator: 'CmdOrCtrl+W',
+          click: () => {
+            sendToFocusedWindow('menu:closeTab')
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'Next Tab',
+          accelerator: 'Ctrl+Tab',
+          click: () => {
+            sendToFocusedWindow('menu:nextTab')
+          }
+        },
+        {
+          label: 'Previous Tab',
+          accelerator: 'Ctrl+Shift+Tab',
+          click: () => {
+            sendToFocusedWindow('menu:prevTab')
+          }
+        },
         { type: 'separator' },
         ...(!isMac
           ? [
@@ -119,6 +141,13 @@ export function createMenu(): void {
             sendToFocusedWindow('menu:clearOutput')
           }
         },
+        {
+          label: 'Clear All Panels',
+          accelerator: 'CmdOrCtrl+Shift+K',
+          click: () => {
+            sendToFocusedWindow('menu:clearAllPanels')
+          }
+        },
         { type: 'separator' },
         {
           label: 'Save as Snippet...',
@@ -141,6 +170,21 @@ export function createMenu(): void {
     {
       label: 'View',
       submenu: [
+        {
+          label: 'Focus Editor',
+          accelerator: 'CmdOrCtrl+E',
+          click: () => {
+            sendToFocusedWindow('menu:focusEditor')
+          }
+        },
+        {
+          label: 'Focus Output',
+          accelerator: 'CmdOrCtrl+T',
+          click: () => {
+            sendToFocusedWindow('menu:focusOutput')
+          }
+        },
+        { type: 'separator' as const },
         { role: 'toggleDevTools' as const },
         { type: 'separator' as const },
         { role: 'resetZoom' as const },
@@ -169,7 +213,7 @@ export function createMenu(): void {
       submenu: [
         {
           label: 'Keyboard Shortcuts',
-          accelerator: 'CmdOrCtrl+P',
+          accelerator: 'CmdOrCtrl+I',
           click: () => {
             sendToFocusedWindow('menu:showShortcuts')
           }

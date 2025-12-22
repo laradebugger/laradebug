@@ -103,6 +103,7 @@ let cleanupSettingsListener: (() => void) | null = null
 let cleanupSnippetSearchListener: (() => void) | null = null
 let cleanupAboutListener: (() => void) | null = null
 let cleanupPortConflictListener: (() => void) | null = null
+let cleanupOpenProjectListener: (() => void) | null = null
 
 onMounted(async () => {
   // Load settings on mount
@@ -137,6 +138,11 @@ onMounted(async () => {
     showPortConflict.value = true
   })
 
+  // Listen for menu:openProject event (Cmd+O)
+  cleanupOpenProjectListener = window.electronAPI.onMenuOpenProject(() => {
+    projectStore.selectProject()
+  })
+
   // Register keyboard shortcut
   window.addEventListener('keydown', handleKeydown)
 
@@ -156,6 +162,7 @@ onUnmounted(() => {
   cleanupAboutListener?.()
   cleanupFullscreenListener?.()
   cleanupPortConflictListener?.()
+  cleanupOpenProjectListener?.()
   window.removeEventListener('keydown', handleKeydown)
 })
 

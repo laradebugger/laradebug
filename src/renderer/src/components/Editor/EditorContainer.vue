@@ -495,13 +495,30 @@ async function handleExecute() {
   }
 }
 
-function handleClear() {
+// Clear just the tinker output
+function handleClearOutput() {
   if (projectStore.activeProject) {
     clearOutput(projectStore.activeProject.id)
+  }
+}
+
+// Clear all panels (output + SQL + HTTP + Debugger + Pail)
+function handleClearAllPanels() {
+  if (projectStore.activeProject) {
+    clearOutput(projectStore.activeProject.id)
+    sessionStore.clearSqlQueries(projectStore.activeProject.id)
   }
   httpStore.clearRequests()
   debuggerStore.clearEvents()
   pailStore.clearLogs()
+  // Reset accordion animation tracking so panels close
+  hasShownData.value = false
+  hasShownEvents.value = false
+}
+
+// Legacy function for Clear button - clears all
+function handleClear() {
+  handleClearAllPanels()
 }
 
 async function handleToggleDebugger() {
@@ -561,12 +578,58 @@ function handleBackToTinker() {
 // Listen for menu execute command (Cmd+R)
 let unsubscribeExecute: (() => void) | null = null
 let unsubscribeShowShortcuts: (() => void) | null = null
+let unsubscribeCloseTab: (() => void) | null = null
+let unsubscribeNextTab: (() => void) | null = null
+let unsubscribePrevTab: (() => void) | null = null
+let unsubscribeFocusEditor: (() => void) | null = null
+let unsubscribeFocusOutput: (() => void) | null = null
+let unsubscribeClearOutput: (() => void) | null = null
+let unsubscribeClearAllPanels: (() => void) | null = null
+
+// Refs for focus management
+const codeEditorRef = ref<InstanceType<typeof CodeEditor> | null>(null)
+const outputPanelRef = ref<InstanceType<typeof OutputPanel> | null>(null)
+
+// Track previous file for CMD+E restore
+const previousFileId = ref<string | null>(null)
 
 // Handle window resize to adjust panel widths for different screen sizes
 function handleWindowResize() {
   // Recalculate minimum panel width for new screen size
   MIN_PANEL_WIDTH = getMinPanelWidth()
   optimizePanels()
+}
+
+// Close active tab (Cmd+W)
+async function handleCloseTab() {
+  if (fileStore.activeFileId) {
+    const file = fileStore.activeFile
+    if (file?.isDirty) {
+      const confirmed = confirm('This file has unsaved changes. Close anyway?')
+      if (!confirmed) return
+    }
+    fileStore.closeFile(fileStore.activeFileId)
+  }
+}
+
+// Navigate to next tab (Ctrl+Tab)
+function handleNextTab() {
+  const files = fileStore.openFiles
+  if (files.length <= 1) return
+
+  const currentIndex = files.findIndex((f) => f.id === fileStore.activeFileId)
+  const nextIndex = (currentIndex + 1) % files.length
+  fileStore.setActiveFile(files[nextIndex].id)
+}
+
+// Navigate to previous tab (Ctrl+Shift+Tab)
+function handlePrevTab() {
+  const files = fileStore.openFiles
+  if (files.length <= 1) return
+
+  const currentIndex = files.findIndex((f) => f.id === fileStore.activeFileId)
+  const prevIndex = (currentIndex - 1 + files.length) % files.length
+  fileStore.setActiveFile(files[prevIndex].id)
 }
 
 onMounted(() => {
@@ -576,12 +639,50 @@ onMounted(() => {
   unsubscribeShowShortcuts = window.electronAPI.onMenuShowShortcuts(() => {
     showInfo.value = true
   })
+  unsubscribeCloseTab = window.electronAPI.onMenuCloseTab(() => {
+    handleCloseTab()
+  })
+  unsubscribeNextTab = window.electronAPI.onMenuNextTab(() => {
+    handleNextTab()
+  })
+  unsubscribePrevTab = window.electronAPI.onMenuPrevTab(() => {
+    handlePrevTab()
+  })
+  unsubscribeFocusEditor = window.electronAPI.onMenuFocusEditor(() => {
+    // Restore previous file if we have one
+    if (previousFileId.value && !isFileEditMode.value) {
+      fileStore.setActiveFile(previousFileId.value)
+    }
+    // Focus happens after Vue updates the DOM
+    nextTick(() => codeEditorRef.value?.focus())
+  })
+  unsubscribeFocusOutput = window.electronAPI.onMenuFocusOutput(() => {
+    // Save current file before switching to tinker
+    if (isFileEditMode.value && fileStore.activeFileId) {
+      previousFileId.value = fileStore.activeFileId
+      handleBackToTinker()
+    }
+    outputPanelRef.value?.focus()
+  })
+  unsubscribeClearOutput = window.electronAPI.onMenuClearOutput(() => {
+    handleClearOutput()
+  })
+  unsubscribeClearAllPanels = window.electronAPI.onMenuClearAllPanels(() => {
+    handleClearAllPanels()
+  })
   window.addEventListener('resize', handleWindowResize)
 })
 
 onUnmounted(() => {
   unsubscribeExecute?.()
   unsubscribeShowShortcuts?.()
+  unsubscribeCloseTab?.()
+  unsubscribeNextTab?.()
+  unsubscribePrevTab?.()
+  unsubscribeFocusEditor?.()
+  unsubscribeFocusOutput?.()
+  unsubscribeClearOutput?.()
+  unsubscribeClearAllPanels?.()
   window.removeEventListener('resize', handleWindowResize)
 })
 
@@ -820,15 +921,25 @@ defineExpose({
                 @update:model-value="handleFileContentChange"
                 @save="handleFileSave"
                 @open-file-search="emit('openFileSearch')"
+                @focus-output="previousFileId = fileStore.activeFileId; handleBackToTinker(); outputPanelRef?.focus()"
+                @show-shortcuts="showInfo = true"
+                @clear-output="handleClearOutput"
+                @clear-all-panels="handleClearAllPanels"
               />
               <!-- Tinker Editor (default) -->
               <CodeEditor
                 v-else-if="activeSession"
+                ref="codeEditorRef"
                 key="tinker-editor"
                 :model-value="activeSession.code"
                 @update:model-value="handleCodeChange"
                 @execute="handleExecute"
                 @open-file-search="emit('openFileSearch')"
+                @focus-output="outputPanelRef?.focus()"
+                @focus-editor="previousFileId && fileStore.setActiveFile(previousFileId)"
+                @show-shortcuts="showInfo = true"
+                @clear-output="handleClearOutput"
+                @clear-all-panels="handleClearAllPanels"
               />
             </div>
           </div>
@@ -860,6 +971,7 @@ defineExpose({
         <!-- Output Pane -->
         <div class="h-full overflow-hidden flex-1 min-w-0">
           <OutputPanel
+            ref="outputPanelRef"
             :output="activeSession?.output || ''"
             :output-format="activeSession?.outputFormat || 'plain'"
           />

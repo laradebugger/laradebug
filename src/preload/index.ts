@@ -162,11 +162,17 @@ export interface ElectronAPI {
 
   // Menu Events
   onMenuOpenProject: (callback: () => void) => () => void
+  onMenuCloseTab: (callback: () => void) => () => void
+  onMenuNextTab: (callback: () => void) => () => void
+  onMenuPrevTab: (callback: () => void) => () => void
   onMenuExecute: (callback: () => void) => () => void
   onMenuClearOutput: (callback: () => void) => () => void
+  onMenuClearAllPanels: (callback: () => void) => () => void
   onMenuSaveSnippet: (callback: () => void) => () => void
   onMenuSearchSnippets: (callback: () => void) => () => void
   onMenuShowShortcuts: (callback: () => void) => () => void
+  onMenuFocusEditor: (callback: () => void) => () => void
+  onMenuFocusOutput: (callback: () => void) => () => void
 
   // Debugger Server
   debuggerStart: (port?: number) => Promise<{ success: boolean; error?: string }>
@@ -385,6 +391,21 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.on('menu:openProject', handler)
     return () => ipcRenderer.removeListener('menu:openProject', handler)
   },
+  onMenuCloseTab: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:closeTab', handler)
+    return () => ipcRenderer.removeListener('menu:closeTab', handler)
+  },
+  onMenuNextTab: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:nextTab', handler)
+    return () => ipcRenderer.removeListener('menu:nextTab', handler)
+  },
+  onMenuPrevTab: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:prevTab', handler)
+    return () => ipcRenderer.removeListener('menu:prevTab', handler)
+  },
   onMenuExecute: (callback) => {
     const handler = () => callback()
     ipcRenderer.on('menu:execute', handler)
@@ -394,6 +415,11 @@ const electronAPI: ElectronAPI = {
     const handler = () => callback()
     ipcRenderer.on('menu:clearOutput', handler)
     return () => ipcRenderer.removeListener('menu:clearOutput', handler)
+  },
+  onMenuClearAllPanels: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:clearAllPanels', handler)
+    return () => ipcRenderer.removeListener('menu:clearAllPanels', handler)
   },
   onMenuSaveSnippet: (callback) => {
     const handler = () => callback()
@@ -409,6 +435,16 @@ const electronAPI: ElectronAPI = {
     const handler = () => callback()
     ipcRenderer.on('menu:showShortcuts', handler)
     return () => ipcRenderer.removeListener('menu:showShortcuts', handler)
+  },
+  onMenuFocusEditor: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:focusEditor', handler)
+    return () => ipcRenderer.removeListener('menu:focusEditor', handler)
+  },
+  onMenuFocusOutput: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:focusOutput', handler)
+    return () => ipcRenderer.removeListener('menu:focusOutput', handler)
   },
 
   // Debugger Server
