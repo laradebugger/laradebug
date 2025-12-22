@@ -6,106 +6,173 @@ import { logger } from './LoggerService'
 // Re-export types for backwards compatibility
 export type { DebuggerPayload, DebuggerEvent } from '../../shared/types'
 
+// LaraDumps payload format (different from Ray/Spatie)
+interface LaraDumpsPayload {
+  id: string
+  type: string
+  label?: string
+  ide_handle?: {
+    real_path?: string
+    line?: string
+    class_name?: string
+    project_path?: string
+  }
+  // Content fields - varies by type
+  dump?: { dump: string; original_content?: string; variable_type?: string }
+  queries?: unknown
+  logs?: unknown
+  table?: { values: unknown; header?: string[] }
+  mailable?: unknown
+  json?: { value: unknown }
+  model?: unknown
+  validate?: unknown
+  http?: unknown
+  color?: string
+  [key: string]: unknown
+}
+
 export class DebuggerService extends EventEmitter {
-  private server: http.Server | null = null
+  private servers: http.Server[] = []
   private isListening = false
-  private readonly DEFAULT_PORT = 23517
+  private readonly RAY_PORT = 23517
+  private readonly LARADUMPS_PORT = 9191
 
   async startServer(
-    port: number = this.DEFAULT_PORT
+    port: number = this.RAY_PORT
   ): Promise<{ success: boolean; error?: string }> {
     if (this.isListening) {
       return { success: true }
     }
 
+    // Ports to listen on: the specified port (Ray) and LaraDumps port
+    const ports = [port, this.LARADUMPS_PORT]
+
+    const requestHandler = (req: http.IncomingMessage, res: http.ServerResponse) => {
+      // Set CORS headers to allow requests from any origin
+      res.setHeader('Access-Control-Allow-Origin', '*')
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+
+      // Handle preflight requests
+      if (req.method === 'OPTIONS') {
+        res.writeHead(200)
+        res.end()
+        return
+      }
+
+      if (req.method === 'POST') {
+        let body = ''
+
+        req.on('data', (chunk) => {
+          body += chunk.toString()
+        })
+
+        req.on('end', () => {
+          try {
+            logger.debug('Debugger received payload:', body.substring(0, 500))
+            const payload = JSON.parse(body) as DebuggerPayload
+            this.processDebuggerPayload(payload)
+
+            res.writeHead(200, { 'Content-Type': 'application/json' })
+            res.end(JSON.stringify({ success: true }))
+          } catch (error) {
+            logger.error('Failed to parse debugger payload:', error)
+            logger.error('Raw body was:', body.substring(0, 1000))
+            res.writeHead(400, { 'Content-Type': 'application/json' })
+            res.end(JSON.stringify({ success: false, error: 'Invalid JSON' }))
+          }
+        })
+      } else {
+        res.writeHead(404)
+        res.end('Not Found')
+      }
+    }
+
+    // Start servers on all ports
+    const startPromises = ports.map((p) => this.startServerOnPort(p, requestHandler))
+    const results = await Promise.all(startPromises)
+
+    // Check if at least the primary port started successfully
+    const primaryResult = results[0]
+    if (primaryResult.success) {
+      this.isListening = true
+      // Log which ports are active
+      const activePorts = ports.filter((_, i) => results[i].success)
+      logger.info(`Debugger server listening on ports: ${activePorts.join(', ')}`)
+    }
+
+    return primaryResult
+  }
+
+  private startServerOnPort(
+    port: number,
+    handler: http.RequestListener
+  ): Promise<{ success: boolean; error?: string }> {
     return new Promise((resolve) => {
-      this.server = http.createServer((req, res) => {
-        // Set CORS headers to allow requests from any origin
-        res.setHeader('Access-Control-Allow-Origin', '*')
-        res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+      const server = http.createServer(handler)
 
-        // Handle preflight requests
-        if (req.method === 'OPTIONS') {
-          res.writeHead(200)
-          res.end()
-          return
-        }
-
-        if (req.method === 'POST') {
-          let body = ''
-
-          req.on('data', (chunk) => {
-            body += chunk.toString()
-          })
-
-          req.on('end', () => {
-            try {
-              const payload = JSON.parse(body) as DebuggerPayload
-              this.processDebuggerPayload(payload)
-
-              res.writeHead(200, { 'Content-Type': 'application/json' })
-              res.end(JSON.stringify({ success: true }))
-            } catch (error) {
-              logger.error('Failed to parse debugger payload:', error)
-              res.writeHead(400, { 'Content-Type': 'application/json' })
-              res.end(JSON.stringify({ success: false, error: 'Invalid JSON' }))
-            }
-          })
-        } else {
-          res.writeHead(404)
-          res.end('Not Found')
-        }
-      })
-
-      this.server.on('error', (err: NodeJS.ErrnoException) => {
+      server.on('error', (err: NodeJS.ErrnoException) => {
         if (err.code === 'EADDRINUSE') {
+          logger.warn(`Port ${port} is already in use, skipping`)
           resolve({ success: false, error: `Port ${port} is already in use` })
         } else {
           resolve({ success: false, error: err.message })
         }
       })
 
-      this.server.listen(port, '127.0.0.1', () => {
-        this.isListening = true
-        logger.info(`Debugger server listening on port ${port}`)
+      server.listen(port, '127.0.0.1', () => {
+        this.servers.push(server)
+        logger.debug(`Started debugger server on port ${port}`)
         resolve({ success: true })
       })
     })
   }
 
   async stopServer(): Promise<{ success: boolean; error?: string }> {
-    if (!this.server || !this.isListening) {
+    if (this.servers.length === 0 || !this.isListening) {
       return { success: true }
     }
 
-    return new Promise((resolve) => {
-      this.server!.close((err) => {
-        this.isListening = false
-        this.server = null
+    const closePromises = this.servers.map(
+      (server) =>
+        new Promise<void>((resolve) => {
+          server.close(() => resolve())
+        })
+    )
 
-        if (err) {
-          resolve({ success: false, error: err.message })
-        } else {
-          logger.info('Debugger server stopped')
-          resolve({ success: true })
-        }
-      })
-    })
+    await Promise.all(closePromises)
+    this.servers = []
+    this.isListening = false
+    logger.info('Debugger servers stopped')
+    return { success: true }
   }
 
   isRunning(): boolean {
     return this.isListening
   }
 
-  private processDebuggerPayload(payload: DebuggerPayload): void {
-    if (!payload.payloads || !Array.isArray(payload.payloads)) {
+  private processDebuggerPayload(payload: DebuggerPayload | LaraDumpsPayload): void {
+    // Check if this is a LaraDumps payload (has 'dump' at root level)
+    if ('dump' in payload && !('payloads' in payload)) {
+      this.processLaraDumpsPayload(payload as LaraDumpsPayload)
       return
     }
 
-    for (const item of payload.payloads) {
+    // Standard Ray/Spatie payload format
+    const rayPayload = payload as DebuggerPayload
+    if (!rayPayload.payloads || !Array.isArray(rayPayload.payloads)) {
+      logger.debug(
+        'Debugger payload has no payloads array:',
+        JSON.stringify(payload).substring(0, 500)
+      )
+      return
+    }
+
+    logger.debug(`Debugger processing ${rayPayload.payloads.length} payload items`)
+
+    for (const item of rayPayload.payloads) {
       const event: DebuggerEvent = {
-        id: payload.uuid || `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        id: rayPayload.uuid || `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         timestamp: new Date().toISOString(),
         type: item.type || 'log',
         content: this.extractContent(item),
@@ -119,8 +186,70 @@ export class DebuggerService extends EventEmitter {
           : undefined
       }
 
+      logger.debug(`Debugger emitting event: type=${event.type}, id=${event.id}`)
       this.emit('rayEvent', event)
     }
+  }
+
+  /**
+   * Process LaraDumps payload format which is different from Ray
+   */
+  private processLaraDumpsPayload(payload: LaraDumpsPayload): void {
+    logger.debug('Processing LaraDumps payload')
+
+    const event: DebuggerEvent = {
+      id: payload.id || `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      timestamp: new Date().toISOString(),
+      type: payload.type || 'dump',
+      content: this.extractLaraDumpsContent(payload),
+      label: payload.label,
+      origin: payload.ide_handle
+        ? {
+            file: payload.ide_handle.real_path,
+            line_number: payload.ide_handle.line ? parseInt(payload.ide_handle.line, 10) : undefined,
+            function_name: payload.ide_handle.class_name
+          }
+        : undefined
+    }
+
+    logger.debug(`Debugger emitting LaraDumps event: type=${event.type}, id=${event.id}`)
+    this.emit('rayEvent', event)
+  }
+
+  /**
+   * Extract content from LaraDumps payload based on type
+   */
+  private extractLaraDumpsContent(payload: LaraDumpsPayload): unknown {
+    const { type } = payload
+
+    // Map of type to content extractor
+    const extractors: Record<string, () => unknown> = {
+      dump: () => payload.dump?.original_content ?? payload.dump?.dump,
+      queries: () => payload.queries,
+      logs: () => payload.logs,
+      table: () => payload.table?.values ?? payload.table,
+      json: () => payload.json?.value ?? payload.json,
+      mailable: () => payload.mailable,
+      model: () => payload.model,
+      validate: () => payload.validate,
+      http: () => payload.http,
+      color: () => payload.color
+    }
+
+    // Use extractor if available, otherwise return the payload property matching the type
+    const extractor = extractors[type]
+    if (extractor) {
+      const content = extractor()
+      if (content !== undefined) return content
+    }
+
+    // Fallback: try to get content from a property matching the type name
+    if (type in payload && payload[type] !== undefined) {
+      return payload[type]
+    }
+
+    // Last resort: return the whole payload
+    return payload
   }
 
   private extractContent(item: DebuggerPayload['payloads'][0]): unknown {
