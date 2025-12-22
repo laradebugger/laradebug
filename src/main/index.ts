@@ -1,4 +1,14 @@
-import { app, shell, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage } from 'electron'
+import {
+  app,
+  shell,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  Tray,
+  Menu,
+  nativeImage,
+  globalShortcut
+} from 'electron'
 import { join, normalize, relative, isAbsolute } from 'path'
 import { readFile } from 'fs/promises'
 import { electronApp, is } from '@electron-toolkit/utils'
@@ -913,6 +923,23 @@ app.whenReady().then(() => {
   createWindow()
   createMenu()
 
+  // Register global shortcut Cmd+Shift+L to show/focus the app
+  globalShortcut.register('CommandOrControl+Shift+L', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) {
+        mainWindow.restore()
+      }
+      mainWindow.show()
+      mainWindow.focus()
+    } else {
+      createWindow()
+    }
+    // Also show in dock on macOS if hidden
+    if (process.platform === 'darwin') {
+      app.dock.show()
+    }
+  })
+
   // Auto-start Debugger server based on settings
   const settings = settingsService.getAll()
   if (settings.rayAutoStart) {
@@ -948,6 +975,9 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  // Unregister global shortcuts
+  globalShortcut.unregisterAll()
+
   // stopAllSessions emits sessionClosed for each, triggering listener cleanup
   tinkerService.stopAllSessions()
   // Clear any remaining session listeners as safety net

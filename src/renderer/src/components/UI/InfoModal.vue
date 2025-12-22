@@ -19,6 +19,7 @@ const shortcutGroups: ShortcutGroup[] = [
   {
     title: 'General',
     shortcuts: [
+      { keys: ['⌘', '⇧', 'L'], description: 'Show App (Global)' },
       { keys: ['⌘', ','], description: 'Open Settings' },
       { keys: ['⌘', 'I'], description: 'Keyboard Shortcuts' },
       { keys: ['⌘', 'F'], description: 'Search Files' },
