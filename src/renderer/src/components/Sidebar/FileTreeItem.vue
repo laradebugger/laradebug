@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { ChevronRight, Pencil, Trash2, FilePlus, FolderPlus, FolderOpen } from 'lucide-vue-next'
+import {
+  ChevronRight,
+  Pencil,
+  Trash2,
+  FilePlus,
+  FolderPlus,
+  FolderOpen,
+  FileCode,
+  Copy,
+  FileText,
+  Link,
+  Home
+} from 'lucide-vue-next'
 import { useFileStore } from '../../stores/fileStore'
 import type { FileEntry } from '@shared/types'
 import { getFileIconPath, getFolderIconPath } from '../../utils/fileIcons'
@@ -139,6 +151,16 @@ function handleContextMenu(event: MouseEvent) {
 const contextMenuItems = computed<ContextMenuItem[]>(() => {
   const items: ContextMenuItem[] = []
 
+  // Open in Editor (for files only)
+  if (!props.entry.isDirectory) {
+    items.push({
+      label: 'Open in Editor',
+      icon: FileCode,
+      action: handleOpenInEditor
+    })
+    items.push({ label: '', separator: true, action: () => {} })
+  }
+
   if (props.entry.isDirectory) {
     items.push({
       label: 'New File',
@@ -152,6 +174,29 @@ const contextMenuItems = computed<ContextMenuItem[]>(() => {
     })
     items.push({ label: '', separator: true, action: () => {} })
   }
+
+  // Copy path options
+  items.push({
+    label: 'Copy Path',
+    icon: Link,
+    action: handleCopyFullPath
+  })
+  items.push({
+    label: 'Copy Path from Home',
+    icon: Home,
+    action: handleCopyHomePath
+  })
+  items.push({
+    label: 'Copy Relative Path',
+    icon: Copy,
+    action: handleCopyRelativePath
+  })
+  items.push({
+    label: 'Copy Filename',
+    icon: FileText,
+    action: handleCopyFilename
+  })
+  items.push({ label: '', separator: true, action: () => {} })
 
   items.push({
     label: 'Rename',
@@ -256,6 +301,37 @@ async function handleActionConfirm(value?: string) {
 
 async function handleShowInFinder() {
   await window.electronAPI.showInFinder(props.entry.path)
+}
+
+function handleOpenInEditor() {
+  if (!props.entry.isDirectory) {
+    fileStore.openFile(props.entry.path)
+  }
+}
+
+function handleCopyFullPath() {
+  navigator.clipboard.writeText(props.entry.path)
+}
+
+function handleCopyHomePath() {
+  // Copy path with ~ for home directory
+  const homePath = props.entry.path.replace(/^\/Users\/[^/]+/, '~')
+  navigator.clipboard.writeText(homePath)
+}
+
+function handleCopyRelativePath() {
+  // Get relative path from project root
+  const projectPath = fileStore.currentProjectPath
+  if (projectPath && props.entry.path.startsWith(projectPath)) {
+    const relativePath = props.entry.path.slice(projectPath.length + 1)
+    navigator.clipboard.writeText(relativePath)
+  } else {
+    navigator.clipboard.writeText(props.entry.path)
+  }
+}
+
+function handleCopyFilename() {
+  navigator.clipboard.writeText(props.entry.name)
 }
 </script>
 
