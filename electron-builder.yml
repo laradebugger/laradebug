@@ -8,6 +8,7 @@ publish:
   owner: ParadoxNL
   repo: laratinker
   private: true
+  releaseType: release
 files:
   - '!**/.vscode/*'
   - '!src/*'

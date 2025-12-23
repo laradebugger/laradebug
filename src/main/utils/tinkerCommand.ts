@@ -1,5 +1,6 @@
 import { SpawnOptions } from 'child_process'
 import { getSafeEnvironment } from './safeEnvironment'
+import { resolvePhpPath } from './phpResolver'
 import type { DockerSettings } from '../../shared/types'
 
 export interface TinkerCommand {
@@ -33,7 +34,7 @@ export function buildTinkerCommand(
   // Default to local execution if no Docker settings
   if (!dockerSettings || dockerSettings.executionMode === 'local') {
     return {
-      command: 'php',
+      command: resolvePhpPath(),
       args: ['artisan', 'tinker', `--execute=${code}`],
       options: baseOptions
     }
@@ -101,7 +102,7 @@ export function buildTinkerCommand(
 
     default:
       return {
-        command: 'php',
+        command: resolvePhpPath(),
         args: ['artisan', 'tinker', `--execute=${code}`],
         options: baseOptions
       }

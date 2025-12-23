@@ -1,7 +1,3 @@
-// Fix PATH for production builds - must be first import
-import fixPath from 'fix-path'
-fixPath()
-
 import {
   app,
   shell,
