@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events'
 import { spawn, ChildProcess } from 'child_process'
 import { logger } from './LoggerService'
+import { resolvePhpPath } from '../utils/phpResolver'
 
 export interface PailLogEntry {
   id: string
@@ -32,7 +33,7 @@ export class PailService extends EventEmitter {
     return new Promise((resolve) => {
       try {
         // Spawn pail with --timeout=0 for continuous tailing
-        const proc = spawn('php', ['artisan', 'pail', '--timeout=0'], {
+        const proc = spawn(resolvePhpPath(), ['artisan', 'pail', '--timeout=0'], {
           cwd: projectPath,
           stdio: ['pipe', 'pipe', 'pipe'],
           env: {
