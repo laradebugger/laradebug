@@ -28,6 +28,7 @@ import { gitService } from './services/GitService'
 import { databaseService } from './services/DatabaseService'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
+import { updateService } from './services/UpdateService'
 import { createMenu } from './menu'
 import type {
   AppSettings,
@@ -208,6 +209,11 @@ function createWindow(): void {
   mainWindow.on('ready-to-show', () => {
     mainWindow?.maximize()
     mainWindow?.show()
+
+    // Set up update service with main window
+    if (mainWindow) {
+      updateService.setMainWindow(mainWindow)
+    }
   })
 
   // Fullscreen change events
@@ -984,6 +990,24 @@ aiService.on('toolActivity', (activity) => {
   if (mainWindow) {
     mainWindow.webContents.send('ai:toolActivity', activity)
   }
+})
+
+// ============ Update IPC Handlers ============
+
+ipcMain.handle('update:check', async () => {
+  return await updateService.checkForUpdates()
+})
+
+ipcMain.handle('update:download', async () => {
+  await updateService.downloadUpdate()
+})
+
+ipcMain.handle('update:install', () => {
+  updateService.quitAndInstall()
+})
+
+ipcMain.handle('update:getStatus', () => {
+  return updateService.getStatus()
 })
 
 // ============ App Lifecycle ============

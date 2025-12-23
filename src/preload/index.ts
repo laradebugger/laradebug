@@ -309,6 +309,29 @@ export interface ElectronAPI {
       result?: string
     }) => void
   ) => () => void
+
+  // Updates
+  updateCheck: () => Promise<UpdateStatus>
+  updateDownload: () => Promise<void>
+  updateInstall: () => void
+  updateGetStatus: () => Promise<UpdateStatus>
+  onUpdateStatus: (callback: (status: UpdateStatus) => void) => () => void
+}
+
+export interface UpdateStatus {
+  state: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
+  info?: {
+    version: string
+    releaseDate?: string
+    releaseNotes?: string
+  }
+  progress?: {
+    percent: number
+    bytesPerSecond: number
+    total: number
+    transferred: number
+  }
+  error?: string
 }
 
 // Expose the API to the renderer process
@@ -657,6 +680,19 @@ const electronAPI: ElectronAPI = {
     }
     ipcRenderer.on('ai:toolActivity', handler)
     return () => ipcRenderer.removeListener('ai:toolActivity', handler)
+  },
+
+  // Updates
+  updateCheck: () => ipcRenderer.invoke('update:check'),
+  updateDownload: () => ipcRenderer.invoke('update:download'),
+  updateInstall: () => ipcRenderer.invoke('update:install'),
+  updateGetStatus: () => ipcRenderer.invoke('update:getStatus'),
+  onUpdateStatus: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, status: UpdateStatus) => {
+      callback(status)
+    }
+    ipcRenderer.on('update:status', handler)
+    return () => ipcRenderer.removeListener('update:status', handler)
   }
 }
 

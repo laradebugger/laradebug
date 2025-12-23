@@ -13,8 +13,11 @@ import {
   SlidersHorizontal,
   FileText,
   AlertCircle,
-  ExternalLink
+  ExternalLink,
+  Download,
+  RotateCcw
 } from 'lucide-vue-next'
+import type { UpdateStatus } from '../../../../preload/index'
 import Modal from '../UI/Modal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useProjectStore } from '../../stores/projectStore'
@@ -142,6 +145,41 @@ const isLoadingOllamaModels = ref(false)
 const ollamaError = ref<string | null>(null)
 
 const isSaving = ref(false)
+
+// ============ Update State ============
+const updateStatus = ref<UpdateStatus>({ state: 'idle' })
+const appVersion = ref('')
+
+// Check for updates
+async function checkForUpdates() {
+  updateStatus.value = { state: 'checking' }
+  try {
+    const status = await window.electronAPI.updateCheck()
+    updateStatus.value = status
+  } catch (error) {
+    updateStatus.value = {
+      state: 'error',
+      error: error instanceof Error ? error.message : 'Failed to check for updates'
+    }
+  }
+}
+
+// Download update
+async function downloadUpdate() {
+  try {
+    await window.electronAPI.updateDownload()
+  } catch (error) {
+    updateStatus.value = {
+      state: 'error',
+      error: error instanceof Error ? error.message : 'Failed to download update'
+    }
+  }
+}
+
+// Install update
+function installUpdate() {
+  window.electronAPI.updateInstall()
+}
 
 // ============ Docker Settings State ============
 const dockerDetection = ref<DockerDetectionResult | null>(null)
@@ -443,6 +481,19 @@ watch(
 onMounted(async () => {
   await settingsStore.loadSettings()
   syncFormWithSettings()
+
+  // Get app version
+  const info = await window.electronAPI.getAppInfo()
+  appVersion.value = info.version
+
+  // Get current update status
+  const status = await window.electronAPI.updateGetStatus()
+  updateStatus.value = status
+
+  // Listen for update status changes
+  window.electronAPI.onUpdateStatus((status) => {
+    updateStatus.value = status
+  })
 })
 
 async function handleSave() {
@@ -738,6 +789,84 @@ function formatTimeout(ms: number): string {
             <p class="text-xs theme-text-muted mt-1.5">
               The command must be available in your PATH
             </p>
+          </div>
+        </div>
+
+        <!-- Updates Section -->
+        <div class="border-t theme-border pt-4 mt-4">
+          <div class="flex items-center gap-2 mb-3">
+            <Download class="w-4 h-4 theme-text-secondary" />
+            <h3 class="text-sm font-medium theme-text-primary">Updates</h3>
+          </div>
+
+          <div class="flex items-center justify-between py-2">
+            <div>
+              <label class="text-sm theme-text-primary">Current version</label>
+              <p class="text-xs theme-text-muted mt-0.5">Laradebug v{{ appVersion }}</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <!-- Check for updates button -->
+              <button
+                v-if="updateStatus.state === 'idle' || updateStatus.state === 'checking' || updateStatus.state === 'not-available' || updateStatus.state === 'error'"
+                @click="checkForUpdates"
+                :disabled="updateStatus.state === 'checking'"
+                class="flex items-center gap-2 px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50"
+              >
+                <Loader2 v-if="updateStatus.state === 'checking'" class="w-4 h-4 animate-spin" />
+                <RefreshCw v-else class="w-4 h-4" />
+                {{ updateStatus.state === 'checking' ? 'Checking...' : 'Check for Updates' }}
+              </button>
+
+              <!-- Download button -->
+              <button
+                v-if="updateStatus.state === 'available'"
+                @click="downloadUpdate"
+                class="flex items-center gap-2 px-3 py-1.5 text-sm theme-accent-bg rounded transition-colors"
+                style="color: var(--accent-text)"
+              >
+                <Download class="w-4 h-4" />
+                Download v{{ updateStatus.info?.version }}
+              </button>
+
+              <!-- Install button -->
+              <button
+                v-if="updateStatus.state === 'downloaded'"
+                @click="installUpdate"
+                class="flex items-center gap-2 px-3 py-1.5 text-sm bg-green-500 text-white rounded hover:bg-green-600 transition-colors"
+              >
+                <RotateCcw class="w-4 h-4" />
+                Restart to Update
+              </button>
+            </div>
+          </div>
+
+          <!-- Update status messages -->
+          <div v-if="updateStatus.state === 'downloading'" class="py-2">
+            <div class="flex items-center justify-between text-xs theme-text-muted mb-1">
+              <span>Downloading update...</span>
+              <span v-if="updateStatus.progress">{{ Math.round(updateStatus.progress.percent) }}%</span>
+            </div>
+            <div class="w-full h-1.5 theme-bg-tertiary rounded-full overflow-hidden">
+              <div
+                class="h-full theme-accent-bg transition-all duration-300"
+                :style="{ width: `${updateStatus.progress?.percent || 0}%` }"
+              ></div>
+            </div>
+          </div>
+
+          <div v-if="updateStatus.state === 'not-available'" class="flex items-center gap-2 text-xs text-green-500 py-2">
+            <Check class="w-3 h-3" />
+            You're on the latest version
+          </div>
+
+          <div v-if="updateStatus.state === 'downloaded'" class="flex items-center gap-2 text-xs text-green-500 py-2">
+            <Check class="w-3 h-3" />
+            Update downloaded! Restart the app to install.
+          </div>
+
+          <div v-if="updateStatus.state === 'error'" class="flex items-center gap-2 text-xs text-red-500 py-2">
+            <X class="w-3 h-3" />
+            {{ updateStatus.error || 'Failed to check for updates' }}
           </div>
         </div>
       </div>
