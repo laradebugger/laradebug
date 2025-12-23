@@ -1,0 +1,93 @@
+import { autoUpdater, UpdateInfo, ProgressInfo } from 'electron-updater'
+import { BrowserWindow } from 'electron'
+import { logger } from './LoggerService'
+
+export interface UpdateStatus {
+  state: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
+  info?: UpdateInfo
+  progress?: ProgressInfo
+  error?: string
+}
+
+class UpdateService {
+  private status: UpdateStatus = { state: 'idle' }
+  private mainWindow: BrowserWindow | null = null
+
+  constructor() {
+    autoUpdater.autoDownload = false
+    autoUpdater.autoInstallOnAppQuit = true
+
+    // GitHub token for private repo access (read-only, scoped to this repo only)
+    // Generate at: https://github.com/settings/tokens?type=beta
+    // Required permissions: Contents: Read-only
+    process.env.GH_TOKEN = process.env.GH_TOKEN || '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'
+
+    autoUpdater.on('checking-for-update', () => {
+      this.setStatus({ state: 'checking' })
+    })
+
+    autoUpdater.on('update-available', (info: UpdateInfo) => {
+      logger.info('Update available:', info.version)
+      this.setStatus({ state: 'available', info })
+    })
+
+    autoUpdater.on('update-not-available', (info: UpdateInfo) => {
+      logger.info('No update available, current version is latest')
+      this.setStatus({ state: 'not-available', info })
+    })
+
+    autoUpdater.on('download-progress', (progress: ProgressInfo) => {
+      this.setStatus({ state: 'downloading', progress })
+    })
+
+    autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
+      logger.info('Update downloaded:', info.version)
+      this.setStatus({ state: 'downloaded', info })
+    })
+
+    autoUpdater.on('error', (error: Error) => {
+      logger.error('Auto-updater error:', error.message)
+      this.setStatus({ state: 'error', error: error.message })
+    })
+  }
+
+  setMainWindow(window: BrowserWindow): void {
+    this.mainWindow = window
+  }
+
+  private setStatus(status: UpdateStatus): void {
+    this.status = status
+    this.mainWindow?.webContents.send('update:status', status)
+  }
+
+  getStatus(): UpdateStatus {
+    return this.status
+  }
+
+  async checkForUpdates(): Promise<UpdateStatus> {
+    try {
+      await autoUpdater.checkForUpdates()
+      return this.status
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error'
+      this.setStatus({ state: 'error', error: message })
+      return this.status
+    }
+  }
+
+  async downloadUpdate(): Promise<void> {
+    if (this.status.state !== 'available') {
+      throw new Error('No update available to download')
+    }
+    await autoUpdater.downloadUpdate()
+  }
+
+  quitAndInstall(): void {
+    if (this.status.state !== 'downloaded') {
+      throw new Error('No update downloaded to install')
+    }
+    autoUpdater.quitAndInstall()
+  }
+}
+
+export const updateService = new UpdateService()

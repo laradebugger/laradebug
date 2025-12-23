@@ -3,6 +3,11 @@ productName: Laradebug
 directories:
   buildResources: resources
   output: dist
+publish:
+  provider: github
+  owner: ParadoxNL
+  repo: laratinker
+  private: true
 files:
   - '!**/.vscode/*'
   - '!src/*'
