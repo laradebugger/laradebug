@@ -3,6 +3,7 @@ import * as path from 'path'
 import { spawn } from 'child_process'
 import Store from 'electron-store'
 import { Project, ValidationResult, DockerSettings } from '../../shared/types'
+import { resolvePhpPath } from '../utils/phpResolver'
 
 interface StoreSchema {
   projects: Project[]
@@ -118,7 +119,7 @@ export class ProjectService {
 
   private getPhpVersion(projectPath: string): Promise<string> {
     return new Promise((resolve) => {
-      const proc = spawn('php', ['-v'], { cwd: projectPath })
+      const proc = spawn(resolvePhpPath(), ['-v'], { cwd: projectPath })
       let output = ''
 
       proc.stdout.on('data', (data) => {

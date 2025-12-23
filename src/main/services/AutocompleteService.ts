@@ -13,6 +13,7 @@ import type {
   ModelPropertyInfo
 } from '../../shared/types'
 import { logger } from './LoggerService'
+import { resolvePhpPath } from '../utils/phpResolver'
 
 // Re-export types for backwards compatibility
 export type {
@@ -193,7 +194,7 @@ export class AutocompleteService {
 
   private executePhp(cwd: string, script: string): Promise<string> {
     return new Promise((resolve, reject) => {
-      const proc = spawn('php', ['-r', script], { cwd })
+      const proc = spawn(resolvePhpPath(), ['-r', script], { cwd })
       let stdout = ''
       let stderr = ''
 
