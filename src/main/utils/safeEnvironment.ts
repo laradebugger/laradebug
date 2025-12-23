@@ -6,6 +6,47 @@
 // Cached result - environment doesn't change during runtime
 let cachedSafeEnv: NodeJS.ProcessEnv | null = null
 
+/**
+ * Get augmented PATH with common PHP installation directories.
+ * macOS apps launched from Dock/Finder don't inherit the shell's PATH.
+ */
+function getAugmentedPath(): string {
+  const currentPath = process.env.PATH || ''
+
+  if (process.platform !== 'darwin') {
+    return currentPath
+  }
+
+  const home = process.env.HOME || ''
+  const additionalPaths = [
+    // Laravel Herd (most common for Laravel devs)
+    home ? `${home}/Library/Application Support/Herd/bin` : '',
+    // Apple Silicon Homebrew
+    '/opt/homebrew/bin',
+    '/opt/homebrew/sbin',
+    '/opt/homebrew/opt/php/bin',
+    // Intel Homebrew
+    '/usr/local/bin',
+    '/usr/local/sbin',
+    '/usr/local/opt/php/bin',
+    // MacPorts
+    '/opt/local/bin',
+    // Composer global
+    home ? `${home}/.composer/vendor/bin` : '',
+    // MAMP
+    '/Applications/MAMP/bin/php/php8.3/bin',
+    '/Applications/MAMP/bin/php/php8.2/bin',
+    '/Applications/MAMP/bin/php/php8.1/bin',
+    // Valet
+    home ? `${home}/.config/valet/bin` : ''
+  ].filter(Boolean)
+
+  const pathSet = new Set(currentPath.split(':'))
+  const newPaths = additionalPaths.filter((p) => !pathSet.has(p))
+
+  return [...newPaths, currentPath].join(':')
+}
+
 // Essential environment variables that should always be included
 const ALLOW_LIST = new Set([
   'PATH',
@@ -146,7 +187,12 @@ export function getSafeEnvironment(bustCache = false): NodeJS.ProcessEnv {
   for (const [key, value] of Object.entries(globalThis.process.env)) {
     // Always include allowed variables
     if (ALLOW_LIST.has(key)) {
-      safeEnv[key] = value
+      // Use augmented PATH for child processes
+      if (key === 'PATH') {
+        safeEnv[key] = getAugmentedPath()
+      } else {
+        safeEnv[key] = value
+      }
       continue
     }
 

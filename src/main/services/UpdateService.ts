@@ -46,6 +46,12 @@ class UpdateService {
     })
 
     autoUpdater.on('error', (error: Error) => {
+      // Silently ignore "no releases" errors (404) - this is expected for new apps
+      if (error.message.includes('404') || error.message.includes('No published versions')) {
+        logger.debug('No releases found yet, skipping update check')
+        this.setStatus({ state: 'not-available' })
+        return
+      }
       logger.error('Auto-updater error:', error.message)
       this.setStatus({ state: 'error', error: error.message })
     })
