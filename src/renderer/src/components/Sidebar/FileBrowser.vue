@@ -2,7 +2,7 @@
 import { watch, computed, ref } from 'vue'
 import { ArrowLeft, RefreshCw, GitBranch, EyeOff, FilePlus, FolderPlus } from 'lucide-vue-next'
 
-const dockerIconPath = '/icons/files/docker.svg'
+const dockerIconPath = './icons/files/docker.svg'
 import { useFileStore } from '../../stores/fileStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useFileWatcher } from '../../composables/useFileWatcher'

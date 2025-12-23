@@ -58,7 +58,7 @@ onMounted(() => {
       >
         <!-- Laravel Icon -->
         <img
-          src="/icons/files/artisan.svg"
+          :src="'./icons/files/artisan.svg'"
           alt=""
           class="w-4 h-4 flex-shrink-0"
           :style="

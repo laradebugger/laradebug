@@ -40,7 +40,7 @@ const settingsStore = useSettingsStore()
 const projectStore = useProjectStore()
 
 // Docker icon path
-const dockerIconPath = '/icons/files/docker.svg'
+const dockerIconPath = './icons/files/docker.svg'
 
 // Tab configuration
 type TabId = 'debugger' | 'editor' | 'ai' | 'docker'

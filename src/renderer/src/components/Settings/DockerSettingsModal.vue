@@ -2,7 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { X, Check, AlertCircle, Loader2 } from 'lucide-vue-next'
 
-const dockerIconPath = '/icons/files/docker.svg'
+const dockerIconPath = './icons/files/docker.svg'
 import type { DockerSettings, DockerDetectionResult, ExecutionMode, Project } from '@shared/types'
 
 const props = defineProps<{

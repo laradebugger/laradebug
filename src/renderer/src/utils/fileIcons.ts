@@ -189,7 +189,8 @@ export function getFileIcon(filename: string): IconResult {
 
 export function getFileIconPath(filename: string): string {
   const { icon } = getFileIcon(filename)
-  return `/icons/files/${icon}.svg`
+  // Use relative path for production compatibility (file:// protocol)
+  return `./icons/files/${icon}.svg`
 }
 
 export function getFileIconColor(filename: string): string {
@@ -373,5 +374,6 @@ export function getFolderIcon(folderName: string): string {
 export function getFolderIconPath(folderName: string, isOpen: boolean = false): string {
   const icon = getFolderIcon(folderName)
   const folder = isOpen ? 'foldersOpen' : 'folders'
-  return `/icons/${folder}/${icon}.svg`
+  // Use relative path for production compatibility (file:// protocol)
+  return `./icons/${folder}/${icon}.svg`
 }
