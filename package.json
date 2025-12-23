@@ -1,6 +1,6 @@
 {
   "name": "laradebug",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "A Tinkerwell-like desktop app for Laravel",
   "main": "./out/main/index.js",
   "author": "",

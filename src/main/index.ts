@@ -10,6 +10,7 @@ import {
   globalShortcut
 } from 'electron'
 import { join, normalize, relative, isAbsolute } from 'path'
+import { existsSync } from 'fs'
 import { readFile } from 'fs/promises'
 import { electronApp, is } from '@electron-toolkit/utils'
 import { projectService } from './services/ProjectService'
@@ -132,6 +133,11 @@ function createTray(): void {
   const iconPath = is.dev
     ? join(__dirname, '../../resources/trayTemplate.png')
     : join(process.resourcesPath, 'trayTemplate.png')
+
+  if (!existsSync(iconPath)) {
+    logger.warn('Tray icon not found:', iconPath)
+    return
+  }
 
   const icon = nativeImage.createFromPath(iconPath)
   icon.setTemplateImage(true)
@@ -1023,7 +1029,15 @@ app.whenReady().then(() => {
     const dockIconPath = is.dev
       ? join(__dirname, '../../resources/icon.png')
       : join(process.resourcesPath, 'icon.png')
-    app.dock.setIcon(dockIconPath)
+    if (existsSync(dockIconPath)) {
+      try {
+        app.dock.setIcon(dockIconPath)
+      } catch (err) {
+        logger.warn('Failed to set dock icon:', err)
+      }
+    } else {
+      logger.warn('Dock icon not found:', dockIconPath)
+    }
   }
 
   createTray()
