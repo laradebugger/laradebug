@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import MainLayout from './components/Layout/MainLayout.vue'
 import ModalContainer from './components/UI/ModalContainer.vue'
+import UpdateModal from './components/Settings/UpdateModal.vue'
 
 const isLoading = ref(true)
 
@@ -18,6 +19,7 @@ onMounted(() => {
   <template v-else>
     <MainLayout />
     <ModalContainer />
+    <UpdateModal />
   </template>
 </template>
 

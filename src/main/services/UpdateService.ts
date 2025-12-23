@@ -53,6 +53,13 @@ class UpdateService {
 
   setMainWindow(window: BrowserWindow): void {
     this.mainWindow = window
+
+    // Check for updates after a short delay (let the app fully load first)
+    setTimeout(() => {
+      this.checkForUpdates().catch((err) => {
+        logger.error('Auto update check failed:', err)
+      })
+    }, 5000) // 5 second delay
   }
 
   private setStatus(status: UpdateStatus): void {
