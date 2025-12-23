@@ -18,7 +18,7 @@ import DeleteConfirmModal from '../UI/DeleteConfirmModal.vue'
 import { getFolderIconPath } from '../../utils/fileIcons'
 
 // Icon paths
-const snippetIconPath = '/icons/files/php.svg'
+const snippetIconPath = './icons/files/php.svg'
 
 const emit = defineEmits<{
   (e: 'insert', code: string): void

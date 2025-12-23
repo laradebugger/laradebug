@@ -1,6 +1,6 @@
 {
   "name": "laradebug",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "A Tinkerwell-like desktop app for Laravel",
   "main": "./out/main/index.js",
   "author": "",
@@ -37,6 +37,7 @@
     "date-fns": "^4.1.0",
     "electron-store": "^10.0.0",
     "electron-updater": "^6.6.2",
+    "fix-path": "^5.0.0",
     "geist": "^1.5.1",
     "highlight.js": "^11.11.1",
     "ignore": "^7.0.5",
