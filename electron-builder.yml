@@ -28,10 +28,13 @@ extraResources:
 mac:
   icon: resources/icon.icns
   category: public.app-category.developer-tools
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: resources/entitlements.mac.plist
   entitlementsInherit: resources/entitlements.mac.plist
   extendInfo:
     - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder to read Laravel projects.
-  notarize: false
+  notarize: true
   target:
     - target: dmg
       arch:
