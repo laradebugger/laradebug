@@ -1,7 +1,7 @@
 {
   "name": "laradebug",
   "version": "0.0.6",
-  "description": "A Tinkerwell-like desktop app for Laravel",
+  "description": "Laravel Artisan Tinker, enhanced. SQL queries, Ray dumps, live logs, AI assistance, and a database explorer — no switching required.",
   "main": "./out/main/index.js",
   "author": "",
   "license": "MIT",
