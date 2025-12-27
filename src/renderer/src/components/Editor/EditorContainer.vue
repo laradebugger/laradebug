@@ -551,6 +551,10 @@ function handleCloseEventsPanel() {
 
 function insertCode(code: string) {
   if (projectStore.activeProject && activeSession.value) {
+    // Switch back to Tinker mode if in file edit mode
+    if (isFileEditMode.value) {
+      fileStore.clearActiveFile()
+    }
     const currentCode = activeSession.value.code
     const newCode = currentCode ? currentCode + '\n' + code : code
     sessionStore.updateCode(projectStore.activeProject.id, newCode)
