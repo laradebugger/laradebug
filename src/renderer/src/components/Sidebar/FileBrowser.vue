@@ -145,15 +145,13 @@ async function handleActionConfirm(value?: string) {
     const filePath = `${basePath}/${value}`
     const result = await window.electronAPI.createFile(filePath)
     if (result.success) {
-      fileStore.refresh()
+      // Watcher will add it to tree
       setTimeout(() => fileStore.openFile(filePath), 100)
     }
   } else if (actionModalType.value === 'newFolder') {
     const folderPath = `${basePath}/${value}`
-    const result = await window.electronAPI.createFolder(folderPath)
-    if (result.success) {
-      fileStore.refresh()
-    }
+    // Watcher will add it to tree
+    await window.electronAPI.createFolder(folderPath)
   }
 }
 </script>

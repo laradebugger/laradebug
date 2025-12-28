@@ -285,8 +285,7 @@ async function handleActionConfirm(value?: string) {
     const filePath = `${props.entry.path}/${value}`
     const result = await window.electronAPI.createFile(filePath)
     if (result.success) {
-      fileStore.refresh()
-      // Expand folder and open the new file
+      // Expand folder and open the new file (watcher will add it to tree)
       if (!isExpanded.value) {
         fileStore.toggleFolder(props.entry.path)
       }
@@ -296,8 +295,7 @@ async function handleActionConfirm(value?: string) {
     const folderPath = `${props.entry.path}/${value}`
     const result = await window.electronAPI.createFolder(folderPath)
     if (result.success) {
-      fileStore.refresh()
-      // Expand parent folder
+      // Expand parent folder (watcher will add it to tree)
       if (!isExpanded.value) {
         fileStore.toggleFolder(props.entry.path)
       }

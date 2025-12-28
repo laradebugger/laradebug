@@ -381,6 +381,14 @@ export const useFileStore = defineStore('file', () => {
     // Skip hidden files (except .env)
     if (name.startsWith('.') && name !== '.env') return
 
+    // Check if entry already exists to prevent duplicates
+    if (parentPath === currentProjectPath.value) {
+      if (fileTree.value.some((e) => e.path === filePath)) return
+    } else {
+      const parent = findEntry(fileTree.value, parentPath)
+      if (parent?.children?.some((e) => e.path === filePath)) return
+    }
+
     const newEntry: FileEntry = {
       name,
       path: filePath,
