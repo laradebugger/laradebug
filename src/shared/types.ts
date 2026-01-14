@@ -57,6 +57,9 @@ export interface DockerSettings {
   // Common
   phpPath?: string // Path to PHP inside container (default: 'php')
   workDir?: string // Working directory inside container (default: /var/www/html)
+  // Database overrides (useful when DB runs in Docker on non-standard ports)
+  dbHost?: string // Override DB_HOST (e.g., '127.0.0.1', 'host.docker.internal')
+  dbPort?: number // Override DB_PORT (e.g., 33060 for MySQL in Docker)
 }
 
 export interface DockerDetectionResult {

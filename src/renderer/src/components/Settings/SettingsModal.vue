@@ -190,6 +190,8 @@ const dockerComposeService = ref('')
 const dockerContainerName = ref('')
 const dockerPhpPath = ref('php')
 const dockerWorkDir = ref('/var/www/html')
+const dockerDbHost = ref('')
+const dockerDbPort = ref<number | null>(null)
 const isTestingDockerConnection = ref(false)
 const dockerTestResult = ref<{
   success: boolean
@@ -204,7 +206,11 @@ const availableDockerServices = computed(() => dockerDetection.value?.services |
 
 // Current Docker settings as object
 const currentDockerSettings = computed<DockerSettings | undefined>(() => {
-  if (dockerExecutionMode.value === 'local') {
+  // Check if we have any non-default settings
+  const hasDbOverrides = dockerDbHost.value || dockerDbPort.value
+  const hasDockerSettings = dockerExecutionMode.value !== 'local'
+
+  if (!hasDockerSettings && !hasDbOverrides) {
     return undefined
   }
 
@@ -228,6 +234,10 @@ const currentDockerSettings = computed<DockerSettings | undefined>(() => {
     if (dockerWorkDir.value && dockerWorkDir.value !== '/var/www/html')
       settings.workDir = dockerWorkDir.value
   }
+
+  // Database overrides apply to all execution modes
+  if (dockerDbHost.value) settings.dbHost = dockerDbHost.value
+  if (dockerDbPort.value) settings.dbPort = dockerDbPort.value
 
   return settings
 })
@@ -253,6 +263,8 @@ async function loadDockerSettings() {
       dockerContainerName.value = existingSettings.containerName || ''
       dockerPhpPath.value = existingSettings.phpPath || 'php'
       dockerWorkDir.value = existingSettings.workDir || '/var/www/html'
+      dockerDbHost.value = existingSettings.dbHost || ''
+      dockerDbPort.value = existingSettings.dbPort || null
     } else {
       // Set defaults based on detection
       dockerExecutionMode.value = 'local'
@@ -261,6 +273,8 @@ async function loadDockerSettings() {
       dockerContainerName.value = ''
       dockerPhpPath.value = 'php'
       dockerWorkDir.value = '/var/www/html'
+      dockerDbHost.value = ''
+      dockerDbPort.value = null
 
       // Auto-suggest Sail if detected
       if (dockerDetection.value.hasSail && dockerDetection.value.sailServiceName) {
@@ -1583,6 +1597,45 @@ function formatTimeout(ms: number): string {
                 </div>
               </details>
             </template>
+          </div>
+
+          <!-- Database Connection Overrides -->
+          <div class="space-y-3 pt-3 border-t theme-border">
+            <div>
+              <label class="text-sm font-medium theme-text-primary block mb-1"
+                >Database Connection</label
+              >
+              <p class="text-xs theme-text-muted">
+                Override database host/port when your database runs in Docker on a non-standard port
+              </p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium theme-text-muted mb-1">DB Host</label>
+                <input
+                  v-model="dockerDbHost"
+                  type="text"
+                  placeholder="127.0.0.1"
+                  class="w-full px-2 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-medium theme-text-muted mb-1">DB Port</label>
+                <input
+                  v-model.number="dockerDbPort"
+                  type="number"
+                  placeholder="3306"
+                  min="1"
+                  max="65535"
+                  class="w-full px-2 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
+                />
+              </div>
+            </div>
+
+            <p class="text-xs theme-text-muted">
+              Leave empty to use values from your project's <code class="font-mono">.env</code> file
+            </p>
           </div>
 
           <!-- Test result -->

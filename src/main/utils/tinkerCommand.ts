@@ -18,9 +18,19 @@ export function buildTinkerCommand(
   dockerSettings?: DockerSettings,
   extraEnv?: NodeJS.ProcessEnv
 ): TinkerCommand {
+  // Build database override environment variables
+  const dbEnv: NodeJS.ProcessEnv = {}
+  if (dockerSettings?.dbHost) {
+    dbEnv.DB_HOST = dockerSettings.dbHost
+  }
+  if (dockerSettings?.dbPort) {
+    dbEnv.DB_PORT = String(dockerSettings.dbPort)
+  }
+
   const baseEnv = {
     ...getSafeEnvironment(),
     ...extraEnv,
+    ...dbEnv,
     COLUMNS: '200',
     SEND_DUMPS_TO_RAY: 'false',
     SEND_LOG_CALLS_TO_RAY: 'false'
