@@ -6,6 +6,7 @@ import { validateSshSettings } from '../utils/validateDockerSettings'
 import { buildSshTinkerCommand } from '../utils/tinkerCommand'
 import { logger } from './LoggerService'
 import { projectService } from './ProjectService'
+import { settingsService } from './SettingsService'
 import type {
   TableInfo,
   ColumnInfo,
@@ -91,13 +92,14 @@ export class DatabaseService {
         reject(err)
       })
 
-      // Timeout handler
+      // Timeout handler - respect settings timeout
+      const timeout = settingsService.get('defaultTimeout') ?? this.DEFAULT_TIMEOUT_MS
       setTimeout(() => {
         if (!childProc.killed) {
           childProc.kill()
-          reject(new Error(`Execution timeout (${this.DEFAULT_TIMEOUT_MS / 1000}s)`))
+          reject(new Error(`Execution timeout (${timeout / 1000}s)`))
         }
-      }, this.DEFAULT_TIMEOUT_MS)
+      }, timeout)
     })
   }
 
@@ -393,10 +395,46 @@ export class DatabaseService {
         `
     }
 
+    // Build driver-specific column detection query
+    let columnDetectionCode: string
+    switch (connectionInfo.driver) {
+      case 'sqlite':
+        // SQLite doesn't have INFORMATION_SCHEMA, fall back to per-table PRAGMA
+        columnDetectionCode = `
+          $tableColumns = [];
+          foreach ($tableNames as $t) {
+            try {
+              $cols = DB::select("PRAGMA table_info(" . $t . ")");
+              $colNames = array_map(fn($c) => $c->name, $cols);
+              $tableColumns[$t] = $colNames;
+            } catch (\\Exception $e) {}
+          }
+        `
+        break
+      case 'pgsql':
+        columnDetectionCode = `
+          $tableColumns = [];
+          $allCols = DB::select("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name IN ('created_at', 'updated_at', 'id')");
+          foreach ($allCols as $col) {
+            $tableColumns[$col->table_name][] = $col->column_name;
+          }
+        `
+        break
+      default: // mysql
+        columnDetectionCode = `
+          $tableColumns = [];
+          $allCols = DB::select("SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('created_at', 'updated_at', 'id')");
+          foreach ($allCols as $col) {
+            $tableColumns[$col->TABLE_NAME][] = $col->COLUMN_NAME;
+          }
+        `
+    }
+
     const phpCode = `
       $startTime = microtime(true);
       $hoursBack = ${hoursBack};
       $limit = ${limit};
+      $maxTables = 30;
       $cutoff = now()->subHours($hoursBack);
       $activities = collect();
 
@@ -406,30 +444,25 @@ export class DatabaseService {
       // System tables to skip
       $skipTables = ['migrations', 'failed_jobs', 'password_resets', 'password_reset_tokens', 'personal_access_tokens', 'cache', 'cache_locks', 'jobs', 'job_batches', 'sessions', 'telescope_entries', 'telescope_entries_tags', 'telescope_monitoring'];
 
+      // Filter out system tables
+      $tableNames = array_values(array_filter($tableNames, fn($t) => !in_array($t, $skipTables)));
+
+      // Batch column detection (single query instead of N+1)
+      ${columnDetectionCode}
+
+      $processedTables = 0;
       foreach ($tableNames as $table) {
-        // Skip system tables
-        if (in_array($table, $skipTables)) {
-          continue;
-        }
+        if ($processedTables >= $maxTables) break;
 
-        // Check if table has timestamp columns
-        try {
-          $columns = Schema::getColumnListing($table);
-        } catch (\\Exception $e) {
-          continue;
-        }
-
+        $columns = $tableColumns[$table] ?? [];
         $hasCreatedAt = in_array('created_at', $columns);
         $hasUpdatedAt = in_array('updated_at', $columns);
 
         if (!$hasCreatedAt && !$hasUpdatedAt) continue;
+        $processedTables++;
 
         // Try to detect primary key - default to 'id'
-        $primaryKey = 'id';
-        if (!in_array('id', $columns)) {
-          // Use first column as fallback
-          $primaryKey = $columns[0] ?? 'id';
-        }
+        $primaryKey = in_array('id', $columns) ? 'id' : 'id';
 
         // Fetch created records
         if ($hasCreatedAt) {

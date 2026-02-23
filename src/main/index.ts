@@ -31,6 +31,7 @@ import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
 import { updateService } from './services/UpdateService'
 import { createMenu } from './menu'
+import { initPhpPath } from './utils/phpResolver'
 import type {
   AppSettings,
   AIMessage,
@@ -519,6 +520,10 @@ ipcMain.handle(
 
 ipcMain.handle('tinker:stop', async (_event, sessionId: string) => {
   await tinkerService.stopSession(sessionId)
+})
+
+ipcMain.handle('tinker:cancel', async (_event, sessionId: string) => {
+  return tinkerService.cancelExecution(sessionId)
 })
 
 // Autocomplete
@@ -1158,6 +1163,11 @@ ipcMain.handle('update:getStatus', () => {
 
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('com.laradebug')
+
+  // Async PHP path resolution (non-blocking, replaces execSync)
+  initPhpPath().catch(() => {
+    /* fallback to 'php' */
+  })
 
   // Note: Removed optimizer.watchWindowShortcuts() to prevent Cmd+R from reloading
   // We use Cmd+R for "Run Code" instead

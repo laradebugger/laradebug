@@ -27,7 +27,10 @@ interface TinkerSession {
 
 export class TinkerService extends EventEmitter {
   private sessions: Map<string, TinkerSession> = new Map()
+  private runningProcesses: Map<string, { process: ChildProcess; timeoutHandle: NodeJS.Timeout }> =
+    new Map()
   private readonly DEFAULT_TIMEOUT_MS = 30000
+  private readonly MAX_CONCURRENT = 5
 
   // SQL query log marker - used to identify query log output
   private readonly SQL_LOG_MARKER = '___LARADEBUG_SQL_LOG___'
@@ -507,6 +510,18 @@ $__laradebug_http_start = [];
       sshSettings?: SshSettings
     } = {}
   ): Promise<ExecutionResult> {
+    if (this.runningProcesses.size >= this.MAX_CONCURRENT) {
+      return {
+        success: false,
+        output: '',
+        error: 'Too many concurrent executions. Cancel a running one first.',
+        executionTime: 0,
+        outputFormat: 'plain',
+        sqlQueries: [],
+        httpRequests: []
+      }
+    }
+
     const session = this.sessions.get(sessionId)
 
     if (!session) {
@@ -578,6 +593,11 @@ $__laradebug_http_start = [];
       const resolveOnce = (result: ExecutionResult): void => {
         if (resolved) return
         resolved = true
+        const tracked = this.runningProcesses.get(sessionId)
+        if (tracked) {
+          clearTimeout(tracked.timeoutHandle)
+          this.runningProcesses.delete(sessionId)
+        }
         cleanup()
         resolve(result)
       }
@@ -649,7 +669,7 @@ $__laradebug_http_start = [];
       // Timeout handler - use option, settings, or default
       const timeout =
         options.timeout ?? settingsService.get('defaultTimeout') ?? this.DEFAULT_TIMEOUT_MS
-      setTimeout(() => {
+      const timeoutHandle = setTimeout(() => {
         if (!childProc.killed && !resolved) {
           childProc.kill()
           const output = stdout.trim()
@@ -664,11 +684,37 @@ $__laradebug_http_start = [];
           })
         }
       }, timeout)
+
+      // Track the running process so it can be cancelled
+      this.runningProcesses.set(sessionId, { process: childProc, timeoutHandle })
     })
+  }
+
+  cancelExecution(sessionId: string): boolean {
+    const tracked = this.runningProcesses.get(sessionId)
+    if (!tracked) return false
+    try {
+      tracked.process.kill('SIGTERM')
+    } catch {
+      /* already dead */
+    }
+    // Force kill after 2s
+    setTimeout(() => {
+      if (this.runningProcesses.has(sessionId)) {
+        try {
+          tracked.process.kill('SIGKILL')
+        } catch {
+          /* already dead */
+        }
+        this.runningProcesses.delete(sessionId)
+      }
+    }, 2000)
+    return true
   }
 
   async stopSession(sessionId: string): Promise<void> {
     if (this.sessions.has(sessionId)) {
+      this.cancelExecution(sessionId)
       this.sessions.delete(sessionId)
       this.emit('sessionClosed', sessionId)
     }
@@ -683,6 +729,10 @@ $__laradebug_http_start = [];
   }
 
   async stopAllSessions(): Promise<void> {
+    // Cancel all running processes first
+    for (const sessionId of this.runningProcesses.keys()) {
+      this.cancelExecution(sessionId)
+    }
     // Emit sessionClosed for each session before clearing
     for (const sessionId of this.sessions.keys()) {
       this.emit('sessionClosed', sessionId)

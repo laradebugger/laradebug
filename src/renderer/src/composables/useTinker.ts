@@ -156,6 +156,13 @@ export function useTinker() {
     }
   }
 
+  async function cancel(projectId: string): Promise<void> {
+    const session = sessionStore.getSession(projectId)
+    if (session?.sessionId && session.isExecuting) {
+      await window.electronAPI.cancelExecution(session.sessionId)
+    }
+  }
+
   async function stopSession(projectId: string): Promise<void> {
     const session = sessionStore.getSession(projectId)
     if (session?.sessionId) {
@@ -199,6 +206,7 @@ export function useTinker() {
     error,
     startSession,
     execute,
+    cancel,
     stopSession,
     clearOutput
   }

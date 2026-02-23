@@ -154,6 +154,7 @@ export interface ElectronAPI {
     }
   ) => Promise<ExecutionResult>
   stopSession: (sessionId: string) => Promise<void>
+  cancelExecution: (sessionId: string) => Promise<boolean>
 
   // Autocomplete
   getProjectClasses: (projectPath: string) => Promise<ClassInfo[]>
@@ -401,6 +402,7 @@ const electronAPI: ElectronAPI = {
   executeCode: (sessionId, code, options) =>
     ipcRenderer.invoke('tinker:execute', sessionId, code, options),
   stopSession: (sessionId) => ipcRenderer.invoke('tinker:stop', sessionId),
+  cancelExecution: (sessionId) => ipcRenderer.invoke('tinker:cancel', sessionId),
 
   // Autocomplete
   getProjectClasses: (projectPath) => ipcRenderer.invoke('autocomplete:classes', projectPath),

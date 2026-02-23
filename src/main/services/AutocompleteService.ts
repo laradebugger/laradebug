@@ -223,6 +223,14 @@ export class AutocompleteService {
       })
 
       proc.on('error', reject)
+
+      const timer = setTimeout(() => {
+        if (!proc.killed) {
+          proc.kill()
+          reject(new Error('Autocomplete timeout (15s)'))
+        }
+      }, 15000)
+      proc.on('close', () => clearTimeout(timer))
     })
   }
 

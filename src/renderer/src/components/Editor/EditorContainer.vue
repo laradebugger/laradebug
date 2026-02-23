@@ -18,6 +18,7 @@ import DatabasePanel from '../Database/DatabasePanel.vue'
 import DockerSettingsModal from '../Settings/DockerSettingsModal.vue'
 import {
   Play,
+  Square,
   Trash2,
   PanelsLeftBottom,
   History,
@@ -63,7 +64,7 @@ const { toggleServer } = useDebugger()
 const { toggle: togglePail } = usePail(() => projectPath.value)
 
 const projectPath = computed(() => projectStore.activeProject?.path || '')
-const { execute, clearOutput } = useTinker()
+const { execute, cancel, clearOutput } = useTinker()
 
 // Environment badge
 const projectEnv = ref<string>('unknown')
@@ -604,6 +605,12 @@ async function handleExecute() {
   }
 }
 
+async function handleCancel() {
+  if (projectStore.activeProject) {
+    await cancel(projectStore.activeProject.id)
+  }
+}
+
 // Clear just the tinker output
 function handleClearOutput() {
   if (projectStore.activeProject) {
@@ -971,14 +978,22 @@ defineExpose({
           </div>
 
           <button
+            v-if="activeSession?.isExecuting"
+            class="btn btn-danger text-sm"
+            @click="handleCancel"
+          >
+            <Square class="w-3.5 h-3.5" />
+            Cancel
+          </button>
+          <button
+            v-else
             class="btn text-sm"
             :class="isRemote ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'btn-success'"
             @click="handleExecute"
-            :disabled="!activeSession?.code.trim() || activeSession?.isExecuting"
+            :disabled="!activeSession?.code.trim()"
           >
-            <Loader2 v-if="activeSession?.isExecuting" class="w-3.5 h-3.5 animate-spin" />
-            <Play v-else class="w-3.5 h-3.5" />
-            {{ activeSession?.isExecuting ? 'Running...' : 'Run' }}
+            <Play class="w-3.5 h-3.5" />
+            Run
           </button>
         </template>
       </div>
