@@ -36,7 +36,9 @@ import type {
   ActivityTimelineOptions,
   ActivityTimelineResult,
   DockerSettings,
-  DockerDetectionResult
+  DockerDetectionResult,
+  SshSettings,
+  SshTestResult
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -75,7 +77,9 @@ export type {
   ActivityTimelineOptions,
   ActivityTimelineResult,
   DockerSettings,
-  DockerDetectionResult
+  DockerDetectionResult,
+  SshSettings,
+  SshTestResult
 } from '../shared/types'
 
 export interface AppInfo {
@@ -86,12 +90,21 @@ export interface AppInfo {
   nodeVersion: string
 }
 
+export interface SshConfigHost {
+  name: string
+  hostname?: string
+  user?: string
+  port?: number
+  identityFile?: string
+}
+
 export interface ElectronAPI {
   // App Info
   getAppInfo: () => Promise<AppInfo>
 
   // Dialog
   selectDirectory: () => Promise<string | null>
+  selectFile: (options?: { title?: string; showHiddenFiles?: boolean }) => Promise<string | null>
   saveFile: (
     options: SaveFileOptions
   ) => Promise<{ success: boolean; filePath?: string; error?: string }>
@@ -106,6 +119,12 @@ export interface ElectronAPI {
   updateProjectDocker: (projectId: string, docker: DockerSettings | undefined) => Promise<void>
   getProjectEnv: (projectPath: string) => Promise<{ env: string }>
   checkDebuggerInstalled: (projectPath: string) => Promise<boolean>
+
+  // SSH Remote
+  getSshConfigHosts: () => Promise<SshConfigHost[]>
+  updateProjectSsh: (projectId: string, ssh: SshSettings | undefined) => Promise<void>
+  testSshConnection: (ssh: SshSettings) => Promise<SshTestResult>
+  getRemoteEnv: (ssh: SshSettings) => Promise<{ env: string }>
 
   // Docker Detection
   detectDocker: (projectPath: string) => Promise<DockerDetectionResult>
@@ -127,7 +146,12 @@ export interface ElectronAPI {
   executeCode: (
     sessionId: string,
     code: string,
-    options?: { interceptHttp?: boolean; interceptSql?: boolean; executionId?: string }
+    options?: {
+      interceptHttp?: boolean
+      interceptSql?: boolean
+      executionId?: string
+      sshSettings?: SshSettings
+    }
   ) => Promise<ExecutionResult>
   stopSession: (sessionId: string) => Promise<void>
 
@@ -341,6 +365,7 @@ const electronAPI: ElectronAPI = {
 
   // Dialog
   selectDirectory: () => ipcRenderer.invoke('dialog:selectDirectory'),
+  selectFile: (options) => ipcRenderer.invoke('dialog:selectFile', options),
   saveFile: (options) => ipcRenderer.invoke('dialog:saveFile', options),
 
   // Project Management
@@ -354,6 +379,13 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('project:updateDocker', projectId, docker),
   getProjectEnv: (projectPath) => ipcRenderer.invoke('project:getEnv', projectPath),
   checkDebuggerInstalled: (projectPath) => ipcRenderer.invoke('project:checkRay', projectPath),
+
+  // SSH Remote
+  getSshConfigHosts: () => ipcRenderer.invoke('ssh:getConfigHosts'),
+  updateProjectSsh: (projectId, ssh) =>
+    ipcRenderer.invoke('project:updateSsh', projectId, ssh),
+  testSshConnection: (ssh) => ipcRenderer.invoke('ssh:testConnection', ssh),
+  getRemoteEnv: (ssh) => ipcRenderer.invoke('project:getRemoteEnv', ssh),
 
   // Docker Detection
   detectDocker: (projectPath) => ipcRenderer.invoke('docker:detect', projectPath),

@@ -1,7 +1,7 @@
 import { SpawnOptions } from 'child_process'
 import { getSafeEnvironment } from './safeEnvironment'
 import { resolvePhpPath } from './phpResolver'
-import type { DockerSettings } from '../../shared/types'
+import type { DockerSettings, SshSettings } from '../../shared/types'
 
 export interface TinkerCommand {
   command: string
@@ -116,5 +116,70 @@ export function buildTinkerCommand(
         args: ['artisan', 'tinker', `--execute=${code}`],
         options: baseOptions
       }
+  }
+}
+
+/**
+ * Escape a string for safe inclusion inside double quotes in a remote shell command.
+ * The code passes through two shells: local spawn() → remote bash via SSH.
+ * spawn() handles the local side (separate args), but the remote command is a single
+ * string interpreted by the remote shell.
+ */
+export function escapeForRemoteShell(code: string): string {
+  return code
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, '\\$')
+    .replace(/`/g, '\\`')
+}
+
+/**
+ * Build SSH args array for connecting to a remote server.
+ * Shared between tinker command building and test connection.
+ */
+export function buildSshArgs(ssh: SshSettings): string[] {
+  const args: string[] = ['-T', '-o', 'ConnectTimeout=10', '-o', 'StrictHostKeyChecking=accept-new']
+
+  if (ssh.port && ssh.port !== 22) {
+    args.push('-p', String(ssh.port))
+  }
+
+  if (ssh.authMethod === 'key' && ssh.keyPath) {
+    const expandedKeyPath = ssh.keyPath.replace(/^~/, process.env.HOME || '')
+    args.push('-i', expandedKeyPath)
+  }
+
+  args.push(`${ssh.user}@${ssh.host}`)
+
+  return args
+}
+
+/**
+ * Build a TinkerCommand that executes artisan tinker on a remote server via SSH.
+ */
+export function buildSshTinkerCommand(
+  code: string,
+  sshSettings: SshSettings,
+  extraEnv?: NodeJS.ProcessEnv
+): TinkerCommand {
+  const baseEnv = {
+    ...getSafeEnvironment(),
+    ...extraEnv,
+    COLUMNS: '200'
+  }
+
+  const remotePath = sshSettings.remotePath
+  const phpPath = sshSettings.remotePhpPath || 'php'
+
+  // Build the remote command that runs on the server
+  const remoteCmd = `cd ${remotePath} && ${phpPath} artisan tinker --execute="${escapeForRemoteShell(code)}"`
+
+  const args = buildSshArgs(sshSettings)
+  args.push(remoteCmd)
+
+  return {
+    command: 'ssh',
+    args,
+    options: { env: baseEnv }
   }
 }

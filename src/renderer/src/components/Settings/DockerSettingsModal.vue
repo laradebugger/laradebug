@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
-import { X, Check, AlertCircle, Loader2 } from 'lucide-vue-next'
+import { X, Check, AlertCircle, Loader2, Terminal } from 'lucide-vue-next'
 
 const dockerIconPath = './icons/files/docker.svg'
-import type { DockerSettings, DockerDetectionResult, ExecutionMode, Project } from '@shared/types'
+import type {
+  DockerSettings,
+  DockerDetectionResult,
+  ExecutionMode,
+  Project,
+  SshSettings,
+  SshTestResult
+} from '@shared/types'
 
 const props = defineProps<{
   show: boolean
@@ -35,6 +42,43 @@ const testResult = ref<{
   laravelVersion?: string
   error?: string
 } | null>(null)
+
+// SSH form state
+const sshHost = ref('')
+const sshPort = ref(22)
+const sshUser = ref('')
+const sshAuthMethod = ref<'agent' | 'key'>('agent')
+const sshKeyPath = ref('')
+const sshRemotePath = ref('')
+const sshRemotePhpPath = ref('php')
+const sshLabel = ref('')
+
+// SSH config hosts from ~/.ssh/config
+const sshConfigHosts = ref<{ name: string; hostname?: string; user?: string; port?: number; identityFile?: string }[]>([])
+
+// SSH test connection state
+const isSshTesting = ref(false)
+const sshTestResult = ref<SshTestResult | null>(null)
+
+// Current SSH settings as object
+const currentSshSettings = computed<SshSettings | undefined>(() => {
+  if (!sshHost.value || !sshUser.value || !sshRemotePath.value) {
+    return undefined
+  }
+
+  return {
+    host: sshHost.value,
+    port: sshPort.value || 22,
+    user: sshUser.value,
+    authMethod: sshAuthMethod.value,
+    keyPath: sshAuthMethod.value === 'key' ? sshKeyPath.value : undefined,
+    remotePath: sshRemotePath.value,
+    remotePhpPath: sshRemotePhpPath.value || 'php',
+    label: sshLabel.value || undefined
+  }
+})
+
+const hasSshConfig = computed(() => !!currentSshSettings.value)
 
 // Saving state
 const isSaving = ref(false)
@@ -78,6 +122,36 @@ async function loadSettings() {
   testResult.value = null
 
   try {
+    // Load existing SSH settings
+    const existingSsh = props.project.ssh
+    if (existingSsh) {
+      sshHost.value = existingSsh.host || ''
+      sshPort.value = existingSsh.port || 22
+      sshUser.value = existingSsh.user || ''
+      sshAuthMethod.value = existingSsh.authMethod || 'agent'
+      sshKeyPath.value = existingSsh.keyPath || ''
+      sshRemotePath.value = existingSsh.remotePath || ''
+      sshRemotePhpPath.value = existingSsh.remotePhpPath || 'php'
+      sshLabel.value = existingSsh.label || ''
+    } else {
+      sshHost.value = ''
+      sshPort.value = 22
+      sshUser.value = ''
+      sshAuthMethod.value = 'agent'
+      sshKeyPath.value = ''
+      sshRemotePath.value = ''
+      sshRemotePhpPath.value = 'php'
+      sshLabel.value = ''
+    }
+    sshTestResult.value = null
+
+    // Load SSH config hosts
+    try {
+      sshConfigHosts.value = await window.electronAPI.getSshConfigHosts()
+    } catch {
+      sshConfigHosts.value = []
+    }
+
     // Detect Docker configuration
     detection.value = await window.electronAPI.detectDocker(props.project.path)
 
@@ -135,6 +209,55 @@ async function testConnection() {
   }
 }
 
+// Apply selected SSH config host to form fields
+function applySshConfigHost(hostName: string) {
+  const host = sshConfigHosts.value.find((h) => h.name === hostName)
+  if (!host) return
+
+  sshHost.value = host.name
+  if (host.user) sshUser.value = host.user
+  if (host.port) sshPort.value = host.port
+  if (host.identityFile) {
+    sshAuthMethod.value = 'key'
+    sshKeyPath.value = host.identityFile
+  }
+  if (!sshLabel.value) {
+    sshLabel.value = host.name
+  }
+  sshTestResult.value = null
+}
+
+// Browse for SSH key file
+async function browseKeyFile() {
+  const filePath = await window.electronAPI.selectFile({
+    title: 'Select SSH Key File',
+    showHiddenFiles: true
+  })
+  if (filePath) {
+    sshKeyPath.value = filePath
+  }
+}
+
+// Test SSH connection
+async function testSshConnection() {
+  if (!currentSshSettings.value) return
+
+  isSshTesting.value = true
+  sshTestResult.value = null
+
+  try {
+    sshTestResult.value = await window.electronAPI.testSshConnection(currentSshSettings.value)
+  } catch (err) {
+    sshTestResult.value = {
+      connected: false,
+      artisanFound: false,
+      error: err instanceof Error ? err.message : 'Unknown error'
+    }
+  } finally {
+    isSshTesting.value = false
+  }
+}
+
 // Save settings
 async function saveSettings() {
   if (!props.project) return
@@ -143,10 +266,11 @@ async function saveSettings() {
 
   try {
     await window.electronAPI.updateProjectDocker(props.project.id, currentSettings.value)
+    await window.electronAPI.updateProjectSsh(props.project.id, currentSshSettings.value)
     emit('saved')
     emit('close')
   } catch (err) {
-    console.error('Failed to save Docker settings:', err)
+    console.error('Failed to save settings:', err)
   } finally {
     isSaving.value = false
   }
@@ -411,7 +535,7 @@ watch(executionMode, () => {
                 </div>
               </div>
 
-              <!-- Test Result -->
+              <!-- Test Result (Docker) -->
               <div
                 v-if="testResult"
                 class="flex items-start gap-2 p-3 rounded-lg text-xs"
@@ -430,6 +554,199 @@ watch(executionMode, () => {
                   <p v-else class="text-red-500">{{ testResult.error }}</p>
                 </div>
               </div>
+
+              <!-- SSH Remote Server Section -->
+              <div class="space-y-3 pt-3 border-t theme-border">
+                <div class="flex items-center gap-2">
+                  <Terminal class="w-4 h-4 theme-text-muted" />
+                  <label class="text-xs font-medium theme-text-muted uppercase tracking-wide">
+                    Remote Server (SSH)
+                  </label>
+                </div>
+                <p class="text-xs theme-text-muted">
+                  Configure a remote server to run Tinker commands against production or staging
+                  data.
+                </p>
+
+                <!-- SSH Config Host Selector -->
+                <div v-if="sshConfigHosts.length > 0">
+                  <label class="block text-xs font-medium theme-text-muted mb-1">Import from SSH config</label>
+                  <select
+                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                    @change="(e) => { const val = (e.target as HTMLSelectElement).value; if (val) applySshConfigHost(val); (e.target as HTMLSelectElement).value = '' }"
+                  >
+                    <option value="">Select a host from ~/.ssh/config...</option>
+                    <option v-for="host in sshConfigHosts" :key="host.name" :value="host.name">
+                      {{ host.name }}{{ host.hostname ? ` (${host.hostname})` : '' }}{{ host.user ? ` - ${host.user}` : '' }}
+                    </option>
+                  </select>
+                </div>
+
+                <!-- Label -->
+                <div>
+                  <label class="block text-xs font-medium theme-text-muted mb-1">Label</label>
+                  <input
+                    v-model="sshLabel"
+                    type="text"
+                    placeholder="Production"
+                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  />
+                </div>
+
+                <!-- Host + Port -->
+                <div class="grid grid-cols-3 gap-3">
+                  <div class="col-span-2">
+                    <label class="block text-xs font-medium theme-text-muted mb-1">Host</label>
+                    <input
+                      v-model="sshHost"
+                      type="text"
+                      placeholder="192.168.1.100 or ssh-alias"
+                      class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium theme-text-muted mb-1">Port</label>
+                    <input
+                      v-model.number="sshPort"
+                      type="number"
+                      placeholder="22"
+                      class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                    />
+                  </div>
+                </div>
+
+                <!-- Username -->
+                <div>
+                  <label class="block text-xs font-medium theme-text-muted mb-1">Username</label>
+                  <input
+                    v-model="sshUser"
+                    type="text"
+                    placeholder="deploy"
+                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  />
+                </div>
+
+                <!-- Auth Method -->
+                <div>
+                  <label class="block text-xs font-medium theme-text-muted mb-1"
+                    >Authentication</label
+                  >
+                  <select
+                    v-model="sshAuthMethod"
+                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  >
+                    <option value="agent">SSH Agent (recommended)</option>
+                    <option value="key">Key File</option>
+                  </select>
+                </div>
+
+                <!-- Key File Path -->
+                <div v-if="sshAuthMethod === 'key'">
+                  <label class="block text-xs font-medium theme-text-muted mb-1">Key File</label>
+                  <div class="flex gap-2">
+                    <input
+                      v-model="sshKeyPath"
+                      type="text"
+                      placeholder="~/.ssh/id_rsa"
+                      class="flex-1 px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                    />
+                    <button
+                      type="button"
+                      class="flex items-center gap-2 px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors"
+                      @click.stop="browseKeyFile"
+                    >
+                      Browse
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Remote Project Path -->
+                <div>
+                  <label class="block text-xs font-medium theme-text-muted mb-1"
+                    >Remote Project Path</label
+                  >
+                  <input
+                    v-model="sshRemotePath"
+                    type="text"
+                    placeholder="/var/www/myapp/current"
+                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  />
+                  <p class="text-xs theme-text-muted mt-1">
+                    For Envoyer/Deployer, use the <code>current</code> symlink path
+                  </p>
+                </div>
+
+                <!-- Remote PHP Path -->
+                <div>
+                  <label class="block text-xs font-medium theme-text-muted mb-1"
+                    >PHP Path (on server)</label
+                  >
+                  <input
+                    v-model="sshRemotePhpPath"
+                    type="text"
+                    placeholder="php"
+                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  />
+                </div>
+
+                <!-- SSH Test Connection Button + Result -->
+                <div class="flex items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    class="flex items-center gap-2 px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    :disabled="isSshTesting || !sshHost || !sshUser || !sshRemotePath"
+                    @click="testSshConnection"
+                  >
+                    <Loader2 v-if="isSshTesting" class="w-4 h-4 animate-spin" />
+                    <Terminal v-else class="w-4 h-4" />
+                    {{ isSshTesting ? 'Testing...' : 'Test Connection' }}
+                  </button>
+                </div>
+
+                <!-- SSH Test Result -->
+                <div
+                  v-if="sshTestResult"
+                  class="flex items-start gap-2 p-3 rounded-lg text-xs"
+                  :class="
+                    sshTestResult.connected && sshTestResult.artisanFound
+                      ? 'bg-green-500/10'
+                      : 'bg-red-500/10'
+                  "
+                >
+                  <Check
+                    v-if="sshTestResult.connected && sshTestResult.artisanFound"
+                    class="w-4 h-4 text-green-500 flex-shrink-0 mt-0.5"
+                  />
+                  <AlertCircle v-else class="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
+                  <div class="space-y-0.5">
+                    <p v-if="sshTestResult.connected && sshTestResult.artisanFound" class="text-green-500">
+                      SSH connected! PHP {{ sshTestResult.phpVersion || 'unknown' }}, Laravel
+                      {{ sshTestResult.laravelVersion || 'unknown' }}
+                    </p>
+                    <p v-else-if="sshTestResult.connected && !sshTestResult.artisanFound" class="text-red-500">
+                      SSH connected but artisan not found at {{ sshRemotePath }}
+                    </p>
+                    <p v-else class="text-red-500">{{ sshTestResult.error }}</p>
+                  </div>
+                </div>
+
+                <!-- Remove SSH config button -->
+                <div v-if="hasSshConfig" class="pt-1">
+                  <button
+                    type="button"
+                    class="flex items-center gap-2 px-3 py-1.5 text-sm text-red-500 hover:text-red-400 border border-red-500/20 rounded hover:bg-red-500/10 transition-colors"
+                    @click="
+                      sshHost = '';
+                      sshUser = '';
+                      sshRemotePath = '';
+                      sshLabel = '';
+                      sshTestResult = null
+                    "
+                  >
+                    Remove SSH configuration
+                  </button>
+                </div>
+              </div>
             </template>
           </div>
 
@@ -439,28 +756,25 @@ watch(executionMode, () => {
           >
             <button
               type="button"
-              class="px-3 py-1.5 text-xs font-medium rounded-lg theme-text-secondary hover:theme-text-primary hover:theme-bg-hover transition-colors"
+              class="flex items-center gap-2 px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               :disabled="isTesting || isDetecting"
               @click="testConnection"
             >
-              <span v-if="isTesting" class="flex items-center gap-1.5">
-                <Loader2 class="w-3 h-3 animate-spin" />
-                Testing...
-              </span>
-              <span v-else>Test Connection</span>
+              <Loader2 v-if="isTesting" class="w-4 h-4 animate-spin" />
+              {{ isTesting ? 'Testing...' : 'Test Connection' }}
             </button>
 
             <div class="flex items-center gap-2">
               <button
                 type="button"
-                class="px-3 py-1.5 text-xs font-medium rounded-lg theme-text-secondary hover:theme-text-primary hover:theme-bg-hover transition-colors"
+                class="px-4 py-1.5 text-sm theme-text-secondary hover:theme-text-primary hover:theme-bg-hover rounded transition-colors"
                 @click="handleClose"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                class="px-4 py-1.5 text-xs font-medium rounded-lg theme-accent-bg transition-colors disabled:opacity-50"
+                class="px-4 py-1.5 text-sm font-medium theme-accent-bg rounded transition-colors disabled:opacity-50"
                 style="color: var(--accent-text)"
                 :disabled="
                   isSaving || isDetecting || (executionMode === 'docker' && !containerName)
@@ -468,7 +782,7 @@ watch(executionMode, () => {
                 @click="saveSettings"
               >
                 <span v-if="isSaving" class="flex items-center gap-1.5">
-                  <Loader2 class="w-3 h-3 animate-spin" />
+                  <Loader2 class="w-4 h-4 animate-spin" />
                   Saving...
                 </span>
                 <span v-else>Save</span>

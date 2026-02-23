@@ -1,4 +1,4 @@
-import { ref, onUnmounted } from 'vue'
+import { ref, onUnmounted, toRaw } from 'vue'
 import { useSessionStore } from '../stores/sessionStore'
 import { usePailStore } from '../stores/pailStore'
 import { useHttpStore } from '../stores/httpStore'
@@ -88,13 +88,19 @@ export function useTinker() {
     try {
       // Re-fetch session to get the latest sessionId
       const currentSession = sessionStore.getSession(projectId)!
+      // Pass SSH settings when execution target is remote
+      const project = projectStore.activeProject
+      const sshSettings =
+        currentSession.executionTarget === 'remote' && project?.ssh ? toRaw(project.ssh) : undefined
+
       const result = await window.electronAPI.executeCode(
         currentSession.sessionId!,
         currentSession.code,
         {
           interceptHttp: httpStore.isEnabled,
           interceptSql: currentSession.showSqlPanel,
-          executionId
+          executionId,
+          sshSettings
         }
       )
 

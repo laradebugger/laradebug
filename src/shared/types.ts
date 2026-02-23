@@ -71,6 +71,25 @@ export interface DockerDetectionResult {
   services: string[]
 }
 
+export interface SshSettings {
+  host: string // hostname or ~/.ssh/config alias
+  port: number // default: 22
+  user: string // e.g. "deploy"
+  authMethod: 'agent' | 'key' // default: 'agent'
+  keyPath?: string // e.g. "~/.ssh/id_rsa" (only for 'key' method)
+  remotePath: string // e.g. "/var/www/myapp/current" (supports Envoyer/Deployer symlinks)
+  remotePhpPath?: string // default: "php"
+  label?: string // display name, e.g. "Production"
+}
+
+export interface SshTestResult {
+  connected: boolean
+  artisanFound: boolean
+  phpVersion?: string
+  laravelVersion?: string
+  error?: string
+}
+
 export interface Project {
   id: string
   name: string
@@ -79,6 +98,7 @@ export interface Project {
   phpVersion?: string
   lastOpened: string
   docker?: DockerSettings
+  ssh?: SshSettings
 }
 
 export interface ValidationResult {

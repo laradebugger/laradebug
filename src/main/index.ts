@@ -38,6 +38,8 @@ import type {
   QueryOptions,
   ActivityTimelineOptions,
   DockerSettings,
+  SshSettings,
+  SshTestResult,
   ExternalEditor
 } from '../shared/types'
 import { EXTERNAL_EDITOR_OPTIONS } from '../shared/types'
@@ -271,6 +273,20 @@ ipcMain.handle('dialog:selectDirectory', async () => {
   return result.filePaths[0]
 })
 
+ipcMain.handle('dialog:selectFile', async (_event, options?: { title?: string; showHiddenFiles?: boolean; filters?: Electron.FileFilter[] }) => {
+  const result = await dialog.showOpenDialog({
+    properties: ['openFile', ...(options?.showHiddenFiles ? ['showHiddenFiles' as const] : [])],
+    title: options?.title || 'Select File',
+    filters: options?.filters
+  })
+
+  if (result.canceled) {
+    return null
+  }
+
+  return result.filePaths[0]
+})
+
 ipcMain.handle(
   'dialog:saveFile',
   async (
@@ -350,6 +366,132 @@ ipcMain.handle(
   }
 )
 
+// SSH Remote
+ipcMain.handle(
+  'project:updateSsh',
+  (_event, projectId: string, ssh: SshSettings | undefined) => {
+    projectService.updateProjectSsh(projectId, ssh)
+  }
+)
+
+ipcMain.handle('ssh:getConfigHosts', async () => {
+  const { readSshConfig } = await import('./utils/sshConfigParser')
+  return readSshConfig()
+})
+
+ipcMain.handle('ssh:testConnection', async (_event, ssh: SshSettings): Promise<SshTestResult> => {
+  const { spawn: spawnProcess } = await import('child_process')
+  const { validateSshSettings } = await import('./utils/validateDockerSettings')
+  const { buildSshArgs } = await import('./utils/tinkerCommand')
+
+  try {
+    validateSshSettings(ssh)
+  } catch (err) {
+    return {
+      connected: false,
+      artisanFound: false,
+      error: err instanceof Error ? err.message : 'Validation failed'
+    }
+  }
+
+  const remotePath = ssh.remotePath
+  const phpPath = ssh.remotePhpPath || 'php'
+
+  // Single SSH command that checks connectivity, artisan, PHP version, and Laravel version
+  const remoteCmd = `cd ${remotePath} && test -f artisan && echo 'ARTISAN_OK' && ${phpPath} -v 2>&1 | head -1 && ${phpPath} artisan --version 2>&1`
+
+  const args = buildSshArgs(ssh)
+  args.push(remoteCmd)
+
+  return new Promise((resolve) => {
+    let stdout = ''
+    let stderr = ''
+
+    const proc = spawnProcess('ssh', args, { timeout: 15000 })
+
+    proc.stdout?.on('data', (data: Buffer) => {
+      stdout += data.toString()
+    })
+
+    proc.stderr?.on('data', (data: Buffer) => {
+      stderr += data.toString()
+    })
+
+    proc.on('close', (exitCode) => {
+      if (exitCode !== 0) {
+        const errorMsg = stderr.trim() || `SSH connection failed (exit code ${exitCode})`
+        resolve({
+          connected: false,
+          artisanFound: false,
+          error: errorMsg
+        })
+        return
+      }
+
+      const lines = stdout.trim().split('\n')
+      const artisanFound = lines.some((l) => l.trim() === 'ARTISAN_OK')
+
+      // Parse PHP version from output like "PHP 8.2.0 (cli) ..."
+      const phpLine = lines.find((l) => l.startsWith('PHP '))
+      const phpMatch = phpLine?.match(/PHP (\d+\.\d+\.\d+)/)
+      const phpVersion = phpMatch ? phpMatch[1] : undefined
+
+      // Parse Laravel version from output like "Laravel Framework 10.0.0"
+      const laravelLine = lines.find((l) => l.includes('Laravel Framework'))
+      const laravelMatch = laravelLine?.match(/Laravel Framework (\S+)/)
+      const laravelVersion = laravelMatch ? laravelMatch[1] : undefined
+
+      resolve({
+        connected: true,
+        artisanFound,
+        phpVersion,
+        laravelVersion,
+        error: artisanFound ? undefined : `artisan not found at ${remotePath}`
+      })
+    })
+
+    proc.on('error', (err) => {
+      resolve({
+        connected: false,
+        artisanFound: false,
+        error: `Failed to spawn ssh: ${err.message}`
+      })
+    })
+  })
+})
+
+ipcMain.handle(
+  'project:getRemoteEnv',
+  async (_event, ssh: SshSettings): Promise<{ env: string }> => {
+    const { spawn: spawnProcess } = await import('child_process')
+    const { buildSshArgs } = await import('./utils/tinkerCommand')
+
+    const remoteCmd = `grep -E '^APP_ENV=' ${ssh.remotePath}/.env 2>/dev/null || echo 'APP_ENV=unknown'`
+    const args = buildSshArgs(ssh)
+    args.push(remoteCmd)
+
+    return new Promise((resolve) => {
+      let stdout = ''
+
+      const proc = spawnProcess('ssh', args, { timeout: 10000 })
+
+      proc.stdout?.on('data', (data: Buffer) => {
+        stdout += data.toString()
+      })
+
+      proc.on('close', () => {
+        const match = stdout.match(/^APP_ENV=(.*)$/m)
+        const appEnv = match ? match[1].trim().toLowerCase() : 'unknown'
+        resolve({ env: appEnv })
+      })
+
+      proc.on('error', () => {
+        resolve({ env: 'unknown' })
+      })
+    })
+  }
+)
+
 // Tinker Execution
 ipcMain.handle('tinker:start', async (_event, projectPath: string) => {
   const sessionId = await tinkerService.startSession(projectPath)
@@ -399,7 +541,7 @@ ipcMain.handle(
     _event,
     sessionId: string,
     code: string,
-    options?: { interceptHttp?: boolean; interceptSql?: boolean }
+    options?: { interceptHttp?: boolean; interceptSql?: boolean; sshSettings?: SshSettings }
   ) => {
     checkRateLimit('tinker:execute')
     return await tinkerService.execute(sessionId, code, options)

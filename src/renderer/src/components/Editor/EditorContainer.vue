@@ -15,6 +15,7 @@ import InfoModal from '../UI/InfoModal.vue'
 import AIAssistantPanel from './AIAssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
 import DatabasePanel from '../Database/DatabasePanel.vue'
+import DockerSettingsModal from '../Settings/DockerSettingsModal.vue'
 import {
   Play,
   Trash2,
@@ -25,7 +26,10 @@ import {
   Info,
   Settings2,
   Sparkles,
-  Database
+  Database,
+  ChevronDown,
+  Monitor,
+  Globe
 } from 'lucide-vue-next'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
@@ -63,6 +67,80 @@ const { execute, clearOutput } = useTinker()
 
 // Environment badge
 const projectEnv = ref<string>('unknown')
+const remoteEnv = ref<string>('unknown')
+
+// Execution target dropdown
+const showTargetDropdown = ref(false)
+const hasConfirmedRemote = ref(false) // per-session confirmation
+const showRemoteConfirmDialog = ref(false)
+
+const hasSshConfig = computed(() => !!projectStore.activeProject?.ssh)
+const executionTarget = computed(() => sessionStore.activeSession?.executionTarget ?? 'local')
+const isRemote = computed(() => executionTarget.value === 'remote')
+
+// Effective env label (shows remote env when targeting remote)
+const effectiveEnv = computed(() => {
+  if (isRemote.value && remoteEnv.value !== 'unknown') {
+    return remoteEnv.value
+  }
+  return projectEnv.value
+})
+
+async function loadRemoteEnv() {
+  const ssh = projectStore.activeProject?.ssh
+  if (ssh) {
+    try {
+      const result = await window.electronAPI.getRemoteEnv(ssh)
+      remoteEnv.value = result.env
+    } catch {
+      remoteEnv.value = 'unknown'
+    }
+  }
+}
+
+function handleTargetSelect(target: 'local' | 'remote') {
+  showTargetDropdown.value = false
+
+  if (target === 'remote' && !hasConfirmedRemote.value) {
+    showRemoteConfirmDialog.value = true
+    return
+  }
+
+  const session = sessionStore.activeSession
+  if (session) {
+    sessionStore.setExecutionTarget(session.projectId, target)
+    if (target === 'remote') {
+      loadRemoteEnv()
+    }
+  }
+}
+
+function confirmRemoteSwitch() {
+  showRemoteConfirmDialog.value = false
+  hasConfirmedRemote.value = true
+  const session = sessionStore.activeSession
+  if (session) {
+    sessionStore.setExecutionTarget(session.projectId, 'remote')
+    loadRemoteEnv()
+  }
+}
+
+function cancelRemoteSwitch() {
+  showRemoteConfirmDialog.value = false
+}
+
+// Close target dropdown when clicking outside
+function handleClickOutsideDropdown(e: MouseEvent) {
+  if (showTargetDropdown.value) {
+    const target = e.target as HTMLElement
+    if (!target.closest('.target-dropdown-container')) {
+      showTargetDropdown.value = false
+    }
+  }
+}
+
+// Docker/SSH settings modal (opened from "Configure remote..." in target dropdown)
+const showDockerSettingsFromEditor = ref(false)
 
 // Info modal
 const showInfo = ref(false)
@@ -111,8 +189,15 @@ watch(
   { immediate: true }
 )
 
-const isProduction = computed(() => projectEnv.value === 'production')
-const envLabel = computed(() => projectEnv.value.toUpperCase())
+const isProduction = computed(() => effectiveEnv.value === 'production')
+const envLabel = computed(() => {
+  if (isRemote.value) {
+    const ssh = projectStore.activeProject?.ssh
+    const label = ssh?.label || 'Remote'
+    return `${effectiveEnv.value.toUpperCase()} (${label})`
+  }
+  return effectiveEnv.value.toUpperCase()
+})
 
 // Resizable split pane - all values in percentages
 // Default: Code 40%, Output 30%, Data 15%, Events 15%
@@ -637,6 +722,7 @@ function handlePrevTab() {
 }
 
 onMounted(() => {
+  document.addEventListener('click', handleClickOutsideDropdown)
   unsubscribeExecute = window.electronAPI.onMenuExecute(() => {
     handleExecute()
   })
@@ -688,6 +774,7 @@ onUnmounted(() => {
   unsubscribeClearOutput?.()
   unsubscribeClearAllPanels?.()
   window.removeEventListener('resize', handleWindowResize)
+  document.removeEventListener('click', handleClickOutsideDropdown)
 })
 
 defineExpose({
@@ -711,7 +798,10 @@ defineExpose({
     </Transition>
 
     <!-- Toolbar -->
-    <div class="flex items-center justify-between px-3 py-2 theme-bg-primary border-b theme-border">
+    <div
+      class="flex items-center justify-between px-3 py-2 theme-bg-primary border-b transition-colors"
+      :class="isRemote ? 'border-orange-500/50' : 'theme-border'"
+    >
       <!-- Left: Environment Badge -->
       <div class="flex items-center">
         <div
@@ -768,8 +858,84 @@ defineExpose({
             <Trash2 class="w-3.5 h-3.5" />
             Clear
           </button>
+
+          <!-- Execution Target Dropdown -->
+          <div class="relative target-dropdown-container">
+            <button
+              class="flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-md border transition-colors"
+              :class="
+                isRemote
+                  ? 'bg-orange-500/15 text-orange-400 border-orange-500/30 hover:bg-orange-500/25'
+                  : 'theme-text-muted theme-border hover:theme-text-primary hover:theme-bg-hover'
+              "
+              @click="showTargetDropdown = !showTargetDropdown"
+            >
+              <Monitor v-if="!isRemote" class="w-3.5 h-3.5" />
+              <Globe v-else class="w-3.5 h-3.5" />
+              <span>{{ isRemote ? (projectStore.activeProject?.ssh?.label || 'Remote') : 'Local' }}</span>
+              <ChevronDown class="w-3 h-3" />
+            </button>
+
+            <!-- Dropdown Menu -->
+            <div
+              v-if="showTargetDropdown"
+              class="absolute right-0 top-full mt-1 w-48 rounded-md border theme-border theme-bg-secondary shadow-xl z-50 overflow-hidden"
+            >
+              <!-- Local option -->
+              <button
+                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left transition-colors"
+                :class="
+                  !isRemote
+                    ? 'theme-bg-hover theme-text-primary'
+                    : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
+                "
+                @click="handleTargetSelect('local')"
+              >
+                <span
+                  class="w-2 h-2 rounded-full"
+                  :class="!isRemote ? 'bg-emerald-400' : 'bg-gray-500'"
+                ></span>
+                <Monitor class="w-3.5 h-3.5" />
+                <span>Local</span>
+              </button>
+
+              <!-- Remote option (if SSH configured) -->
+              <button
+                v-if="hasSshConfig"
+                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left transition-colors"
+                :class="
+                  isRemote
+                    ? 'bg-orange-500/10 text-orange-400'
+                    : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
+                "
+                @click="handleTargetSelect('remote')"
+              >
+                <span
+                  class="w-2 h-2 rounded-full"
+                  :class="isRemote ? 'bg-orange-400' : 'bg-gray-500'"
+                ></span>
+                <Globe class="w-3.5 h-3.5" />
+                <span>{{ projectStore.activeProject?.ssh?.label || 'Remote' }}</span>
+              </button>
+
+              <!-- Configure remote (if no SSH configured) -->
+              <button
+                v-if="!hasSshConfig"
+                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors border-t theme-border"
+                @click="
+                  showTargetDropdown = false;
+                  showDockerSettingsFromEditor = true
+                "
+              >
+                <Settings2 class="w-3.5 h-3.5" />
+                <span>Configure remote...</span>
+              </button>
+            </div>
+          </div>
+
           <button
-            class="btn btn-success text-sm"
+            class="btn text-sm"
+            :class="isRemote ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'btn-success'"
             @click="handleExecute"
             :disabled="!activeSession?.code.trim() || activeSession?.isExecuting"
           >
@@ -1074,6 +1240,64 @@ defineExpose({
 
     <!-- Info Modal -->
     <InfoModal :show="showInfo" @close="showInfo = false" />
+
+    <!-- Docker/SSH Settings Modal (from execution target dropdown) -->
+    <DockerSettingsModal
+      :show="showDockerSettingsFromEditor"
+      :project="projectStore.activeProject"
+      @close="showDockerSettingsFromEditor = false"
+      @saved="showDockerSettingsFromEditor = false; projectStore.loadProjects()"
+    />
+
+    <!-- Remote Confirmation Dialog -->
+    <Teleport to="body">
+      <Transition name="fade">
+        <div
+          v-if="showRemoteConfirmDialog"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+          @click.self="cancelRemoteSwitch"
+        >
+          <div
+            class="theme-bg-secondary border border-orange-500/30 rounded-lg shadow-2xl w-full max-w-sm overflow-hidden"
+          >
+            <div class="px-4 py-3 border-b border-orange-500/20 bg-orange-500/5">
+              <div class="flex items-center gap-2">
+                <Globe class="w-4 h-4 text-orange-400" />
+                <span class="text-sm font-medium text-orange-400">Switch to Remote</span>
+              </div>
+            </div>
+            <div class="p-4">
+              <p class="text-sm theme-text-primary">
+                You're about to run commands on
+                <span class="font-semibold text-orange-400">
+                  {{ projectStore.activeProject?.ssh?.label || 'Remote' }}
+                </span>
+                <span class="theme-text-muted">
+                  ({{ projectStore.activeProject?.ssh?.user }}@{{ projectStore.activeProject?.ssh?.host }})
+                </span>
+              </p>
+              <p class="text-xs theme-text-muted mt-2">
+                Commands will execute against the remote server's data.
+              </p>
+            </div>
+            <div class="flex justify-end gap-2 px-4 py-3 border-t theme-border">
+              <button
+                class="px-4 py-1.5 text-sm theme-text-secondary hover:theme-text-primary hover:theme-bg-hover rounded transition-colors"
+                @click="cancelRemoteSwitch"
+              >
+                Cancel
+              </button>
+              <button
+                class="px-4 py-1.5 text-sm font-medium rounded bg-orange-500 hover:bg-orange-600 text-white transition-colors"
+                @click="confirmRemoteSwitch"
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 

@@ -11,6 +11,8 @@ export interface ExecutionContext {
   endTime: string | null // ISO timestamp, null while executing
 }
 
+export type ExecutionTarget = 'local' | 'remote'
+
 export interface Session {
   projectId: string
   code: string
@@ -21,6 +23,7 @@ export interface Session {
   sqlQueries: SQLQuery[]
   showSqlPanel: boolean
   currentExecution: ExecutionContext | null // Current/last execution context
+  executionTarget: ExecutionTarget // 'local' or 'remote' (SSH)
 }
 
 export const useSessionStore = defineStore('session', () => {
@@ -40,7 +43,8 @@ export const useSessionStore = defineStore('session', () => {
         isExecuting: false,
         sqlQueries: [],
         showSqlPanel: true, // Default to enabled
-        currentExecution: null
+        currentExecution: null,
+        executionTarget: 'local'
       })
     }
     return sessions.value.get(projectId)!
@@ -147,6 +151,12 @@ export const useSessionStore = defineStore('session', () => {
     session.showSqlPanel = !session.showSqlPanel
   }
 
+  // Set execution target (local or remote SSH)
+  function setExecutionTarget(projectId: string, target: ExecutionTarget): void {
+    const session = getOrCreateSession(projectId)
+    session.executionTarget = target
+  }
+
   // Set SQL panel visibility
   function setSqlPanelVisible(projectId: string, visible: boolean): void {
     const session = getOrCreateSession(projectId)
@@ -170,6 +180,7 @@ export const useSessionStore = defineStore('session', () => {
       session.sqlQueries = []
       session.showSqlPanel = true
       session.currentExecution = null
+      session.executionTarget = 'local'
     }
   }
 
@@ -205,6 +216,7 @@ export const useSessionStore = defineStore('session', () => {
     clearSqlQueries,
     toggleSqlPanel,
     setSqlPanelVisible,
+    setExecutionTarget,
     clearSession,
     removeSession
   }

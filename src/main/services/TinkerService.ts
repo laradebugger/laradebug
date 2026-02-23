@@ -2,6 +2,8 @@ import { spawn } from 'child_process'
 import { EventEmitter } from 'events'
 import { validateProjectPath } from '../../shared/validation'
 import { validateDockerSettings, buildTinkerCommand } from '../utils'
+import { validateSshSettings } from '../utils/validateDockerSettings'
+import { buildSshTinkerCommand } from '../utils/tinkerCommand'
 import { settingsService } from './SettingsService'
 import { projectService } from './ProjectService'
 import type {
@@ -9,7 +11,8 @@ import type {
   SQLQuery,
   HttpRequest,
   ExecutionResult,
-  DockerSettings
+  DockerSettings,
+  SshSettings
 } from '../../shared/types'
 import type { ChildProcess } from 'child_process'
 
@@ -501,6 +504,7 @@ $__laradebug_http_start = [];
       interceptSql?: boolean
       timeout?: number
       executionId?: string
+      sshSettings?: SshSettings
     } = {}
   ): Promise<ExecutionResult> {
     const session = this.sessions.get(sessionId)
@@ -531,21 +535,37 @@ $__laradebug_http_start = [];
     const codeWithQueryLog =
       options.interceptSql !== false ? this.wrapWithQueryLogging(preparedCode) : preparedCode
 
-    // Get Docker settings for this project
+    // Get project settings
     const project = projectService.getProjectByPath(session.projectPath)
     const dockerSettings = project?.docker
-
-    // Validate Docker settings for security
-    validateDockerSettings(session.projectPath, dockerSettings)
+    const sshSettings = options.sshSettings
 
     return new Promise((resolve) => {
-      // Build command based on Docker settings
       const extraEnv = options.executionId ? { LARADEBUG_EXECUTION_ID: options.executionId } : {}
-      const {
-        command,
-        args,
-        options: spawnOptions
-      } = buildTinkerCommand(session.projectPath, codeWithQueryLog, dockerSettings, extraEnv)
+      let command: string
+      let args: string[]
+      let spawnOptions: import('child_process').SpawnOptions
+
+      if (sshSettings) {
+        // SSH remote execution - validate SSH settings
+        validateSshSettings(sshSettings)
+        const tinkerCmd = buildSshTinkerCommand(codeWithQueryLog, sshSettings, extraEnv)
+        command = tinkerCmd.command
+        args = tinkerCmd.args
+        spawnOptions = tinkerCmd.options
+      } else {
+        // Local execution - validate Docker settings for security
+        validateDockerSettings(session.projectPath, dockerSettings)
+        const tinkerCmd = buildTinkerCommand(
+          session.projectPath,
+          codeWithQueryLog,
+          dockerSettings,
+          extraEnv
+        )
+        command = tinkerCmd.command
+        args = tinkerCmd.args
+        spawnOptions = tinkerCmd.options
+      }
 
       const childProc = spawn(command, args, spawnOptions)
 
