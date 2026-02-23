@@ -39,6 +39,7 @@ import type {
   ActivityTimelineOptions,
   DockerSettings,
   SshSettings,
+  SshConfig,
   SshTestResult,
   ExternalEditor
 } from '../shared/types'
@@ -368,9 +369,9 @@ ipcMain.handle(
 
 // SSH Remote
 ipcMain.handle(
-  'project:updateSsh',
-  (_event, projectId: string, ssh: SshSettings | undefined) => {
-    projectService.updateProjectSsh(projectId, ssh)
+  'project:updateSshConfigs',
+  (_event, projectId: string, configs: SshConfig[] | undefined) => {
+    projectService.updateProjectSshConfigs(projectId, configs)
   }
 )
 
@@ -459,38 +460,6 @@ ipcMain.handle('ssh:testConnection', async (_event, ssh: SshSettings): Promise<S
     })
   })
 })
-
-ipcMain.handle(
-  'project:getRemoteEnv',
-  async (_event, ssh: SshSettings): Promise<{ env: string }> => {
-    const { spawn: spawnProcess } = await import('child_process')
-    const { buildSshArgs } = await import('./utils/tinkerCommand')
-
-    const remoteCmd = `grep -E '^APP_ENV=' ${ssh.remotePath}/.env 2>/dev/null || echo 'APP_ENV=unknown'`
-    const args = buildSshArgs(ssh)
-    args.push(remoteCmd)
-
-    return new Promise((resolve) => {
-      let stdout = ''
-
-      const proc = spawnProcess('ssh', args, { timeout: 10000 })
-
-      proc.stdout?.on('data', (data: Buffer) => {
-        stdout += data.toString()
-      })
-
-      proc.on('close', () => {
-        const match = stdout.match(/^APP_ENV=(.*)$/m)
-        const appEnv = match ? match[1].trim().toLowerCase() : 'unknown'
-        resolve({ env: appEnv })
-      })
-
-      proc.on('error', () => {
-        resolve({ env: 'unknown' })
-      })
-    })
-  }
-)
 
 // Tinker Execution
 ipcMain.handle('tinker:start', async (_event, projectPath: string) => {
@@ -654,15 +623,42 @@ ipcMain.handle('project:checkRay', async (_event, projectPath: string) => {
 
 // Project Environment
 ipcMain.handle('project:getEnv', async (_event, projectPath: string) => {
+  // Try .env file first (fast)
+  const envFiles = ['.env', '.env.local']
+  for (const file of envFiles) {
+    try {
+      const envContent = await readFile(join(projectPath, file), 'utf-8')
+      const match = envContent.match(/^APP_ENV=(.*)$/m)
+      if (match) {
+        return { env: match[1].trim().toLowerCase() }
+      }
+    } catch {
+      // File doesn't exist, try next
+    }
+  }
+
+  // Fall back to `php artisan env` which respects cached config and system env vars
   try {
-    const envPath = join(projectPath, '.env')
-    const envContent = await readFile(envPath, 'utf-8')
-
-    // Parse APP_ENV from .env file
-    const match = envContent.match(/^APP_ENV=(.*)$/m)
-    const appEnv = match ? match[1].trim().toLowerCase() : 'unknown'
-
-    return { env: appEnv }
+    const { spawn: spawnProcess } = await import('child_process')
+    const { resolvePhpPath } = await import('./utils/phpResolver')
+    const env: string = await new Promise((resolve) => {
+      let stdout = ''
+      const proc = spawnProcess(resolvePhpPath(), ['artisan', 'env'], {
+        cwd: projectPath,
+        timeout: 5000
+      })
+      proc.stdout?.on('data', (data: Buffer) => {
+        stdout += data.toString()
+      })
+      proc.on('close', () => {
+        // Output is like: "The application environment is production."
+        // or just "production" depending on version
+        const m = stdout.match(/\b(production|staging|local|testing|development)\b/i)
+        resolve(m ? m[1].toLowerCase() : 'unknown')
+      })
+      proc.on('error', () => resolve('unknown'))
+    })
+    return { env }
   } catch {
     return { env: 'unknown' }
   }

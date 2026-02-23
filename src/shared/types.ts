@@ -71,6 +71,8 @@ export interface DockerDetectionResult {
   services: string[]
 }
 
+export type SshEnvironment = 'production' | 'staging' | 'testing' | 'development'
+
 export interface SshSettings {
   host: string // hostname or ~/.ssh/config alias
   port: number // default: 22
@@ -80,6 +82,11 @@ export interface SshSettings {
   remotePath: string // e.g. "/var/www/myapp/current" (supports Envoyer/Deployer symlinks)
   remotePhpPath?: string // default: "php"
   label?: string // display name, e.g. "Production"
+  environment: SshEnvironment // e.g. "production", "staging"
+}
+
+export interface SshConfig extends SshSettings {
+  id: string
 }
 
 export interface SshTestResult {
@@ -98,7 +105,7 @@ export interface Project {
   phpVersion?: string
   lastOpened: string
   docker?: DockerSettings
-  ssh?: SshSettings
+  sshConfigs?: SshConfig[]
 }
 
 export interface ValidationResult {

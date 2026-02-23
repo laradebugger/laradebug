@@ -11,7 +11,7 @@ export interface ExecutionContext {
   endTime: string | null // ISO timestamp, null while executing
 }
 
-export type ExecutionTarget = 'local' | 'remote'
+export type ExecutionTarget = 'local' | string
 
 export interface Session {
   projectId: string
@@ -23,7 +23,7 @@ export interface Session {
   sqlQueries: SQLQuery[]
   showSqlPanel: boolean
   currentExecution: ExecutionContext | null // Current/last execution context
-  executionTarget: ExecutionTarget // 'local' or 'remote' (SSH)
+  executionTarget: ExecutionTarget // 'local' or SSH config id
 }
 
 export const useSessionStore = defineStore('session', () => {

@@ -2,7 +2,7 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { spawn } from 'child_process'
 import Store from 'electron-store'
-import { Project, ValidationResult, DockerSettings, SshSettings } from '../../shared/types'
+import { Project, ValidationResult, DockerSettings, SshConfig } from '../../shared/types'
 import { resolvePhpPath } from '../utils/phpResolver'
 
 interface StoreSchema {
@@ -207,9 +207,9 @@ export class ProjectService {
   }
 
   /**
-   * Update SSH settings for a project
+   * Update SSH configs for a project
    */
-  updateProjectSsh(projectId: string, ssh: SshSettings | undefined): void {
+  updateProjectSshConfigs(projectId: string, configs: SshConfig[] | undefined): void {
     const projects = this.getRecentProjects()
     const projectIndex = projects.findIndex((p) => p.id === projectId)
 
@@ -219,7 +219,7 @@ export class ProjectService {
 
     projects[projectIndex] = {
       ...projects[projectIndex],
-      ssh
+      sshConfigs: configs
     }
 
     this.store.set('projects', projects)

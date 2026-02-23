@@ -88,10 +88,13 @@ export function useTinker() {
     try {
       // Re-fetch session to get the latest sessionId
       const currentSession = sessionStore.getSession(projectId)!
-      // Pass SSH settings when execution target is remote
+      // Pass SSH settings when execution target is a remote config
       const project = projectStore.activeProject
-      const sshSettings =
-        currentSession.executionTarget === 'remote' && project?.ssh ? toRaw(project.ssh) : undefined
+      const sshConfig =
+        currentSession.executionTarget !== 'local'
+          ? project?.sshConfigs?.find((c) => c.id === currentSession.executionTarget)
+          : undefined
+      const sshSettings = sshConfig ? toRaw(sshConfig) : undefined
 
       const result = await window.electronAPI.executeCode(
         currentSession.sessionId!,

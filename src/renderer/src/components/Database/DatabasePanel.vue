@@ -23,18 +23,19 @@ const isResizing = ref(false)
 const MIN_SIDEBAR_WIDTH = 120
 const MAX_SIDEBAR_WIDTH = 400
 
-// Initialize when project, execution target, or SSH config changes
+// Initialize when project, execution target, or SSH configs change
 watch(
-  [() => projectStore.activeProject?.path, () => sessionStore.activeSession?.executionTarget, () => projectStore.activeProject?.ssh],
-  async ([path, target, ssh]) => {
+  [() => projectStore.activeProject?.path, () => sessionStore.activeSession?.executionTarget, () => projectStore.activeProject?.sshConfigs],
+  async ([path, target, sshConfigs]) => {
     if (path) {
-      const sshForDb = target === 'remote' && ssh ? toRaw(ssh) : null
+      const sshConfig = target && target !== 'local' ? sshConfigs?.find((c) => c.id === target) : null
+      const sshForDb = sshConfig ? toRaw(sshConfig) : null
       databaseStore.setProjectPath(path, sshForDb)
       await databaseStore.loadConnectionInfo()
       await databaseStore.loadTables()
     }
   },
-  { immediate: true }
+  { immediate: true, deep: true }
 )
 
 function handleClose() {

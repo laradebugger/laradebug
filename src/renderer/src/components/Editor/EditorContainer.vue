@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, nextTick, toRaw } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useFileStore } from '../../stores/fileStore'
@@ -67,66 +67,56 @@ const { execute, clearOutput } = useTinker()
 
 // Environment badge
 const projectEnv = ref<string>('unknown')
-const remoteEnv = ref<string>('unknown')
 
 // Execution target dropdown
 const showTargetDropdown = ref(false)
-const hasConfirmedRemote = ref(false) // per-session confirmation
+const confirmedRemoteIds = ref<Set<string>>(new Set()) // per-session confirmation per config
 const showRemoteConfirmDialog = ref(false)
+const pendingRemoteTarget = ref<string | null>(null) // config id pending confirmation
 
-const hasSshConfig = computed(() => !!projectStore.activeProject?.ssh)
+const hasSshConfigs = computed(() => (projectStore.activeProject?.sshConfigs?.length ?? 0) > 0)
 const executionTarget = computed(() => sessionStore.activeSession?.executionTarget ?? 'local')
-const isRemote = computed(() => executionTarget.value === 'remote')
+const isRemote = computed(() => executionTarget.value !== 'local')
+const activeSshConfig = computed(() =>
+  projectStore.activeProject?.sshConfigs?.find((c) => c.id === executionTarget.value)
+)
+const pendingRemoteConfig = computed(() =>
+  pendingRemoteTarget.value
+    ? projectStore.activeProject?.sshConfigs?.find((c) => c.id === pendingRemoteTarget.value)
+    : null
+)
 
-// Effective env label (shows remote env when targeting remote)
-const effectiveEnv = computed(() => {
-  if (isRemote.value && remoteEnv.value !== 'unknown') {
-    return remoteEnv.value
-  }
-  return projectEnv.value
-})
-
-async function loadRemoteEnv() {
-  const ssh = projectStore.activeProject?.ssh
-  if (ssh) {
-    try {
-      const result = await window.electronAPI.getRemoteEnv(toRaw(ssh))
-      remoteEnv.value = result.env
-    } catch {
-      remoteEnv.value = 'unknown'
-    }
-  }
-}
-
-function handleTargetSelect(target: 'local' | 'remote') {
+function handleTargetSelect(targetId: string) {
   showTargetDropdown.value = false
 
-  if (target === 'remote' && !hasConfirmedRemote.value) {
+  if (targetId !== 'local' && !confirmedRemoteIds.value.has(targetId)) {
+    pendingRemoteTarget.value = targetId
     showRemoteConfirmDialog.value = true
     return
   }
 
+  applyTarget(targetId)
+}
+
+function applyTarget(targetId: string) {
   const session = sessionStore.activeSession
   if (session) {
-    sessionStore.setExecutionTarget(session.projectId, target)
-    if (target === 'remote') {
-      loadRemoteEnv()
-    }
+    sessionStore.setExecutionTarget(session.projectId, targetId)
   }
 }
 
 function confirmRemoteSwitch() {
   showRemoteConfirmDialog.value = false
-  hasConfirmedRemote.value = true
-  const session = sessionStore.activeSession
-  if (session) {
-    sessionStore.setExecutionTarget(session.projectId, 'remote')
-    loadRemoteEnv()
+  if (pendingRemoteTarget.value) {
+    confirmedRemoteIds.value.add(pendingRemoteTarget.value)
+    applyTarget(pendingRemoteTarget.value)
+    pendingRemoteTarget.value = null
   }
 }
 
 function cancelRemoteSwitch() {
   showRemoteConfirmDialog.value = false
+  pendingRemoteTarget.value = null
 }
 
 // Close target dropdown when clicking outside
@@ -189,14 +179,48 @@ watch(
   { immediate: true }
 )
 
-const isProduction = computed(() => effectiveEnv.value === 'production')
+const envType = computed(() => {
+  if (isRemote.value) {
+    return activeSshConfig.value?.environment ?? 'staging'
+  }
+  return projectEnv.value === 'production' ? 'production' : 'local'
+})
+
+const isProduction = computed(() => envType.value === 'production')
+
 const envLabel = computed(() => {
   if (isRemote.value) {
-    const ssh = projectStore.activeProject?.ssh
-    const label = ssh?.label || 'Remote'
-    return `${effectiveEnv.value.toUpperCase()} (${label})`
+    const label = activeSshConfig.value?.label || activeSshConfig.value?.host || 'Remote'
+    const env = activeSshConfig.value?.environment ?? 'staging'
+    return `${env.toUpperCase()} (${label})`
   }
-  return effectiveEnv.value.toUpperCase()
+  return (projectEnv.value ?? 'unknown').toUpperCase()
+})
+
+const envBadgeClasses = computed(() => {
+  switch (envType.value) {
+    case 'production':
+      return 'bg-red-500/20 text-red-400 border border-red-500/30'
+    case 'staging':
+      return 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
+    case 'testing':
+      return 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
+    default:
+      return 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+  }
+})
+
+const envDotClass = computed(() => {
+  switch (envType.value) {
+    case 'production':
+      return 'bg-red-400'
+    case 'staging':
+      return 'bg-orange-400'
+    case 'testing':
+      return 'bg-blue-400'
+    default:
+      return 'bg-emerald-400'
+  }
 })
 
 // Resizable split pane - all values in percentages
@@ -806,16 +830,12 @@ defineExpose({
       <div class="flex items-center">
         <div
           class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide"
-          :class="
-            isProduction
-              ? 'bg-red-500/20 text-red-400 border border-red-500/30'
-              : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-          "
+          :class="envBadgeClasses"
           :title="projectPath"
         >
           <span
             class="w-2 h-2 rounded-full"
-            :class="isProduction ? 'bg-red-400' : 'bg-emerald-400'"
+            :class="envDotClass"
           ></span>
           {{ envLabel }}
         </div>
@@ -872,7 +892,7 @@ defineExpose({
             >
               <Monitor v-if="!isRemote" class="w-3.5 h-3.5" />
               <Globe v-else class="w-3.5 h-3.5" />
-              <span>{{ isRemote ? (projectStore.activeProject?.ssh?.label || 'Remote') : 'Local' }}</span>
+              <span>{{ isRemote ? (activeSshConfig?.label || 'Remote') : 'Local' }}</span>
               <ChevronDown class="w-3 h-3" />
             </button>
 
@@ -899,46 +919,53 @@ defineExpose({
                 <span>Local</span>
               </button>
 
-              <!-- Remote option (if SSH configured) -->
+              <!-- Remote options (one per SSH config) -->
               <button
-                v-if="hasSshConfig"
+                v-for="config in projectStore.activeProject?.sshConfigs"
+                :key="config.id"
                 class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left transition-colors"
                 :class="
-                  isRemote
+                  executionTarget === config.id
                     ? 'bg-orange-500/10 text-orange-400'
                     : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
                 "
-                @click="handleTargetSelect('remote')"
+                @click="handleTargetSelect(config.id)"
               >
                 <span
-                  class="w-2 h-2 rounded-full"
-                  :class="isRemote ? 'bg-orange-400' : 'bg-gray-500'"
-                ></span>
-                <Globe class="w-3.5 h-3.5" />
-                <span>{{ projectStore.activeProject?.ssh?.label || 'Remote' }}</span>
+                  class="text-[9px] font-bold uppercase px-1 py-0.5 rounded"
+                  :class="{
+                    'bg-red-500/20 text-red-400': config.environment === 'production',
+                    'bg-orange-500/20 text-orange-400': config.environment === 'staging' || !config.environment,
+                    'bg-blue-500/20 text-blue-400': config.environment === 'testing',
+                    'bg-emerald-500/20 text-emerald-400': config.environment === 'development'
+                  }"
+                >
+                  {{ (config.environment || 'stag').slice(0, 4) }}
+                </span>
+                <span>{{ config.label || config.host }}</span>
               </button>
 
-              <!-- Edit remote (if SSH configured) -->
+              <!-- Manage remotes (if SSH configs exist) -->
               <button
-                v-if="hasSshConfig"
+                v-if="hasSshConfigs"
                 class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors border-t theme-border"
                 @click="showTargetDropdown = false; showDockerSettingsFromEditor = true"
               >
                 <Settings2 class="w-3.5 h-3.5" />
-                <span>Edit remote...</span>
+                <span>Manage remotes...</span>
               </button>
 
-              <!-- Configure remote (if no SSH configured) -->
+              <!-- Add remote (always shown) -->
               <button
-                v-if="!hasSshConfig"
-                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors border-t theme-border"
+                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors"
+                :class="{ 'border-t theme-border': !hasSshConfigs }"
                 @click="
                   showTargetDropdown = false;
                   showDockerSettingsFromEditor = true
                 "
               >
                 <Settings2 class="w-3.5 h-3.5" />
-                <span>Configure remote...</span>
+                <span>{{ hasSshConfigs ? 'Add remote...' : 'Configure remote...' }}</span>
               </button>
             </div>
           </div>
@@ -1280,10 +1307,10 @@ defineExpose({
               <p class="text-sm theme-text-primary">
                 You're about to run commands on
                 <span class="font-semibold text-orange-400">
-                  {{ projectStore.activeProject?.ssh?.label || 'Remote' }}
+                  {{ pendingRemoteConfig?.label || 'Remote' }}
                 </span>
                 <span class="theme-text-muted">
-                  ({{ projectStore.activeProject?.ssh?.user }}@{{ projectStore.activeProject?.ssh?.host }})
+                  ({{ pendingRemoteConfig?.user }}@{{ pendingRemoteConfig?.host }})
                 </span>
               </p>
               <p class="text-xs theme-text-muted mt-2">

@@ -38,6 +38,7 @@ import type {
   DockerSettings,
   DockerDetectionResult,
   SshSettings,
+  SshConfig,
   SshTestResult
 } from '../shared/types'
 
@@ -79,6 +80,7 @@ export type {
   DockerSettings,
   DockerDetectionResult,
   SshSettings,
+  SshConfig,
   SshTestResult
 } from '../shared/types'
 
@@ -122,10 +124,8 @@ export interface ElectronAPI {
 
   // SSH Remote
   getSshConfigHosts: () => Promise<SshConfigHost[]>
-  updateProjectSsh: (projectId: string, ssh: SshSettings | undefined) => Promise<void>
+  updateProjectSshConfigs: (projectId: string, configs: SshConfig[] | undefined) => Promise<void>
   testSshConnection: (ssh: SshSettings) => Promise<SshTestResult>
-  getRemoteEnv: (ssh: SshSettings) => Promise<{ env: string }>
-
   // Docker Detection
   detectDocker: (projectPath: string) => Promise<DockerDetectionResult>
   testDockerConnection: (
@@ -384,10 +384,9 @@ const electronAPI: ElectronAPI = {
 
   // SSH Remote
   getSshConfigHosts: () => ipcRenderer.invoke('ssh:getConfigHosts'),
-  updateProjectSsh: (projectId, ssh) =>
-    ipcRenderer.invoke('project:updateSsh', projectId, ssh),
+  updateProjectSshConfigs: (projectId, configs) =>
+    ipcRenderer.invoke('project:updateSshConfigs', projectId, configs),
   testSshConnection: (ssh) => ipcRenderer.invoke('ssh:testConnection', ssh),
-  getRemoteEnv: (ssh) => ipcRenderer.invoke('project:getRemoteEnv', ssh),
 
   // Docker Detection
   detectDocker: (projectPath) => ipcRenderer.invoke('docker:detect', projectPath),
