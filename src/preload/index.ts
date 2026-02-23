@@ -151,6 +151,7 @@ export interface ElectronAPI {
       interceptSql?: boolean
       executionId?: string
       sshSettings?: SshSettings
+      enableDebugger?: boolean
     }
   ) => Promise<ExecutionResult>
   stopSession: (sessionId: string) => Promise<void>
@@ -207,11 +208,16 @@ export interface ElectronAPI {
   onDebuggerPortConflict: (callback: (data: { port: number }) => void) => () => void
 
   // Pail (Laravel log tailing)
-  pailStart: (projectPath: string) => Promise<{ success: boolean; error?: string }>
+  pailStart: (projectPath: string, sshSettings?: SshSettings) => Promise<{ success: boolean; error?: string }>
   pailStop: (projectPath: string) => Promise<{ success: boolean }>
   pailStatus: (projectPath: string) => Promise<{ isRunning: boolean }>
   onPailLog: (callback: (projectPath: string, entry: PailLogEntry) => void) => () => void
   onPailStopped: (callback: (projectPath: string) => void) => () => void
+
+  // SSH Tunnel
+  sshTunnelOpen: (sshSettings: SshSettings, ports: number[]) => Promise<{ success: boolean; error?: string }>
+  sshTunnelClose: (sshSettings: SshSettings) => Promise<void>
+  sshTunnelStatus: (sshSettings: SshSettings) => Promise<{ isOpen: boolean }>
 
   // Editor State & History
   getEditorState: (projectId: string) => Promise<EditorState | null>
@@ -527,7 +533,8 @@ const electronAPI: ElectronAPI = {
   },
 
   // Pail (Laravel log tailing)
-  pailStart: (projectPath: string) => ipcRenderer.invoke('pail:start', projectPath),
+  pailStart: (projectPath: string, sshSettings?: SshSettings) =>
+    ipcRenderer.invoke('pail:start', projectPath, sshSettings),
   pailStop: (projectPath: string) => ipcRenderer.invoke('pail:stop', projectPath),
   pailStatus: (projectPath: string) => ipcRenderer.invoke('pail:status', projectPath),
   onPailLog: (callback) => {
@@ -548,6 +555,14 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.on('pail:stopped', handler)
     return () => ipcRenderer.removeListener('pail:stopped', handler)
   },
+
+  // SSH Tunnel
+  sshTunnelOpen: (sshSettings: SshSettings, ports: number[]) =>
+    ipcRenderer.invoke('sshTunnel:open', sshSettings, ports),
+  sshTunnelClose: (sshSettings: SshSettings) =>
+    ipcRenderer.invoke('sshTunnel:close', sshSettings),
+  sshTunnelStatus: (sshSettings: SshSettings) =>
+    ipcRenderer.invoke('sshTunnel:status', sshSettings),
 
   // Editor State & History
   getEditorState: (projectId: string) => ipcRenderer.invoke('editor:getState', projectId),

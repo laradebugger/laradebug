@@ -20,6 +20,7 @@ import { AutocompleteService } from './services/AutocompleteService'
 import { SnippetsService } from './services/SnippetsService'
 import { DebuggerService } from './services/DebuggerService'
 import { PailService } from './services/PailService'
+import { SshTunnelService } from './services/SshTunnelService'
 import { EditorStateService } from './services/EditorStateService'
 import { StatusCheckService } from './services/StatusCheckService'
 import { FileService } from './services/FileService'
@@ -51,6 +52,7 @@ const autocompleteService = new AutocompleteService()
 const snippetsService = new SnippetsService()
 const debuggerService = new DebuggerService()
 const pailService = new PailService()
+const sshTunnelService = new SshTunnelService()
 const editorStateService = new EditorStateService()
 const statusCheckService = new StatusCheckService()
 const fileService = new FileService()
@@ -511,7 +513,7 @@ ipcMain.handle(
     _event,
     sessionId: string,
     code: string,
-    options?: { interceptHttp?: boolean; interceptSql?: boolean; sshSettings?: SshSettings }
+    options?: { interceptHttp?: boolean; interceptSql?: boolean; sshSettings?: SshSettings; enableDebugger?: boolean }
   ) => {
     checkRateLimit('tinker:execute')
     return await tinkerService.execute(sessionId, code, options)
@@ -682,8 +684,8 @@ debuggerService.on('rayEvent', (event) => {
 })
 
 // Pail Service
-ipcMain.handle('pail:start', async (_event, projectPath: string) => {
-  return await pailService.start(projectPath)
+ipcMain.handle('pail:start', async (_event, projectPath: string, sshSettings?: SshSettings) => {
+  return await pailService.start(projectPath, sshSettings)
 })
 
 ipcMain.handle('pail:stop', async (_event, projectPath: string) => {
@@ -705,6 +707,19 @@ pailService.on('stopped', (projectPath) => {
   if (mainWindow) {
     mainWindow.webContents.send('pail:stopped', projectPath)
   }
+})
+
+// SSH Tunnel Service
+ipcMain.handle('sshTunnel:open', async (_event, sshSettings: SshSettings, ports: number[]) => {
+  return await sshTunnelService.openTunnel(sshSettings, ports)
+})
+
+ipcMain.handle('sshTunnel:close', async (_event, sshSettings: SshSettings) => {
+  await sshTunnelService.closeTunnel(sshSettings)
+})
+
+ipcMain.handle('sshTunnel:status', (_event, sshSettings: SshSettings) => {
+  return { isOpen: sshTunnelService.isOpen(sshSettings) }
 })
 
 // Editor State
@@ -1237,6 +1252,7 @@ app.on('window-all-closed', () => {
   // Stop all tinker sessions
   tinkerService.stopAllSessions()
   pailService.stopAll()
+  sshTunnelService.closeAll()
 
   if (process.platform !== 'darwin') {
     app.quit()
@@ -1257,6 +1273,7 @@ app.on('before-quit', () => {
   sessionListeners.clear()
   debuggerService.stopServer()
   pailService.stopAll()
+  sshTunnelService.closeAll()
   fileWatcherService.stopAll()
   gitService.cleanupAll()
 })

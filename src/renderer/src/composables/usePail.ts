@@ -1,9 +1,13 @@
-import { ref, onMounted, onUnmounted, type Ref } from 'vue'
+import { ref, onMounted, onUnmounted, toRaw, type Ref } from 'vue'
 import { usePailStore } from '../stores/pailStore'
+import { useSessionStore } from '../stores/sessionStore'
+import { useProjectStore } from '../stores/projectStore'
 import type { PailLogEntry } from '../stores/pailStore'
 
 export function usePail(projectPath: Ref<string | undefined> | (() => string | undefined)) {
   const pailStore = usePailStore()
+  const sessionStore = useSessionStore()
+  const projectStore = useProjectStore()
   const error = ref<string | null>(null)
 
   let cleanupLogListener: (() => void) | null = null
@@ -14,6 +18,18 @@ export function usePail(projectPath: Ref<string | undefined> | (() => string | u
       return projectPath()
     }
     return projectPath.value
+  }
+
+  function resolveSshSettings() {
+    const project = projectStore.activeProject
+    if (!project) return undefined
+
+    // Find the active session's execution target
+    const session = sessionStore.getSession(project.id)
+    if (!session || session.executionTarget === 'local') return undefined
+
+    const sshConfig = project.sshConfigs?.find((c) => c.id === session.executionTarget)
+    return sshConfig ? toRaw(sshConfig) : undefined
   }
 
   async function start(): Promise<boolean> {
@@ -31,7 +47,8 @@ export function usePail(projectPath: Ref<string | undefined> | (() => string | u
         pailStore.clearLogs()
       }
 
-      const result = await window.electronAPI.pailStart(path)
+      const sshSettings = resolveSshSettings()
+      const result = await window.electronAPI.pailStart(path, sshSettings)
 
       if (result.success) {
         pailStore.setRunning(true)

@@ -508,6 +508,7 @@ $__laradebug_http_start = [];
       timeout?: number
       executionId?: string
       sshSettings?: SshSettings
+      enableDebugger?: boolean
     } = {}
   ): Promise<ExecutionResult> {
     if (this.runningProcesses.size >= this.MAX_CONCURRENT) {
@@ -564,7 +565,9 @@ $__laradebug_http_start = [];
       if (sshSettings) {
         // SSH remote execution - validate SSH settings
         validateSshSettings(sshSettings)
-        const tinkerCmd = buildSshTinkerCommand(codeWithQueryLog, sshSettings, extraEnv)
+        const tinkerCmd = buildSshTinkerCommand(codeWithQueryLog, sshSettings, extraEnv, {
+          enableDebugger: options.enableDebugger
+        })
         command = tinkerCmd.command
         args = tinkerCmd.args
         spawnOptions = tinkerCmd.options

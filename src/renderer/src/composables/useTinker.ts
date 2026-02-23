@@ -53,13 +53,39 @@ export function useTinker() {
 
     const projectPath = getProjectPath()
 
+    // Resolve SSH settings early — needed for tunnel, pail, and execution
+    const currentSession = sessionStore.getSession(projectId)!
+    const project = projectStore.activeProject
+    const sshConfig =
+      currentSession.executionTarget !== 'local'
+        ? project?.sshConfigs?.find((c) => c.id === currentSession.executionTarget)
+        : undefined
+    const sshSettings = sshConfig ? toRaw(sshConfig) : undefined
+
+    // Set executing state immediately so the UI shows the running indicator
+    sessionStore.setExecuting(projectId, true)
+
+    // Open SSH reverse tunnel for debugger if remote + debugger listening
+    let tunnelOpened = false
+    if (sshSettings && debuggerStore.isListening) {
+      try {
+        const tunnelResult = await window.electronAPI.sshTunnelOpen(sshSettings, [23517, 9191])
+        tunnelOpened = tunnelResult.success
+        if (!tunnelResult.success) {
+          console.warn('SSH tunnel failed (debugger events will not work):', tunnelResult.error)
+        }
+      } catch (e) {
+        console.warn('Failed to open SSH tunnel:', e)
+      }
+    }
+
     // Handle Pail (log tailing) if enabled - start fresh each time
     if (pailStore.isEnabled && projectPath) {
       if (pailStore.clearOnRun) {
         pailStore.clearLogs()
       }
       try {
-        const result = await window.electronAPI.pailStart(projectPath)
+        const result = await window.electronAPI.pailStart(projectPath, sshSettings)
         if (result.success) {
           pailStore.setRunning(true)
         }
@@ -83,27 +109,19 @@ export function useTinker() {
     // Share the execution context with the debugger store for filtering
     debuggerStore.setCurrentExecutionContext(executionId, new Date().toISOString())
 
-    sessionStore.setExecuting(projectId, true)
-
     try {
-      // Re-fetch session to get the latest sessionId
-      const currentSession = sessionStore.getSession(projectId)!
-      // Pass SSH settings when execution target is a remote config
-      const project = projectStore.activeProject
-      const sshConfig =
-        currentSession.executionTarget !== 'local'
-          ? project?.sshConfigs?.find((c) => c.id === currentSession.executionTarget)
-          : undefined
-      const sshSettings = sshConfig ? toRaw(sshConfig) : undefined
+      // Re-fetch session to get the latest sessionId (may have changed)
+      const latestSession = sessionStore.getSession(projectId)!
 
       const result = await window.electronAPI.executeCode(
-        currentSession.sessionId!,
-        currentSession.code,
+        latestSession.sessionId!,
+        latestSession.code,
         {
           interceptHttp: httpStore.isEnabled,
-          interceptSql: currentSession.showSqlPanel,
+          interceptSql: latestSession.showSqlPanel,
           executionId,
-          sshSettings
+          sshSettings,
+          enableDebugger: tunnelOpened
         }
       )
 
@@ -143,11 +161,27 @@ export function useTinker() {
       )
       sessionStore.updateSqlQueries(projectId, [])
     } finally {
-      // Stop pail after execution completes (don't block)
+      // Stop pail after execution completes
+      // For SSH: delay to allow buffered log entries to arrive before killing
       if (pailStore.isEnabled && pailStore.isRunning && projectPath) {
-        window.electronAPI.pailStop(projectPath).then(() => {
-          pailStore.setRunning(false)
-        })
+        const stopPail = (): void => {
+          window.electronAPI.pailStop(projectPath).then(() => {
+            pailStore.setRunning(false)
+          })
+        }
+        if (sshSettings) {
+          setTimeout(stopPail, 1500)
+        } else {
+          stopPail()
+        }
+      }
+      // Close SSH tunnel if we opened one (delay slightly so pail drain completes)
+      if (sshSettings && tunnelOpened) {
+        setTimeout(() => {
+          window.electronAPI.sshTunnelClose(sshSettings).catch((e) => {
+            console.warn('Failed to close SSH tunnel:', e)
+          })
+        }, 2000)
       }
       sessionStore.setExecuting(projectId, false)
       // End execution context

@@ -2,6 +2,9 @@ import { EventEmitter } from 'events'
 import { spawn, ChildProcess } from 'child_process'
 import { logger } from './LoggerService'
 import { resolvePhpPath } from '../utils/phpResolver'
+import { buildSshArgs } from '../utils/tinkerCommand'
+import { validateSshSettings } from '../utils/validateDockerSettings'
+import type { SshSettings } from '../../shared/types'
 
 export interface PailLogEntry {
   id: string
@@ -24,7 +27,10 @@ export class PailService extends EventEmitter {
     return text.replace(/\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g, '')
   }
 
-  async start(projectPath: string): Promise<{ success: boolean; error?: string }> {
+  async start(
+    projectPath: string,
+    sshSettings?: SshSettings
+  ): Promise<{ success: boolean; error?: string }> {
     // Stop any existing process for this project
     if (this.processes.has(projectPath)) {
       await this.stop(projectPath)
@@ -32,25 +38,69 @@ export class PailService extends EventEmitter {
 
     return new Promise((resolve) => {
       try {
-        // Spawn pail with --timeout=0 for continuous tailing
-        const proc = spawn(resolvePhpPath(), ['artisan', 'pail', '--timeout=0'], {
-          cwd: projectPath,
-          stdio: ['pipe', 'pipe', 'pipe'],
-          env: {
-            ...process.env,
-            FORCE_COLOR: '0', // Disable colors for easier parsing
-            NO_COLOR: '1', // Standard way to disable colors
-            TERM: 'dumb' // Pretend we're a dumb terminal
+        let proc: ChildProcess
+
+        if (sshSettings) {
+          // SSH remote: run pail over SSH
+          validateSshSettings(sshSettings)
+          const remotePath = sshSettings.remotePath
+          const phpPath = sshSettings.remotePhpPath || 'php'
+          // Use -tt on SSH to force PTY allocation. This makes the remote side
+          // think it has a terminal, so stdout is line-buffered (not fully buffered).
+          // Without this, pail output sits in a pipe buffer and never arrives.
+          const pailCmd = `TERM=dumb NO_COLOR=1 FORCE_COLOR=0 ${phpPath} artisan pail --timeout=0`
+          const remoteCmd = `cd ${remotePath} && ${pailCmd}`
+
+          const args = buildSshArgs(sshSettings)
+          // Replace -T (no PTY) with -tt (force PTY) for line-buffered streaming
+          const tIdx = args.indexOf('-T')
+          if (tIdx !== -1) {
+            args[tIdx] = '-tt'
           }
-        })
+          args.push(remoteCmd)
+
+          logger.info(`[PailService] SSH pail command: ssh ${args.join(' ')}`)
+
+          proc = spawn('ssh', args, {
+            stdio: ['pipe', 'pipe', 'pipe']
+          })
+        } else {
+          // Local: spawn pail directly
+          proc = spawn(resolvePhpPath(), ['artisan', 'pail', '--timeout=0'], {
+            cwd: projectPath,
+            stdio: ['pipe', 'pipe', 'pipe'],
+            env: {
+              ...process.env,
+              FORCE_COLOR: '0', // Disable colors for easier parsing
+              NO_COLOR: '1', // Standard way to disable colors
+              TERM: 'dumb' // Pretend we're a dumb terminal
+            }
+          })
+        }
 
         let started = false
         let buffer = ''
         this.lineBuffers.set(projectPath, [])
 
         proc.stdout?.on('data', (data: Buffer) => {
-          // Strip ANSI escape codes from incoming data
-          const text = this.stripAnsi(data.toString())
+          const raw = data.toString()
+          // Strip ANSI escape codes and carriage returns (from PTY -tt)
+          const text = this.stripAnsi(raw).replace(/\r/g, '')
+
+          logger.debug(`[PailService] stdout (${raw.length} bytes):`, JSON.stringify(raw.substring(0, 300)))
+
+          // With -tt, stderr merges into stdout — check for pail-not-found errors
+          if (text.includes('not defined') || text.includes('Command "pail"')) {
+            if (!started) {
+              started = true
+              resolve({
+                success: false,
+                error: 'Laravel Pail is not installed. Run: composer require laravel/pail --dev'
+              })
+            }
+            return
+          }
+
           buffer += text
 
           // Process complete lines
@@ -60,6 +110,7 @@ export class PailService extends EventEmitter {
           for (const line of lines) {
             const entry = this.processLine(projectPath, line)
             if (entry) {
+              logger.debug(`[PailService] Parsed log entry: ${entry.level} - ${entry.message}`)
               this.emit('log', projectPath, entry)
             }
           }
@@ -73,6 +124,17 @@ export class PailService extends EventEmitter {
 
         proc.stderr?.on('data', (data: Buffer) => {
           const text = data.toString()
+
+          // Filter SSH stderr noise
+          if (
+            sshSettings &&
+            (text.includes('Warning: Permanently added') ||
+              text.includes('Connection to') ||
+              text.includes('Authenticated to'))
+          ) {
+            return
+          }
+
           logger.debug('[PailService] stderr:', text)
 
           // Check for common errors
@@ -108,14 +170,15 @@ export class PailService extends EventEmitter {
 
         this.processes.set(projectPath, proc)
 
-        // Resolve quickly - process is spawned and ready to capture logs
-        // Don't wait for output, just confirm the process started
+        // Local: resolve quickly since the process starts instantly.
+        // SSH: wait for actual stdout to confirm pail is connected and tailing,
+        // with a safety timeout so we don't hang if SSH is slow.
         setTimeout(() => {
           if (!started) {
             started = true
             resolve({ success: true })
           }
-        }, 200)
+        }, sshSettings ? 15000 : 200)
       } catch (err) {
         resolve({ success: false, error: err instanceof Error ? err.message : String(err) })
       }

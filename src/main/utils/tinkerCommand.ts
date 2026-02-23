@@ -160,7 +160,8 @@ export function buildSshArgs(ssh: SshSettings): string[] {
 export function buildSshTinkerCommand(
   code: string,
   sshSettings: SshSettings,
-  extraEnv?: NodeJS.ProcessEnv
+  extraEnv?: NodeJS.ProcessEnv,
+  options?: { enableDebugger?: boolean }
 ): TinkerCommand {
   const baseEnv = {
     ...getSafeEnvironment(),
@@ -171,8 +172,13 @@ export function buildSshTinkerCommand(
   const remotePath = sshSettings.remotePath
   const phpPath = sshSettings.remotePhpPath || 'php'
 
+  // When debugger tunnel is active, inject env vars so ray()/dumps work on the remote
+  const envPrefix = options?.enableDebugger
+    ? 'RAY_ENABLED=1 SEND_DUMPS_TO_RAY=true SEND_LOG_CALLS_TO_RAY=true '
+    : ''
+
   // Build the remote command that runs on the server
-  const remoteCmd = `cd ${remotePath} && ${phpPath} artisan tinker --execute="${escapeForRemoteShell(code)}"`
+  const remoteCmd = `cd ${remotePath} && ${envPrefix}${phpPath} artisan tinker --execute="${escapeForRemoteShell(code)}"`
 
   const args = buildSshArgs(sshSettings)
   args.push(remoteCmd)
