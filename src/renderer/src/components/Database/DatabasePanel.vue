@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, watch, onUnmounted } from 'vue'
+import { ref, watch, onUnmounted, toRaw } from 'vue'
 import { X, Database, RefreshCw } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useProjectStore } from '../../stores/projectStore'
+import { useSessionStore } from '../../stores/sessionStore'
 import DatabaseSidebar from './DatabaseSidebar.vue'
 import DatabaseToolbar from './DatabaseToolbar.vue'
 import DatabaseGrid from './DatabaseGrid.vue'
@@ -14,6 +15,7 @@ const emit = defineEmits<{
 
 const databaseStore = useDatabaseStore()
 const projectStore = useProjectStore()
+const sessionStore = useSessionStore()
 
 // Sidebar resize state
 const sidebarWidth = ref(192) // 12rem = 192px (w-48)
@@ -21,12 +23,13 @@ const isResizing = ref(false)
 const MIN_SIDEBAR_WIDTH = 120
 const MAX_SIDEBAR_WIDTH = 400
 
-// Initialize when project changes
+// Initialize when project, execution target, or SSH config changes
 watch(
-  () => projectStore.activeProject?.path,
-  async (path) => {
+  [() => projectStore.activeProject?.path, () => sessionStore.activeSession?.executionTarget, () => projectStore.activeProject?.ssh],
+  async ([path, target, ssh]) => {
     if (path) {
-      databaseStore.setProjectPath(path)
+      const sshForDb = target === 'remote' && ssh ? toRaw(ssh) : null
+      databaseStore.setProjectPath(path, sshForDb)
       await databaseStore.loadConnectionInfo()
       await databaseStore.loadTables()
     }

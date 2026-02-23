@@ -6,7 +6,8 @@ import type {
   ConnectionInfo,
   QueryOptions,
   FilterCondition,
-  ActivityTimelineEntry
+  ActivityTimelineEntry,
+  SshSettings
 } from '@shared/types'
 
 export const useDatabaseStore = defineStore('database', () => {
@@ -50,6 +51,9 @@ export const useDatabaseStore = defineStore('database', () => {
   // Project path (needed for API calls)
   const projectPath = ref<string | null>(null)
 
+  // SSH settings (when execution target is remote)
+  const sshSettings = ref<SshSettings | null>(null)
+
   // Activity Timeline state
   const activityEntries = ref<ActivityTimelineEntry[]>([])
   const activityTimeRange = ref<number>(1)
@@ -89,19 +93,27 @@ export const useDatabaseStore = defineStore('database', () => {
     isOpen.value = !isOpen.value
   }
 
-  function setProjectPath(path: string | null) {
+  function setProjectPath(path: string | null, ssh?: SshSettings | null) {
+    const pathChanged = path !== projectPath.value
+    const sshChanged = JSON.stringify(ssh ?? null) !== JSON.stringify(sshSettings.value)
     projectPath.value = path
-    // Reset state when project changes
-    if (path !== projectPath.value) {
+    sshSettings.value = ssh ?? null
+    // Reset state when project or SSH settings change
+    if (pathChanged || sshChanged) {
       reset()
     }
+  }
+
+  /** Strip Vue reactivity for IPC serialization */
+  function getSshForIpc(): SshSettings | undefined {
+    return sshSettings.value ? JSON.parse(JSON.stringify(sshSettings.value)) : undefined
   }
 
   async function loadConnectionInfo() {
     if (!projectPath.value) return
 
     try {
-      connectionInfo.value = await window.electronAPI.databaseGetConnectionInfo(projectPath.value)
+      connectionInfo.value = await window.electronAPI.databaseGetConnectionInfo(projectPath.value, getSshForIpc())
     } catch (err) {
       console.error('Failed to load connection info:', err)
       connectionInfo.value = null
@@ -115,7 +127,7 @@ export const useDatabaseStore = defineStore('database', () => {
     error.value = null
 
     try {
-      tables.value = await window.electronAPI.databaseGetTables(projectPath.value)
+      tables.value = await window.electronAPI.databaseGetTables(projectPath.value, getSshForIpc())
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to load tables'
       tables.value = []
@@ -145,7 +157,8 @@ export const useDatabaseStore = defineStore('database', () => {
     try {
       columns.value = await window.electronAPI.databaseGetColumns(
         projectPath.value,
-        selectedTable.value
+        selectedTable.value,
+        getSshForIpc()
       )
 
       // Set default orderBy to first primary key or first column
@@ -187,7 +200,8 @@ export const useDatabaseStore = defineStore('database', () => {
       const result = await window.electronAPI.databaseGetData(
         projectPath.value,
         selectedTable.value,
-        options
+        options,
+        getSshForIpc()
       )
 
       rows.value = result.rows
@@ -221,7 +235,7 @@ export const useDatabaseStore = defineStore('database', () => {
     error.value = null
 
     try {
-      const result = await window.electronAPI.databaseExecuteRaw(projectPath.value, rawSql.value)
+      const result = await window.electronAPI.databaseExecuteRaw(projectPath.value, rawSql.value, getSshForIpc())
 
       rows.value = result.rows
       totalRows.value = result.total
@@ -369,7 +383,7 @@ export const useDatabaseStore = defineStore('database', () => {
     try {
       const result = await window.electronAPI.databaseGetRecentActivity(projectPath.value, {
         hoursBack: activityHoursBack.value
-      })
+      }, getSshForIpc())
       activityEntries.value = result.entries
     } catch (err) {
       activityError.value = err instanceof Error ? err.message : 'Failed to load activity'

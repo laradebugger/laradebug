@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick, toRaw } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useFileStore } from '../../stores/fileStore'
@@ -90,7 +90,7 @@ async function loadRemoteEnv() {
   const ssh = projectStore.activeProject?.ssh
   if (ssh) {
     try {
-      const result = await window.electronAPI.getRemoteEnv(ssh)
+      const result = await window.electronAPI.getRemoteEnv(toRaw(ssh))
       remoteEnv.value = result.env
     } catch {
       remoteEnv.value = 'unknown'
@@ -916,6 +916,16 @@ defineExpose({
                 ></span>
                 <Globe class="w-3.5 h-3.5" />
                 <span>{{ projectStore.activeProject?.ssh?.label || 'Remote' }}</span>
+              </button>
+
+              <!-- Edit remote (if SSH configured) -->
+              <button
+                v-if="hasSshConfig"
+                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors border-t theme-border"
+                @click="showTargetDropdown = false; showDockerSettingsFromEditor = true"
+              >
+                <Settings2 class="w-3.5 h-3.5" />
+                <span>Edit remote...</span>
               </button>
 
               <!-- Configure remote (if no SSH configured) -->

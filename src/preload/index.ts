@@ -268,18 +268,20 @@ export interface ElectronAPI {
   onGitStatusChanged: (callback: (projectPath: string, status: GitStatus) => void) => () => void
 
   // Database Viewer
-  databaseGetConnectionInfo: (projectPath: string) => Promise<ConnectionInfo>
-  databaseGetTables: (projectPath: string) => Promise<TableInfo[]>
-  databaseGetColumns: (projectPath: string, table: string) => Promise<ColumnInfo[]>
+  databaseGetConnectionInfo: (projectPath: string, sshSettings?: SshSettings) => Promise<ConnectionInfo>
+  databaseGetTables: (projectPath: string, sshSettings?: SshSettings) => Promise<TableInfo[]>
+  databaseGetColumns: (projectPath: string, table: string, sshSettings?: SshSettings) => Promise<ColumnInfo[]>
   databaseGetData: (
     projectPath: string,
     table: string,
-    options: QueryOptions
+    options: QueryOptions,
+    sshSettings?: SshSettings
   ) => Promise<DbQueryResult>
-  databaseExecuteRaw: (projectPath: string, sql: string) => Promise<DbQueryResult>
+  databaseExecuteRaw: (projectPath: string, sql: string, sshSettings?: SshSettings) => Promise<DbQueryResult>
   databaseGetRecentActivity: (
     projectPath: string,
-    options: ActivityTimelineOptions
+    options: ActivityTimelineOptions,
+    sshSettings?: SshSettings
   ) => Promise<ActivityTimelineResult>
 
   // Window State
@@ -629,17 +631,17 @@ const electronAPI: ElectronAPI = {
   },
 
   // Database Viewer
-  databaseGetConnectionInfo: (projectPath) =>
-    ipcRenderer.invoke('database:getConnectionInfo', projectPath),
-  databaseGetTables: (projectPath) => ipcRenderer.invoke('database:getTables', projectPath),
-  databaseGetColumns: (projectPath, table) =>
-    ipcRenderer.invoke('database:getColumns', projectPath, table),
-  databaseGetData: (projectPath, table, options) =>
-    ipcRenderer.invoke('database:getData', projectPath, table, options),
-  databaseExecuteRaw: (projectPath, sql) =>
-    ipcRenderer.invoke('database:executeRaw', projectPath, sql),
-  databaseGetRecentActivity: (projectPath, options) =>
-    ipcRenderer.invoke('database:getRecentActivity', projectPath, options),
+  databaseGetConnectionInfo: (projectPath, sshSettings?) =>
+    ipcRenderer.invoke('database:getConnectionInfo', projectPath, sshSettings),
+  databaseGetTables: (projectPath, sshSettings?) => ipcRenderer.invoke('database:getTables', projectPath, sshSettings),
+  databaseGetColumns: (projectPath, table, sshSettings?) =>
+    ipcRenderer.invoke('database:getColumns', projectPath, table, sshSettings),
+  databaseGetData: (projectPath, table, options, sshSettings?) =>
+    ipcRenderer.invoke('database:getData', projectPath, table, options, sshSettings),
+  databaseExecuteRaw: (projectPath, sql, sshSettings?) =>
+    ipcRenderer.invoke('database:executeRaw', projectPath, sql, sshSettings),
+  databaseGetRecentActivity: (projectPath, options, sshSettings?) =>
+    ipcRenderer.invoke('database:getRecentActivity', projectPath, options, sshSettings),
 
   // Window State
   isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),

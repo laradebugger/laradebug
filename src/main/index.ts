@@ -953,25 +953,25 @@ ipcMain.handle('git:cleanup', (_event, projectPath: string) => {
 
 // ============ Database IPC Handlers ============
 
-ipcMain.handle('database:getConnectionInfo', async (_event, projectPath: string) => {
+ipcMain.handle('database:getConnectionInfo', async (_event, projectPath: string, sshSettings?: SshSettings) => {
   try {
-    return await databaseService.getConnectionInfo(projectPath)
+    return await databaseService.getConnectionInfo(projectPath, sshSettings)
   } catch (err) {
     throw new Error(err instanceof Error ? err.message : String(err))
   }
 })
 
-ipcMain.handle('database:getTables', async (_event, projectPath: string) => {
+ipcMain.handle('database:getTables', async (_event, projectPath: string, sshSettings?: SshSettings) => {
   try {
-    return await databaseService.getTables(projectPath)
+    return await databaseService.getTables(projectPath, sshSettings)
   } catch (err) {
     throw new Error(err instanceof Error ? err.message : String(err))
   }
 })
 
-ipcMain.handle('database:getColumns', async (_event, projectPath: string, table: string) => {
+ipcMain.handle('database:getColumns', async (_event, projectPath: string, table: string, sshSettings?: SshSettings) => {
   try {
-    return await databaseService.getTableColumns(projectPath, table)
+    return await databaseService.getTableColumns(projectPath, table, sshSettings)
   } catch (err) {
     throw new Error(err instanceof Error ? err.message : String(err))
   }
@@ -979,19 +979,19 @@ ipcMain.handle('database:getColumns', async (_event, projectPath: string, table:
 
 ipcMain.handle(
   'database:getData',
-  async (_event, projectPath: string, table: string, options: QueryOptions) => {
+  async (_event, projectPath: string, table: string, options: QueryOptions, sshSettings?: SshSettings) => {
     checkRateLimit('database:getData')
     try {
-      return await databaseService.getTableData(projectPath, table, options)
+      return await databaseService.getTableData(projectPath, table, options, sshSettings)
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : String(err))
     }
   }
 )
 
-ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: string) => {
+ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: string, sshSettings?: SshSettings) => {
   try {
-    return await databaseService.executeRawSql(projectPath, sql)
+    return await databaseService.executeRawSql(projectPath, sql, sshSettings)
   } catch (err) {
     throw new Error(err instanceof Error ? err.message : String(err))
   }
@@ -999,9 +999,9 @@ ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: s
 
 ipcMain.handle(
   'database:getRecentActivity',
-  async (_event, projectPath: string, options: ActivityTimelineOptions) => {
+  async (_event, projectPath: string, options: ActivityTimelineOptions, sshSettings?: SshSettings) => {
     try {
-      return await databaseService.getRecentActivity(projectPath, options)
+      return await databaseService.getRecentActivity(projectPath, options, sshSettings)
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : String(err))
     }

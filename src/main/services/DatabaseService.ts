@@ -2,6 +2,8 @@ import { spawn } from 'child_process'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { validateDockerSettings, buildTinkerCommand } from '../utils'
+import { validateSshSettings } from '../utils/validateDockerSettings'
+import { buildSshTinkerCommand } from '../utils/tinkerCommand'
 import { logger } from './LoggerService'
 import { projectService } from './ProjectService'
 import type {
@@ -11,7 +13,8 @@ import type {
   QueryOptions,
   DbQueryResult,
   ActivityTimelineOptions,
-  ActivityTimelineResult
+  ActivityTimelineResult,
+  SshSettings
 } from '../../shared/types'
 
 export class DatabaseService {
@@ -21,24 +24,33 @@ export class DatabaseService {
   /**
    * Execute PHP code via artisan tinker and return JSON result
    */
-  private async executePHP(projectPath: string, code: string): Promise<unknown> {
-    // Get Docker settings for this project
-    const project = projectService.getProjectByPath(projectPath)
-    const dockerSettings = project?.docker
+  private async executePHP(projectPath: string, code: string, sshSettings?: SshSettings): Promise<unknown> {
+    // Wrap code to output JSON
+    const wrappedCode = `echo json_encode((function() { ${code} })());`
 
-    // Validate Docker settings for security
-    validateDockerSettings(projectPath, dockerSettings)
+    let command: string
+    let args: string[]
+    let options: { env?: NodeJS.ProcessEnv; cwd?: string }
+
+    if (sshSettings) {
+      // Execute via SSH on remote server
+      validateSshSettings(sshSettings)
+      const tinkerCmd = buildSshTinkerCommand(wrappedCode, sshSettings)
+      command = tinkerCmd.command
+      args = tinkerCmd.args
+      options = tinkerCmd.options
+    } else {
+      // Execute locally (with optional Docker)
+      const project = projectService.getProjectByPath(projectPath)
+      const dockerSettings = project?.docker
+      validateDockerSettings(projectPath, dockerSettings)
+      const tinkerCmd = buildTinkerCommand(projectPath, wrappedCode, dockerSettings)
+      command = tinkerCmd.command
+      args = tinkerCmd.args
+      options = tinkerCmd.options
+    }
 
     return new Promise((resolve, reject) => {
-      // Wrap code to output JSON
-      const wrappedCode = `echo json_encode((function() { ${code} })());`
-
-      // Build command based on Docker settings
-      const { command, args, options } = buildTinkerCommand(
-        projectPath,
-        wrappedCode,
-        dockerSettings
-      )
 
       const childProc = spawn(command, args, options)
 
@@ -92,7 +104,25 @@ export class DatabaseService {
   /**
    * Get database connection info from .env file
    */
-  async getConnectionInfo(projectPath: string): Promise<ConnectionInfo> {
+  async getConnectionInfo(projectPath: string, sshSettings?: SshSettings): Promise<ConnectionInfo> {
+    if (sshSettings) {
+      // Get connection info from remote via PHP/tinker
+      try {
+        const phpCode = `
+          $driver = config('database.default');
+          $database = config('database.connections.' . $driver . '.database');
+          return ['driver' => $driver, 'database' => $database];
+        `
+        const result = await this.executePHP(projectPath, phpCode, sshSettings) as { driver: string; database: string }
+        return {
+          driver: result.driver as ConnectionInfo['driver'],
+          database: result.database
+        }
+      } catch {
+        return { driver: 'mysql', database: '' }
+      }
+    }
+
     try {
       const envPath = path.join(projectPath, '.env')
       const envContent = await fs.readFile(envPath, 'utf-8')
@@ -117,8 +147,8 @@ export class DatabaseService {
   /**
    * Get all tables in the database
    */
-  async getTables(projectPath: string): Promise<TableInfo[]> {
-    const connectionInfo = await this.getConnectionInfo(projectPath)
+  async getTables(projectPath: string, sshSettings?: SshSettings): Promise<TableInfo[]> {
+    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings)
 
     let phpCode: string
 
@@ -151,15 +181,15 @@ export class DatabaseService {
         `
     }
 
-    const result = (await this.executePHP(projectPath, phpCode)) as TableInfo[]
+    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as TableInfo[]
     return result
   }
 
   /**
    * Get columns for a specific table
    */
-  async getTableColumns(projectPath: string, table: string): Promise<ColumnInfo[]> {
-    const connectionInfo = await this.getConnectionInfo(projectPath)
+  async getTableColumns(projectPath: string, table: string, sshSettings?: SshSettings): Promise<ColumnInfo[]> {
+    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings)
     const escapedTable = table.replace(/[^a-zA-Z0-9_]/g, '')
 
     let phpCode: string
@@ -211,7 +241,7 @@ export class DatabaseService {
         `
     }
 
-    const result = (await this.executePHP(projectPath, phpCode)) as ColumnInfo[]
+    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as ColumnInfo[]
     return result
   }
 
@@ -221,7 +251,8 @@ export class DatabaseService {
   async getTableData(
     projectPath: string,
     table: string,
-    options: QueryOptions
+    options: QueryOptions,
+    sshSettings?: SshSettings
   ): Promise<DbQueryResult> {
     const { page = 1, orderBy = '', orderDir = 'asc', filters = [] } = options
     // Enforce max rows limit to prevent loading huge datasets
@@ -281,14 +312,14 @@ export class DatabaseService {
       ];
     `
 
-    const result = (await this.executePHP(projectPath, phpCode)) as DbQueryResult
+    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as DbQueryResult
     return result
   }
 
   /**
    * Execute raw SQL query
    */
-  async executeRawSql(projectPath: string, sql: string): Promise<DbQueryResult> {
+  async executeRawSql(projectPath: string, sql: string, sshSettings?: SshSettings): Promise<DbQueryResult> {
     // Escape the SQL for PHP string
     const escapedSql = sql.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 
@@ -321,7 +352,7 @@ export class DatabaseService {
       ];
     `
 
-    const result = (await this.executePHP(projectPath, phpCode)) as DbQueryResult
+    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as DbQueryResult
     return result
   }
 
@@ -330,11 +361,12 @@ export class DatabaseService {
    */
   async getRecentActivity(
     projectPath: string,
-    options: ActivityTimelineOptions = {}
+    options: ActivityTimelineOptions = {},
+    sshSettings?: SshSettings
   ): Promise<ActivityTimelineResult> {
     const { hoursBack = 1, limit = 100 } = options
 
-    const connectionInfo = await this.getConnectionInfo(projectPath)
+    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings)
 
     // Build driver-specific table listing query
     let getTablesCode: string
@@ -483,7 +515,7 @@ export class DatabaseService {
       ];
     `
 
-    const result = (await this.executePHP(projectPath, phpCode)) as ActivityTimelineResult
+    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as ActivityTimelineResult
     return result
   }
 }
