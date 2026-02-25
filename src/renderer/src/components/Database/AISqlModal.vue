@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
-import { X, Send, Loader2, Sparkles, Copy, Check } from 'lucide-vue-next'
+import { X, Send, Loader2, Sparkles, Copy, Check, Search, ChevronDown } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { format } from 'sql-formatter'
 import { Marked } from 'marked'
@@ -51,51 +51,104 @@ const copiedIndex = ref<string | null>(null)
 // Full schema with all table columns
 const fullSchema = ref<Map<string, ColumnInfo[]>>(new Map())
 
-// Load columns for all tables
-async function loadFullSchema() {
-  if (!databaseStore.projectPath || databaseStore.tables.length === 0) return
+// Table selection state
+const selectedTables = ref<Set<string>>(new Set())
+const showTablePicker = ref(false)
+const tableSearch = ref('')
+
+const filteredPickerTables = computed(() => {
+  const search = tableSearch.value.toLowerCase()
+  return databaseStore.tables.filter((t) => t.name.toLowerCase().includes(search))
+})
+
+const selectedColumnCount = computed(() => {
+  let count = 0
+  for (const name of selectedTables.value) {
+    const cols = fullSchema.value.get(name)
+    if (cols) count += cols.length
+  }
+  return count
+})
+
+// Load columns for specified tables (or all if none specified)
+async function loadSchemaForTables(tableNames: string[]) {
+  if (!databaseStore.projectPath || tableNames.length === 0) return
 
   isLoadingSchema.value = true
-  const schema = new Map<string, ColumnInfo[]>()
 
   try {
-    // Fetch columns for each table
-    for (const table of databaseStore.tables) {
+    for (const name of tableNames) {
+      // Skip if already loaded
+      if (fullSchema.value.has(name)) continue
       try {
         const columns = await window.electronAPI.databaseGetColumns(
           databaseStore.projectPath,
-          table.name
+          name
         )
-        schema.set(table.name, columns)
+        fullSchema.value.set(name, columns)
       } catch (err) {
-        console.error(`Failed to load columns for ${table.name}:`, err)
-        schema.set(table.name, [])
+        console.error(`Failed to load columns for ${name}:`, err)
+        fullSchema.value.set(name, [])
       }
     }
-    fullSchema.value = schema
   } finally {
     isLoadingSchema.value = false
   }
 }
 
-// Build database schema context with ALL columns
+async function loadAllTables() {
+  const allNames = databaseStore.tables.map((t) => t.name)
+  selectedTables.value = new Set(allNames)
+  await loadSchemaForTables(allNames)
+}
+
+function togglePickerTable(name: string) {
+  const s = new Set(selectedTables.value)
+  if (s.has(name)) {
+    s.delete(name)
+  } else {
+    s.add(name)
+  }
+  selectedTables.value = s
+}
+
+function selectAllPickerTables() {
+  const s = new Set(selectedTables.value)
+  for (const t of filteredPickerTables.value) s.add(t.name)
+  selectedTables.value = s
+}
+
+function deselectAllPickerTables() {
+  const s = new Set(selectedTables.value)
+  for (const t of filteredPickerTables.value) s.delete(t.name)
+  selectedTables.value = s
+}
+
+async function applyTableSelection() {
+  showTablePicker.value = false
+  tableSearch.value = ''
+  const names = Array.from(selectedTables.value)
+  if (names.length > 0) {
+    await loadSchemaForTables(names)
+  }
+}
+
+// Build database schema context for selected tables only
 const schemaContext = computed(() => {
-  const tables = databaseStore.tables
   const connectionInfo = databaseStore.connectionInfo
 
   let schema = `Database: ${connectionInfo?.database || 'unknown'} (${connectionInfo?.driver || 'unknown'})\n\n`
 
-  if (fullSchema.value.size === 0) {
-    // Fallback to basic table list
-    schema += `Tables: ${tables.map((t) => t.name).join(', ')}\n`
+  if (selectedTables.value.size === 0) {
+    schema += `No tables selected for context.\n`
     return schema
   }
 
   schema += `Schema:\n`
 
-  for (const table of tables) {
-    const columns = fullSchema.value.get(table.name) || []
-    schema += `\n${table.name}:\n`
+  for (const name of selectedTables.value) {
+    const columns = fullSchema.value.get(name) || []
+    schema += `\n${name}:\n`
 
     if (columns.length > 0) {
       for (const col of columns) {
@@ -237,16 +290,16 @@ watch(inputMessage, () => {
   nextTick(autoResizeTextarea)
 })
 
-// Reset and load schema on open
+// Reset chat on open, preserve table selection and schema across opens
 watch(
   () => props.show,
-  async (show) => {
+  (show) => {
     if (show) {
       messages.value = []
       inputMessage.value = ''
       error.value = null
-      // Load full schema for all tables
-      await loadFullSchema()
+      showTablePicker.value = false
+      tableSearch.value = ''
     }
   }
 )
@@ -290,24 +343,120 @@ watch(
             </div>
           </div>
 
-          <!-- Schema Info -->
-          <div
-            class="px-4 py-2 text-xs theme-text-muted border-b theme-border bg-purple-500/5 flex items-center gap-2"
-          >
-            <span class="font-medium">Context:</span>
-            <span v-if="isLoadingSchema" class="flex items-center gap-1">
-              <Loader2 class="w-3 h-3 animate-spin" />
-              Loading schema...
-            </span>
-            <span v-else>
-              {{ databaseStore.tables.length }} tables
-              <span v-if="fullSchema.size > 0">
-                ({{
-                  Array.from(fullSchema.values()).reduce((sum, cols) => sum + cols.length, 0)
-                }}
-                columns)
+          <!-- Schema Info / Table Selector -->
+          <div class="border-b theme-border">
+            <div
+              class="px-4 py-2 text-xs theme-text-muted bg-purple-500/5 flex items-center gap-2"
+            >
+              <span class="font-medium">Context:</span>
+              <span v-if="isLoadingSchema" class="flex items-center gap-1">
+                <Loader2 class="w-3 h-3 animate-spin" />
+                Loading schema...
               </span>
-            </span>
+              <span v-else-if="selectedTables.size === 0" class="theme-text-muted">
+                No tables selected
+              </span>
+              <span v-else>
+                {{ selectedTables.size }} table{{ selectedTables.size !== 1 ? 's' : '' }}
+                <span v-if="selectedColumnCount > 0">
+                  ({{ selectedColumnCount }} columns)
+                </span>
+              </span>
+              <div class="ml-auto flex items-center gap-1">
+                <button
+                  @click="showTablePicker = !showTablePicker"
+                  :disabled="isLoadingSchema"
+                  class="flex items-center gap-1 px-2 py-0.5 text-xs rounded theme-bg-secondary hover:theme-bg-hover theme-text-secondary transition-colors disabled:opacity-50"
+                >
+                  <ChevronDown class="w-3 h-3" :class="{ 'rotate-180': showTablePicker }" />
+                  Select Tables
+                </button>
+                <button
+                  @click="loadAllTables"
+                  :disabled="isLoadingSchema"
+                  class="flex items-center gap-1 px-2 py-0.5 text-xs rounded theme-bg-secondary hover:theme-bg-hover theme-text-secondary transition-colors disabled:opacity-50"
+                >
+                  Load All
+                </button>
+              </div>
+            </div>
+
+            <!-- Table Picker -->
+            <div v-if="showTablePicker" class="p-4 bg-purple-500/5 border-t theme-border">
+              <!-- Search -->
+              <div class="relative mb-2">
+                <Search class="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 theme-text-muted" />
+                <input
+                  v-model="tableSearch"
+                  type="text"
+                  placeholder="Search tables..."
+                  class="w-full pl-7 pr-3 py-1.5 text-xs theme-bg-secondary theme-text-primary rounded border theme-border focus:outline-none focus:ring-1 focus:ring-purple-500/50"
+                />
+              </div>
+
+              <!-- Select All / Deselect All -->
+              <div class="flex items-center gap-2 mb-2">
+                <button
+                  @click="selectAllPickerTables"
+                  class="text-xs text-purple-400 hover:text-purple-300 transition-colors"
+                >
+                  Select All
+                </button>
+                <span class="text-xs theme-text-muted">|</span>
+                <button
+                  @click="deselectAllPickerTables"
+                  class="text-xs text-purple-400 hover:text-purple-300 transition-colors"
+                >
+                  Deselect All
+                </button>
+              </div>
+
+              <!-- Table List -->
+              <div class="max-h-48 overflow-y-auto rounded border theme-border theme-bg-secondary py-1.5">
+                <label
+                  v-for="table in filteredPickerTables"
+                  :key="table.name"
+                  class="flex items-center gap-2 px-3 py-1.5 text-xs hover:theme-bg-hover cursor-pointer transition-colors group"
+                >
+                  <div class="relative flex items-center justify-center">
+                    <input
+                      type="checkbox"
+                      :checked="selectedTables.has(table.name)"
+                      @change="togglePickerTable(table.name)"
+                      class="sr-only peer"
+                    />
+                    <div
+                      class="w-3.5 h-3.5 rounded-[3px] border border-white/20 bg-white/5 transition-all peer-checked:bg-purple-500 peer-checked:border-purple-500 group-hover:border-white/30"
+                    />
+                    <svg
+                      class="absolute w-2.5 h-2.5 text-white opacity-0 peer-checked:opacity-100 transition-opacity pointer-events-none"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                    >
+                      <path d="M2.5 6L5 8.5L9.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </div>
+                  <span class="theme-text-primary select-none">{{ table.name }}</span>
+                </label>
+                <div
+                  v-if="filteredPickerTables.length === 0"
+                  class="px-3 py-2 text-xs theme-text-muted text-center"
+                >
+                  No tables match "{{ tableSearch }}"
+                </div>
+              </div>
+
+              <!-- Apply -->
+              <div class="flex justify-end mt-2">
+                <button
+                  @click="applyTableSelection"
+                  :disabled="isLoadingSchema"
+                  class="px-3 py-1 text-xs rounded bg-purple-600 hover:bg-purple-500 text-white transition-colors disabled:opacity-50"
+                >
+                  Apply Selection
+                </button>
+              </div>
+            </div>
           </div>
 
           <!-- Messages -->
