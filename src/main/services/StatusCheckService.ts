@@ -1,17 +1,30 @@
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as net from 'net'
-import { exec } from 'child_process'
+import { exec, execFile } from 'child_process'
 import { promisify } from 'util'
-import type { EnvConfig, ServiceCheckResult, ServiceStatus } from '../../shared/types'
+import type { EnvConfig, ServiceCheckResult, ServiceStatus, SshSettings } from '../../shared/types'
+import { buildSshArgs } from '../utils/tinkerCommand'
 
 const execAsync = promisify(exec)
+const execFileAsync = promisify(execFile)
 
 export class StatusCheckService {
   /**
+   * Execute a command on a remote server via SSH.
+   * Uses execFile to bypass the local shell — SSH receives the command as a single
+   * argument and passes it to the remote shell for interpretation.
+   */
+  private async execRemote(command: string, ssh: SshSettings): Promise<{ stdout: string; stderr: string }> {
+    const args = buildSshArgs(ssh)
+    args.push(command)
+    return execFileAsync('ssh', args, { timeout: 15000 })
+  }
+
+  /**
    * Parse .env file and extract relevant configuration
    */
-  async parseEnvFile(projectPath: string): Promise<EnvConfig> {
+  async parseEnvFile(projectPath: string, ssh?: SshSettings): Promise<EnvConfig> {
     const defaultConfig: EnvConfig = {
       dbConnection: null,
       dbHost: null,
@@ -23,8 +36,14 @@ export class StatusCheckService {
     }
 
     try {
-      const envPath = path.join(projectPath, '.env')
-      const envContent = await fs.readFile(envPath, 'utf-8')
+      let envContent: string
+      if (ssh) {
+        const { stdout } = await this.execRemote(`cat ${ssh.remotePath}/.env`, ssh)
+        envContent = stdout
+      } else {
+        const envPath = path.join(projectPath, '.env')
+        envContent = await fs.readFile(envPath, 'utf-8')
+      }
 
       const getValue = (key: string): string | null => {
         const match = envContent.match(new RegExp(`^${key}=(.*)$`, 'm'))
@@ -56,9 +75,13 @@ export class StatusCheckService {
    * Note: nginx process names include "nginx: master process" and "nginx: worker process"
    * so we use pgrep -f to match any process with "nginx" in the command
    */
-  async checkNginx(): Promise<ServiceStatus> {
+  async checkNginx(ssh?: SshSettings): Promise<ServiceStatus> {
     try {
-      const { stdout } = await execAsync('pgrep -f "nginx"')
+      // When running via SSH, pgrep can match the SSH session's own shell process
+      // since its command line contains "nginx". The [n]ginx trick prevents this:
+      // the regex [n]ginx matches "nginx" but not the literal "[n]ginx" in the shell's args.
+      const cmd = ssh ? 'pgrep -f "[n]ginx"' : 'pgrep -f "nginx"'
+      const { stdout } = ssh ? await this.execRemote(cmd, ssh) : await execAsync(cmd)
       return stdout.trim() ? 'running' : 'stopped'
     } catch {
       return 'stopped'
@@ -94,9 +117,24 @@ export class StatusCheckService {
   }
 
   /**
+   * Check if a port is open on a remote server via SSH
+   */
+  private async checkRemotePort(host: string, port: number, ssh: SshSettings): Promise<ServiceStatus> {
+    try {
+      // Use bash to check TCP connectivity on the remote server
+      // bash -c with /dev/tcp is widely available on Linux servers
+      const cmd = `bash -c 'echo > /dev/tcp/${host}/${port}' 2>/dev/null && echo open || echo closed`
+      const { stdout } = await this.execRemote(cmd, ssh)
+      return stdout.trim().includes('open') ? 'running' : 'stopped'
+    } catch {
+      return 'stopped'
+    }
+  }
+
+  /**
    * Check database connectivity based on driver
    */
-  async checkDatabase(config: EnvConfig): Promise<ServiceStatus> {
+  async checkDatabase(config: EnvConfig, ssh?: SshSettings): Promise<ServiceStatus> {
     if (!config.dbConnection) return 'unknown'
 
     // SQLite is always "running" - it's file-based
@@ -115,6 +153,10 @@ export class StatusCheckService {
     const port = config.dbPort || defaultPort
     const host = config.dbHost || '127.0.0.1'
 
+    if (ssh) {
+      return this.checkRemotePort(host, port, ssh)
+    }
+
     const isOpen = await this.checkPort(host, port)
     return isOpen ? 'running' : 'stopped'
   }
@@ -124,8 +166,12 @@ export class StatusCheckService {
    * Checks if Horizon is running for this project by examining the process's working directory,
    * or falls back to checking for any queue:work/listen processes
    */
-  async checkQueueWorker(projectPath: string): Promise<ServiceStatus> {
+  async checkQueueWorker(projectPath: string, ssh?: SshSettings): Promise<ServiceStatus> {
     try {
+      if (ssh) {
+        return this.checkRemoteQueueWorker(ssh)
+      }
+
       // Check for Horizon processes and get their PIDs
       const { stdout: horizonPids } = await execAsync(
         `pgrep -f "artisan horizon$" 2>/dev/null || pgrep -f "artisan horizon " 2>/dev/null`
@@ -173,15 +219,36 @@ export class StatusCheckService {
   }
 
   /**
+   * Check queue worker on a remote server
+   */
+  private async checkRemoteQueueWorker(ssh: SshSettings): Promise<ServiceStatus> {
+    try {
+      // Use [c]haracter-class trick to prevent pgrep from matching the SSH session's
+      // own shell process, whose command line contains these search strings.
+      // [a]rtisan matches "artisan" but not the literal "[a]rtisan" in the shell args.
+      const cmd = `pgrep -f "[a]rtisan horizon" >/dev/null 2>&1 || pgrep -f "[a]rtisan queue:work" >/dev/null 2>&1 || pgrep -f "[a]rtisan queue:listen" >/dev/null 2>&1 && echo found || echo none`
+      const { stdout } = await this.execRemote(cmd, ssh)
+      return stdout.trim().includes('found') ? 'running' : 'stopped'
+    } catch {
+      return 'stopped'
+    }
+  }
+
+  /**
    * Check cache driver status
    */
-  async checkCache(config: EnvConfig, projectPath: string): Promise<ServiceStatus> {
+  async checkCache(config: EnvConfig, projectPath: string, ssh?: SshSettings): Promise<ServiceStatus> {
     if (!config.cacheDriver) return 'unknown'
 
     switch (config.cacheDriver) {
       case 'file':
         // File cache - check if cache directory exists
         try {
+          if (ssh) {
+            const cmd = `test -d ${ssh.remotePath}/storage/framework/cache && echo yes || echo no`
+            const { stdout } = await this.execRemote(cmd, ssh)
+            return stdout.trim() === 'yes' ? 'running' : 'stopped'
+          }
           await fs.access(path.join(projectPath, 'storage/framework/cache'))
           return 'running'
         } catch {
@@ -195,11 +262,17 @@ export class StatusCheckService {
       case 'redis': {
         const redisHost = config.redisHost || '127.0.0.1'
         const redisPort = config.redisPort || 6379
+        if (ssh) {
+          return this.checkRemotePort(redisHost, redisPort, ssh)
+        }
         const isOpen = await this.checkPort(redisHost, redisPort)
         return isOpen ? 'running' : 'stopped'
       }
 
       case 'memcached': {
+        if (ssh) {
+          return this.checkRemotePort('127.0.0.1', 11211, ssh)
+        }
         // Default memcached port is 11211
         const isMemcachedOpen = await this.checkPort('127.0.0.1', 11211)
         return isMemcachedOpen ? 'running' : 'stopped'
@@ -207,7 +280,7 @@ export class StatusCheckService {
 
       case 'database':
         // Database cache depends on database being available
-        return await this.checkDatabase(config)
+        return await this.checkDatabase(config, ssh)
 
       case 'dynamodb':
         // DynamoDB is AWS managed - assume configured correctly
@@ -221,15 +294,15 @@ export class StatusCheckService {
   /**
    * Run all status checks for a project
    */
-  async checkAllStatuses(projectPath: string): Promise<ServiceCheckResult> {
-    const envConfig = await this.parseEnvFile(projectPath)
+  async checkAllStatuses(projectPath: string, ssh?: SshSettings): Promise<ServiceCheckResult> {
+    const envConfig = await this.parseEnvFile(projectPath, ssh)
 
     // Run checks in parallel for better performance
     const [nginx, database, queue, cache] = await Promise.all([
-      this.checkNginx(),
-      this.checkDatabase(envConfig),
-      this.checkQueueWorker(projectPath),
-      this.checkCache(envConfig, projectPath)
+      this.checkNginx(ssh),
+      this.checkDatabase(envConfig, ssh),
+      this.checkQueueWorker(projectPath, ssh),
+      this.checkCache(envConfig, projectPath, ssh)
     ])
 
     return {

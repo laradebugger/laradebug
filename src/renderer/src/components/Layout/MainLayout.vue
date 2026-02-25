@@ -3,7 +3,9 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useServiceStatusStore } from '../../stores/serviceStatusStore'
+import { useSessionStore } from '../../stores/sessionStore'
 import { useTheme } from '../../composables/useTheme'
+import type { SshSettings } from '../../../../shared/types'
 import ProjectList from '../Sidebar/ProjectList.vue'
 import SnippetsList from '../Sidebar/SnippetsList.vue'
 import FileBrowser from '../Sidebar/FileBrowser.vue'
@@ -21,18 +23,39 @@ import { PanelLeftClose, PanelLeft, FolderCode, CodeXml } from 'lucide-vue-next'
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
 const serviceStatusStore = useServiceStatusStore()
+const sessionStore = useSessionStore()
 const fileStore = useFileStore()
 const { watchTheme } = useTheme()
 
 const hasActiveProject = computed(() => !!projectStore.activeProject)
 const activeProjectPath = computed(() => projectStore.activeProject?.path || null)
 
-// Watch for project changes and check service statuses
+// Get SSH settings for the current execution target
+function getActiveSshSettings(): SshSettings | undefined {
+  const project = projectStore.activeProject
+  if (!project) return undefined
+  const session = sessionStore.getSession(project.id)
+  if (!session || session.executionTarget === 'local') return undefined
+  const sshConfig = project.sshConfigs?.find((c) => c.id === session.executionTarget)
+  if (!sshConfig) return undefined
+  // Strip the 'id' field to get SshSettings
+  const { id: _, ...sshSettings } = sshConfig
+  return sshSettings
+}
+
+// Track execution target changes
+const activeExecutionTarget = computed(() => {
+  const project = projectStore.activeProject
+  if (!project) return 'local'
+  return sessionStore.getSession(project.id)?.executionTarget || 'local'
+})
+
+// Watch for project changes AND execution target changes
 watch(
-  activeProjectPath,
-  async (newPath) => {
+  [activeProjectPath, activeExecutionTarget],
+  async ([newPath]) => {
     if (newPath) {
-      await serviceStatusStore.checkStatuses(newPath)
+      await serviceStatusStore.checkStatuses(newPath, getActiveSshSettings())
     } else {
       serviceStatusStore.resetStatuses()
     }
@@ -43,7 +66,7 @@ watch(
 // Refresh handler for manual refresh
 async function refreshServiceStatus() {
   if (activeProjectPath.value) {
-    await serviceStatusStore.checkStatuses(activeProjectPath.value)
+    await serviceStatusStore.checkStatuses(activeProjectPath.value, getActiveSshSettings())
   }
 }
 

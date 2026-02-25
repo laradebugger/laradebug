@@ -139,7 +139,7 @@ export interface ElectronAPI {
   }>
 
   // Service Status
-  checkServiceStatus: (projectPath: string) => Promise<ServiceCheckResult>
+  checkServiceStatus: (projectPath: string, sshSettings?: SshSettings) => Promise<ServiceCheckResult>
 
   // Tinker Execution
   startSession: (projectPath: string) => Promise<string>
@@ -401,7 +401,7 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('docker:testConnection', projectPath, dockerSettings),
 
   // Service Status
-  checkServiceStatus: (projectPath) => ipcRenderer.invoke('status:checkAll', projectPath),
+  checkServiceStatus: (projectPath, sshSettings?) => ipcRenderer.invoke('status:checkAll', projectPath, sshSettings),
 
   // Tinker Execution
   startSession: (projectPath) => ipcRenderer.invoke('tinker:start', projectPath),

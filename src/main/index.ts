@@ -672,8 +672,8 @@ ipcMain.handle('project:getEnv', async (_event, projectPath: string) => {
 })
 
 // Service Status Checks
-ipcMain.handle('status:checkAll', async (_event, projectPath: string) => {
-  return await statusCheckService.checkAllStatuses(projectPath)
+ipcMain.handle('status:checkAll', async (_event, projectPath: string, sshSettings?: SshSettings) => {
+  return await statusCheckService.checkAllStatuses(projectPath, sshSettings)
 })
 
 // Forward Debugger events to renderer

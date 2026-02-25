@@ -122,6 +122,15 @@ function handleRefresh() {
 
 <template>
   <div v-if="projectPath" class="flex items-center gap-2">
+    <!-- Remote indicator badge -->
+    <span
+      v-if="statusStore.isRemote"
+      class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 uppercase tracking-wider"
+      :title="`Checking remote: ${statusStore.remoteLabel || 'Remote'}`"
+    >
+      {{ statusStore.remoteLabel || 'Remote' }}
+    </span>
+
     <!-- Status Dots -->
     <div class="flex items-center gap-1.5">
       <div
