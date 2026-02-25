@@ -15,7 +15,7 @@ import InfoModal from '../UI/InfoModal.vue'
 import AIAssistantPanel from './AIAssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
 import DatabasePanel from '../Database/DatabasePanel.vue'
-import DockerSettingsModal from '../Settings/DockerSettingsModal.vue'
+import RemoteServersModal from '../Settings/RemoteServersModal.vue'
 import {
   Play,
   Square,
@@ -130,8 +130,8 @@ function handleClickOutsideDropdown(e: MouseEvent) {
   }
 }
 
-// Docker/SSH settings modal (opened from "Configure remote..." in target dropdown)
-const showDockerSettingsFromEditor = ref(false)
+// Remote servers modal (opened from "Manage/Add remote..." in target dropdown)
+const showRemoteServersModal = ref(false)
 
 // Info modal
 const showInfo = ref(false)
@@ -956,7 +956,7 @@ defineExpose({
               <button
                 v-if="hasSshConfigs"
                 class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors border-t theme-border"
-                @click="showTargetDropdown = false; showDockerSettingsFromEditor = true"
+                @click="showTargetDropdown = false; showRemoteServersModal = true"
               >
                 <Settings2 class="w-3.5 h-3.5" />
                 <span>Manage remotes...</span>
@@ -968,7 +968,7 @@ defineExpose({
                 :class="{ 'border-t theme-border': !hasSshConfigs }"
                 @click="
                   showTargetDropdown = false;
-                  showDockerSettingsFromEditor = true
+                  showRemoteServersModal = true
                 "
               >
                 <Settings2 class="w-3.5 h-3.5" />
@@ -1293,12 +1293,11 @@ defineExpose({
     <!-- Info Modal -->
     <InfoModal :show="showInfo" @close="showInfo = false" />
 
-    <!-- Docker/SSH Settings Modal (from execution target dropdown) -->
-    <DockerSettingsModal
-      :show="showDockerSettingsFromEditor"
+    <!-- Remote Servers Modal (from execution target dropdown) -->
+    <RemoteServersModal
+      :show="showRemoteServersModal"
       :project="projectStore.activeProject"
-      @close="showDockerSettingsFromEditor = false"
-      @saved="showDockerSettingsFromEditor = false; projectStore.loadProjects()"
+      @close="showRemoteServersModal = false"
     />
 
     <!-- Remote Confirmation Dialog -->
