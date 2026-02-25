@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted } from 'vue'
-import { X, ExternalLink } from 'lucide-vue-next'
+import { X, ExternalLink, Loader2, Download, RotateCcw, Check } from 'lucide-vue-next'
+import type { UpdateStatus } from '../../../../preload/index'
 
 const props = defineProps<{
   show: boolean
@@ -14,6 +15,10 @@ const appVersion = ref('...')
 const electronVersion = ref('...')
 const chromeVersion = ref('...')
 const nodeVersion = ref('...')
+const updateStatus = ref<UpdateStatus>({ state: 'idle' })
+const showUpToDate = ref(false)
+let cleanupUpdateListener: (() => void) | null = null
+let upToDateTimer: ReturnType<typeof setTimeout> | null = null
 
 // Fetch app info when modal opens
 async function loadAppInfo() {
@@ -44,21 +49,62 @@ async function openLink(url: string) {
   window.open(url, '_blank')
 }
 
+async function checkForUpdates() {
+  showUpToDate.value = false
+  updateStatus.value = { state: 'checking' }
+  const result = await window.electronAPI.updateCheck()
+  // If the result came back as not-available or stayed idle (dev mode), show up-to-date message
+  if (result.state === 'not-available' || result.state === 'idle') {
+    showUpToDateMessage()
+  }
+}
+
+function showUpToDateMessage() {
+  updateStatus.value = { state: 'not-available' }
+  showUpToDate.value = true
+  if (upToDateTimer) clearTimeout(upToDateTimer)
+  upToDateTimer = setTimeout(() => {
+    showUpToDate.value = false
+  }, 5000)
+}
+
+async function downloadUpdate() {
+  await window.electronAPI.updateDownload()
+}
+
+function installUpdate() {
+  window.electronAPI.updateInstall()
+}
+
 // Add/remove keyboard listener when modal opens/closes and load app info
 watch(
   () => props.show,
-  (isOpen) => {
+  async (isOpen) => {
     if (isOpen) {
       window.addEventListener('keydown', handleKeydown)
       loadAppInfo()
+      // Get current update status and listen for changes
+      updateStatus.value = await window.electronAPI.updateGetStatus()
+      cleanupUpdateListener = window.electronAPI.onUpdateStatus((status) => {
+        updateStatus.value = status
+        if (status.state === 'not-available') {
+          showUpToDateMessage()
+        }
+      })
     } else {
       window.removeEventListener('keydown', handleKeydown)
+      cleanupUpdateListener?.()
+      cleanupUpdateListener = null
+      showUpToDate.value = false
+      if (upToDateTimer) clearTimeout(upToDateTimer)
     }
   }
 )
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown)
+  cleanupUpdateListener?.()
+  if (upToDateTimer) clearTimeout(upToDateTimer)
 })
 </script>
 
@@ -108,7 +154,63 @@ onUnmounted(() => {
 
             <!-- App Name & Version -->
             <h1 class="text-xl font-bold theme-text-primary mb-1">Laradebug</h1>
-            <p class="text-sm theme-text-muted mb-4">Version {{ appVersion }}</p>
+            <p class="text-sm theme-text-muted mb-2">Version {{ appVersion }}</p>
+
+            <!-- Update button -->
+            <div class="mb-4">
+              <!-- Checking -->
+              <button
+                v-if="updateStatus.state === 'checking'"
+                disabled
+                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs theme-text-muted rounded-full theme-bg-primary"
+              >
+                <Loader2 class="w-3 h-3 animate-spin" />
+                Checking...
+              </button>
+              <!-- Available -->
+              <button
+                v-else-if="updateStatus.state === 'available'"
+                @click="downloadUpdate"
+                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-amber-400 rounded-full bg-amber-500/10 hover:bg-amber-500/20 transition-colors"
+              >
+                <Download class="w-3 h-3" />
+                Update to v{{ updateStatus.info?.version }}
+              </button>
+              <!-- Downloading -->
+              <button
+                v-else-if="updateStatus.state === 'downloading'"
+                disabled
+                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs theme-text-muted rounded-full theme-bg-primary"
+              >
+                <Loader2 class="w-3 h-3 animate-spin text-amber-400" />
+                Downloading... {{ updateStatus.progress ? Math.round(updateStatus.progress.percent) + '%' : '' }}
+              </button>
+              <!-- Downloaded -->
+              <button
+                v-else-if="updateStatus.state === 'downloaded'"
+                @click="installUpdate"
+                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-green-400 rounded-full bg-green-500/10 hover:bg-green-500/20 transition-colors"
+              >
+                <RotateCcw class="w-3 h-3" />
+                Restart & Update
+              </button>
+              <!-- Up to date message -->
+              <span
+                v-else-if="showUpToDate"
+                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs text-green-400 rounded-full bg-green-500/10"
+              >
+                <Check class="w-3 h-3" />
+                You're on the latest version
+              </span>
+              <!-- Idle / error -->
+              <button
+                v-else
+                @click="checkForUpdates"
+                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs theme-text-muted hover:theme-text-primary rounded-full theme-bg-primary hover:theme-bg-hover transition-colors"
+              >
+                Check for Updates
+              </button>
+            </div>
 
             <!-- Description -->
             <p class="text-xs theme-text-secondary mb-6 leading-relaxed">

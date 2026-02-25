@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed } from 'vue'
-import { X, Download, RotateCcw, Sparkles } from 'lucide-vue-next'
+import { X, Download, RotateCcw, Sparkles, Loader2 } from 'lucide-vue-next'
 import type { UpdateStatus } from '../../../../preload/index'
 
 const show = ref(false)
@@ -109,15 +109,21 @@ onUnmounted(() => {
 
             <!-- Download progress -->
             <div v-if="isDownloading" class="mb-4">
-              <div class="flex items-center justify-between text-xs theme-text-muted mb-2">
-                <span>Downloading update...</span>
-                <span>{{ Math.round(downloadProgress) }}%</span>
+              <div v-if="downloadProgress > 0">
+                <div class="flex items-center justify-between text-xs theme-text-muted mb-2">
+                  <span>Downloading update...</span>
+                  <span>{{ Math.round(downloadProgress) }}%</span>
+                </div>
+                <div class="w-full h-2 theme-bg-tertiary rounded-full overflow-hidden">
+                  <div
+                    class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
+                    :style="{ width: `${downloadProgress}%` }"
+                  ></div>
+                </div>
               </div>
-              <div class="w-full h-2 theme-bg-tertiary rounded-full overflow-hidden">
-                <div
-                  class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
-                  :style="{ width: `${downloadProgress}%` }"
-                ></div>
+              <div v-else class="flex items-center gap-2 text-xs theme-text-muted">
+                <Loader2 class="w-4 h-4 animate-spin text-amber-400" />
+                <span>Preparing download...</span>
               </div>
             </div>
 

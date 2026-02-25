@@ -15,7 +15,8 @@ import {
   AlertCircle,
   ExternalLink,
   Download,
-  RotateCcw
+  RotateCcw,
+  FolderOpen
 } from 'lucide-vue-next'
 import type { UpdateStatus } from '../../../../preload/index'
 import Modal from '../UI/Modal.vue'

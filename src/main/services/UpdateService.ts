@@ -92,6 +92,7 @@ class UpdateService {
     if (this.status.state !== 'available') {
       throw new Error('No update available to download')
     }
+    this.setStatus({ state: 'downloading', info: this.status.info })
     await autoUpdater.downloadUpdate()
   }
 

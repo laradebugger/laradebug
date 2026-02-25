@@ -362,6 +362,13 @@ const contextMenuItems = computed(() => {
           >{{ snippet.title }}</span
         >
         <button
+          class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:theme-text-primary transition-all flex-shrink-0"
+          @click.stop="openEditSnippetModal(snippet)"
+          title="Edit"
+        >
+          <Pencil class="w-3 h-3" />
+        </button>
+        <button
           class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all flex-shrink-0"
           @click.stop="handleDeleteSnippet(snippet.id)"
           title="Delete"
@@ -424,6 +431,13 @@ const contextMenuItems = computed(() => {
               style="font-weight: 500; opacity: 0.8"
               >{{ snippet.title }}</span
             >
+            <button
+              class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:theme-text-primary transition-all flex-shrink-0"
+              @click.stop="openEditSnippetModal(snippet)"
+              title="Edit"
+            >
+              <Pencil class="w-3 h-3" />
+            </button>
             <button
               class="w-4 h-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 theme-text-muted hover:text-red-400 transition-all flex-shrink-0"
               @click.stop="handleDeleteSnippet(snippet.id)"
