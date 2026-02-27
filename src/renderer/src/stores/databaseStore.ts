@@ -7,7 +7,13 @@ import type {
   QueryOptions,
   FilterCondition,
   ActivityTimelineEntry,
-  SshSettings
+  SshSettings,
+  PrimaryKeyValue,
+  CellEdit,
+  PendingUpdate,
+  PendingInsert,
+  DatabaseCommitPayload,
+  ForeignKeyInfo
 } from '@shared/types'
 
 export const useDatabaseStore = defineStore('database', () => {
@@ -21,6 +27,10 @@ export const useDatabaseStore = defineStore('database', () => {
   const tables = ref<TableInfo[]>([])
   const selectedTable = ref<string | null>(null)
   const columns = ref<ColumnInfo[]>([])
+  const foreignKeys = ref<Map<string, ForeignKeyInfo>>(new Map())
+
+  // Navigation highlight
+  const jumpedToRowKey = ref<string | null>(null)
 
   // Data
   const rows = ref<Record<string, unknown>[]>([])
@@ -62,6 +72,27 @@ export const useDatabaseStore = defineStore('database', () => {
   const isLoadingActivity = ref(false)
   const activityError = ref<string | null>(null)
 
+  // ============ Editing State ============
+
+  // Selection
+  const selectedRowKeys = ref<string[]>([])
+  const lastSelectedRowKey = ref<string | null>(null)
+
+  // Active cell editing
+  const editingCell = ref<{ rowKey: string; column: string } | null>(null)
+  const editingValue = ref<string>('')
+
+  // Pending changes
+  const pendingUpdates = ref<Map<string, PendingUpdate>>(new Map())
+  const pendingInserts = ref<Map<string, PendingInsert>>(new Map())
+  const pendingDeletes = ref<Set<string>>(new Set())
+
+  // Commit state
+  const isCommitting = ref(false)
+  const commitError = ref<string | null>(null)
+
+  // ============ Computed ============
+
   // Convert time range to hours for API
   const activityHoursBack = computed(() => {
     switch (activityTimeUnit.value) {
@@ -74,13 +105,43 @@ export const useDatabaseStore = defineStore('database', () => {
     }
   })
 
-  // Computed
   const totalPages = computed(() => Math.ceil(totalRows.value / perPage.value))
   const hasNextPage = computed(() => currentPage.value < totalPages.value)
   const hasPrevPage = computed(() => currentPage.value > 1)
   const offset = computed(() => (currentPage.value - 1) * perPage.value)
 
-  // Actions
+  // Editing computed
+  const isEditable = computed(() => columns.value.some((c) => c.isPrimary))
+
+  const primaryKeyColumns = computed(() => columns.value.filter((c) => c.isPrimary).map((c) => c.name))
+
+  const hasPendingChanges = computed(
+    () =>
+      pendingUpdates.value.size > 0 || pendingInserts.value.size > 0 || pendingDeletes.value.size > 0
+  )
+
+  const pendingChangeCount = computed(
+    () => pendingUpdates.value.size + pendingInserts.value.size + pendingDeletes.value.size
+  )
+
+  // ============ Helpers ============
+
+  function getRowKey(row: Record<string, unknown>): string {
+    const pkCols = primaryKeyColumns.value
+    if (pkCols.length === 0) return ''
+    const keyObj: Record<string, unknown> = {}
+    for (const col of pkCols) {
+      keyObj[col] = row[col]
+    }
+    return JSON.stringify(keyObj)
+  }
+
+  function parsePrimaryKey(rowKey: string): PrimaryKeyValue {
+    return JSON.parse(rowKey)
+  }
+
+  // ============ Actions ============
+
   function openPanel() {
     isOpen.value = true
   }
@@ -98,7 +159,6 @@ export const useDatabaseStore = defineStore('database', () => {
     const sshChanged = JSON.stringify(ssh ?? null) !== JSON.stringify(sshSettings.value)
     projectPath.value = path
     sshSettings.value = ssh ?? null
-    // Reset state when project or SSH settings change
     if (pathChanged || sshChanged) {
       reset()
     }
@@ -113,7 +173,10 @@ export const useDatabaseStore = defineStore('database', () => {
     if (!projectPath.value) return
 
     try {
-      connectionInfo.value = await window.electronAPI.databaseGetConnectionInfo(projectPath.value, getSshForIpc())
+      connectionInfo.value = await window.electronAPI.databaseGetConnectionInfo(
+        projectPath.value,
+        getSshForIpc()
+      )
     } catch (err) {
       console.error('Failed to load connection info:', err)
       connectionInfo.value = null
@@ -139,16 +202,40 @@ export const useDatabaseStore = defineStore('database', () => {
   async function selectTable(tableName: string) {
     if (!projectPath.value) return
 
+    // Discard pending changes when switching tables
+    discardAllChanges()
+    clearSelection()
+
     selectedTable.value = tableName
     currentPage.value = 1
     filters.value = []
     orderDir.value = 'asc'
     rawSqlMode.value = false
 
-    // Load columns first to determine proper orderBy column
-    await loadColumns()
-    // Then load data with the correct orderBy
+    await Promise.all([loadColumns(), loadForeignKeys()])
     await loadData()
+  }
+
+  async function loadForeignKeys() {
+    if (!projectPath.value || !selectedTable.value) {
+      foreignKeys.value = new Map()
+      return
+    }
+
+    try {
+      const fks = await window.electronAPI.databaseGetForeignKeys(
+        projectPath.value,
+        selectedTable.value,
+        getSshForIpc()
+      )
+      const map = new Map<string, ForeignKeyInfo>()
+      for (const fk of fks) {
+        map.set(fk.column, fk)
+      }
+      foreignKeys.value = map
+    } catch {
+      foreignKeys.value = new Map()
+    }
   }
 
   async function loadColumns() {
@@ -161,14 +248,12 @@ export const useDatabaseStore = defineStore('database', () => {
         getSshForIpc()
       )
 
-      // Set default orderBy to first primary key or first column
       const primaryColumn = columns.value.find((c) => c.isPrimary)
       if (primaryColumn) {
         orderBy.value = primaryColumn.name
       } else if (columns.value.length > 0) {
         orderBy.value = columns.value[0].name
       } else {
-        // Fallback - will be handled by backend
         orderBy.value = ''
       }
     } catch (err) {
@@ -185,7 +270,6 @@ export const useDatabaseStore = defineStore('database', () => {
     error.value = null
 
     try {
-      // Convert Vue reactive proxies to plain objects for IPC serialization
       const plainFilters =
         filters.value.length > 0 ? JSON.parse(JSON.stringify(filters.value)) : undefined
 
@@ -209,7 +293,6 @@ export const useDatabaseStore = defineStore('database', () => {
       lastSql.value = result.sql
       lastExecutionTime.value = result.executionTime
 
-      // Update columns from result if not already loaded
       if (columns.value.length === 0 && result.columns.length > 0) {
         columns.value = result.columns.map((name) => ({
           name,
@@ -235,7 +318,11 @@ export const useDatabaseStore = defineStore('database', () => {
     error.value = null
 
     try {
-      const result = await window.electronAPI.databaseExecuteRaw(projectPath.value, rawSql.value, getSshForIpc())
+      const result = await window.electronAPI.databaseExecuteRaw(
+        projectPath.value,
+        rawSql.value,
+        getSshForIpc()
+      )
 
       rows.value = result.rows
       totalRows.value = result.total
@@ -261,7 +348,6 @@ export const useDatabaseStore = defineStore('database', () => {
 
   function setSort(column: string) {
     if (orderBy.value === column) {
-      // Toggle direction
       orderDir.value = orderDir.value === 'asc' ? 'desc' : 'asc'
     } else {
       orderBy.value = column
@@ -300,7 +386,6 @@ export const useDatabaseStore = defineStore('database', () => {
     const validLimit = Math.max(1, Math.min(newLimit, 1000))
     const currentOffset = (currentPage.value - 1) * perPage.value
     perPage.value = validLimit
-    // Recalculate page to maintain approximate offset
     currentPage.value = Math.floor(currentOffset / validLimit) + 1
     loadData()
   }
@@ -331,7 +416,6 @@ export const useDatabaseStore = defineStore('database', () => {
   function toggleRawSqlMode() {
     rawSqlMode.value = !rawSqlMode.value
     if (!rawSqlMode.value) {
-      // When exiting raw SQL mode, reload table data if a table is selected
       if (selectedTable.value) {
         loadData()
       }
@@ -368,12 +452,26 @@ export const useDatabaseStore = defineStore('database', () => {
     error.value = null
     lastSql.value = ''
     lastExecutionTime.value = 0
+    // Reset FK and navigation state
+    foreignKeys.value = new Map()
+    jumpedToRowKey.value = null
     // Reset activity state
     activityEntries.value = []
     activityError.value = null
+    // Reset editing state
+    selectedRowKeys.value = []
+    lastSelectedRowKey.value = null
+    editingCell.value = null
+    editingValue.value = ''
+    pendingUpdates.value = new Map()
+    pendingInserts.value = new Map()
+    pendingDeletes.value = new Set()
+    isCommitting.value = false
+    commitError.value = null
   }
 
-  // Activity Timeline actions
+  // ============ Activity Timeline Actions ============
+
   async function loadActivity() {
     if (!projectPath.value) return
 
@@ -381,9 +479,13 @@ export const useDatabaseStore = defineStore('database', () => {
     activityError.value = null
 
     try {
-      const result = await window.electronAPI.databaseGetRecentActivity(projectPath.value, {
-        hoursBack: activityHoursBack.value
-      }, getSshForIpc())
+      const result = await window.electronAPI.databaseGetRecentActivity(
+        projectPath.value,
+        {
+          hoursBack: activityHoursBack.value
+        },
+        getSshForIpc()
+      )
       activityEntries.value = result.entries
     } catch (err) {
       activityError.value = err instanceof Error ? err.message : 'Failed to load activity'
@@ -407,15 +509,333 @@ export const useDatabaseStore = defineStore('database', () => {
     activityAutoRefresh.value = !activityAutoRefresh.value
   }
 
-  function navigateToRecord(tableName: string, recordId: number | string) {
-    // Select the table
+  function navigateToRecord(
+    tableName: string,
+    recordId: number | string,
+    targetColumn: string = 'id'
+  ) {
     selectedTable.value = tableName
-    // Set filter to find the specific record
-    filters.value = [{ column: 'id', operator: '=', value: String(recordId) }]
-    // Ensure we're not in raw SQL mode
+    filters.value = [{ column: targetColumn, operator: '=', value: String(recordId) }]
+    showFilters.value = true
     rawSqlMode.value = false
-    // Load columns first, then data
-    loadColumns().then(() => loadData())
+
+    Promise.all([loadColumns(), loadForeignKeys()]).then(async () => {
+      await loadData()
+      if (rows.value.length > 0) {
+        jumpedToRowKey.value = getRowKey(rows.value[0])
+        setTimeout(() => {
+          jumpedToRowKey.value = null
+        }, 3000)
+      }
+    })
+  }
+
+  function navigateToForeignKey(columnName: string, value: unknown) {
+    if (value === null || value === undefined) return
+
+    const fk = foreignKeys.value.get(columnName)
+    if (!fk) return
+
+    navigateToRecord(fk.referencedTable, value as string | number, fk.referencedColumn)
+  }
+
+  // ============ Selection Actions ============
+
+  function selectRow(
+    rowKey: string,
+    event: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }
+  ) {
+    const isMultiSelect = event.metaKey || event.ctrlKey
+    const isRangeSelect = event.shiftKey
+
+    if (isRangeSelect && lastSelectedRowKey.value) {
+      const allKeys = rows.value.map((r) => getRowKey(r))
+      const startIdx = allKeys.indexOf(lastSelectedRowKey.value)
+      const endIdx = allKeys.indexOf(rowKey)
+      if (startIdx !== -1 && endIdx !== -1) {
+        const [from, to] = [Math.min(startIdx, endIdx), Math.max(startIdx, endIdx)]
+        const rangeKeys = allKeys.slice(from, to + 1)
+        if (isMultiSelect) {
+          const newSet = new Set([...selectedRowKeys.value, ...rangeKeys])
+          selectedRowKeys.value = [...newSet]
+        } else {
+          selectedRowKeys.value = rangeKeys
+        }
+      }
+    } else if (isMultiSelect) {
+      const idx = selectedRowKeys.value.indexOf(rowKey)
+      if (idx !== -1) {
+        selectedRowKeys.value.splice(idx, 1)
+      } else {
+        selectedRowKeys.value.push(rowKey)
+      }
+    } else {
+      selectedRowKeys.value = [rowKey]
+    }
+    lastSelectedRowKey.value = rowKey
+  }
+
+  function clearSelection() {
+    selectedRowKeys.value = []
+    lastSelectedRowKey.value = null
+  }
+
+  function selectAll() {
+    selectedRowKeys.value = rows.value.map((r) => getRowKey(r))
+  }
+
+  // ============ Cell Editing Actions ============
+
+  function getCellDisplayValue(rowKey: string, column: string): unknown {
+    // Check pending updates first
+    const pendingUpdate = pendingUpdates.value.get(rowKey)
+    if (pendingUpdate?.edits[column]) {
+      const edit = pendingUpdate.edits[column]
+      return edit.isNull ? null : edit.newValue
+    }
+    // Check pending inserts
+    const pendingInsert = pendingInserts.value.get(rowKey)
+    if (pendingInsert) {
+      return pendingInsert.values[column] ?? null
+    }
+    // Fall back to original row data
+    const row = rows.value.find((r) => getRowKey(r) === rowKey)
+    return row ? row[column] : null
+  }
+
+  function startEditing(rowKey: string, column: string) {
+    if (!isEditable.value) return
+    const currentValue = getCellDisplayValue(rowKey, column)
+    editingCell.value = { rowKey, column }
+    editingValue.value = currentValue === null ? '' : String(currentValue)
+  }
+
+  function confirmEdit() {
+    if (!editingCell.value) return
+    const { rowKey, column } = editingCell.value
+
+    // Handle pending insert rows
+    const pendingInsert = pendingInserts.value.get(rowKey)
+    if (pendingInsert) {
+      pendingInsert.values[column] = editingValue.value
+      editingCell.value = null
+      return
+    }
+
+    // For existing rows
+    const row = rows.value.find((r) => getRowKey(r) === rowKey)
+    if (!row) {
+      editingCell.value = null
+      return
+    }
+
+    const originalValue = row[column]
+    const newValue = editingValue.value
+
+    // No change? Remove the edit for this cell
+    if (String(originalValue ?? '') === newValue) {
+      const existing = pendingUpdates.value.get(rowKey)
+      if (existing) {
+        delete existing.edits[column]
+        if (Object.keys(existing.edits).length === 0) {
+          pendingUpdates.value.delete(rowKey)
+        }
+      }
+      editingCell.value = null
+      return
+    }
+
+    // Record the edit
+    let update = pendingUpdates.value.get(rowKey)
+    if (!update) {
+      update = {
+        type: 'update',
+        primaryKey: parsePrimaryKey(rowKey),
+        edits: {}
+      }
+      pendingUpdates.value.set(rowKey, update)
+    }
+    update.edits[column] = {
+      column,
+      originalValue,
+      newValue,
+      isNull: false
+    }
+
+    editingCell.value = null
+  }
+
+  function cancelEdit() {
+    editingCell.value = null
+    editingValue.value = ''
+  }
+
+  function setCellNull(rowKey: string, column: string) {
+    // Handle pending insert rows
+    const pendingInsert = pendingInserts.value.get(rowKey)
+    if (pendingInsert) {
+      pendingInsert.values[column] = pendingInsert.values[column] === null ? '' : null
+      return
+    }
+
+    const row = rows.value.find((r) => getRowKey(r) === rowKey)
+    if (!row) return
+
+    let update = pendingUpdates.value.get(rowKey)
+    const currentEdit = update?.edits[column]
+    const currentIsNull = currentEdit ? currentEdit.isNull : row[column] === null
+
+    if (!update) {
+      update = { type: 'update', primaryKey: parsePrimaryKey(rowKey), edits: {} }
+      pendingUpdates.value.set(rowKey, update)
+    }
+
+    if (currentIsNull) {
+      update.edits[column] = {
+        column,
+        originalValue: row[column],
+        newValue: '',
+        isNull: false
+      }
+    } else {
+      update.edits[column] = {
+        column,
+        originalValue: row[column],
+        newValue: null,
+        isNull: true
+      }
+    }
+  }
+
+  // ============ Row Operations ============
+
+  function markForDeletion(rowKeys?: string[]) {
+    const keys = rowKeys || [...selectedRowKeys.value]
+    for (const key of keys) {
+      // If this is a pending insert row, just remove it entirely
+      if (pendingInserts.value.has(key)) {
+        const newMap = new Map(pendingInserts.value)
+        newMap.delete(key)
+        pendingInserts.value = newMap
+        // Remove from selection
+        const idx = selectedRowKeys.value.indexOf(key)
+        if (idx !== -1) selectedRowKeys.value.splice(idx, 1)
+        continue
+      }
+      // For existing rows, toggle delete status
+      if (pendingDeletes.value.has(key)) {
+        pendingDeletes.value.delete(key)
+      } else {
+        pendingDeletes.value.add(key)
+      }
+    }
+    // Force reactivity update
+    pendingDeletes.value = new Set(pendingDeletes.value)
+  }
+
+  function insertNewRow() {
+    if (!isEditable.value) return
+    const tempId = crypto.randomUUID()
+    const values: Record<string, unknown> = {}
+    for (const col of columns.value) {
+      // Auto-increment PK columns default to null
+      if (col.isPrimary) {
+        values[col.name] = null
+      } else {
+        values[col.name] = col.default ?? (col.nullable ? null : '')
+      }
+    }
+    const newMap = new Map(pendingInserts.value)
+    newMap.set(tempId, {
+      type: 'insert',
+      tempId,
+      values
+    })
+    pendingInserts.value = newMap
+  }
+
+  function duplicateRow(rowKey: string) {
+    if (!isEditable.value) return
+    const sourceRow = rows.value.find((r) => getRowKey(r) === rowKey)
+    if (!sourceRow) return
+
+    const tempId = crypto.randomUUID()
+    const values: Record<string, unknown> = { ...sourceRow }
+    // Clear PK columns so DB auto-generates them
+    for (const pkCol of primaryKeyColumns.value) {
+      values[pkCol] = null
+    }
+    const newMap = new Map(pendingInserts.value)
+    newMap.set(tempId, {
+      type: 'insert',
+      tempId,
+      values
+    })
+    pendingInserts.value = newMap
+  }
+
+  function removeInsert(tempId: string) {
+    const newMap = new Map(pendingInserts.value)
+    newMap.delete(tempId)
+    pendingInserts.value = newMap
+  }
+
+  // ============ Commit / Discard ============
+
+  function discardAllChanges() {
+    pendingUpdates.value = new Map()
+    pendingInserts.value = new Map()
+    pendingDeletes.value = new Set()
+    editingCell.value = null
+    commitError.value = null
+  }
+
+  async function commitChanges() {
+    if (!projectPath.value || !selectedTable.value || !hasPendingChanges.value) return
+
+    isCommitting.value = true
+    commitError.value = null
+
+    try {
+      const payload: DatabaseCommitPayload = {
+        table: selectedTable.value,
+        inserts: [...pendingInserts.value.values()].map((i) => ({
+          values: JSON.parse(JSON.stringify(i.values))
+        })),
+        updates: [...pendingUpdates.value.values()].map((u) => ({
+          primaryKey: JSON.parse(JSON.stringify(u.primaryKey)),
+          changes: Object.fromEntries(
+            Object.entries(u.edits).map(([col, edit]: [string, CellEdit]) => [
+              col,
+              edit.isNull ? null : edit.newValue
+            ])
+          )
+        })),
+        deletes: [...pendingDeletes.value].map((key) => ({
+          primaryKey: JSON.parse(JSON.stringify(parsePrimaryKey(key)))
+        }))
+      }
+
+      const result = await window.electronAPI.databaseCommitChanges(
+        projectPath.value,
+        payload,
+        getSshForIpc()
+      )
+
+      if (!result.success) {
+        commitError.value = result.errors.join('; ')
+        return
+      }
+
+      // Clear all pending changes and reload
+      discardAllChanges()
+      clearSelection()
+      await loadData()
+    } catch (err) {
+      commitError.value = err instanceof Error ? err.message : 'Commit failed'
+    } finally {
+      isCommitting.value = false
+    }
   }
 
   return {
@@ -425,6 +845,8 @@ export const useDatabaseStore = defineStore('database', () => {
     tables,
     selectedTable,
     columns,
+    foreignKeys,
+    jumpedToRowKey,
     rows,
     totalRows,
     currentPage,
@@ -451,11 +873,25 @@ export const useDatabaseStore = defineStore('database', () => {
     isLoadingActivity,
     activityError,
 
+    // Editing state
+    selectedRowKeys,
+    editingCell,
+    editingValue,
+    pendingUpdates,
+    pendingInserts,
+    pendingDeletes,
+    isCommitting,
+    commitError,
+
     // Computed
     totalPages,
     hasNextPage,
     hasPrevPage,
     offset,
+    isEditable,
+    primaryKeyColumns,
+    hasPendingChanges,
+    pendingChangeCount,
 
     // Actions
     openPanel,
@@ -489,6 +925,24 @@ export const useDatabaseStore = defineStore('database', () => {
     setActivityTimeRange,
     setActivityTimeUnit,
     toggleActivityAutoRefresh,
-    navigateToRecord
+    navigateToRecord,
+    navigateToForeignKey,
+
+    // Editing actions
+    getRowKey,
+    selectRow,
+    clearSelection,
+    selectAll,
+    getCellDisplayValue,
+    startEditing,
+    confirmEdit,
+    cancelEdit,
+    setCellNull,
+    markForDeletion,
+    insertNewRow,
+    duplicateRow,
+    removeInsert,
+    discardAllChanges,
+    commitChanges
   }
 })

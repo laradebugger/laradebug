@@ -1,6 +1,19 @@
 <script setup lang="ts">
 import { ref, computed, watch, shallowRef } from 'vue'
-import { Filter, Terminal, Play, X, Plus, Sparkles, Loader2, Bot } from 'lucide-vue-next'
+import {
+  Filter,
+  Terminal,
+  Play,
+  X,
+  Plus,
+  Sparkles,
+  Loader2,
+  Bot,
+  Trash2,
+  Undo2,
+  Save,
+  Copy
+} from 'lucide-vue-next'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import { format } from 'sql-formatter'
 import { useDatabaseStore } from '../../stores/databaseStore'
@@ -236,6 +249,89 @@ async function handleAddFilter() {
     <!-- Execution time -->
     <span v-if="databaseStore.lastExecutionTime > 0" class="text-[10px] theme-text-muted">
       {{ databaseStore.lastExecutionTime }}ms
+    </span>
+
+    <!-- Editing actions -->
+    <template
+      v-if="databaseStore.isEditable && databaseStore.selectedTable && !databaseStore.rawSqlMode"
+    >
+      <div class="h-4 border-l theme-border" />
+
+      <!-- Insert row -->
+      <button
+        class="flex items-center gap-1 px-2 py-1 rounded text-xs theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+        title="Insert new row"
+        @click="databaseStore.insertNewRow()"
+      >
+        <Plus class="w-3.5 h-3.5" />
+      </button>
+
+      <!-- Duplicate row -->
+      <button
+        class="flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors"
+        :class="
+          databaseStore.selectedRowKeys.length === 1
+            ? 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
+            : 'theme-text-secondary opacity-40 cursor-not-allowed'
+        "
+        :disabled="databaseStore.selectedRowKeys.length !== 1"
+        title="Duplicate selected row (Cmd+D)"
+        @click="databaseStore.duplicateRow(databaseStore.selectedRowKeys[0])"
+      >
+        <Copy class="w-3.5 h-3.5" />
+      </button>
+
+      <!-- Delete selected -->
+      <button
+        class="flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors"
+        :class="
+          databaseStore.selectedRowKeys.length > 0
+            ? 'text-red-400 hover:bg-red-900/20'
+            : 'theme-text-secondary opacity-40 cursor-not-allowed'
+        "
+        :disabled="databaseStore.selectedRowKeys.length === 0"
+        title="Mark for deletion (Delete)"
+        @click="databaseStore.markForDeletion()"
+      >
+        <Trash2 class="w-3.5 h-3.5" />
+      </button>
+
+      <!-- Discard changes -->
+      <button
+        v-if="databaseStore.hasPendingChanges"
+        class="flex items-center gap-1 px-2 py-1 rounded text-xs text-orange-400 hover:bg-orange-900/20 transition-colors"
+        title="Discard all changes (Cmd+Z)"
+        @click="databaseStore.discardAllChanges()"
+      >
+        <Undo2 class="w-3.5 h-3.5" />
+        <span class="hidden sm:inline">Discard</span>
+      </button>
+
+      <!-- Commit changes -->
+      <button
+        v-if="databaseStore.hasPendingChanges"
+        class="flex items-center gap-1 px-2 py-1 rounded text-xs bg-green-600 hover:bg-green-500 text-white transition-colors"
+        :disabled="databaseStore.isCommitting"
+        title="Commit changes (Cmd+S)"
+        @click="databaseStore.commitChanges()"
+      >
+        <Loader2 v-if="databaseStore.isCommitting" class="w-3.5 h-3.5 animate-spin" />
+        <Save v-else class="w-3.5 h-3.5" />
+        <span class="hidden sm:inline">Commit</span>
+        <span class="bg-white/20 px-1 rounded text-[10px]">
+          {{ databaseStore.pendingChangeCount }}
+        </span>
+      </button>
+    </template>
+
+    <!-- Read-only indicator -->
+    <span
+      v-if="
+        !databaseStore.isEditable && databaseStore.selectedTable && !databaseStore.rawSqlMode
+      "
+      class="text-[10px] theme-text-muted italic"
+    >
+      Read-only (no primary key)
     </span>
 
     <!-- Filter toggle (only in table mode) -->

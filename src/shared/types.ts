@@ -540,6 +540,36 @@ export interface ColumnInfo {
   isPrimary: boolean
 }
 
+export interface ForeignKeyInfo {
+  column: string
+  referencedTable: string
+  referencedColumn: string
+}
+
+export type ColumnCategory =
+  | 'text'
+  | 'integer'
+  | 'decimal'
+  | 'boolean'
+  | 'date'
+  | 'datetime'
+  | 'time'
+  | 'enum'
+  | 'json'
+  | 'binary'
+  | 'uuid'
+  | 'unknown'
+
+export interface ParsedColumnType {
+  category: ColumnCategory
+  maxLength?: number
+  precision?: number
+  scale?: number
+  enumValues?: string[]
+  unsigned?: boolean
+  raw: string
+}
+
 export interface ConnectionInfo {
   driver: 'mysql' | 'pgsql' | 'sqlite' | 'sqlsrv'
   database: string
@@ -597,6 +627,50 @@ export interface ActivityTimelineOptions {
 
 export interface ActivityTimelineResult {
   entries: ActivityTimelineEntry[]
+  executionTime: number
+}
+
+// ============ Database Editing Types ============
+
+export type PrimaryKeyValue = Record<string, unknown>
+
+export interface CellEdit {
+  column: string
+  originalValue: unknown
+  newValue: unknown
+  isNull: boolean
+}
+
+export interface PendingUpdate {
+  type: 'update'
+  primaryKey: PrimaryKeyValue
+  edits: Record<string, CellEdit>
+}
+
+export interface PendingInsert {
+  type: 'insert'
+  tempId: string
+  values: Record<string, unknown>
+}
+
+export interface PendingDelete {
+  type: 'delete'
+  primaryKey: PrimaryKeyValue
+}
+
+export interface DatabaseCommitPayload {
+  table: string
+  inserts: Array<{ values: Record<string, unknown> }>
+  updates: Array<{ primaryKey: PrimaryKeyValue; changes: Record<string, unknown> }>
+  deletes: Array<{ primaryKey: PrimaryKeyValue }>
+}
+
+export interface DatabaseCommitResult {
+  success: boolean
+  insertedCount: number
+  updatedCount: number
+  deletedCount: number
+  errors: string[]
   executionTime: number
 }
 

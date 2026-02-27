@@ -39,7 +39,10 @@ import type {
   DockerDetectionResult,
   SshSettings,
   SshConfig,
-  SshTestResult
+  SshTestResult,
+  DatabaseCommitPayload,
+  DatabaseCommitResult,
+  ForeignKeyInfo
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -81,7 +84,10 @@ export type {
   DockerDetectionResult,
   SshSettings,
   SshConfig,
-  SshTestResult
+  SshTestResult,
+  DatabaseCommitPayload,
+  DatabaseCommitResult,
+  ForeignKeyInfo
 } from '../shared/types'
 
 export interface AppInfo {
@@ -278,6 +284,7 @@ export interface ElectronAPI {
   databaseGetConnectionInfo: (projectPath: string, sshSettings?: SshSettings) => Promise<ConnectionInfo>
   databaseGetTables: (projectPath: string, sshSettings?: SshSettings) => Promise<TableInfo[]>
   databaseGetColumns: (projectPath: string, table: string, sshSettings?: SshSettings) => Promise<ColumnInfo[]>
+  databaseGetForeignKeys: (projectPath: string, table: string, sshSettings?: SshSettings) => Promise<ForeignKeyInfo[]>
   databaseGetData: (
     projectPath: string,
     table: string,
@@ -290,6 +297,11 @@ export interface ElectronAPI {
     options: ActivityTimelineOptions,
     sshSettings?: SshSettings
   ) => Promise<ActivityTimelineResult>
+  databaseCommitChanges: (
+    projectPath: string,
+    payload: DatabaseCommitPayload,
+    sshSettings?: SshSettings
+  ) => Promise<DatabaseCommitResult>
 
   // Window State
   isFullscreen: () => Promise<boolean>
@@ -652,12 +664,16 @@ const electronAPI: ElectronAPI = {
   databaseGetTables: (projectPath, sshSettings?) => ipcRenderer.invoke('database:getTables', projectPath, sshSettings),
   databaseGetColumns: (projectPath, table, sshSettings?) =>
     ipcRenderer.invoke('database:getColumns', projectPath, table, sshSettings),
+  databaseGetForeignKeys: (projectPath, table, sshSettings?) =>
+    ipcRenderer.invoke('database:getForeignKeys', projectPath, table, sshSettings),
   databaseGetData: (projectPath, table, options, sshSettings?) =>
     ipcRenderer.invoke('database:getData', projectPath, table, options, sshSettings),
   databaseExecuteRaw: (projectPath, sql, sshSettings?) =>
     ipcRenderer.invoke('database:executeRaw', projectPath, sql, sshSettings),
   databaseGetRecentActivity: (projectPath, options, sshSettings?) =>
     ipcRenderer.invoke('database:getRecentActivity', projectPath, options, sshSettings),
+  databaseCommitChanges: (projectPath, payload, sshSettings?) =>
+    ipcRenderer.invoke('database:commitChanges', projectPath, payload, sshSettings),
 
   // Window State
   isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),

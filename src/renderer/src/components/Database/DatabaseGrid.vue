@@ -1,8 +1,49 @@
 <script setup lang="ts">
-import { ChevronUp, ChevronDown, RefreshCw, Table2 } from 'lucide-vue-next'
+import { ref, computed } from 'vue'
+import { ChevronUp, ChevronDown, RefreshCw, ArrowUpRight } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
+import CellEditor from './CellEditor.vue'
+import JsonEditorModal from './JsonEditorModal.vue'
+import { parseColumnType } from '../../utils/parseColumnType'
+import type { ParsedColumnType } from '@shared/types'
 
 const databaseStore = useDatabaseStore()
+const gridContainer = ref<HTMLDivElement | null>(null)
+
+// JSON modal state
+const showJsonModal = ref(false)
+const jsonModalValue = ref('')
+
+// Build parsed type map from columns + driver
+const parsedTypes = computed(() => {
+  const map = new Map<string, ParsedColumnType>()
+  const driver = databaseStore.connectionInfo?.driver
+  for (const col of databaseStore.columns) {
+    map.set(col.name, parseColumnType(col.type, driver))
+  }
+  return map
+})
+
+function getParsedType(column: string): ParsedColumnType {
+  return parsedTypes.value.get(column) ?? { category: 'unknown', raw: '' }
+}
+
+function getColumnNullable(column: string): boolean {
+  const col = databaseStore.columns.find((c) => c.name === column)
+  return col?.nullable ?? false
+}
+
+// Track which column is nullable for showing NULL toggle in edit mode
+const editingColumnNullable = computed(() => {
+  if (!databaseStore.editingCell) return false
+  return getColumnNullable(databaseStore.editingCell.column)
+})
+
+const editingIsNull = computed(() => {
+  if (!databaseStore.editingCell) return false
+  const { rowKey, column } = databaseStore.editingCell
+  return databaseStore.getCellDisplayValue(rowKey, column) === null
+})
 
 function handleSort(column: string) {
   databaseStore.setSort(column)
@@ -15,13 +56,200 @@ function formatValue(value: unknown): string {
   return String(value)
 }
 
-function isNull(value: unknown): boolean {
-  return value === null
+function formatCellValue(rowKey: string, column: string): string {
+  const value = databaseStore.getCellDisplayValue(rowKey, column)
+  return formatValue(value)
 }
+
+function isCellNull(rowKey: string, column: string): boolean {
+  return databaseStore.getCellDisplayValue(rowKey, column) === null
+}
+
+function getRowKey(row: Record<string, unknown>): string {
+  return databaseStore.getRowKey(row)
+}
+
+function isRowSelected(rowKey: string): boolean {
+  return databaseStore.selectedRowKeys.includes(rowKey)
+}
+
+function isRowDeleted(rowKey: string): boolean {
+  return databaseStore.pendingDeletes.has(rowKey)
+}
+
+function hasCellEdit(rowKey: string, column: string): boolean {
+  return databaseStore.pendingUpdates.get(rowKey)?.edits[column] !== undefined
+}
+
+function isEditingCell(rowKey: string, column: string): boolean {
+  return databaseStore.editingCell?.rowKey === rowKey && databaseStore.editingCell?.column === column
+}
+
+function handleRowClick(rowKey: string, event: MouseEvent) {
+  databaseStore.selectRow(rowKey, {
+    metaKey: event.metaKey,
+    ctrlKey: event.ctrlKey,
+    shiftKey: event.shiftKey
+  })
+}
+
+function handleCellDblClick(rowKey: string, column: string) {
+  if (!databaseStore.isEditable) return
+  databaseStore.startEditing(rowKey, column)
+}
+
+function handleSetNull() {
+  if (!databaseStore.editingCell) return
+  const { rowKey, column } = databaseStore.editingCell
+  databaseStore.cancelEdit()
+  databaseStore.setCellNull(rowKey, column)
+}
+
+function handleOpenJsonModal() {
+  jsonModalValue.value = databaseStore.editingValue
+  showJsonModal.value = true
+}
+
+function handleJsonApply(value: string) {
+  databaseStore.editingValue = value
+  databaseStore.confirmEdit()
+}
+
+function isForeignKey(columnName: string): boolean {
+  return databaseStore.foreignKeys.has(columnName)
+}
+
+function isJumpedTo(rowKey: string): boolean {
+  return databaseStore.jumpedToRowKey === rowKey
+}
+
+function handleFkClick(event: MouseEvent, rowKey: string, columnName: string) {
+  event.stopPropagation()
+  const value = databaseStore.getCellDisplayValue(rowKey, columnName)
+  databaseStore.navigateToForeignKey(columnName, value)
+}
+
+function moveToNextCell(currentKey: string, currentColumn: string) {
+  databaseStore.confirmEdit()
+  const cols = databaseStore.columns
+  const colIdx = cols.findIndex((c) => c.name === currentColumn)
+
+  if (colIdx < cols.length - 1) {
+    databaseStore.startEditing(currentKey, cols[colIdx + 1].name)
+  } else {
+    const allKeys = databaseStore.rows.map((r) => getRowKey(r))
+    const rowIdx = allKeys.indexOf(currentKey)
+    if (rowIdx < allKeys.length - 1) {
+      databaseStore.startEditing(allKeys[rowIdx + 1], cols[0].name)
+    }
+  }
+}
+
+function moveToPrevCell(currentKey: string, currentColumn: string) {
+  databaseStore.confirmEdit()
+  const cols = databaseStore.columns
+  const colIdx = cols.findIndex((c) => c.name === currentColumn)
+
+  if (colIdx > 0) {
+    databaseStore.startEditing(currentKey, cols[colIdx - 1].name)
+  } else {
+    const allKeys = databaseStore.rows.map((r) => getRowKey(r))
+    const rowIdx = allKeys.indexOf(currentKey)
+    if (rowIdx > 0) {
+      databaseStore.startEditing(allKeys[rowIdx - 1], cols[cols.length - 1].name)
+    }
+  }
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  const isMeta = event.metaKey || event.ctrlKey
+
+  if (isMeta && event.key === 's') {
+    event.preventDefault()
+    if (databaseStore.hasPendingChanges) databaseStore.commitChanges()
+    return
+  }
+
+  if (isMeta && event.key === 'z') {
+    event.preventDefault()
+    if (databaseStore.hasPendingChanges) databaseStore.discardAllChanges()
+    return
+  }
+
+  if (isMeta && event.key === 'a') {
+    event.preventDefault()
+    databaseStore.selectAll()
+    return
+  }
+
+  if (isMeta && event.key === 'd') {
+    event.preventDefault()
+    if (databaseStore.selectedRowKeys.length === 1) {
+      databaseStore.duplicateRow(databaseStore.selectedRowKeys[0])
+    }
+    return
+  }
+
+  if ((event.key === 'Delete' || event.key === 'Backspace') && !databaseStore.editingCell) {
+    event.preventDefault()
+    if (databaseStore.selectedRowKeys.length > 0) databaseStore.markForDeletion()
+    return
+  }
+
+  if (event.key === 'Escape') {
+    if (databaseStore.editingCell) {
+      databaseStore.cancelEdit()
+    } else {
+      databaseStore.clearSelection()
+    }
+    return
+  }
+
+  if (event.key === 'Enter' && !databaseStore.editingCell) {
+    event.preventDefault()
+    if (databaseStore.selectedRowKeys.length === 1 && databaseStore.isEditable) {
+      const key = databaseStore.selectedRowKeys[0]
+      const firstCol = databaseStore.columns[0]?.name
+      if (firstCol) databaseStore.startEditing(key, firstCol)
+    }
+    return
+  }
+
+  if (!databaseStore.editingCell && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+    event.preventDefault()
+    const allKeys = databaseStore.rows.map((r) => getRowKey(r))
+    if (allKeys.length === 0) return
+
+    const currentKey = databaseStore.selectedRowKeys[databaseStore.selectedRowKeys.length - 1]
+    const currentIdx = currentKey ? allKeys.indexOf(currentKey) : -1
+
+    let nextIdx: number
+    if (event.key === 'ArrowUp') {
+      nextIdx = currentIdx <= 0 ? 0 : currentIdx - 1
+    } else {
+      nextIdx = currentIdx >= allKeys.length - 1 ? allKeys.length - 1 : currentIdx + 1
+    }
+
+    if (nextIdx >= 0 && nextIdx < allKeys.length) {
+      databaseStore.selectRow(allKeys[nextIdx], {
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: event.shiftKey
+      })
+    }
+    return
+  }
+}
+
 </script>
 
 <template>
-  <div class="flex-1 overflow-auto">
+  <div
+    ref="gridContainer"
+    class="flex-1 overflow-auto outline-none select-none"
+    tabindex="0"
+    @keydown="handleKeydown"
+  >
     <!-- Loading state -->
     <div
       v-if="databaseStore.isLoadingData || databaseStore.isExecutingQuery"
@@ -35,14 +263,13 @@ function isNull(value: unknown): boolean {
       v-else-if="!databaseStore.selectedTable && !databaseStore.rawSqlMode"
       class="h-full flex flex-col items-center justify-center theme-text-muted p-8"
     >
-      <Table2 class="w-8 h-8 mb-3 opacity-40" />
       <p class="text-sm">Select a table to view data</p>
       <p class="text-xs opacity-60 mt-1">Or use raw SQL mode to run queries</p>
     </div>
 
     <!-- No results -->
     <div
-      v-else-if="databaseStore.rows.length === 0"
+      v-else-if="databaseStore.rows.length === 0 && databaseStore.pendingInserts.size === 0"
       class="h-full flex items-center justify-center theme-text-muted"
     >
       <p class="text-sm">No data found</p>
@@ -55,7 +282,7 @@ function isNull(value: unknown): boolean {
           <th
             v-for="col in databaseStore.columns"
             :key="col.name"
-            class="px-3 py-2 text-left font-medium theme-text-muted border-b theme-border cursor-pointer hover:theme-bg-hover select-none"
+            class="px-3 py-2 text-left font-medium theme-text-muted border-b theme-border cursor-pointer hover:theme-bg-hover"
             @click="handleSort(col.name)"
           >
             <div class="flex items-center gap-1">
@@ -73,23 +300,127 @@ function isNull(value: unknown): boolean {
         </tr>
       </thead>
       <tbody>
+        <!-- Existing rows -->
         <tr
-          v-for="(row, rowIndex) in databaseStore.rows"
-          :key="rowIndex"
-          class="border-b theme-border hover:theme-bg-hover"
+          v-for="row in databaseStore.rows"
+          :key="getRowKey(row)"
+          class="border-b theme-border cursor-pointer transition-colors"
+          :class="{
+            'row-deleted': isRowDeleted(getRowKey(row)),
+            'row-jumped-to': isJumpedTo(getRowKey(row)),
+            'row-selected': isRowSelected(getRowKey(row)) && !isRowDeleted(getRowKey(row)) && !isJumpedTo(getRowKey(row)),
+            'hover:theme-bg-hover': !isRowSelected(getRowKey(row)) && !isRowDeleted(getRowKey(row)) && !isJumpedTo(getRowKey(row))
+          }"
+          @click="handleRowClick(getRowKey(row), $event)"
         >
           <td
             v-for="col in databaseStore.columns"
             :key="col.name"
-            class="px-3 py-1.5 theme-text-primary max-w-[300px] truncate"
-            :class="{ 'italic opacity-50': isNull(row[col.name]) }"
-            :title="formatValue(row[col.name])"
+            class="px-3 py-1.5 max-w-[300px]"
+            :class="{
+              'cell-edited': hasCellEdit(getRowKey(row), col.name),
+              'line-through opacity-40': isRowDeleted(getRowKey(row))
+            }"
+            :title="formatCellValue(getRowKey(row), col.name)"
+            @dblclick.stop="handleCellDblClick(getRowKey(row), col.name)"
           >
-            {{ formatValue(row[col.name]) }}
+            <!-- Editing mode -->
+            <CellEditor
+              v-if="isEditingCell(getRowKey(row), col.name)"
+              :parsed-type="getParsedType(col.name)"
+              v-model="databaseStore.editingValue"
+              :is-null="editingIsNull"
+              :nullable="editingColumnNullable"
+              @confirm="databaseStore.confirmEdit()"
+              @cancel="databaseStore.cancelEdit()"
+              @tab-next="moveToNextCell(getRowKey(row), col.name)"
+              @tab-prev="moveToPrevCell(getRowKey(row), col.name)"
+              @set-null="handleSetNull()"
+              @open-json-modal="handleOpenJsonModal()"
+            />
+            <!-- Display mode -->
+            <div
+              v-else
+              class="flex items-center gap-1 group/fk"
+            >
+              <span
+                class="truncate"
+                :class="{
+                  'italic opacity-50': isCellNull(getRowKey(row), col.name),
+                  'theme-text-primary': !isCellNull(getRowKey(row), col.name)
+                }"
+              >
+                {{ formatCellValue(getRowKey(row), col.name) }}
+              </span>
+              <button
+                v-if="isForeignKey(col.name) && !isCellNull(getRowKey(row), col.name)"
+                class="fk-arrow opacity-0 group-hover/fk:opacity-100 flex-shrink-0 p-0.5 rounded hover:bg-blue-500/20 transition-all"
+                :title="`Go to ${databaseStore.foreignKeys.get(col.name)?.referencedTable} record`"
+                @click="handleFkClick($event, getRowKey(row), col.name)"
+                @dblclick.stop
+              >
+                <ArrowUpRight class="w-3 h-3 text-blue-400" />
+              </button>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Pending insert rows -->
+        <tr
+          v-for="[tempId, insert] in databaseStore.pendingInserts"
+          :key="tempId"
+          class="border-b theme-border cursor-pointer transition-colors row-inserted"
+          @click="
+            databaseStore.selectRow(tempId, {
+              metaKey: $event.metaKey,
+              ctrlKey: $event.ctrlKey,
+              shiftKey: $event.shiftKey
+            })
+          "
+        >
+          <td
+            v-for="col in databaseStore.columns"
+            :key="col.name"
+            class="px-3 py-1.5 max-w-[300px]"
+            @dblclick.stop="handleCellDblClick(tempId, col.name)"
+          >
+            <!-- Editing mode for insert row -->
+            <CellEditor
+              v-if="isEditingCell(tempId, col.name)"
+              :parsed-type="getParsedType(col.name)"
+              v-model="databaseStore.editingValue"
+              :is-null="editingIsNull"
+              :nullable="editingColumnNullable"
+              @confirm="databaseStore.confirmEdit()"
+              @cancel="databaseStore.cancelEdit()"
+              @tab-next="moveToNextCell(tempId, col.name)"
+              @tab-prev="moveToPrevCell(tempId, col.name)"
+              @set-null="handleSetNull()"
+              @open-json-modal="handleOpenJsonModal()"
+            />
+            <!-- Display mode for insert row -->
+            <span
+              v-else
+              class="truncate block"
+              :class="{
+                'italic opacity-50': insert.values[col.name] === null,
+                'theme-text-primary': insert.values[col.name] !== null
+              }"
+            >
+              {{ formatValue(insert.values[col.name]) }}
+            </span>
           </td>
         </tr>
       </tbody>
     </table>
+
+    <!-- JSON Editor Modal -->
+    <JsonEditorModal
+      :show="showJsonModal"
+      :model-value="jsonModalValue"
+      @close="showJsonModal = false"
+      @apply="handleJsonApply"
+    />
   </div>
 </template>
 
@@ -97,4 +428,44 @@ function isNull(value: unknown): boolean {
 table {
   font-family: 'Geist Mono', ui-monospace, monospace;
 }
+
+/* Row state colors */
+.row-selected {
+  background: rgba(251, 191, 36, 0.15); /* amber-400 at 15% */
+  border-left: 2px solid var(--accent-color, #fbbf24);
+}
+
+.row-deleted {
+  background: rgba(239, 68, 68, 0.18); /* red-500 at 18% */
+  border-left: 2px solid rgb(239, 68, 68);
+}
+
+.row-inserted {
+  background: rgba(34, 197, 94, 0.15); /* green-500 at 15% */
+  border-left: 2px solid rgb(34, 197, 94);
+}
+
+/* Edited cell indicator */
+.cell-edited {
+  border-left: 2px solid rgb(96, 165, 250); /* blue-400 */
+}
+
+/* Jumped-to row highlight (FK navigation) */
+.row-jumped-to {
+  background: rgba(59, 130, 246, 0.18);
+  border-left: 2px solid rgb(59, 130, 246);
+  animation: jump-fade 3s ease-out forwards;
+}
+
+@keyframes jump-fade {
+  0% { background: rgba(59, 130, 246, 0.25); }
+  70% { background: rgba(59, 130, 246, 0.18); }
+  100% { background: transparent; border-left-color: transparent; }
+}
+
+/* FK navigation arrow */
+.fk-arrow {
+  cursor: pointer;
+}
+
 </style>

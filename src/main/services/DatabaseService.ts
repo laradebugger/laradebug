@@ -15,7 +15,10 @@ import type {
   DbQueryResult,
   ActivityTimelineOptions,
   ActivityTimelineResult,
-  SshSettings
+  SshSettings,
+  DatabaseCommitPayload,
+  DatabaseCommitResult,
+  ForeignKeyInfo
 } from '../../shared/types'
 
 export class DatabaseService {
@@ -244,6 +247,78 @@ export class DatabaseService {
     }
 
     const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as ColumnInfo[]
+    return result
+  }
+
+  /**
+   * Get foreign key constraints for a table
+   */
+  async getForeignKeys(
+    projectPath: string,
+    table: string,
+    sshSettings?: SshSettings
+  ): Promise<ForeignKeyInfo[]> {
+    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings)
+    const escapedTable = table.replace(/[^a-zA-Z0-9_]/g, '')
+
+    let phpCode: string
+
+    switch (connectionInfo.driver) {
+      case 'sqlite':
+        phpCode = `
+          $fks = DB::select("PRAGMA foreign_key_list(${escapedTable})");
+          return array_map(fn($fk) => [
+            'column' => $fk->from,
+            'referencedTable' => $fk->table,
+            'referencedColumn' => $fk->to
+          ], $fks);
+        `
+        break
+      case 'pgsql':
+        phpCode = `
+          $fks = DB::select("
+            SELECT
+              kcu.column_name as column_name,
+              ccu.table_name as referenced_table,
+              ccu.column_name as referenced_column
+            FROM information_schema.table_constraints tc
+            JOIN information_schema.key_column_usage kcu
+              ON tc.constraint_name = kcu.constraint_name
+              AND tc.table_schema = kcu.table_schema
+            JOIN information_schema.constraint_column_usage ccu
+              ON ccu.constraint_name = tc.constraint_name
+              AND ccu.table_schema = tc.table_schema
+            WHERE tc.constraint_type = 'FOREIGN KEY'
+              AND tc.table_name = '${escapedTable}'
+          ");
+          return array_map(fn($fk) => [
+            'column' => $fk->column_name,
+            'referencedTable' => $fk->referenced_table,
+            'referencedColumn' => $fk->referenced_column
+          ], $fks);
+        `
+        break
+      default: // mysql
+        phpCode = `
+          $fks = DB::select("
+            SELECT
+              COLUMN_NAME as column_name,
+              REFERENCED_TABLE_NAME as referenced_table,
+              REFERENCED_COLUMN_NAME as referenced_column
+            FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = '${escapedTable}'
+              AND REFERENCED_TABLE_NAME IS NOT NULL
+          ");
+          return array_map(fn($fk) => [
+            'column' => $fk->column_name,
+            'referencedTable' => $fk->referenced_table,
+            'referencedColumn' => $fk->referenced_column
+          ], $fks);
+        `
+    }
+
+    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as ForeignKeyInfo[]
     return result
   }
 
@@ -549,6 +624,109 @@ export class DatabaseService {
     `
 
     const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as ActivityTimelineResult
+    return result
+  }
+  /**
+   * Commit pending changes (inserts, updates, deletes) in a single DB transaction
+   */
+  async commitChanges(
+    projectPath: string,
+    payload: DatabaseCommitPayload,
+    sshSettings?: SshSettings
+  ): Promise<DatabaseCommitResult> {
+    const escapedTable = payload.table.replace(/[^a-zA-Z0-9_]/g, '')
+
+    // Base64 encode the payload to avoid shell escaping issues
+    const payloadJson = JSON.stringify({
+      inserts: payload.inserts,
+      updates: payload.updates,
+      deletes: payload.deletes
+    })
+    const payloadBase64 = Buffer.from(payloadJson).toString('base64')
+
+    const phpCode = `
+      $startTime = microtime(true);
+      $payload = json_decode(base64_decode('${payloadBase64}'), true);
+      $errors = [];
+      $insertedCount = 0;
+      $updatedCount = 0;
+      $deletedCount = 0;
+
+      try {
+        DB::beginTransaction();
+
+        foreach ($payload['inserts'] ?? [] as $insert) {
+          try {
+            $values = collect($insert['values'])->filter(fn($v, $k) => $v !== null || true)->toArray();
+            DB::table('${escapedTable}')->insert($values);
+            $insertedCount++;
+          } catch (\\Exception $e) {
+            $errors[] = 'Insert failed: ' . $e->getMessage();
+          }
+        }
+
+        foreach ($payload['updates'] ?? [] as $update) {
+          try {
+            $query = DB::table('${escapedTable}');
+            foreach ($update['primaryKey'] as $col => $val) {
+              $query->where($col, '=', $val);
+            }
+            $query->update($update['changes']);
+            $updatedCount++;
+          } catch (\\Exception $e) {
+            $errors[] = 'Update failed: ' . $e->getMessage();
+          }
+        }
+
+        foreach ($payload['deletes'] ?? [] as $delete) {
+          try {
+            $query = DB::table('${escapedTable}');
+            foreach ($delete['primaryKey'] as $col => $val) {
+              $query->where($col, '=', $val);
+            }
+            $query->delete();
+            $deletedCount++;
+          } catch (\\Exception $e) {
+            $errors[] = 'Delete failed: ' . $e->getMessage();
+          }
+        }
+
+        if (count($errors) > 0) {
+          DB::rollBack();
+          return [
+            'success' => false,
+            'insertedCount' => 0,
+            'updatedCount' => 0,
+            'deletedCount' => 0,
+            'errors' => $errors,
+            'executionTime' => round((microtime(true) - $startTime) * 1000)
+          ];
+        }
+
+        DB::commit();
+
+        return [
+          'success' => true,
+          'insertedCount' => $insertedCount,
+          'updatedCount' => $updatedCount,
+          'deletedCount' => $deletedCount,
+          'errors' => [],
+          'executionTime' => round((microtime(true) - $startTime) * 1000)
+        ];
+      } catch (\\Exception $e) {
+        DB::rollBack();
+        return [
+          'success' => false,
+          'insertedCount' => 0,
+          'updatedCount' => 0,
+          'deletedCount' => 0,
+          'errors' => [$e->getMessage()],
+          'executionTime' => round((microtime(true) - $startTime) * 1000)
+        ];
+      }
+    `
+
+    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as DatabaseCommitResult
     return result
   }
 }

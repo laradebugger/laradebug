@@ -43,7 +43,8 @@ import type {
   SshSettings,
   SshConfig,
   SshTestResult,
-  ExternalEditor
+  ExternalEditor,
+  DatabaseCommitPayload
 } from '../shared/types'
 import { EXTERNAL_EDITOR_OPTIONS } from '../shared/types'
 
@@ -993,6 +994,15 @@ ipcMain.handle('database:getColumns', async (_event, projectPath: string, table:
   }
 })
 
+ipcMain.handle('database:getForeignKeys', async (_event, projectPath: string, table: string, sshSettings?: SshSettings) => {
+  try {
+    return await databaseService.getForeignKeys(projectPath, table, sshSettings)
+  } catch (err) {
+    console.error('Failed to load foreign keys:', err)
+    return []
+  }
+})
+
 ipcMain.handle(
   'database:getData',
   async (_event, projectPath: string, table: string, options: QueryOptions, sshSettings?: SshSettings) => {
@@ -1018,6 +1028,17 @@ ipcMain.handle(
   async (_event, projectPath: string, options: ActivityTimelineOptions, sshSettings?: SshSettings) => {
     try {
       return await databaseService.getRecentActivity(projectPath, options, sshSettings)
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : String(err))
+    }
+  }
+)
+
+ipcMain.handle(
+  'database:commitChanges',
+  async (_event, projectPath: string, payload: DatabaseCommitPayload, sshSettings?: SshSettings) => {
+    try {
+      return await databaseService.commitChanges(projectPath, payload, sshSettings)
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : String(err))
     }
