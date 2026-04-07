@@ -31,6 +31,8 @@ import {
 import type {
   AISettings,
   AIAutocompleteSettings,
+  AIModelInfo,
+  AIProvider,
   DockerSettings,
   DockerDetectionResult,
   ExecutionMode,
@@ -140,10 +142,12 @@ const showGoogleKey = ref(false)
 const isTestingConnection = ref(false)
 const connectionTestResult = ref<{ success: boolean; error?: string } | null>(null)
 
-// Ollama models state
-const ollamaModels = ref<string[]>([])
-const isLoadingOllamaModels = ref(false)
-const ollamaError = ref<string | null>(null)
+// Dynamic model list state (all providers)
+const providerModels = ref<AIModelInfo[]>([])
+const isLoadingModels = ref(false)
+const modelFetchError = ref<string | null>(null)
+const modelIsDeprecated = ref(false)
+const modelsFetchedFromApi = ref(false)
 
 const isSaving = ref(false)
 
@@ -382,10 +386,8 @@ function syncFormWithSettings() {
   // Reset connection test when syncing
   connectionTestResult.value = null
 
-  // Fetch Ollama models if that's the current provider
-  if (form.value.ai.provider === 'ollama') {
-    fetchOllamaModels()
-  }
+  // Fetch models for the current provider
+  fetchModels()
 }
 
 // Reset base prompt to default
@@ -393,54 +395,91 @@ function resetBasePrompt() {
   form.value.ai.basePrompt = defaultBasePrompt
 }
 
-// Fetch Ollama models from the server
-async function fetchOllamaModels() {
-  isLoadingOllamaModels.value = true
-  ollamaError.value = null
+// Fetch models dynamically from the current provider
+async function fetchModels(provider?: AIProvider, forceRefresh = false) {
+  const p = provider || form.value.ai.provider
+  isLoadingModels.value = true
+  modelFetchError.value = null
+  modelIsDeprecated.value = false
+  modelsFetchedFromApi.value = false
+
+  // For non-Ollama providers, check if API key exists
+  if (p !== 'ollama') {
+    const keyMap: Record<string, string | undefined> = {
+      openai: form.value.ai.openaiApiKey,
+      anthropic: form.value.ai.anthropicApiKey,
+      google: form.value.ai.googleApiKey
+    }
+    if (!keyMap[p]) {
+      // No API key — use hardcoded defaults
+      providerModels.value = AI_MODEL_OPTIONS[p].map((id) => ({ id }))
+      isLoadingModels.value = false
+      return
+    }
+  }
 
   try {
-    const result = await window.electronAPI.aiGetOllamaModels()
-    if (result.available) {
-      ollamaModels.value = result.models
-      // If current model is not in the list, select the first one
-      if (result.models.length > 0 && !result.models.includes(form.value.ai.model)) {
-        form.value.ai.model = result.models[0]
+    // Save settings first so main process has the current API key
+    await settingsStore.updateSettings(form.value)
+    const result = await window.electronAPI.aiGetModels(p, forceRefresh)
+    if (result.available && result.models.length > 0) {
+      providerModels.value = result.models
+      modelsFetchedFromApi.value = true
+      // Check if current model is still available
+      if (!result.models.some((m) => m.id === form.value.ai.model)) {
+        modelIsDeprecated.value = true
+      }
+      if (result.error) {
+        modelFetchError.value = friendlyError(result.error)
       }
     } else {
-      ollamaModels.value = []
-      ollamaError.value = result.error || 'Ollama is not available'
+      // Fall back to hardcoded defaults
+      providerModels.value = AI_MODEL_OPTIONS[p].map((id) => ({ id }))
+      modelFetchError.value = result.error ? friendlyError(result.error) : null
     }
   } catch (error) {
-    ollamaModels.value = []
-    ollamaError.value = error instanceof Error ? error.message : 'Failed to fetch models'
+    providerModels.value = AI_MODEL_OPTIONS[p].map((id) => ({ id }))
+    modelFetchError.value = friendlyError(
+      error instanceof Error ? error.message : 'Failed to fetch models'
+    )
   } finally {
-    isLoadingOllamaModels.value = false
+    isLoadingModels.value = false
   }
 }
 
 // Available models for current provider
 const availableModels = computed(() => {
-  if (form.value.ai.provider === 'ollama') {
-    return ollamaModels.value
-  }
-  return AI_MODEL_OPTIONS[form.value.ai.provider] || []
+  return providerModels.value.length > 0
+    ? providerModels.value
+    : AI_MODEL_OPTIONS[form.value.ai.provider].map((id) => ({ id }))
 })
 
 // Available autocomplete models (all models from current provider)
 const availableAutocompleteModels = computed(() => {
-  if (form.value.ai.provider === 'ollama') {
-    return ollamaModels.value
-  }
-  return AI_MODEL_OPTIONS[form.value.ai.provider] || []
+  return providerModels.value.length > 0
+    ? providerModels.value
+    : AI_MODEL_OPTIONS[form.value.ai.provider].map((id) => ({ id }))
 })
 
 // Default fast model for autocomplete (varies by provider)
 const defaultFastModel = computed(() => {
   if (form.value.ai.provider === 'ollama') {
     // For Ollama, use the first available model or indicate none available
-    return ollamaModels.value.length > 0 ? ollamaModels.value[0] : 'none'
+    return providerModels.value.length > 0 ? providerModels.value[0].id : 'none'
   }
   return AI_AUTOCOMPLETE_MODEL_DEFAULTS[form.value.ai.provider] || ''
+})
+
+// Whether the current provider has an API key configured
+const hasApiKey = computed(() => {
+  const p = form.value.ai.provider
+  if (p === 'ollama') return true
+  const keyMap: Record<string, string | undefined> = {
+    openai: form.value.ai.openaiApiKey,
+    anthropic: form.value.ai.anthropicApiKey,
+    google: form.value.ai.googleApiKey
+  }
+  return !!keyMap[p]
 })
 
 // Reset model when provider changes
@@ -449,19 +488,49 @@ watch(
   (newProvider) => {
     // Reset connection test result when provider changes
     connectionTestResult.value = null
+    // Fetch models for the new provider
+    fetchModels(newProvider)
+  }
+)
 
-    if (newProvider === 'ollama') {
-      // Fetch available Ollama models
-      fetchOllamaModels()
-    } else {
-      // For other providers, use hardcoded models
-      const models = AI_MODEL_OPTIONS[newProvider]
-      if (models && !models.includes(form.value.ai.model)) {
-        form.value.ai.model = models[0]
-      }
+// Auto-fetch models when API key changes (debounced)
+let apiKeyFetchTimeout: ReturnType<typeof setTimeout> | null = null
+watch(
+  () => [form.value.ai.openaiApiKey, form.value.ai.anthropicApiKey, form.value.ai.googleApiKey],
+  () => {
+    if (apiKeyFetchTimeout) clearTimeout(apiKeyFetchTimeout)
+    // Only fetch if the current provider now has a key and we haven't fetched yet
+    if (hasApiKey.value && !modelsFetchedFromApi.value) {
+      apiKeyFetchTimeout = setTimeout(() => {
+        fetchModels()
+      }, 800)
     }
   }
 )
+
+// Map raw API errors to user-friendly messages
+function friendlyError(error: string): string {
+  const lower = error.toLowerCase()
+  if (lower.includes('credit balance') || lower.includes('insufficient_quota') || lower.includes('billing'))
+    return 'Insufficient API credits. Please check your billing and add credits.'
+  if (lower.includes('invalid api key') || lower.includes('invalid x-api-key') || lower.includes('incorrect api key'))
+    return 'Invalid API key. Please double-check and try again.'
+  if (lower.includes('401') || lower.includes('authentication'))
+    return 'Authentication failed. Please verify your API key.'
+  if (lower.includes('403') || lower.includes('permission'))
+    return 'Access denied. Your API key may lack the required permissions.'
+  if (lower.includes('429') || lower.includes('rate limit'))
+    return 'Rate limited. Please wait a moment and try again.'
+  if (lower.includes('timeout') || lower.includes('timed out'))
+    return 'Connection timed out. Please check your network.'
+  if (lower.includes('econnrefused') || lower.includes('fetch failed') || lower.includes('network'))
+    return 'Could not reach the server. Please check your network connection.'
+  if (lower.includes('not found') || lower.includes('404'))
+    return 'Model not found. It may have been removed or renamed.'
+  if (lower.includes('500') || lower.includes('internal server error'))
+    return 'Provider server error. Please try again later.'
+  return error
+}
 
 // Test AI connection
 async function testConnection() {
@@ -472,11 +541,14 @@ async function testConnection() {
     // Save current settings first so the test uses them
     await settingsStore.updateSettings(form.value)
     const result = await window.electronAPI.aiTestConnection()
+    if (result.error) {
+      result.error = friendlyError(result.error)
+    }
     connectionTestResult.value = result
   } catch (error) {
     connectionTestResult.value = {
       success: false,
-      error: error instanceof Error ? error.message : 'Connection failed'
+      error: friendlyError(error instanceof Error ? error.message : 'Connection failed')
     }
   } finally {
     isTestingConnection.value = false
@@ -1054,26 +1126,14 @@ function formatTimeout(ms: number): string {
                 class="flex-1 px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none font-mono"
               />
               <button
-                @click="fetchOllamaModels"
-                :disabled="isLoadingOllamaModels"
+                @click="fetchModels(undefined, true)"
+                :disabled="isLoadingModels"
                 class="px-3 py-2 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50"
                 title="Refresh models"
               >
-                <RefreshCw v-if="!isLoadingOllamaModels" class="w-4 h-4" />
+                <RefreshCw v-if="!isLoadingModels" class="w-4 h-4" />
                 <Loader2 v-else class="w-4 h-4 animate-spin" />
               </button>
-            </div>
-            <!-- Ollama status/error -->
-            <div v-if="ollamaError" class="mt-2 flex items-center gap-1.5 text-xs text-red-500">
-              <X class="w-3 h-3" />
-              {{ ollamaError }}
-            </div>
-            <div
-              v-else-if="ollamaModels.length > 0"
-              class="mt-2 flex items-center gap-1.5 text-xs text-green-500"
-            >
-              <Check class="w-3 h-3" />
-              {{ ollamaModels.length }} model{{ ollamaModels.length === 1 ? '' : 's' }} available
             </div>
             <!-- Ollama tool calling info -->
             <div
@@ -1096,35 +1156,70 @@ function formatTimeout(ms: number): string {
           </div>
 
           <!-- Model selection -->
-          <div class="flex items-center justify-between py-2">
-            <div>
-              <label class="text-sm theme-text-primary">Model</label>
-              <p class="text-xs theme-text-muted mt-0.5">AI model to use</p>
-            </div>
-            <div class="flex items-center gap-2">
-              <Loader2
-                v-if="form.ai.provider === 'ollama' && isLoadingOllamaModels"
-                class="w-4 h-4 animate-spin theme-text-muted"
-              />
-              <select
-                v-model="form.ai.model"
-                :disabled="
-                  form.ai.provider === 'ollama' &&
-                  (isLoadingOllamaModels || availableModels.length === 0)
-                "
-                class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer disabled:opacity-50"
-              >
-                <option
-                  v-if="form.ai.provider === 'ollama' && availableModels.length === 0"
-                  value=""
-                  disabled
+          <div class="py-2">
+            <div class="flex items-center justify-between">
+              <div>
+                <label class="text-sm theme-text-primary">Model</label>
+                <p class="text-xs theme-text-muted mt-0.5">AI model to use</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <Loader2
+                  v-if="isLoadingModels"
+                  class="w-4 h-4 animate-spin theme-text-muted"
+                />
+                <select
+                  v-model="form.ai.model"
+                  :disabled="isLoadingModels || availableModels.length === 0"
+                  class="px-3 py-1.5 text-sm theme-bg-tertiary border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer disabled:opacity-50"
+                  :class="modelIsDeprecated ? 'border-amber-500' : 'theme-border'"
                 >
-                  {{ isLoadingOllamaModels ? 'Loading...' : 'No models found' }}
-                </option>
-                <option v-for="model in availableModels" :key="model" :value="model">
-                  {{ model }}
-                </option>
-              </select>
+                  <option
+                    v-if="availableModels.length === 0"
+                    value=""
+                    disabled
+                  >
+                    {{ isLoadingModels ? 'Loading...' : 'No models found' }}
+                  </option>
+                  <option v-for="model in availableModels" :key="model.id" :value="model.id">
+                    {{ model.displayName || model.id }}
+                  </option>
+                </select>
+                <button
+                  @click="fetchModels(undefined, true)"
+                  :disabled="isLoadingModels || !hasApiKey"
+                  class="p-1.5 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50"
+                  :title="hasApiKey ? 'Refresh models' : 'Add an API key to fetch models'"
+                >
+                  <RefreshCw class="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+            <!-- Model fetch status -->
+            <div v-if="modelFetchError" class="mt-2 flex items-center gap-1.5 text-xs text-red-500">
+              <X class="w-3 h-3" />
+              {{ modelFetchError }}
+            </div>
+            <div
+              v-else-if="!isLoadingModels && modelsFetchedFromApi && providerModels.length > 0"
+              class="mt-2 flex items-center gap-1.5 text-xs text-green-500"
+            >
+              <Check class="w-3 h-3" />
+              {{ providerModels.length }} model{{ providerModels.length === 1 ? '' : 's' }}
+              available
+            </div>
+            <div
+              v-else-if="!isLoadingModels && !hasApiKey && form.ai.provider !== 'ollama'"
+              class="mt-2 flex items-center gap-1.5 text-xs theme-text-muted"
+            >
+              <AlertCircle class="w-3 h-3" />
+              Add your API key above to fetch the latest available models
+            </div>
+            <div
+              v-if="modelIsDeprecated"
+              class="mt-2 flex items-center gap-1.5 text-xs text-amber-500"
+            >
+              <AlertCircle class="w-3 h-3" />
+              Selected model not found — it may have been deprecated. Please select a new model.
             </div>
           </div>
 
@@ -1250,32 +1345,31 @@ function formatTimeout(ms: number): string {
               </div>
               <div class="flex items-center gap-2">
                 <Loader2
-                  v-if="form.ai.provider === 'ollama' && isLoadingOllamaModels"
+                  v-if="isLoadingModels"
                   class="w-4 h-4 animate-spin theme-text-muted"
                 />
                 <select
                   v-model="form.ai.autocomplete.model"
                   :disabled="
                     !form.ai.autocomplete.enabled ||
-                    (form.ai.provider === 'ollama' &&
-                      (isLoadingOllamaModels || availableAutocompleteModels.length === 0))
+                    (isLoadingModels || availableAutocompleteModels.length === 0)
                   "
                   class="px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <option value="">Default ({{ defaultFastModel }})</option>
                   <option
-                    v-if="
-                      form.ai.provider === 'ollama' &&
-                      availableAutocompleteModels.length === 0 &&
-                      !isLoadingOllamaModels
-                    "
+                    v-if="availableAutocompleteModels.length === 0 && !isLoadingModels"
                     value=""
                     disabled
                   >
                     No models found
                   </option>
-                  <option v-for="model in availableAutocompleteModels" :key="model" :value="model">
-                    {{ model }}
+                  <option
+                    v-for="model in availableAutocompleteModels"
+                    :key="model.id"
+                    :value="model.id"
+                  >
+                    {{ model.displayName || model.id }}
                   </option>
                 </select>
               </div>

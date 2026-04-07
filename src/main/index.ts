@@ -44,7 +44,8 @@ import type {
   SshConfig,
   SshTestResult,
   ExternalEditor,
-  DatabaseCommitPayload
+  DatabaseCommitPayload,
+  AIProvider
 } from '../shared/types'
 import { EXTERNAL_EDITOR_OPTIONS } from '../shared/types'
 
@@ -86,7 +87,8 @@ const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   'autocomplete:modelProperties': { limit: 60, windowMs: 60000 },
   'ai:chat': { limit: 20, windowMs: 60000 }, // 20 per minute
   'ai:complete': { limit: 30, windowMs: 60000 }, // 30 per minute
-  'database:getData': { limit: 60, windowMs: 60000 }
+  'database:getData': { limit: 60, windowMs: 60000 },
+  'ai:getModels': { limit: 10, windowMs: 60000 } // 10 per minute
 }
 
 /**
@@ -1163,6 +1165,11 @@ ipcMain.handle(
   }
 )
 
+ipcMain.handle('ai:getModels', async (_event, provider: AIProvider, forceRefresh?: boolean) => {
+  checkRateLimit('ai:getModels')
+  return await aiService.getModelsForProvider(provider, forceRefresh)
+})
+
 ipcMain.handle('ai:getOllamaModels', async () => {
   return await aiService.getOllamaModels()
 })
@@ -1294,6 +1301,43 @@ app.whenReady().then(() => {
     })
   } else {
     logger.debug('Debugger auto-start disabled in settings')
+  }
+
+  // Check if the user's selected AI model is still available from the provider
+  if (settings.ai?.enabled) {
+    const aiSettings = settings.ai
+    const provider = aiSettings.provider
+    // Only check if an API key is configured (or Ollama)
+    const hasKey =
+      provider === 'ollama' ||
+      (provider === 'openai' && aiSettings.openaiApiKey) ||
+      (provider === 'anthropic' && aiSettings.anthropicApiKey) ||
+      (provider === 'google' && aiSettings.googleApiKey)
+
+    if (hasKey && aiSettings.model) {
+      // Run in background — don't block startup
+      aiService
+        .getModelsForProvider(provider)
+        .then((result) => {
+          if (
+            result.available &&
+            result.models.length > 0 &&
+            !result.models.some((m) => m.id === aiSettings.model)
+          ) {
+            // Model not found — notify renderer
+            mainWindow?.webContents.send('ai:modelDeprecated', {
+              model: aiSettings.model,
+              provider: provider
+            })
+            logger.warn(
+              `AI model "${aiSettings.model}" not found in ${provider} model list. It may have been deprecated.`
+            )
+          }
+        })
+        .catch((err) => {
+          logger.debug('Startup model check failed (non-critical):', err)
+        })
+    }
   }
 
   app.on('activate', function () {

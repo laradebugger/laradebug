@@ -2,9 +2,19 @@
 import { ref, computed, watch } from 'vue'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useTheme } from '../../composables/useTheme'
-import { AlertTriangle, Sun, Moon, Sparkles, Check, Loader2, X, RefreshCw } from 'lucide-vue-next'
+import {
+  AlertTriangle,
+  AlertCircle,
+  Sun,
+  Moon,
+  Sparkles,
+  Check,
+  Loader2,
+  X,
+  RefreshCw
+} from 'lucide-vue-next'
 import { AI_MODEL_OPTIONS, EXTERNAL_EDITOR_OPTIONS } from '@shared/types'
-import type { AIProvider, ExternalEditor } from '@shared/types'
+import type { AIProvider, AIModelInfo, ExternalEditor } from '@shared/types'
 
 defineProps<{
   show: boolean
@@ -32,62 +42,133 @@ const ollamaBaseUrl = ref(settingsStore.settings.ai?.ollamaBaseUrl || 'http://lo
 
 const aiModel = ref(settingsStore.settings.ai?.model || AI_MODEL_OPTIONS[aiProvider.value][0])
 
-// Ollama models state
-const ollamaModels = ref<string[]>([])
-const isLoadingOllamaModels = ref(false)
-const ollamaModelsError = ref<string | null>(null)
+// Dynamic model list state
+const providerModels = ref<AIModelInfo[]>([])
+const isLoadingModels = ref(false)
+const modelFetchError = ref<string | null>(null)
+const modelsFetchedFromApi = ref(false)
 
-// Fetch Ollama models
-async function fetchOllamaModels() {
-  if (aiProvider.value !== 'ollama') return
+// Whether the current provider has an API key entered
+const hasApiKey = computed(() => {
+  const p = aiProvider.value
+  if (p === 'ollama') return true
+  const keyMap: Record<string, string> = {
+    openai: openaiApiKey.value,
+    anthropic: anthropicApiKey.value,
+    google: googleApiKey.value
+  }
+  return !!keyMap[p]
+})
 
-  isLoadingOllamaModels.value = true
-  ollamaModelsError.value = null
+// Map raw API errors to user-friendly messages
+function friendlyError(error: string): string {
+  const lower = error.toLowerCase()
+  if (lower.includes('credit balance') || lower.includes('insufficient_quota') || lower.includes('billing'))
+    return 'Insufficient API credits. Please check your billing.'
+  if (lower.includes('invalid api key') || lower.includes('invalid x-api-key') || lower.includes('incorrect api key'))
+    return 'Invalid API key. Please double-check and try again.'
+  if (lower.includes('401') || lower.includes('authentication'))
+    return 'Authentication failed. Please verify your API key.'
+  if (lower.includes('429') || lower.includes('rate limit'))
+    return 'Rate limited. Please wait a moment and try again.'
+  if (lower.includes('timeout') || lower.includes('timed out'))
+    return 'Connection timed out. Please check your network.'
+  if (lower.includes('econnrefused') || lower.includes('fetch failed') || lower.includes('network'))
+    return 'Could not reach the server. Check your network connection.'
+  return error
+}
+
+// Save current AI settings temporarily so main process can use the API key
+async function saveCurrentAISettings() {
+  await settingsStore.updateSettings({
+    ai: {
+      ...settingsStore.settings.ai,
+      enabled: aiEnabled.value,
+      provider: aiProvider.value,
+      model: aiModel.value,
+      anthropicApiKey: anthropicApiKey.value || undefined,
+      openaiApiKey: openaiApiKey.value || undefined,
+      googleApiKey: googleApiKey.value || undefined,
+      ollamaBaseUrl: ollamaBaseUrl.value
+    }
+  })
+}
+
+// Fetch models for the current provider
+async function fetchModels(provider?: AIProvider, forceRefresh = false) {
+  const p = provider || aiProvider.value
+  isLoadingModels.value = true
+  modelFetchError.value = null
+  modelsFetchedFromApi.value = false
+
+  // Check if API key exists for non-Ollama providers
+  if (p !== 'ollama') {
+    const keyMap: Record<string, string> = {
+      openai: openaiApiKey.value,
+      anthropic: anthropicApiKey.value,
+      google: googleApiKey.value
+    }
+    if (!keyMap[p]) {
+      providerModels.value = AI_MODEL_OPTIONS[p].map((id) => ({ id }))
+      isLoadingModels.value = false
+      return
+    }
+  }
 
   try {
-    const result = await window.electronAPI.aiGetOllamaModels()
+    // Save settings first so main process has the API key
+    await saveCurrentAISettings()
+    const result = await window.electronAPI.aiGetModels(p, forceRefresh)
     if (result.available && result.models.length > 0) {
-      ollamaModels.value = result.models
-      // Set first model if current selection isn't in the list
-      if (!result.models.includes(aiModel.value)) {
-        aiModel.value = result.models[0]
+      providerModels.value = result.models
+      modelsFetchedFromApi.value = true
+      if (!result.models.some((m) => m.id === aiModel.value)) {
+        aiModel.value = result.models[0].id
       }
     } else if (result.error) {
-      ollamaModelsError.value = result.error
-      ollamaModels.value = []
+      modelFetchError.value = friendlyError(result.error)
+      providerModels.value = AI_MODEL_OPTIONS[p].map((id) => ({ id }))
     } else {
-      ollamaModelsError.value = 'No models installed. Run: ollama pull <model>'
-      ollamaModels.value = []
+      modelFetchError.value =
+        p === 'ollama' ? 'No models installed. Run: ollama pull <model>' : null
+      providerModels.value = AI_MODEL_OPTIONS[p].map((id) => ({ id }))
     }
   } catch (error) {
-    ollamaModelsError.value = 'Failed to connect to Ollama'
-    ollamaModels.value = []
+    modelFetchError.value = friendlyError(
+      error instanceof Error ? error.message : 'Failed to fetch models'
+    )
+    providerModels.value = AI_MODEL_OPTIONS[p].map((id) => ({ id }))
   } finally {
-    isLoadingOllamaModels.value = false
+    isLoadingModels.value = false
   }
 }
 
 // Available models for current provider
 const availableModels = computed(() => {
-  if (aiProvider.value === 'ollama') {
-    return ollamaModels.value
-  }
-  return AI_MODEL_OPTIONS[aiProvider.value] || []
+  return providerModels.value.length > 0
+    ? providerModels.value
+    : AI_MODEL_OPTIONS[aiProvider.value].map((id) => ({ id }))
 })
 
 // Reset model when provider changes
 watch(aiProvider, (newProvider) => {
   connectionTestResult.value = null
+  fetchModels(newProvider)
+})
 
-  if (newProvider === 'ollama') {
-    fetchOllamaModels()
-  } else {
-    const models = AI_MODEL_OPTIONS[newProvider]
-    if (models && !models.includes(aiModel.value)) {
-      aiModel.value = models[0]
+// Auto-fetch models when API key changes (debounced)
+let apiKeyFetchTimeout: ReturnType<typeof setTimeout> | null = null
+watch(
+  () => [openaiApiKey.value, anthropicApiKey.value, googleApiKey.value],
+  () => {
+    if (apiKeyFetchTimeout) clearTimeout(apiKeyFetchTimeout)
+    if (hasApiKey.value && !modelsFetchedFromApi.value) {
+      apiKeyFetchTimeout = setTimeout(() => {
+        fetchModels()
+      }, 800)
     }
   }
-})
+)
 
 // Refetch Ollama models when base URL changes (debounced)
 let ollamaUrlTimeout: ReturnType<typeof setTimeout> | null = null
@@ -95,7 +176,7 @@ watch(ollamaBaseUrl, () => {
   if (aiProvider.value === 'ollama') {
     if (ollamaUrlTimeout) clearTimeout(ollamaUrlTimeout)
     ollamaUrlTimeout = setTimeout(() => {
-      fetchOllamaModels()
+      fetchModels()
     }, 500)
   }
 })
@@ -137,25 +218,16 @@ async function testConnection() {
   connectionTestResult.value = null
 
   try {
-    // Save current AI settings first so the test uses them
-    await settingsStore.updateSettings({
-      ai: {
-        ...settingsStore.settings.ai,
-        enabled: aiEnabled.value,
-        provider: aiProvider.value,
-        model: aiModel.value,
-        anthropicApiKey: anthropicApiKey.value || undefined,
-        openaiApiKey: openaiApiKey.value || undefined,
-        googleApiKey: googleApiKey.value || undefined,
-        ollamaBaseUrl: ollamaBaseUrl.value
-      }
-    })
+    await saveCurrentAISettings()
     const result = await window.electronAPI.aiTestConnection()
+    if (result.error) {
+      result.error = friendlyError(result.error)
+    }
     connectionTestResult.value = result
   } catch (error) {
     connectionTestResult.value = {
       success: false,
-      error: error instanceof Error ? error.message : 'Connection failed'
+      error: friendlyError(error instanceof Error ? error.message : 'Connection failed')
     }
   } finally {
     isTestingConnection.value = false
@@ -550,41 +622,60 @@ async function completeOnboarding() {
                     <div class="flex items-center justify-between mb-2">
                       <label class="text-sm font-medium theme-text-secondary">Model</label>
                       <button
-                        v-if="aiProvider === 'ollama'"
-                        @click="fetchOllamaModels"
-                        :disabled="isLoadingOllamaModels"
+                        @click="fetchModels(undefined, true)"
+                        :disabled="isLoadingModels || !hasApiKey"
                         class="flex items-center gap-1 text-xs theme-text-muted hover:theme-text-primary transition-colors disabled:opacity-50"
+                        :title="hasApiKey ? 'Refresh models' : 'Enter an API key to fetch models'"
                       >
-                        <RefreshCw class="w-3 h-3" :class="{ 'animate-spin': isLoadingOllamaModels }" />
+                        <RefreshCw class="w-3 h-3" :class="{ 'animate-spin': isLoadingModels }" />
                         Refresh
                       </button>
                     </div>
-                    <!-- Loading state for Ollama -->
+                    <!-- Loading state -->
                     <div
-                      v-if="aiProvider === 'ollama' && isLoadingOllamaModels"
+                      v-if="isLoadingModels"
                       class="flex items-center gap-2 px-3 py-2 rounded-lg theme-bg-secondary text-sm theme-text-muted"
                     >
                       <Loader2 class="w-4 h-4 animate-spin" />
                       Loading models...
                     </div>
-                    <!-- Error state for Ollama -->
+                    <!-- Error state -->
                     <div
-                      v-else-if="aiProvider === 'ollama' && ollamaModelsError"
+                      v-else-if="modelFetchError"
                       class="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-400"
                     >
-                      {{ ollamaModelsError }}
+                      {{ modelFetchError }}
                     </div>
                     <!-- Model dropdown -->
-                    <select
-                      v-else
-                      v-model="aiModel"
-                      :disabled="aiProvider === 'ollama' && availableModels.length === 0"
-                      class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-border focus:border-blue-500 focus:outline-none text-sm disabled:opacity-50"
-                    >
-                      <option v-for="model in availableModels" :key="model" :value="model">
-                        {{ model }}
-                      </option>
-                    </select>
+                    <template v-else>
+                      <select
+                        v-model="aiModel"
+                        :disabled="availableModels.length === 0"
+                        class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-border focus:border-blue-500 focus:outline-none text-sm disabled:opacity-50"
+                      >
+                        <option v-for="model in availableModels" :key="model.id" :value="model.id">
+                          {{ model.displayName || model.id }}
+                        </option>
+                      </select>
+                      <!-- Status text below dropdown -->
+                      <div
+                        v-if="!hasApiKey && aiProvider !== 'ollama'"
+                        class="flex items-center gap-1.5 text-xs theme-text-muted mt-1.5"
+                      >
+                        <AlertCircle class="w-3 h-3 flex-shrink-0" />
+                        Enter your API key above to load the latest models
+                      </div>
+                      <div
+                        v-else-if="modelsFetchedFromApi && providerModels.length > 0"
+                        class="flex items-center gap-1.5 text-xs text-green-500 mt-1.5"
+                      >
+                        <Check class="w-3 h-3 flex-shrink-0" />
+                        {{ providerModels.length }} model{{
+                          providerModels.length === 1 ? '' : 's'
+                        }}
+                        loaded from {{ aiProvider === 'ollama' ? 'Ollama' : 'API' }}
+                      </div>
+                    </template>
                   </div>
 
                   <!-- Test connection -->

@@ -42,7 +42,9 @@ import type {
   SshTestResult,
   DatabaseCommitPayload,
   DatabaseCommitResult,
-  ForeignKeyInfo
+  ForeignKeyInfo,
+  AIProvider,
+  AIModelFetchResult
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -87,7 +89,9 @@ export type {
   SshTestResult,
   DatabaseCommitPayload,
   DatabaseCommitResult,
-  ForeignKeyInfo
+  ForeignKeyInfo,
+  AIProvider,
+  AIModelFetchResult
 } from '../shared/types'
 
 export interface AppInfo {
@@ -331,6 +335,10 @@ export interface ElectronAPI {
     contextLines: number
     maxTokens: number
   }) => Promise<{ text: string } | null>
+  aiGetModels: (
+    provider: AIProvider,
+    forceRefresh?: boolean
+  ) => Promise<AIModelFetchResult>
   aiGetOllamaModels: () => Promise<{ available: boolean; models: string[]; error?: string }>
   aiCheckOllamaStatus: () => Promise<{ running: boolean }>
   onAIStreamChunk: (callback: (chunk: AIStreamChunk) => void) => () => void
@@ -354,6 +362,9 @@ export interface ElectronAPI {
       args?: Record<string, unknown>
       result?: string
     }) => void
+  ) => () => void
+  onAIModelDeprecated: (
+    callback: (data: { model: string; provider: string }) => void
   ) => () => void
 
   // Updates
@@ -697,6 +708,8 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('ai:resolveToolResult', toolCallId, result),
   aiRejectTool: (toolCallId) => ipcRenderer.invoke('ai:rejectTool', toolCallId),
   aiGetCompletion: (request) => ipcRenderer.invoke('ai:getCompletion', request),
+  aiGetModels: (provider, forceRefresh) =>
+    ipcRenderer.invoke('ai:getModels', provider, forceRefresh) as Promise<AIModelFetchResult>,
   aiGetOllamaModels: () =>
     ipcRenderer.invoke('ai:getOllamaModels') as Promise<{
       available: boolean
@@ -748,6 +761,16 @@ const electronAPI: ElectronAPI = {
     }
     ipcRenderer.on('ai:toolActivity', handler)
     return () => ipcRenderer.removeListener('ai:toolActivity', handler)
+  },
+  onAIModelDeprecated: (callback) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      data: { model: string; provider: string }
+    ) => {
+      callback(data)
+    }
+    ipcRenderer.on('ai:modelDeprecated', handler)
+    return () => ipcRenderer.removeListener('ai:modelDeprecated', handler)
   },
 
   // Updates

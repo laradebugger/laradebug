@@ -8,7 +8,15 @@ import { readFile, readdir } from 'fs/promises'
 import { join, relative } from 'path'
 import { logger } from './LoggerService'
 import { settingsService } from './SettingsService'
-import type { AIMessage, AIStreamChunk, AIContext, AISettings } from '../../shared/types'
+import type {
+  AIMessage,
+  AIStreamChunk,
+  AIContext,
+  AISettings,
+  AIProvider,
+  AIModelInfo,
+  AIModelFetchResult
+} from '../../shared/types'
 import { AI_AUTOCOMPLETE_MODEL_DEFAULTS } from '../../shared/types'
 
 export interface AICompletionRequest {
@@ -45,12 +53,29 @@ interface CachedModel {
   apiKeyHash: string
 }
 
+// Model list cache entry
+interface CachedModelList {
+  models: AIModelInfo[]
+  apiKeyHash: string
+  fetchedAt: number
+}
+
+// Cache TTL for model lists (10 minutes)
+const MODEL_LIST_CACHE_TTL_MS = 10 * 60 * 1000
+
+// OpenAI chat model prefix allowlist
+const OPENAI_CHAT_MODEL_PREFIXES = ['gpt-', 'chatgpt-', 'o1', 'o3', 'o4']
+// OpenAI model exclusion patterns
+const OPENAI_MODEL_EXCLUDES = ['realtime', 'audio', 'instruct', 'search']
+
 export class AIService extends EventEmitter {
   private activeStreams: Map<string, ActiveStream> = new Map()
   private pendingToolCalls: Map<string, PendingToolCall> = new Map()
   private toolCallCleanupInterval: ReturnType<typeof setInterval> | null = null
   // Cache model instances to avoid recreating on every request
   private modelCache: Map<string, CachedModel> = new Map()
+  // Cache fetched model lists per provider
+  private modelListCache: Map<string, CachedModelList> = new Map()
 
   constructor() {
     super()
@@ -685,19 +710,20 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
     try {
       const model = this.getModel()
 
-      // Make a simple request to test the connection
-      const result = streamText({
+      // Use generateText instead of streamText for clearer error handling
+      await generateText({
         model,
-        messages: [{ role: 'user', content: 'Say "connected" in one word.' }]
+        messages: [{ role: 'user', content: 'Say "ok".' }],
+        maxTokens: 5
       })
 
-      // Just wait for the full text to complete
-      await result.text
       return { success: true }
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'Connection failed'
+      logger.error('AI test connection failed:', message)
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Connection failed'
+        error: message
       }
     }
   }
@@ -935,6 +961,219 @@ Complete the code at the cursor position:`
       logger.error('AI completion error:', error)
       return null
     }
+  }
+
+  /**
+   * Fetch available models for any provider, with caching
+   */
+  async getModelsForProvider(
+    provider: AIProvider,
+    forceRefresh = false
+  ): Promise<AIModelFetchResult> {
+    const settings = settingsService.get('ai') as AISettings
+
+    // Check cache (unless force refresh)
+    if (!forceRefresh) {
+      const cached = this.modelListCache.get(provider)
+      if (cached && Date.now() - cached.fetchedAt < MODEL_LIST_CACHE_TTL_MS) {
+        // For keyed providers, also verify the API key hasn't changed
+        const currentKeyHash = this.getProviderKeyHash(provider, settings)
+        if (!currentKeyHash || cached.apiKeyHash === currentKeyHash) {
+          return { available: true, models: cached.models, fromCache: true }
+        }
+      }
+    }
+
+    try {
+      let models: AIModelInfo[]
+
+      switch (provider) {
+        case 'anthropic':
+          models = await this.getAnthropicModels(settings)
+          break
+        case 'openai':
+          models = await this.getOpenAIModels(settings)
+          break
+        case 'google':
+          models = await this.getGoogleModels(settings)
+          break
+        case 'ollama': {
+          const result = await this.getOllamaModels()
+          if (!result.available) {
+            return { available: false, models: [], error: result.error }
+          }
+          models = result.models.map((id) => ({ id }))
+          break
+        }
+        default:
+          return { available: false, models: [], error: `Unknown provider: ${provider}` }
+      }
+
+      // Update cache
+      this.modelListCache.set(provider, {
+        models,
+        apiKeyHash: this.getProviderKeyHash(provider, settings) || '',
+        fetchedAt: Date.now()
+      })
+
+      return { available: true, models }
+    } catch (error) {
+      logger.error(`Failed to fetch models for ${provider}:`, error)
+
+      // Return stale cache if available
+      const staleCache = this.modelListCache.get(provider)
+      if (staleCache) {
+        return {
+          available: true,
+          models: staleCache.models,
+          fromCache: true,
+          error: `Using cached models. Refresh failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+        }
+      }
+
+      return {
+        available: false,
+        models: [],
+        error: error instanceof Error ? error.message : 'Unknown error'
+      }
+    }
+  }
+
+  /**
+   * Get the API key hash for a provider (for cache invalidation)
+   */
+  private getProviderKeyHash(provider: AIProvider, settings: AISettings): string | null {
+    switch (provider) {
+      case 'anthropic':
+        return settings.anthropicApiKey ? this.hashApiKey(settings.anthropicApiKey) : null
+      case 'openai':
+        return settings.openaiApiKey ? this.hashApiKey(settings.openaiApiKey) : null
+      case 'google':
+        return settings.googleApiKey ? this.hashApiKey(settings.googleApiKey) : null
+      default:
+        return null
+    }
+  }
+
+  /**
+   * Fetch available models from Anthropic API
+   */
+  private async getAnthropicModels(settings: AISettings): Promise<AIModelInfo[]> {
+    const apiKey = settings.anthropicApiKey
+    if (!apiKey) throw new Error('Anthropic API key not configured')
+
+    const response = await fetch('https://api.anthropic.com/v1/models?limit=100', {
+      method: 'GET',
+      headers: {
+        'X-Api-Key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'Content-Type': 'application/json'
+      },
+      signal: AbortSignal.timeout(5000)
+    })
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '')
+      throw new Error(`Anthropic API returned ${response.status}: ${errorText}`)
+    }
+
+    const data = (await response.json()) as {
+      data: Array<{ id: string; display_name?: string; created_at?: string }>
+    }
+
+    return (data.data || [])
+      .map((m) => ({
+        id: m.id,
+        displayName: m.display_name
+      }))
+      .sort((a, b) => {
+        // Newest first (display_name or id as fallback for ordering)
+        return (b.id || '').localeCompare(a.id || '')
+      })
+  }
+
+  /**
+   * Fetch available models from OpenAI API, filtered to chat models only
+   */
+  private async getOpenAIModels(settings: AISettings): Promise<AIModelInfo[]> {
+    const apiKey = settings.openaiApiKey
+    if (!apiKey) throw new Error('OpenAI API key not configured')
+
+    const response = await fetch('https://api.openai.com/v1/models', {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      signal: AbortSignal.timeout(5000)
+    })
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '')
+      throw new Error(`OpenAI API returned ${response.status}: ${errorText}`)
+    }
+
+    const data = (await response.json()) as {
+      data: Array<{ id: string; created: number; owned_by: string }>
+    }
+
+    return (data.data || [])
+      .filter((m) => {
+        const id = m.id.toLowerCase()
+        // Must match at least one allowed prefix
+        const hasAllowedPrefix = OPENAI_CHAT_MODEL_PREFIXES.some((prefix) =>
+          id.startsWith(prefix)
+        )
+        if (!hasAllowedPrefix) return false
+        // Must not contain any excluded pattern
+        return !OPENAI_MODEL_EXCLUDES.some((exclude) => id.includes(exclude))
+      })
+      .map((m) => ({ id: m.id }))
+      .sort((a, b) => a.id.localeCompare(b.id))
+  }
+
+  /**
+   * Fetch available models from Google Gemini API
+   */
+  private async getGoogleModels(settings: AISettings): Promise<AIModelInfo[]> {
+    const apiKey = settings.googleApiKey
+    if (!apiKey) throw new Error('Google API key not configured')
+
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`,
+      {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(5000)
+      }
+    )
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '')
+      throw new Error(`Google API returned ${response.status}: ${errorText}`)
+    }
+
+    const data = (await response.json()) as {
+      models: Array<{
+        name: string
+        displayName?: string
+        supportedGenerationMethods?: string[]
+      }>
+    }
+
+    return (data.models || [])
+      .filter((m) => {
+        // Only models that support content generation
+        const methods = m.supportedGenerationMethods || []
+        if (!methods.includes('generateContent')) return false
+        // Only Gemini models
+        return m.name.startsWith('models/gemini')
+      })
+      .map((m) => ({
+        id: m.name.replace('models/', ''),
+        displayName: m.displayName
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id))
   }
 
   /**

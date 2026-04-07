@@ -364,7 +364,19 @@ export interface OpenFile {
 
 export type AIProvider = 'openai' | 'anthropic' | 'google' | 'ollama'
 
-// Centralized model options per provider
+export interface AIModelInfo {
+  id: string
+  displayName?: string
+}
+
+export interface AIModelFetchResult {
+  available: boolean
+  models: AIModelInfo[]
+  error?: string
+  fromCache?: boolean
+}
+
+// Centralized model options per provider (used as fallback when dynamic fetch fails)
 export const AI_MODEL_OPTIONS: Record<AIProvider, string[]> = {
   openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-3.5-turbo'],
   anthropic: [
