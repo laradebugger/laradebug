@@ -138,6 +138,10 @@ const showOpenAIKey = ref(false)
 const showAnthropicKey = ref(false)
 const showGoogleKey = ref(false)
 
+// Claude Code status
+const claudeCodeStatus = ref<{ installed: boolean; authenticated: boolean } | null>(null)
+const isCheckingClaudeCode = ref(false)
+
 // Connection test state
 const isTestingConnection = ref(false)
 const connectionTestResult = ref<{ success: boolean; error?: string } | null>(null)
@@ -341,6 +345,9 @@ watch(activeTab, (newTab) => {
   if (newTab === 'docker' && projectStore.activeProject) {
     loadDockerSettings()
   }
+  if (newTab === 'ai' && providerModels.value.length === 0) {
+    fetchModels()
+  }
 })
 
 // Reset Docker test result when mode changes
@@ -385,9 +392,6 @@ function syncFormWithSettings() {
   }
   // Reset connection test when syncing
   connectionTestResult.value = null
-
-  // Fetch models for the current provider
-  fetchModels()
 }
 
 // Reset base prompt to default
@@ -402,6 +406,25 @@ async function fetchModels(provider?: AIProvider, forceRefresh = false) {
   modelFetchError.value = null
   modelIsDeprecated.value = false
   modelsFetchedFromApi.value = false
+
+  // Claude Code uses CLI auth, check status and use static model list
+  if (p === 'claude-code') {
+    isCheckingClaudeCode.value = true
+    try {
+      claudeCodeStatus.value = await window.electronAPI.aiCheckClaudeCodeStatus()
+    } catch {
+      claudeCodeStatus.value = { installed: false, authenticated: false }
+    }
+    isCheckingClaudeCode.value = false
+    providerModels.value = AI_MODEL_OPTIONS['claude-code'].map((id) => ({ id }))
+    isLoadingModels.value = false
+    if (!claudeCodeStatus.value.installed) {
+      modelFetchError.value = 'Claude Code CLI is not installed'
+    } else if (!claudeCodeStatus.value.authenticated) {
+      modelFetchError.value = 'Claude Code CLI is not authenticated'
+    }
+    return
+  }
 
   // For non-Ollama providers, check if API key exists
   if (p !== 'ollama') {
@@ -561,6 +584,10 @@ watch(
   (isOpen) => {
     if (isOpen) {
       syncFormWithSettings()
+      // Fetch models only if opening directly on the AI tab
+      if (activeTab.value === 'ai') {
+        fetchModels()
+      }
     }
   }
 )
@@ -1155,6 +1182,64 @@ function formatTimeout(ms: number): string {
             </div>
           </div>
 
+          <!-- Claude Code Status -->
+          <div v-if="form.ai.provider === 'claude-code'" class="py-2">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <label class="text-sm theme-text-primary">Claude Code CLI</label>
+                <p class="text-xs theme-text-muted mt-0.5">
+                  Uses your Claude Pro/Max subscription. No API key needed.
+                </p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 mb-3">
+              <div
+                v-if="isCheckingClaudeCode"
+                class="flex items-center gap-2 text-sm theme-text-muted"
+              >
+                <Loader2 class="w-4 h-4 animate-spin" />
+                Checking Claude Code status...
+              </div>
+              <div
+                v-else-if="claudeCodeStatus?.installed && claudeCodeStatus?.authenticated"
+                class="flex items-center gap-2 text-sm text-green-500"
+              >
+                <Check class="w-4 h-4" />
+                Connected
+              </div>
+              <div
+                v-else-if="claudeCodeStatus?.installed && !claudeCodeStatus?.authenticated"
+                class="flex items-center gap-2 text-sm text-amber-500"
+              >
+                <AlertCircle class="w-4 h-4" />
+                Not authenticated
+              </div>
+              <div v-else-if="claudeCodeStatus" class="flex items-center gap-2 text-sm text-red-500">
+                <X class="w-4 h-4" />
+                Not installed
+              </div>
+              <button
+                @click="fetchModels('claude-code', true)"
+                :disabled="isCheckingClaudeCode"
+                class="ml-auto px-3 py-1.5 text-xs theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50"
+              >
+                <RefreshCw v-if="!isCheckingClaudeCode" class="w-3 h-3" />
+                <Loader2 v-else class="w-3 h-3 animate-spin" />
+              </button>
+            </div>
+            <div
+              class="flex items-start gap-2 p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30"
+            >
+              <AlertCircle class="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
+              <div class="text-xs text-blue-600 dark:text-blue-400">
+                <span class="font-medium">Requirements:</span> Install Claude Code CLI and
+                authenticate by running
+                <span class="font-mono">claude</span> in your terminal. Autocomplete is not
+                available with this provider.
+              </div>
+            </div>
+          </div>
+
           <!-- Model selection -->
           <div class="py-2">
             <div class="flex items-center justify-between">
@@ -1246,8 +1331,18 @@ function formatTimeout(ms: number): string {
           </div>
 
           <!-- Code Autocomplete Section -->
-          <div class="border-t theme-border pt-4 mt-4">
-            <h3 class="text-sm font-medium theme-text-primary mb-3">Code Autocomplete</h3>
+          <div
+            class="border-t theme-border pt-4 mt-4"
+            :class="{ 'opacity-50 pointer-events-none': form.ai.provider === 'claude-code' }"
+          >
+            <h3 class="text-sm font-medium theme-text-primary mb-3">
+              Code Autocomplete
+              <span
+                v-if="form.ai.provider === 'claude-code'"
+                class="text-xs font-normal theme-text-muted ml-2"
+                >(not available with Claude Code)</span
+              >
+            </h3>
 
             <!-- Enable toggle -->
             <div class="flex items-center justify-between py-2">

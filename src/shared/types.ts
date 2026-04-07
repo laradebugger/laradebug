@@ -362,7 +362,7 @@ export interface OpenFile {
 
 // ============ AI Types ============
 
-export type AIProvider = 'openai' | 'anthropic' | 'google' | 'ollama'
+export type AIProvider = 'openai' | 'anthropic' | 'google' | 'ollama' | 'claude-code'
 
 export interface AIModelInfo {
   id: string
@@ -400,7 +400,8 @@ export const AI_MODEL_OPTIONS: Record<AIProvider, string[]> = {
     'llama3.2',
     'codellama',
     'mistral'
-  ]
+  ],
+  'claude-code': ['sonnet', 'opus', 'haiku']
 }
 
 // Provider display labels
@@ -408,7 +409,8 @@ export const AI_PROVIDER_OPTIONS: { value: AIProvider; label: string }[] = [
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'openai', label: 'OpenAI' },
   { value: 'google', label: 'Google Gemini' },
-  { value: 'ollama', label: 'Ollama (Local)' }
+  { value: 'ollama', label: 'Ollama (Local)' },
+  { value: 'claude-code', label: 'Claude Code (Subscription)' }
 ]
 
 // Default fast models for autocomplete per provider (optimized for speed/cost)
@@ -416,7 +418,8 @@ export const AI_AUTOCOMPLETE_MODEL_DEFAULTS: Record<AIProvider, string> = {
   openai: 'gpt-4o-mini',
   anthropic: 'claude-3-5-haiku-20241022',
   google: 'gemini-2.0-flash',
-  ollama: 'deepseek-coder-v2'
+  ollama: 'deepseek-coder-v2',
+  'claude-code': ''
 }
 
 export type AIContextType = 'code' | 'output' | 'sql' | 'http' | 'debugger' | 'logs' | 'file'

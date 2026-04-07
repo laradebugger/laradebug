@@ -3,7 +3,20 @@ import { streamText, generateText, LanguageModel, CoreMessage, Tool } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
+// Lazy-loaded: the Claude Agent SDK is ESM-only, so we must use dynamic import()
+let _claudeCodeQuery: typeof import('@anthropic-ai/claude-agent-sdk').query | null = null
+async function getClaudeCodeQuery() {
+  if (!_claudeCodeQuery) {
+    const mod = await import('@anthropic-ai/claude-agent-sdk')
+    _claudeCodeQuery = mod.query
+  }
+  return _claudeCodeQuery
+}
 import { z } from 'zod'
+import { execFile } from 'child_process'
+import { promisify } from 'util'
+
+const execFileAsync = promisify(execFile)
 import { readFile, readdir } from 'fs/promises'
 import { join, relative } from 'path'
 import { logger } from './LoggerService'
@@ -17,7 +30,7 @@ import type {
   AIModelInfo,
   AIModelFetchResult
 } from '../../shared/types'
-import { AI_AUTOCOMPLETE_MODEL_DEFAULTS } from '../../shared/types'
+import { AI_AUTOCOMPLETE_MODEL_DEFAULTS, AI_MODEL_OPTIONS } from '../../shared/types'
 
 export interface AICompletionRequest {
   code: string
@@ -76,6 +89,8 @@ export class AIService extends EventEmitter {
   private modelCache: Map<string, CachedModel> = new Map()
   // Cache fetched model lists per provider
   private modelListCache: Map<string, CachedModelList> = new Map()
+  // Track Claude Code SDK session IDs for multi-turn conversations
+  private claudeCodeSessions: Map<string, string> = new Map()
 
   constructor() {
     super()
@@ -395,6 +410,11 @@ export class AIService extends EventEmitter {
       return settings.ollamaBaseUrl || AIService.DEFAULT_OLLAMA_URL
     }
 
+    // Claude Code uses CLI authentication, no API key needed
+    if (provider === 'claude-code') {
+      return 'claude-code'
+    }
+
     const keyMap: Record<string, string | undefined> = {
       openai: settings.openaiApiKey,
       anthropic: settings.anthropicApiKey,
@@ -596,6 +616,13 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
 
     try {
       const settings = settingsService.get('ai') as AISettings
+
+      // Claude Code uses its own SDK, not Vercel AI SDK
+      if (settings.provider === 'claude-code') {
+        await this.streamMessageClaudeCode(conversationId, messages, context, messageId)
+        return
+      }
+
       const model = this.getModel()
       const coreMessages = this.convertMessages(messages, context)
       // Skip tools for Ollama as many models don't support them
@@ -693,6 +720,130 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
   }
 
   /**
+   * Check if Claude Code CLI is installed and authenticated
+   */
+  async checkClaudeCodeStatus(): Promise<{ installed: boolean; authenticated: boolean }> {
+    try {
+      await execFileAsync('claude', ['--version'], { timeout: 5000 })
+    } catch {
+      return { installed: false, authenticated: false }
+    }
+
+    try {
+      // "claude auth status" is a fast local check — no LLM call, no tokens
+      const { stdout } = await execFileAsync('claude', ['auth', 'status'], { timeout: 5000 })
+      const authenticated = !stdout.toLowerCase().includes('not logged in')
+      return { installed: true, authenticated }
+    } catch {
+      // If "auth status" isn't available, fall back to assuming authenticated
+      // (the actual query will fail later with a clear error if not)
+      return { installed: true, authenticated: true }
+    }
+  }
+
+  /**
+   * Stream a message using the Claude Code Agent SDK
+   */
+  private async streamMessageClaudeCode(
+    conversationId: string,
+    messages: AIMessage[],
+    context: AIContext | undefined,
+    messageId: string
+  ): Promise<void> {
+    const settings = settingsService.get('ai') as AISettings
+    const modelName = settings.model || 'sonnet'
+
+    // Get the latest user message
+    const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user')
+    if (!lastUserMessage) return
+
+    // Check for existing session for multi-turn
+    const sessionId = this.claudeCodeSessions.get(conversationId)
+
+    // Build prompt: on first message include conversation history for context
+    let prompt: string
+    if (sessionId) {
+      prompt = lastUserMessage.content
+    } else {
+      // Include prior conversation for context on first SDK call
+      const history = messages.filter((m) => m.role !== 'system')
+      if (history.length > 1) {
+        prompt = history
+          .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
+          .join('\n\n')
+      } else {
+        prompt = lastUserMessage.content
+      }
+    }
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const queryOptions: any = {
+        systemPrompt: this.buildSystemPrompt(context),
+        model: modelName,
+        includePartialMessages: true,
+        maxTurns: 10
+      }
+
+      if (sessionId) {
+        queryOptions.resume = sessionId
+      }
+
+      const claudeCodeQuery = await getClaudeCodeQuery()
+      const stream = claudeCodeQuery({
+        prompt,
+        options: queryOptions
+      })
+
+      for await (const message of stream) {
+        // Check if stream was cancelled
+        if (!this.activeStreams.has(conversationId)) break
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const msg = message as any
+
+        // Capture session ID for multi-turn
+        if (msg.type === 'system' && msg.subtype === 'init' && msg.session_id) {
+          this.claudeCodeSessions.set(conversationId, msg.session_id)
+        }
+
+        // Handle partial streaming events (real-time text)
+        if (msg.type === 'stream_event' && msg.event) {
+          const event = msg.event
+          if (
+            event.type === 'content_block_delta' &&
+            event.delta?.type === 'text_delta' &&
+            event.delta.text
+          ) {
+            this.emit('streamChunk', {
+              conversationId,
+              messageId,
+              delta: event.delta.text,
+              done: false
+            } as AIStreamChunk)
+          }
+        }
+      }
+
+      // Send done signal
+      this.emit('streamChunk', {
+        conversationId,
+        messageId,
+        delta: '',
+        done: true
+      } as AIStreamChunk)
+    } catch (error) {
+      logger.error('Claude Code stream error:', error)
+      this.emit('streamError', {
+        conversationId,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      })
+    } finally {
+      this.activeStreams.delete(conversationId)
+    }
+  }
+
+  /**
    * Cancel an active stream
    */
   cancelStream(conversationId: string): void {
@@ -708,6 +859,23 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
    */
   async testConnection(): Promise<{ success: boolean; error?: string }> {
     try {
+      const settings = settingsService.get('ai') as AISettings
+
+      // Claude Code uses CLI authentication check
+      if (settings.provider === 'claude-code') {
+        const status = await this.checkClaudeCodeStatus()
+        if (!status.installed) {
+          return { success: false, error: 'Claude Code CLI is not installed' }
+        }
+        if (!status.authenticated) {
+          return {
+            success: false,
+            error: 'Claude Code CLI is not authenticated. Run "claude" in your terminal to log in.'
+          }
+        }
+        return { success: true }
+      }
+
       const model = this.getModel()
 
       // Use generateText instead of streamText for clearer error handling
@@ -736,6 +904,35 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
   ): Promise<{ content?: string; error?: string }> {
     try {
       const settings = settingsService.get('ai') as AISettings
+
+      // Claude Code path: use the Agent SDK for non-streaming chat
+      if (settings.provider === 'claude-code') {
+        const systemMessage = messages.find((m) => m.role === 'system')
+        const userMessages = messages.filter((m) => m.role !== 'system')
+        const prompt = userMessages.map((m) => m.content).join('\n\n')
+        const modelName = settings.model || 'sonnet'
+
+        let resultText = ''
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const queryOptions: any = {
+          systemPrompt: systemMessage?.content,
+          model: modelName,
+          allowedTools: [],
+          maxTurns: 1
+        }
+
+        const claudeCodeQueryFn = await getClaudeCodeQuery()
+        for await (const message of claudeCodeQueryFn({ prompt, options: queryOptions })) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const msg = message as any
+          if (msg.type === 'result' && msg.result) {
+            resultText = msg.result
+          }
+        }
+
+        return { content: resultText }
+      }
+
       const model = this.getModel()
 
       // Debug: Log message info
@@ -911,6 +1108,11 @@ Complete the code at the cursor position:`
       return null
     }
 
+    // Claude Code doesn't support autocomplete (too much latency)
+    if (settings.ai.provider === 'claude-code') {
+      return null
+    }
+
     try {
       // Extract context around cursor
       const { prefix, suffix } = this.extractContext(
@@ -1003,6 +1205,27 @@ Complete the code at the cursor position:`
             return { available: false, models: [], error: result.error }
           }
           models = result.models.map((id) => ({ id }))
+          break
+        }
+        case 'claude-code': {
+          const status = await this.checkClaudeCodeStatus()
+          if (!status.installed) {
+            return { available: false, models: [], error: 'Claude Code CLI is not installed' }
+          }
+          if (!status.authenticated) {
+            return {
+              available: false,
+              models: [],
+              error:
+                'Claude Code CLI is not authenticated. Run "claude" in your terminal to log in.'
+            }
+          }
+          // Use CLI aliases — they always resolve to the latest model version
+          models = [
+            { id: 'sonnet', displayName: 'Claude Sonnet (latest)' },
+            { id: 'opus', displayName: 'Claude Opus (latest)' },
+            { id: 'haiku', displayName: 'Claude Haiku (latest)' }
+          ]
           break
         }
         default:

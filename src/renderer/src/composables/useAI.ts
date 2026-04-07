@@ -38,7 +38,8 @@ export function useAI() {
       case 'google':
         return !!ai.googleApiKey
       case 'ollama':
-        return true // Ollama doesn't need API key
+      case 'claude-code':
+        return true // No API key needed
       default:
         return false
     }

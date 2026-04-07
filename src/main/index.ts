@@ -1191,6 +1191,10 @@ ipcMain.handle('ai:checkOllamaStatus', async () => {
   }
 })
 
+ipcMain.handle('ai:checkClaudeCodeStatus', async () => {
+  return aiService.checkClaudeCodeStatus()
+})
+
 // Forward AI events to renderer
 aiService.on('streamChunk', (chunk) => {
   if (mainWindow) {

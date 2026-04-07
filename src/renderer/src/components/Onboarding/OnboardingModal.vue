@@ -48,10 +48,15 @@ const isLoadingModels = ref(false)
 const modelFetchError = ref<string | null>(null)
 const modelsFetchedFromApi = ref(false)
 
+// Claude Code status
+const claudeCodeStatus = ref<{ installed: boolean; authenticated: boolean } | null>(null)
+const isCheckingClaudeCode = ref(false)
+
 // Whether the current provider has an API key entered
 const hasApiKey = computed(() => {
   const p = aiProvider.value
   if (p === 'ollama') return true
+  if (p === 'claude-code') return claudeCodeStatus.value?.authenticated ?? false
   const keyMap: Record<string, string> = {
     openai: openaiApiKey.value,
     anthropic: anthropicApiKey.value,
@@ -100,6 +105,25 @@ async function fetchModels(provider?: AIProvider, forceRefresh = false) {
   isLoadingModels.value = true
   modelFetchError.value = null
   modelsFetchedFromApi.value = false
+
+  // Claude Code uses CLI auth, check status
+  if (p === 'claude-code') {
+    isCheckingClaudeCode.value = true
+    try {
+      claudeCodeStatus.value = await window.electronAPI.aiCheckClaudeCodeStatus()
+    } catch {
+      claudeCodeStatus.value = { installed: false, authenticated: false }
+    }
+    isCheckingClaudeCode.value = false
+    providerModels.value = AI_MODEL_OPTIONS['claude-code'].map((id) => ({ id }))
+    isLoadingModels.value = false
+    if (!claudeCodeStatus.value.installed) {
+      modelFetchError.value = 'Claude Code CLI is not installed'
+    } else if (!claudeCodeStatus.value.authenticated) {
+      modelFetchError.value = 'Not authenticated. Run "claude" in your terminal to log in.'
+    }
+    return
+  }
 
   // Check if API key exists for non-Ollama providers
   if (p !== 'ollama') {
@@ -525,6 +549,18 @@ async function completeOnboarding() {
                         </svg>
                         Ollama
                       </button>
+                      <button
+                        @click="aiProvider = 'claude-code'"
+                        class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all"
+                        :class="
+                          aiProvider === 'claude-code'
+                            ? 'bg-[#d97706] text-white'
+                            : 'theme-bg-secondary theme-text-primary hover:theme-bg-tertiary'
+                        "
+                      >
+                        <Sparkles class="w-4 h-4" />
+                        Claude Code
+                      </button>
                     </div>
                   </div>
 
@@ -614,6 +650,51 @@ async function completeOnboarding() {
                         >Download Ollama</a
                       >
                       to get started.
+                    </p>
+                  </div>
+
+                  <!-- Claude Code Status -->
+                  <div v-else-if="aiProvider === 'claude-code'">
+                    <label class="block text-sm font-medium theme-text-secondary mb-2"
+                      >Claude Code CLI Status</label
+                    >
+                    <div class="flex items-center gap-2 mb-2">
+                      <div
+                        v-if="isCheckingClaudeCode"
+                        class="flex items-center gap-2 text-sm theme-text-muted"
+                      >
+                        <Loader2 class="w-4 h-4 animate-spin" />
+                        Checking...
+                      </div>
+                      <div
+                        v-else-if="
+                          claudeCodeStatus?.installed && claudeCodeStatus?.authenticated
+                        "
+                        class="flex items-center gap-2 text-sm text-green-500"
+                      >
+                        <Check class="w-4 h-4" />
+                        Connected
+                      </div>
+                      <div
+                        v-else-if="
+                          claudeCodeStatus?.installed && !claudeCodeStatus?.authenticated
+                        "
+                        class="flex items-center gap-2 text-sm text-amber-500"
+                      >
+                        <AlertCircle class="w-4 h-4" />
+                        Not authenticated
+                      </div>
+                      <div
+                        v-else-if="claudeCodeStatus"
+                        class="flex items-center gap-2 text-sm text-red-500"
+                      >
+                        <X class="w-4 h-4" />
+                        Not installed
+                      </div>
+                    </div>
+                    <p class="text-xs theme-text-muted mt-1.5">
+                      Uses your Claude Pro/Max subscription. Run
+                      <span class="font-mono">claude</span> in your terminal to authenticate.
                     </p>
                   </div>
 
