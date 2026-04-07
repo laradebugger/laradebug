@@ -30,7 +30,8 @@ import {
   Database,
   ChevronDown,
   Monitor,
-  Globe
+  Globe,
+  WandSparkles
 } from 'lucide-vue-next'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
@@ -41,6 +42,7 @@ import { useHistoryStore } from '../../stores/historyStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useAI } from '../../composables/useAI'
+import { formatPhpCode } from '../../utils/phpFormatter'
 
 const emit = defineEmits<{
   (e: 'openFileSearch'): void
@@ -599,6 +601,31 @@ function handleCodeChange(code: string) {
   }
 }
 
+const isFormatting = ref(false)
+const formatError = ref<string | null>(null)
+
+async function handleFormatCode() {
+  if (!projectStore.activeProject || !activeSession.value?.code?.trim()) return
+
+  isFormatting.value = true
+  formatError.value = null
+
+  try {
+    const result = await formatPhpCode(activeSession.value.code)
+    if (result.success) {
+      sessionStore.updateCode(projectStore.activeProject.id, result.code)
+    } else {
+      formatError.value = result.error || 'Format failed'
+      setTimeout(() => { formatError.value = null }, 3000)
+    }
+  } catch (err) {
+    formatError.value = 'Unexpected error during formatting'
+    setTimeout(() => { formatError.value = null }, 3000)
+  } finally {
+    isFormatting.value = false
+  }
+}
+
 async function handleExecute() {
   if (projectStore.activeProject) {
     await execute(projectStore.activeProject.id)
@@ -1097,41 +1124,60 @@ defineExpose({
                 </button>
               </div>
 
-              <!-- Right: History button (Tinker mode) or Save button (File mode) -->
-              <template v-if="isFileEditMode">
-                <button
-                  class="text-xs px-2 py-1 rounded transition-colors"
-                  :class="
-                    activeOpenFile?.isDirty
-                      ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
-                      : 'theme-text-muted'
-                  "
-                  :disabled="!activeOpenFile?.isDirty"
-                  @click="handleFileSave"
-                  title="Save file (Cmd+S)"
-                >
-                  Save
-                </button>
-              </template>
-              <button
-                v-else
-                class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
-                :class="
-                  historyStore.isModalOpen
-                    ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
-                    : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-                "
-                @click="historyStore.toggleModal"
-                title="View run history"
-              >
-                <History class="w-3.5 h-3.5" />
-                <span
-                  v-if="historyStore.entries.length > 0"
-                  class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-amber-500 text-black"
-                >
-                  {{ historyStore.entries.length }}
-                </span>
-              </button>
+              <!-- Right: Format + History buttons (Tinker mode) or Save button (File mode) -->
+              <div class="flex items-center gap-1.5">
+                <template v-if="isFileEditMode">
+                  <button
+                    class="text-xs px-2 py-1 rounded transition-colors"
+                    :class="
+                      activeOpenFile?.isDirty
+                        ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
+                        : 'theme-text-muted'
+                    "
+                    :disabled="!activeOpenFile?.isDirty"
+                    @click="handleFileSave"
+                    title="Save file (Cmd+S)"
+                  >
+                    Save
+                  </button>
+                </template>
+                <template v-else>
+                  <button
+                    class="w-6 h-6 flex items-center justify-center rounded transition-colors"
+                    :class="
+                      isFormatting
+                        ? 'bg-violet-500/20 text-violet-400'
+                        : formatError
+                          ? 'bg-red-500/20 text-red-400'
+                          : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+                    "
+                    :disabled="isFormatting || !activeSession?.code?.trim()"
+                    @click="handleFormatCode"
+                    :title="formatError || 'Format/beautify code'"
+                  >
+                    <Loader2 v-if="isFormatting" class="w-3.5 h-3.5 animate-spin" />
+                    <WandSparkles v-else class="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
+                    :class="
+                      historyStore.isModalOpen
+                        ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
+                        : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+                    "
+                    @click="historyStore.toggleModal"
+                    title="View run history"
+                  >
+                    <History class="w-3.5 h-3.5" />
+                    <span
+                      v-if="historyStore.entries.length > 0"
+                      class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-amber-500 text-black"
+                    >
+                      {{ historyStore.entries.length }}
+                    </span>
+                  </button>
+                </template>
+              </div>
             </div>
             <div class="flex-1 min-h-0 overflow-hidden">
               <!-- File Editor (when file is active) -->

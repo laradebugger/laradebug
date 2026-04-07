@@ -234,6 +234,7 @@ export interface ElectronAPI {
     entry: { code: string; output: string; outputFormat: string; executionTime?: number }
   ) => Promise<RunHistoryEntry>
   clearRunHistory: (projectId: string) => Promise<void>
+  formatPhpCode: (code: string) => Promise<{ success: boolean; code: string; error?: string }>
 
   // Settings
   getSettings: () => Promise<AppSettings>
@@ -584,6 +585,7 @@ const electronAPI: ElectronAPI = {
   addRunHistory: (projectId: string, entry) =>
     ipcRenderer.invoke('editor:addHistory', projectId, entry),
   clearRunHistory: (projectId: string) => ipcRenderer.invoke('editor:clearHistory', projectId),
+  formatPhpCode: (code: string) => ipcRenderer.invoke('editor:formatPhp', code),
 
   // Settings
   getSettings: () => ipcRenderer.invoke('settings:getAll'),

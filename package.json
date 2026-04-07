@@ -29,6 +29,7 @@
     "@electron-toolkit/preload": "^3.0.1",
     "@electron-toolkit/utils": "^3.0.0",
     "@guolao/vue-monaco-editor": "^1.6.0",
+    "@prettier/plugin-php": "^0.25.0",
     "@tailwindcss/postcss": "^4.1.17",
     "@types/marked": "^5.0.2",
     "ai": "^5.0.113",

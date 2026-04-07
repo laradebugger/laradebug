@@ -751,6 +751,38 @@ ipcMain.handle('editor:clearHistory', (_event, projectId: string) => {
   editorStateService.clearRunHistory(projectId)
 })
 
+// PHP Code Formatting
+ipcMain.handle('editor:formatPhp', async (_event, code: string) => {
+  try {
+    const prettier = await import('prettier')
+    const phpPlugin = await import('@prettier/plugin-php')
+
+    const hasOpenTag = code.trimStart().startsWith('<?php') || code.trimStart().startsWith('<?')
+    const wrappedCode = hasOpenTag ? code : `<?php\n${code}`
+
+    let formatted = await prettier.format(wrappedCode, {
+      parser: 'php',
+      plugins: [phpPlugin.default || phpPlugin],
+      tabWidth: 4,
+      singleQuote: true,
+      trailingComma: 'all',
+      printWidth: 100
+    })
+
+    if (!hasOpenTag) {
+      formatted = formatted.replace(/^<\?php\n/, '')
+    }
+
+    return { success: true, code: formatted }
+  } catch (err: any) {
+    return {
+      success: false,
+      code,
+      error: err?.message || 'Failed to format PHP code'
+    }
+  }
+})
+
 // Settings
 ipcMain.handle('settings:getAll', () => {
   return settingsService.getAll()
