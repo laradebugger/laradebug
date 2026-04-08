@@ -15,9 +15,55 @@ async function getClaudeCodeQuery() {
 import { z } from 'zod'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
+import { existsSync } from 'fs'
+import { homedir } from 'os'
 
 const execFileAsync = promisify(execFile)
 import { readFile, readdir } from 'fs/promises'
+
+/**
+ * Resolve the claude binary path by checking known install locations.
+ * Electron apps on macOS don't inherit the full shell PATH, so we
+ * need to check common locations for both native and npm installs.
+ */
+let _resolvedClaudePath: string | null = null
+function resolveClaudeBinary(): string | null {
+  if (_resolvedClaudePath) return _resolvedClaudePath
+
+  const home = homedir()
+  const candidates = [
+    // Native install (claude install / desktop app)
+    join(home, '.local', 'bin', 'claude'),
+    // npm global (default prefix)
+    '/usr/local/bin/claude',
+    // npm global (Homebrew Node on Apple Silicon)
+    '/opt/homebrew/bin/claude',
+    // npm global (Homebrew Node on Intel)
+    '/usr/local/opt/node/bin/claude',
+    // Cargo / other
+    join(home, '.cargo', 'bin', 'claude')
+  ]
+
+  // Also check nvm versions if nvm is installed
+  const nvmDir = join(home, '.nvm', 'versions', 'node')
+  try {
+    const nodeDirs = require('fs').readdirSync(nvmDir).reverse()
+    for (const dir of nodeDirs) {
+      candidates.push(join(nvmDir, dir, 'bin', 'claude'))
+    }
+  } catch {
+    // nvm not installed
+  }
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      _resolvedClaudePath = candidate
+      return candidate
+    }
+  }
+
+  return null
+}
 import { join, relative } from 'path'
 import { logger } from './LoggerService'
 import { settingsService } from './SettingsService'
@@ -722,22 +768,31 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
   /**
    * Check if Claude Code CLI is installed and authenticated
    */
-  async checkClaudeCodeStatus(): Promise<{ installed: boolean; authenticated: boolean }> {
+  async checkClaudeCodeStatus(): Promise<{
+    installed: boolean
+    authenticated: boolean
+    binaryPath?: string
+  }> {
+    const claudePath = resolveClaudeBinary()
+    if (!claudePath) {
+      return { installed: false, authenticated: false }
+    }
+
     try {
-      await execFileAsync('claude', ['--version'], { timeout: 5000 })
+      await execFileAsync(claudePath, ['--version'], { timeout: 5000 })
     } catch {
       return { installed: false, authenticated: false }
     }
 
     try {
-      // "claude auth status" is a fast local check — no LLM call, no tokens
-      const { stdout } = await execFileAsync('claude', ['auth', 'status'], { timeout: 5000 })
+      // "auth status" is a fast local check — no LLM call, no tokens
+      const { stdout } = await execFileAsync(claudePath, ['auth', 'status'], { timeout: 5000 })
       const authenticated = !stdout.toLowerCase().includes('not logged in')
-      return { installed: true, authenticated }
+      return { installed: true, authenticated, binaryPath: claudePath }
     } catch {
       // If "auth status" isn't available, fall back to assuming authenticated
       // (the actual query will fail later with a clear error if not)
-      return { installed: true, authenticated: true }
+      return { installed: true, authenticated: true, binaryPath: claudePath }
     }
   }
 
@@ -777,12 +832,18 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
     }
 
     try {
+      const claudePath = resolveClaudeBinary()
+      if (!claudePath) {
+        throw new Error('Claude Code CLI not found. Please install it and try again.')
+      }
+
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const queryOptions: any = {
         systemPrompt: this.buildSystemPrompt(context),
         model: modelName,
         includePartialMessages: true,
-        maxTurns: 10
+        maxTurns: 10,
+        pathToClaudeCodeExecutable: claudePath
       }
 
       if (sessionId) {
@@ -913,12 +974,14 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
         const modelName = settings.model || 'sonnet'
 
         let resultText = ''
+        const claudePath = resolveClaudeBinary()
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const queryOptions: any = {
           systemPrompt: systemMessage?.content,
           model: modelName,
           allowedTools: [],
-          maxTurns: 1
+          maxTurns: 1,
+          ...(claudePath && { pathToClaudeCodeExecutable: claudePath })
         }
 
         const claudeCodeQueryFn = await getClaudeCodeQuery()
