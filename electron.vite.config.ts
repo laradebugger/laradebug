@@ -11,7 +11,7 @@ export default defineConfig({
     plugins: [
       externalizeDepsPlugin({
         // Don't externalize ESM packages - they need to be bundled
-        exclude: ['electron-store']
+        exclude: ['electron-store', 'prettier', '@prettier/plugin-php']
       })
     ],
     build: {
