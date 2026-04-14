@@ -12,6 +12,7 @@ import FileBrowser from '../Sidebar/FileBrowser.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
 import SettingsModal from '../Settings/SettingsModal.vue'
 import FileSearchModal from '../UI/FileSearchModal.vue'
+import ProjectSwitcherModal from '../UI/ProjectSwitcherModal.vue'
 import SnippetSearchModal from '../Sidebar/SnippetSearchModal.vue'
 import AboutModal from '../UI/AboutModal.vue'
 import PortConflictModal from '../UI/PortConflictModal.vue'
@@ -93,6 +94,9 @@ function handleFileBrowserBack(): void {
 // File search modal
 const showFileSearch = ref(false)
 
+// Project switcher modal
+const showProjectSwitcher = ref(false)
+
 // Snippet search modal
 const showSnippetSearch = ref(false)
 
@@ -110,14 +114,18 @@ const conflictPort = ref(23517)
 const isFullscreen = ref(false)
 let cleanupFullscreenListener: (() => void) | null = null
 
-// Keyboard shortcut handler for Cmd+F
+// Keyboard shortcut handler
 function handleKeydown(e: KeyboardEvent) {
-  if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
+  const mod = e.metaKey || e.ctrlKey
+  if (mod && e.key === 'f') {
     // Only trigger if we have an active project
     if (hasActiveProject.value) {
       e.preventDefault()
       showFileSearch.value = true
     }
+  } else if (mod && e.key === 'p' && !e.shiftKey) {
+    e.preventDefault()
+    showProjectSwitcher.value = true
   }
 }
 
@@ -328,6 +336,12 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
 
     <!-- File Search Modal -->
     <FileSearchModal :show="showFileSearch" @close="showFileSearch = false" />
+
+    <!-- Project Switcher Modal -->
+    <ProjectSwitcherModal
+      :show="showProjectSwitcher"
+      @close="showProjectSwitcher = false"
+    />
 
     <!-- Snippet Search Modal -->
     <SnippetSearchModal
