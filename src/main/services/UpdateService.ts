@@ -23,17 +23,17 @@ class UpdateService {
     process.env.GH_TOKEN = process.env.GH_TOKEN || 'github_pat_REMOVED'
 
     autoUpdater.on('checking-for-update', () => {
-      this.setStatus({ state: 'checking' })
+      this.setStatus({ state: 'checking', info: undefined, progress: undefined, error: undefined })
     })
 
     autoUpdater.on('update-available', (info: UpdateInfo) => {
       logger.info('Update available:', info.version)
-      this.setStatus({ state: 'available', info })
+      this.setStatus({ state: 'available', info, progress: undefined, error: undefined })
     })
 
     autoUpdater.on('update-not-available', (info: UpdateInfo) => {
       logger.info('No update available, current version is latest')
-      this.setStatus({ state: 'not-available', info })
+      this.setStatus({ state: 'not-available', info, progress: undefined, error: undefined })
     })
 
     autoUpdater.on('download-progress', (progress: ProgressInfo) => {
@@ -42,7 +42,7 @@ class UpdateService {
 
     autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
       logger.info('Update downloaded:', info.version)
-      this.setStatus({ state: 'downloaded', info })
+      this.setStatus({ state: 'downloaded', info, progress: undefined, error: undefined })
     })
 
     autoUpdater.on('error', (error: Error) => {
@@ -68,9 +68,9 @@ class UpdateService {
     }, 5000) // 5 second delay
   }
 
-  private setStatus(status: UpdateStatus): void {
-    this.status = status
-    this.mainWindow?.webContents.send('update:status', status)
+  private setStatus(status: Partial<UpdateStatus>): void {
+    this.status = { ...this.status, ...status } as UpdateStatus
+    this.mainWindow?.webContents.send('update:status', this.status)
   }
 
   getStatus(): UpdateStatus {
@@ -92,7 +92,7 @@ class UpdateService {
     if (this.status.state !== 'available') {
       throw new Error('No update available to download')
     }
-    this.setStatus({ state: 'downloading', info: this.status.info })
+    this.setStatus({ state: 'downloading' })
     await autoUpdater.downloadUpdate()
   }
 
