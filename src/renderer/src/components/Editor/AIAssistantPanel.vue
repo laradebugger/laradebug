@@ -451,16 +451,19 @@ const activeToolActivity = computed(() => {
                 <div
                   class="flex items-center justify-between px-3 py-1.5 rounded-t theme-bg-primary border border-b-0 theme-border"
                 >
-                  <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-2 min-w-0 flex-1">
                     <span class="text-xs font-mono theme-accent-text font-medium"
                       >#{{ idx + 1 }}</span
                     >
                     <span class="text-xs theme-text-muted uppercase">{{ block.language }}</span>
-                    <span v-if="block.filePath" class="text-xs theme-text-muted"
+                    <span
+                      v-if="block.filePath"
+                      :title="block.filePath"
+                      class="text-xs theme-text-muted truncate min-w-0"
                       >→ {{ block.filePath }}</span
                     >
                   </div>
-                  <div class="flex items-center gap-1">
+                  <div class="flex items-center gap-1 shrink-0">
                     <button
                       class="flex items-center gap-1 px-2 py-0.5 text-xs rounded theme-bg-hover hover:theme-bg-tertiary transition-colors"
                       :title="copiedCode === block.code ? 'Copied!' : 'Copy code'"
