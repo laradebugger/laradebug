@@ -166,8 +166,19 @@ export class StatusCheckService {
    * Checks if Horizon is running for this project by examining the process's working directory,
    * or falls back to checking for any queue:work/listen processes
    */
-  async checkQueueWorker(projectPath: string, ssh?: SshSettings): Promise<ServiceStatus> {
+  async checkQueueWorker(
+    projectPath: string,
+    config: EnvConfig,
+    ssh?: SshSettings
+  ): Promise<ServiceStatus> {
     try {
+      // In-process drivers have no external worker — always available.
+      // `sync` runs jobs inline; `null` discards them. Neither needs a daemon.
+      const driver = config.queueConnection
+      if (driver === 'sync' || driver === 'null') {
+        return 'running'
+      }
+
       if (ssh) {
         return this.checkRemoteQueueWorker(ssh)
       }
@@ -301,7 +312,7 @@ export class StatusCheckService {
     const [nginx, database, queue, cache] = await Promise.all([
       this.checkNginx(ssh),
       this.checkDatabase(envConfig, ssh),
-      this.checkQueueWorker(projectPath, ssh),
+      this.checkQueueWorker(projectPath, envConfig, ssh),
       this.checkCache(envConfig, projectPath, ssh)
     ])
 
