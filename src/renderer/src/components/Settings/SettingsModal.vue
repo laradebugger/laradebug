@@ -105,7 +105,16 @@ const defaultAISettings: AISettings = {
   ollamaBaseUrl: 'http://localhost:11434',
   model: 'gpt-4o',
   autocomplete: { ...defaultAutocompleteSettings },
-  basePrompt: defaultBasePrompt
+  basePrompt: defaultBasePrompt,
+  claudeCodePermissions: {
+    modalShown: false,
+    status: {
+      documents: 'not_requested',
+      downloads: 'not_requested',
+      desktop: 'not_requested',
+      pictures: 'not_requested'
+    }
+  }
 }
 
 // AI sub-tab configuration

@@ -1,7 +1,12 @@
 import Store from 'electron-store'
 import { logger } from './LoggerService'
 import { secureStorageService } from './SecureStorageService'
-import type { AppSettings, AISettings, AIAutocompleteSettings } from '../../shared/types'
+import type {
+  AppSettings,
+  AISettings,
+  AIAutocompleteSettings,
+  ClaudeCodePermissions
+} from '../../shared/types'
 
 // API key field names and their secure storage keys
 const API_KEY_MAPPINGS: Array<{
@@ -13,6 +18,20 @@ const API_KEY_MAPPINGS: Array<{
   { field: 'anthropicApiKey', secureKey: 'ai.anthropicApiKey', name: 'Anthropic' },
   { field: 'googleApiKey', secureKey: 'ai.googleApiKey', name: 'Google' }
 ]
+
+const API_KEY_FIELDS = new Set<string>(API_KEY_MAPPINGS.map((m) => m.field))
+
+function redactForLog(key: string, value: unknown): unknown {
+  if (API_KEY_FIELDS.has(key)) return '<redacted>'
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = redactForLog(k, v)
+    }
+    return out
+  }
+  return value
+}
 
 // Re-export for backwards compatibility
 export type { AppSettings } from '../../shared/types'
@@ -54,6 +73,19 @@ You are working in Laravel Tinker (artisan tinker), an interactive PHP REPL with
 - Logging: Log::info('Message', ['context' => $data])`
 
 /**
+ * Default Claude Code TCC permissions state
+ */
+const DEFAULT_CLAUDE_CODE_PERMISSIONS: ClaudeCodePermissions = {
+  modalShown: false,
+  status: {
+    documents: 'not_requested',
+    downloads: 'not_requested',
+    desktop: 'not_requested',
+    pictures: 'not_requested'
+  }
+}
+
+/**
  * Default AI settings
  */
 const DEFAULT_AI_SETTINGS: AISettings = {
@@ -62,7 +94,8 @@ const DEFAULT_AI_SETTINGS: AISettings = {
   ollamaBaseUrl: 'http://localhost:11434',
   model: 'gpt-4o',
   autocomplete: DEFAULT_AUTOCOMPLETE_SETTINGS,
-  basePrompt: DEFAULT_BASE_PROMPT
+  basePrompt: DEFAULT_BASE_PROMPT,
+  claudeCodePermissions: DEFAULT_CLAUDE_CODE_PERMISSIONS
 }
 
 /**
@@ -101,8 +134,6 @@ export class SettingsService {
         settings: DEFAULT_SETTINGS
       }
     })
-
-    logger.debug('SettingsService initialized with settings:', this.getAll())
   }
 
   /**
@@ -122,11 +153,19 @@ export class SettingsService {
         autocomplete: {
           ...DEFAULT_AUTOCOMPLETE_SETTINGS,
           ...(stored.ai?.autocomplete || {})
+        },
+        claudeCodePermissions: {
+          ...DEFAULT_CLAUDE_CODE_PERMISSIONS,
+          ...(stored.ai?.claudeCodePermissions || {}),
+          status: {
+            ...DEFAULT_CLAUDE_CODE_PERMISSIONS.status,
+            ...(stored.ai?.claudeCodePermissions?.status || {})
+          }
         }
       }
     }
 
-    // Retrieve API keys from secure storage and migrate any plaintext keys
+    // Retrieve API keys from secure storage
     for (const { field, secureKey } of API_KEY_MAPPINGS) {
       const secureValue = secureStorageService.getSecureValue(secureKey)
       if (secureValue) {
@@ -134,39 +173,7 @@ export class SettingsService {
       }
     }
 
-    // Migration: move any plaintext keys to secure storage
-    this.migrateApiKeysToSecureStorage(stored)
-
     return settings
-  }
-
-  /**
-   * Migrate any plaintext API keys to secure storage (one-time migration)
-   */
-  private migrateApiKeysToSecureStorage(stored: AppSettings): void {
-    const ai = stored.ai
-    if (!ai) return
-
-    const keysToMigrate = API_KEY_MAPPINGS.filter(
-      ({ field, secureKey }) => ai[field] && !secureStorageService.hasSecureValue(secureKey)
-    )
-
-    if (keysToMigrate.length === 0) return
-
-    // Migrate each key to secure storage
-    for (const { field, secureKey, name } of keysToMigrate) {
-      secureStorageService.setSecureValue(secureKey, ai[field]!)
-      logger.info(`Migrated ${name} API key to secure storage`)
-    }
-
-    // Clear all migrated keys from plaintext store in one operation
-    const settings = this.store.get('settings', DEFAULT_SETTINGS)
-    if (settings.ai) {
-      for (const { field } of keysToMigrate) {
-        delete settings.ai[field]
-      }
-      this.store.set('settings', settings)
-    }
   }
 
   /**
@@ -184,7 +191,7 @@ export class SettingsService {
     const settings = this.getAll()
     settings[key] = value
     this.store.set('settings', settings)
-    logger.debug(`Setting updated: ${key} = ${value}`)
+    logger.debug(`Setting updated: ${key} = ${JSON.stringify(redactForLog(key, value))}`)
   }
 
   /**
@@ -211,7 +218,7 @@ export class SettingsService {
     }
 
     this.store.set('settings', newSettings)
-    logger.debug('Settings updated:', updates)
+    logger.debug('Settings updated:', redactForLog('', updates))
   }
 
   /**

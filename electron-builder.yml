@@ -33,7 +33,9 @@ mac:
   entitlements: resources/entitlements.mac.plist
   entitlementsInherit: resources/entitlements.mac.plist
   extendInfo:
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder to read Laravel projects.
+    - NSDocumentsFolderUsageDescription: Laradebug's Claude Code agent reads files in your Documents folder to analyze Laravel projects and related assets.
+    - NSDownloadsFolderUsageDescription: Laradebug's Claude Code agent reads files in your Downloads folder (e.g. logs, SQL dumps) when you reference them in a conversation.
+    - NSDesktopFolderUsageDescription: Laradebug's Claude Code agent reads files on your Desktop when your Laravel projects or referenced files live there.
   notarize: true
   target:
     - target: dmg

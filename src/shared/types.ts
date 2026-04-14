@@ -467,6 +467,14 @@ export interface AIAutocompleteSettings {
   maxTokens: number // 64-512
 }
 
+export type ProtectedFolder = 'documents' | 'downloads' | 'desktop' | 'pictures'
+export type FolderAccessStatus = 'granted' | 'denied' | 'not_requested'
+
+export interface ClaudeCodePermissions {
+  modalShown: boolean
+  status: Record<ProtectedFolder, FolderAccessStatus>
+}
+
 export interface AISettings {
   enabled: boolean
   provider: AIProvider
@@ -478,6 +486,9 @@ export interface AISettings {
   autocomplete: AIAutocompleteSettings
   // Custom base prompt for Laravel context (used in chat and autocomplete)
   basePrompt: string
+  // macOS-only: tracks whether the Claude Code permissions modal has been shown
+  // and the most recently observed TCC status for each protected folder.
+  claudeCodePermissions: ClaudeCodePermissions
 }
 
 export interface AIStreamChunk {

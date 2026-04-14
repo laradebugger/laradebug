@@ -23,6 +23,8 @@ import {
 import { useAI } from '../../composables/useAI'
 import { useAIStore } from '../../stores/aiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useClaudeCodePermissionsModal } from '../../composables/useClaudeCodePermissionsModal'
+import ClaudeCodePermissionsModal from '../Onboarding/ClaudeCodePermissionsModal.vue'
 import { getFileIconPath } from '../../utils/fileIcons'
 import { Marked } from 'marked'
 import { markedHighlight } from 'marked-highlight'
@@ -79,6 +81,10 @@ const emit = defineEmits<{
 
 const settingsStore = useSettingsStore()
 const aiStore = useAIStore()
+const {
+  show: showPermissionsModal,
+  close: closePermissionsModal
+} = useClaudeCodePermissionsModal()
 
 const {
   messages,
@@ -276,6 +282,15 @@ const renderedStreamingContent = computed(() => {
 
 // Check if processing (waiting or streaming)
 const isProcessing = computed(() => isWaiting.value || isStreaming.value)
+
+// Current in-flight tool call (most recent one still 'calling')
+const activeToolActivity = computed(() => {
+  for (let i = aiStore.streamingToolActivity.length - 1; i >= 0; i--) {
+    const a = aiStore.streamingToolActivity[i]
+    if (a.status === 'calling') return a
+  }
+  return null
+})
 </script>
 
 <template>
@@ -513,12 +528,30 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
           </div>
         </div>
 
+        <!-- Active Tool Status Strip -->
+        <div
+          v-if="activeToolActivity && (isWaiting || isStreaming)"
+          class="flex items-center gap-2 px-3 py-1.5 rounded-md theme-bg-primary border theme-border text-xs"
+        >
+          <component
+            :is="getToolIcon(activeToolActivity.toolName)"
+            class="w-3 h-3 theme-accent-text"
+          />
+          <span class="theme-text-muted">Running tool:</span>
+          <span class="font-mono theme-text-primary">{{ activeToolActivity.toolName }}</span>
+          <span class="theme-text-secondary font-mono truncate max-w-[180px]">{{
+            formatToolArgs(activeToolActivity.toolName, activeToolActivity.args)
+          }}</span>
+          <span class="ml-auto ai-strip-pulse"></span>
+        </div>
+
         <!-- Waiting State (before first chunk arrives) -->
         <div v-if="isWaiting && !isStreaming" class="space-y-2">
           <div class="p-3 rounded-lg theme-bg-tertiary text-sm theme-text-primary">
-            <div class="flex items-center gap-2">
-              <Loader2 class="w-4 h-4 animate-spin theme-text-muted" />
-              <span class="theme-text-muted">Thinking...</span>
+            <div class="flex items-center gap-1.5 h-4" aria-label="Thinking">
+              <span class="ai-dot"></span>
+              <span class="ai-dot" style="animation-delay: 150ms"></span>
+              <span class="ai-dot" style="animation-delay: 300ms"></span>
             </div>
           </div>
         </div>
@@ -532,31 +565,11 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
               class="prose prose-sm prose-invert max-w-none"
               v-html="renderedStreamingContent"
             ></div>
-            <span class="inline-block w-2 h-4 ml-0.5 bg-current animate-pulse"></span>
           </div>
-        </div>
-
-        <!-- Tool Activity During Streaming -->
-        <div
-          v-if="aiStore.streamingToolActivity.length > 0"
-          class="space-y-1 px-3 py-2 rounded-lg theme-bg-primary border theme-border"
-        >
-          <div class="flex items-center gap-1 text-xs theme-text-muted mb-1">
-            <Loader2 class="w-3 h-3 animate-spin" />
-            <span>Working...</span>
-          </div>
-          <div
-            v-for="(activity, actIdx) in aiStore.streamingToolActivity"
-            :key="actIdx"
-            class="flex items-center gap-2 text-xs"
-          >
-            <component :is="getToolIcon(activity.toolName)" class="w-3 h-3 theme-text-muted" />
-            <span class="theme-text-muted">{{ activity.toolName }}</span>
-            <span class="theme-text-secondary font-mono truncate max-w-[200px]">{{
-              formatToolArgs(activity.toolName, activity.args)
-            }}</span>
-            <Check v-if="activity.status === 'completed'" class="w-3 h-3 text-green-500" />
-            <Loader2 v-else class="w-3 h-3 animate-spin text-blue-400" />
+          <div class="flex items-center gap-1.5 pl-3 h-4" aria-label="Generating">
+            <span class="ai-dot"></span>
+            <span class="ai-dot" style="animation-delay: 150ms"></span>
+            <span class="ai-dot" style="animation-delay: 300ms"></span>
           </div>
         </div>
 
@@ -607,10 +620,14 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
       class="flex items-center justify-between px-3 py-2 border-t theme-border theme-bg-tertiary"
     >
       <div class="flex items-center gap-2">
-        <Loader2 class="w-3.5 h-3.5 theme-text-muted animate-spin" />
-        <span class="text-xs theme-text-muted">{{
-          isWaiting && !isStreaming ? 'Sending...' : 'Generating...'
-        }}</span>
+        <Loader2
+          class="w-3.5 h-3.5 animate-spin"
+          :class="isStreaming ? 'theme-accent-text' : 'theme-text-muted'"
+        />
+        <span
+          class="text-xs"
+          :class="isStreaming ? 'theme-accent-text' : 'theme-text-muted'"
+        >{{ isWaiting && !isStreaming ? 'Sending...' : 'Generating...' }}</span>
       </div>
       <button
         class="flex items-center gap-1 px-2 py-1 text-xs theme-text-muted hover:theme-text-primary transition-colors"
@@ -642,6 +659,11 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
       </div>
     </div>
   </div>
+
+  <ClaudeCodePermissionsModal
+    :show="showPermissionsModal"
+    @close="closePermissionsModal"
+  />
 </template>
 
 <style>
@@ -856,5 +878,40 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
 /* Theme accent text */
 .theme-accent-text {
   color: var(--accent-color, #6366f1);
+}
+
+/* Pulsing dots — waiting-for-first-chunk indicator */
+.ai-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.35;
+  animation: ai-dot-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ai-dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+/* Trailing pulse dot on the tool status strip */
+.ai-strip-pulse {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.5;
+  animation: ai-dot-pulse 1.2s ease-in-out infinite;
 }
 </style>

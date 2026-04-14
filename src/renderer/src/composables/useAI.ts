@@ -7,6 +7,7 @@ import { usePailStore } from '../stores/pailStore'
 import { useFileStore } from '../stores/fileStore'
 import { useProjectStore } from '../stores/projectStore'
 import { useSettingsStore } from '../stores/settingsStore'
+import { useClaudeCodePermissionsModal } from './useClaudeCodePermissionsModal'
 import type { AIContext, AIAttachment } from '@shared/types'
 
 export function useAI() {
@@ -18,6 +19,7 @@ export function useAI() {
   const fileStore = useFileStore()
   const projectStore = useProjectStore()
   const settingsStore = useSettingsStore()
+  const claudeCodePermissionsModal = useClaudeCodePermissionsModal()
 
   const isTestingConnection = ref(false)
   const connectionError = ref<string | null>(null)
@@ -81,6 +83,19 @@ export function useAI() {
     if (!isConfigured.value) {
       aiStore.setError('AI is not configured. Please add your API key in settings.')
       return
+    }
+
+    // macOS-only: pre-flight TCC prompts once on the first Claude Code send,
+    // so the user sees an in-app checklist that explains which protected
+    // folders Claude Code may need and why, before macOS shows its own
+    // permission dialogs.
+    const ai = settingsStore.settings.ai
+    if (
+      window.electronAPI.platform === 'darwin' &&
+      ai?.provider === 'claude-code' &&
+      !ai.claudeCodePermissions?.modalShown
+    ) {
+      await claudeCodePermissionsModal.open()
     }
 
     // Ensure we have a conversation

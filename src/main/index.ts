@@ -25,6 +25,7 @@ import { EditorStateService } from './services/EditorStateService'
 import { StatusCheckService } from './services/StatusCheckService'
 import { FileService } from './services/FileService'
 import { aiService } from './services/AIService'
+import { permissionsService } from './services/PermissionsService'
 import { fileWatcherService } from './services/FileWatcherService'
 import { gitService } from './services/GitService'
 import { databaseService } from './services/DatabaseService'
@@ -45,7 +46,8 @@ import type {
   SshTestResult,
   ExternalEditor,
   DatabaseCommitPayload,
-  AIProvider
+  AIProvider,
+  ProtectedFolder
 } from '../shared/types'
 import { EXTERNAL_EDITOR_OPTIONS } from '../shared/types'
 
@@ -1193,6 +1195,28 @@ ipcMain.handle('ai:checkOllamaStatus', async () => {
 
 ipcMain.handle('ai:checkClaudeCodeStatus', async () => {
   return aiService.checkClaudeCodeStatus()
+})
+
+// ============ Permissions IPC Handlers (macOS TCC) ============
+
+ipcMain.handle('permissions:getStatus', () => {
+  return {
+    modalShown: settingsService.get('ai').claudeCodePermissions.modalShown,
+    status: permissionsService.getCachedStatus(),
+    paths: permissionsService.getProtectedPaths()
+  }
+})
+
+ipcMain.handle('permissions:request', async (_event, folder: ProtectedFolder) => {
+  return await permissionsService.requestFolderAccess(folder)
+})
+
+ipcMain.handle('permissions:markModalShown', () => {
+  permissionsService.markModalShown()
+})
+
+ipcMain.handle('permissions:openSystemSettings', async () => {
+  await permissionsService.openPrivacySettings()
 })
 
 // Forward AI events to renderer

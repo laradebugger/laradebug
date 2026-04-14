@@ -14,7 +14,16 @@ const DEFAULT_AI_SETTINGS: AISettings = {
     model: '',
     maxTokens: 128
   },
-  basePrompt: ''
+  basePrompt: '',
+  claudeCodePermissions: {
+    modalShown: false,
+    status: {
+      documents: 'not_requested',
+      downloads: 'not_requested',
+      desktop: 'not_requested',
+      pictures: 'not_requested'
+    }
+  }
 }
 
 const DEFAULT_SETTINGS: AppSettings = {

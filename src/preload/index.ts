@@ -44,7 +44,9 @@ import type {
   DatabaseCommitResult,
   ForeignKeyInfo,
   AIProvider,
-  AIModelFetchResult
+  AIModelFetchResult,
+  ProtectedFolder,
+  FolderAccessStatus
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -91,8 +93,16 @@ export type {
   DatabaseCommitResult,
   ForeignKeyInfo,
   AIProvider,
-  AIModelFetchResult
+  AIModelFetchResult,
+  ProtectedFolder,
+  FolderAccessStatus
 } from '../shared/types'
+
+export interface PermissionsSnapshot {
+  modalShown: boolean
+  status: Record<ProtectedFolder, FolderAccessStatus>
+  paths: Record<ProtectedFolder, string>
+}
 
 export interface AppInfo {
   name: string
@@ -111,6 +121,9 @@ export interface SshConfigHost {
 }
 
 export interface ElectronAPI {
+  // Platform (sync, host OS)
+  platform: NodeJS.Platform
+
   // App Info
   getAppInfo: () => Promise<AppInfo>
 
@@ -368,6 +381,12 @@ export interface ElectronAPI {
     callback: (data: { model: string; provider: string }) => void
   ) => () => void
 
+  // Permissions (macOS TCC pre-flight for Claude Code)
+  permissionsGetStatus: () => Promise<PermissionsSnapshot>
+  permissionsRequest: (folder: ProtectedFolder) => Promise<FolderAccessStatus>
+  permissionsMarkModalShown: () => Promise<void>
+  permissionsOpenSystemSettings: () => Promise<void>
+
   // Updates
   updateCheck: () => Promise<UpdateStatus>
   updateDownload: () => Promise<void>
@@ -394,6 +413,9 @@ export interface UpdateStatus {
 
 // Expose the API to the renderer process
 const electronAPI: ElectronAPI = {
+  // Platform (sync, host OS)
+  platform: process.platform,
+
   // App Info
   getAppInfo: () => ipcRenderer.invoke('app:getInfo'),
 
@@ -778,6 +800,14 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.on('ai:modelDeprecated', handler)
     return () => ipcRenderer.removeListener('ai:modelDeprecated', handler)
   },
+
+  // Permissions (macOS TCC pre-flight for Claude Code)
+  permissionsGetStatus: () =>
+    ipcRenderer.invoke('permissions:getStatus') as Promise<PermissionsSnapshot>,
+  permissionsRequest: (folder) =>
+    ipcRenderer.invoke('permissions:request', folder) as Promise<FolderAccessStatus>,
+  permissionsMarkModalShown: () => ipcRenderer.invoke('permissions:markModalShown'),
+  permissionsOpenSystemSettings: () => ipcRenderer.invoke('permissions:openSystemSettings'),
 
   // Updates
   updateCheck: () => ipcRenderer.invoke('update:check'),
