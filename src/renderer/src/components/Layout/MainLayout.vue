@@ -117,8 +117,15 @@ let cleanupFullscreenListener: (() => void) | null = null
 // Keyboard shortcut handler
 function handleKeydown(e: KeyboardEvent) {
   const mod = e.metaKey || e.ctrlKey
-  if (mod && e.key === 'f') {
-    // Only trigger if we have an active project
+  if (mod && e.shiftKey && (e.key === 'F' || e.key === 'f')) {
+    // Cmd+Shift+F always opens project file search, regardless of focus
+    if (hasActiveProject.value) {
+      e.preventDefault()
+      showFileSearch.value = true
+    }
+  } else if (mod && e.key === 'f') {
+    // Fallback: Cmd+F opens project search when Monaco isn't focused
+    // (when Monaco has focus, it intercepts Cmd+F for its native Find widget)
     if (hasActiveProject.value) {
       e.preventDefault()
       showFileSearch.value = true

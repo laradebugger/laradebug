@@ -439,11 +439,6 @@ function handleEditorMount(editor: any, monaco: any) {
     emit('save')
   })
 
-  // Override Cmd+F to open file search instead of Monaco's find
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyF, () => {
-    emit('openFileSearch')
-  })
-
   // Override Cmd+E (Monaco's "Find with Selection") - emit event to restore previous file
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyE, () => {
     emit('focusEditor')
@@ -467,6 +462,11 @@ function handleEditorMount(editor: any, monaco: any) {
   // Override Cmd+Shift+K - clear all panels
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyK, () => {
     emit('clearAllPanels')
+  })
+
+  // Override Cmd+Shift+F (Monaco's default: format document) - open project file search
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, () => {
+    emit('openFileSearch')
   })
 
   // Cmd+/ - toggle line comment (uses Monaco's built-in action)
