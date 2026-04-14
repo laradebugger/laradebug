@@ -91,6 +91,10 @@ export const useDatabaseStore = defineStore('database', () => {
   const isCommitting = ref(false)
   const commitError = ref<string | null>(null)
 
+  // Row inspector modal state
+  const inspectorOpen = ref(false)
+  const inspectorRowKey = ref<string | null>(null)
+
   // ============ Computed ============
 
   // Convert time range to hours for API
@@ -468,6 +472,8 @@ export const useDatabaseStore = defineStore('database', () => {
     pendingDeletes.value = new Set()
     isCommitting.value = false
     commitError.value = null
+    inspectorOpen.value = false
+    inspectorRowKey.value = null
   }
 
   // ============ Activity Timeline Actions ============
@@ -790,6 +796,28 @@ export const useDatabaseStore = defineStore('database', () => {
     commitError.value = null
   }
 
+  // ============ Row Inspector ============
+
+  function openInspector(rowKey: string) {
+    inspectorRowKey.value = rowKey
+    inspectorOpen.value = true
+  }
+
+  function closeInspector() {
+    inspectorOpen.value = false
+    inspectorRowKey.value = null
+  }
+
+  function stepInspector(delta: -1 | 1) {
+    if (!inspectorRowKey.value) return
+    const allKeys = rows.value.map((r) => getRowKey(r))
+    const idx = allKeys.indexOf(inspectorRowKey.value)
+    if (idx === -1) return
+    const nextIdx = idx + delta
+    if (nextIdx < 0 || nextIdx >= allKeys.length) return
+    inspectorRowKey.value = allKeys[nextIdx]
+  }
+
   async function commitChanges() {
     if (!projectPath.value || !selectedTable.value || !hasPendingChanges.value) return
 
@@ -883,6 +911,10 @@ export const useDatabaseStore = defineStore('database', () => {
     isCommitting,
     commitError,
 
+    // Row inspector state
+    inspectorOpen,
+    inspectorRowKey,
+
     // Computed
     totalPages,
     hasNextPage,
@@ -943,6 +975,11 @@ export const useDatabaseStore = defineStore('database', () => {
     duplicateRow,
     removeInsert,
     discardAllChanges,
-    commitChanges
+    commitChanges,
+
+    // Row inspector actions
+    openInspector,
+    closeInspector,
+    stepInspector
   }
 })

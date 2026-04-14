@@ -8,6 +8,7 @@ import DatabaseSidebar from './DatabaseSidebar.vue'
 import DatabaseToolbar from './DatabaseToolbar.vue'
 import DatabaseGrid from './DatabaseGrid.vue'
 import DatabasePagination from './DatabasePagination.vue'
+import RowInspectorModal from './RowInspectorModal.vue'
 
 const emit = defineEmits<{
   close: []
@@ -156,5 +157,8 @@ onUnmounted(() => {
         <DatabasePagination v-if="databaseStore.totalRows > 0" />
       </div>
     </div>
+
+    <!-- Row Inspector Modal -->
+    <RowInspectorModal />
   </div>
 </template>

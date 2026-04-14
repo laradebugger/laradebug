@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { ChevronUp, ChevronDown, RefreshCw, ArrowUpRight } from 'lucide-vue-next'
+import { ChevronUp, ChevronDown, RefreshCw, ArrowUpRight, Maximize2 } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import CellEditor from './CellEditor.vue'
 import JsonEditorModal from './JsonEditorModal.vue'
@@ -129,6 +129,11 @@ function handleFkClick(event: MouseEvent, rowKey: string, columnName: string) {
   databaseStore.navigateToForeignKey(columnName, value)
 }
 
+function handleInspectClick(event: MouseEvent, rowKey: string) {
+  event.stopPropagation()
+  databaseStore.openInspector(rowKey)
+}
+
 function moveToNextCell(currentKey: string, currentColumn: string) {
   databaseStore.confirmEdit()
   const cols = databaseStore.columns
@@ -207,10 +212,8 @@ function handleKeydown(event: KeyboardEvent) {
 
   if (event.key === 'Enter' && !databaseStore.editingCell) {
     event.preventDefault()
-    if (databaseStore.selectedRowKeys.length === 1 && databaseStore.isEditable) {
-      const key = databaseStore.selectedRowKeys[0]
-      const firstCol = databaseStore.columns[0]?.name
-      if (firstCol) databaseStore.startEditing(key, firstCol)
+    if (databaseStore.selectedRowKeys.length === 1) {
+      databaseStore.openInspector(databaseStore.selectedRowKeys[0])
     }
     return
   }
@@ -304,7 +307,7 @@ function handleKeydown(event: KeyboardEvent) {
         <tr
           v-for="row in databaseStore.rows"
           :key="getRowKey(row)"
-          class="border-b theme-border cursor-pointer transition-colors"
+          class="group/row border-b theme-border cursor-pointer transition-colors"
           :class="{
             'row-deleted': isRowDeleted(getRowKey(row)),
             'row-jumped-to': isJumpedTo(getRowKey(row)),
@@ -314,9 +317,9 @@ function handleKeydown(event: KeyboardEvent) {
           @click="handleRowClick(getRowKey(row), $event)"
         >
           <td
-            v-for="col in databaseStore.columns"
+            v-for="(col, colIdx) in databaseStore.columns"
             :key="col.name"
-            class="px-3 py-1.5 max-w-[300px]"
+            class="px-3 py-1.5 max-w-[300px] relative"
             :class="{
               'cell-edited': hasCellEdit(getRowKey(row), col.name),
               'line-through opacity-40': isRowDeleted(getRowKey(row))
@@ -324,6 +327,16 @@ function handleKeydown(event: KeyboardEvent) {
             :title="formatCellValue(getRowKey(row), col.name)"
             @dblclick.stop="handleCellDblClick(getRowKey(row), col.name)"
           >
+            <!-- Inspector trigger (first column only, on row hover) -->
+            <button
+              v-if="colIdx === 0 && !isEditingCell(getRowKey(row), col.name)"
+              class="inspect-btn opacity-0 group-hover/row:opacity-100 absolute left-1.5 top-1/2 -translate-y-1/2 z-10 w-5 h-5 flex items-center justify-center rounded bg-zinc-800/90 border theme-border hover:bg-purple-600/70 transition-all"
+              :title="'Inspect row (Enter)'"
+              @click="handleInspectClick($event, getRowKey(row))"
+              @dblclick.stop
+            >
+              <Maximize2 class="w-3 h-3 text-zinc-300" />
+            </button>
             <!-- Editing mode -->
             <CellEditor
               v-if="isEditingCell(getRowKey(row), col.name)"
