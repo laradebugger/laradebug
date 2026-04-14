@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { X, Trash2, ChevronRight, ChevronDown, Clock, Search, Maximize2 } from 'lucide-vue-next'
 import { useHttpStore, type HttpRequest } from '../../stores/httpStore'
 import { useModalStack } from '../../composables/useModalStack'
+import { sniffBodyFormat } from '../../utils/bodySniffer'
 
 const httpStore = useHttpStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
@@ -162,67 +163,65 @@ function highlightXml(str: string): string {
   return result
 }
 
-// Format and highlight response body based on content type
+// Render a body string with the given format (used by header-branch and sniffer-fallback).
+function renderBody(body: string, format: 'json' | 'xml' | 'html' | 'text'): string {
+  if (format === 'json') {
+    try {
+      const parsed = JSON.parse(body)
+      return highlightJson(JSON.stringify(parsed, null, 2))
+    } catch {
+      return escapeHtml(body)
+    }
+  }
+  if (format === 'xml' || format === 'html') {
+    return highlightXml(body)
+  }
+  return escapeHtml(body)
+}
+
+// Format and highlight response body based on content type, with sniffer fallback.
 function formatResponseBody(request: HttpRequest): string {
   const body = request.responseBody
   if (!body) return 'No body'
 
   const contentType = getContentType(request.responseHeaders)
 
-  // JSON
   if (contentType.includes('application/json') || contentType.includes('+json')) {
-    try {
-      const parsed = JSON.parse(body)
-      const formatted = JSON.stringify(parsed, null, 2)
-      return highlightJson(formatted)
-    } catch {
-      return escapeHtml(body)
-    }
+    return renderBody(body, 'json')
   }
 
-  // XML
   if (
     contentType.includes('application/xml') ||
     contentType.includes('text/xml') ||
     contentType.includes('+xml')
   ) {
-    return highlightXml(body)
+    return renderBody(body, 'xml')
   }
 
-  // HTML
   if (contentType.includes('text/html')) {
-    return highlightXml(body)
+    return renderBody(body, 'html')
   }
 
-  // Plain text or unknown - just escape
-  return escapeHtml(body)
+  return renderBody(body, sniffBodyFormat(body))
 }
 
-// Format and highlight request body based on content type
+// Format and highlight request body based on content type, with sniffer fallback.
 function formatRequestBody(request: HttpRequest): string {
   const body = request.requestBody
   if (!body) return 'No body'
 
   const contentType = getContentType(request.requestHeaders)
 
-  // JSON
   if (contentType.includes('application/json') || contentType.includes('+json')) {
-    try {
-      const parsed = JSON.parse(body)
-      const formatted = JSON.stringify(parsed, null, 2)
-      return highlightJson(formatted)
-    } catch {
-      return escapeHtml(body)
-    }
+    return renderBody(body, 'json')
   }
 
-  // XML
   if (
     contentType.includes('application/xml') ||
     contentType.includes('text/xml') ||
     contentType.includes('+xml')
   ) {
-    return highlightXml(body)
+    return renderBody(body, 'xml')
   }
 
   // Form data - highlight key=value pairs
@@ -234,11 +233,10 @@ function formatRequestBody(request: HttpRequest): string {
     )
   }
 
-  // Plain text or unknown - just escape
-  return escapeHtml(body)
+  return renderBody(body, sniffBodyFormat(body))
 }
 
-// Get content type label for display
+// Get content type label for display (header-based)
 function getContentTypeLabel(headers: Record<string, string | string[]>): string {
   const contentType = getContentType(headers)
   if (contentType.includes('application/json') || contentType.includes('+json')) return 'JSON'
@@ -248,6 +246,19 @@ function getContentTypeLabel(headers: Record<string, string | string[]>): string
   if (contentType.includes('text/plain')) return 'TEXT'
   if (contentType.includes('application/x-www-form-urlencoded')) return 'FORM'
   return ''
+}
+
+// Get label for a body, falling back to content sniffing when the header is missing
+// or generic. The tilde prefix signals "detected, not declared".
+function getBodyLabel(headers: Record<string, string | string[]>, body: string | null): string {
+  const headerLabel = getContentTypeLabel(headers)
+  if (headerLabel && headerLabel !== 'TEXT') return headerLabel
+  if (!body) return headerLabel
+  const sniffed = sniffBodyFormat(body)
+  if (sniffed === 'json') return '~JSON'
+  if (sniffed === 'xml') return '~XML'
+  if (sniffed === 'html') return '~HTML'
+  return headerLabel
 }
 
 function handleClear() {
@@ -415,9 +426,9 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
               <div class="flex items-center gap-2 mb-1">
                 <span class="text-[10px] theme-text-muted uppercase font-medium">Request Body</span>
                 <span
-                  v-if="getContentTypeLabel(request.requestHeaders)"
+                  v-if="getBodyLabel(request.requestHeaders, request.requestBody)"
                   class="px-1.5 py-0.5 text-[9px] font-medium rounded theme-bg-tertiary theme-text-secondary"
-                  >{{ getContentTypeLabel(request.requestHeaders) }}</span
+                  >{{ getBodyLabel(request.requestHeaders, request.requestBody) }}</span
                 >
               </div>
               <pre
@@ -444,9 +455,9 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
                   >Response Body</span
                 >
                 <span
-                  v-if="getContentTypeLabel(request.responseHeaders)"
+                  v-if="getBodyLabel(request.responseHeaders, request.responseBody)"
                   class="px-1.5 py-0.5 text-[9px] font-medium rounded theme-bg-tertiary theme-text-secondary"
-                  >{{ getContentTypeLabel(request.responseHeaders) }}</span
+                  >{{ getBodyLabel(request.responseHeaders, request.responseBody) }}</span
                 >
               </div>
               <pre

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, computed, reactive } from 'vue'
 import QueryTable from './QueryTable.vue'
-import { Copy, Table, AlignLeft, ChevronDown, ChevronRight, Maximize2 } from 'lucide-vue-next'
+import { Copy, Table, AlignLeft, ChevronDown, ChevronRight, Maximize2, Braces } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
 import type { OutputFormat } from '../../types'
+import { tryParseDataOnly } from '../../utils/bodySniffer'
 
 const { pushDetailModal } = useModalStack()
 
@@ -27,102 +28,62 @@ watch(
   }
 )
 
+// Strip Tinker REPL prefix (`=> `, `= `) before parsing
+function stripTinkerPrefix(output: string): string {
+  const trimmed = output.trim()
+  if (trimmed.startsWith('=> ')) return trimmed.slice(3)
+  if (trimmed.startsWith('= ')) return trimmed.slice(2)
+  return trimmed
+}
+
+// Per-block parse cache (key -1 = single-output path, otherwise block.index)
+const parsedCache = new Map<number, unknown | null>()
+function getParsed(index: number, output: string): unknown | null {
+  if (parsedCache.has(index)) return parsedCache.get(index) ?? null
+  const result = tryParseDataOnly(stripTinkerPrefix(output))
+  parsedCache.set(index, result)
+  return result
+}
+
+// Per-block view mode override (user's toggle choice). Default is JSON when auto-convertible.
+const blockViewMode = reactive(new Map<number, 'json' | 'php'>())
+
+function canAutoJson(
+  index: number,
+  rawFormat: OutputFormat | undefined,
+  output: string
+): boolean {
+  if (rawFormat === 'json') return true
+  return getParsed(index, output) !== null
+}
+
+function effectiveView(
+  index: number,
+  rawFormat: OutputFormat | undefined,
+  output: string
+): 'json' | 'raw' {
+  const override = blockViewMode.get(index)
+  if (override === 'php') return 'raw'
+  if (override === 'json') return 'json'
+  return canAutoJson(index, rawFormat, output) ? 'json' : 'raw'
+}
+
+function toggleBlockView(index: number, rawFormat: OutputFormat | undefined, output: string) {
+  const current = effectiveView(index, rawFormat, output)
+  blockViewMode.set(index, current === 'json' ? 'php' : 'json')
+}
+
 // Try to parse output as array/collection for table display
 const parsedData = computed(() => {
   if (!props.output) return null
-
-  try {
-    // Tinker output often starts with "= " or "=> "
-    let cleanOutput = props.output.trim()
-    if (cleanOutput.startsWith('= ')) {
-      cleanOutput = cleanOutput.slice(2)
-    } else if (cleanOutput.startsWith('=> ')) {
-      cleanOutput = cleanOutput.slice(3)
-    }
-
-    // Try to extract JSON-like array from the output
-    const data = tryParseOutput(cleanOutput)
-
-    if (Array.isArray(data) && data.length > 0) {
-      // Check if it's an array of objects (table-like data)
-      if (data.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item))) {
-        return data as Record<string, unknown>[]
-      }
-    }
-
-    return null
-  } catch {
-    return null
-  }
-})
-
-function tryParseOutput(output: string): unknown {
-  // First try direct JSON parse
-  try {
-    return JSON.parse(output)
-  } catch {
-    // Not valid JSON
-  }
-
-  // Try to convert PHP array syntax to JSON
-  if (output.includes('Illuminate\\Support\\Collection')) {
-    const match = output.match(/all:\s*(\[[\s\S]*\])/m)
-    if (match) {
-      return tryParsePhpArray(match[1])
+  const data = getParsed(-1, props.output)
+  if (Array.isArray(data) && data.length > 0) {
+    if (data.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item))) {
+      return data as Record<string, unknown>[]
     }
   }
-
-  if (output.startsWith('array:') || output.startsWith('[')) {
-    return tryParsePhpArray(output)
-  }
-
   return null
-}
-
-function tryParsePhpArray(str: string): unknown {
-  try {
-    let cleaned = str.replace(/^array:\d+\s*/, '')
-
-    cleaned = cleaned
-      .replace(/=>/g, ':')
-      .replace(/\bnull\b/gi, 'null')
-      .replace(/\btrue\b/gi, 'true')
-      .replace(/\bfalse\b/gi, 'false')
-      .replace(/,(\s*[}\]])/g, '$1')
-
-    const bracketStart = cleaned.indexOf('[')
-    const braceStart = cleaned.indexOf('{')
-
-    if (bracketStart >= 0 || braceStart >= 0) {
-      const start =
-        bracketStart >= 0 && (braceStart < 0 || bracketStart < braceStart)
-          ? bracketStart
-          : braceStart
-
-      let depth = 0
-      let end = start
-      const startChar = cleaned[start]
-      const endChar = startChar === '[' ? ']' : '}'
-
-      for (let i = start; i < cleaned.length; i++) {
-        if (cleaned[i] === startChar) depth++
-        if (cleaned[i] === endChar) depth--
-        if (depth === 0) {
-          end = i + 1
-          break
-        }
-      }
-
-      if (end > start) {
-        cleaned = cleaned.slice(start, end)
-      }
-    }
-
-    return JSON.parse(cleaned)
-  } catch {
-    return null
-  }
-}
+})
 
 const showAsTable = computed(() => {
   // Don't show as table if we have timeline blocks - let timeline view handle each block
@@ -210,11 +171,13 @@ function isBlockCollapsed(index: number): boolean {
   return collapsedBlocks.has(index)
 }
 
-// Reset collapsed state when output changes
+// Reset collapsed state, view overrides, and parse cache when output changes
 watch(
   () => props.output,
   () => {
     collapsedBlocks.clear()
+    blockViewMode.clear()
+    parsedCache.clear()
   }
 )
 
@@ -229,11 +192,21 @@ const highlightedOutput = computed(() => {
   // Auto-detect format for single output
   const format = props.outputFormat || detectBlockFormat(props.output)
 
+  // When effective view is JSON and we have a parsed value, render pretty JSON.
+  if (effectiveView(-1, format, props.output) === 'json') {
+    const parsed = getParsed(-1, props.output)
+    if (parsed !== null) {
+      return highlightJson(JSON.stringify(parsed, null, 2))
+    }
+    if (format === 'json') {
+      return highlightJson(beautifyJson(props.output))
+    }
+  }
+
   switch (format) {
     case 'php-dump':
       return highlightPhpDump(props.output)
     case 'json':
-      // Beautify JSON before highlighting
       return highlightJson(beautifyJson(props.output))
     case 'xml':
     case 'html':
@@ -300,8 +273,18 @@ function beautifyJson(output: string): string {
 }
 
 // Highlight a single block's output (without timeline header processing)
-function highlightBlockOutput(output: string): string {
+function highlightBlockOutput(index: number, output: string): string {
   const format = detectBlockFormat(output)
+
+  if (effectiveView(index, format, output) === 'json') {
+    const parsed = getParsed(index, output)
+    if (parsed !== null) {
+      return highlightJson(JSON.stringify(parsed, null, 2))
+    }
+    if (format === 'json') {
+      return highlightJson(beautifyJson(output))
+    }
+  }
 
   switch (format) {
     case 'php-dump': {
@@ -465,7 +448,7 @@ function highlightXml(output: string): string {
 
 // Format label for display
 const formatLabel = computed(() => {
-  const format = props.outputFormat || 'plain'
+  const rawFormat = props.outputFormat || 'plain'
   const labels: Record<string, string> = {
     plain: '',
     json: 'JSON',
@@ -475,8 +458,41 @@ const formatLabel = computed(() => {
     csv: 'CSV',
     sql: 'SQL'
   }
-  return labels[format] || ''
+  if (!hasTimeline.value && props.output) {
+    const view = effectiveView(-1, rawFormat as OutputFormat, props.output)
+    if (view === 'json' && rawFormat !== 'json') return '~JSON'
+  }
+  return labels[rawFormat] || ''
 })
+
+// Whether the single-output path has an auto-JSON toggle available
+const canToggleSingleView = computed(() => {
+  if (hasTimeline.value || !props.output || props.error) return false
+  const rawFormat = (props.outputFormat || detectBlockFormat(props.output)) as OutputFormat
+  return rawFormat !== 'json' && getParsed(-1, props.output) !== null
+})
+
+const singleViewIsJson = computed(() => {
+  if (!props.output) return false
+  const rawFormat = (props.outputFormat || detectBlockFormat(props.output)) as OutputFormat
+  return effectiveView(-1, rawFormat, props.output) === 'json'
+})
+
+function toggleSingleView() {
+  if (!props.output) return
+  const rawFormat = (props.outputFormat || detectBlockFormat(props.output)) as OutputFormat
+  toggleBlockView(-1, rawFormat, props.output)
+}
+
+function blockHasToggle(output: string): boolean {
+  const rawFormat = detectBlockFormat(output)
+  return rawFormat !== 'json' && tryParseDataOnly(stripTinkerPrefix(output)) !== null
+}
+
+function blockIsJson(index: number, output: string): boolean {
+  const rawFormat = detectBlockFormat(output)
+  return effectiveView(index, rawFormat, output) === 'json'
+}
 
 // Open output in detail modal
 function openDetailModal() {
@@ -537,6 +553,18 @@ defineExpose({ focus })
         >
       </div>
       <div class="flex items-center gap-2">
+        <!-- JSON/PHP Toggle (auto-converted dumps) -->
+        <button
+          v-if="canToggleSingleView"
+          class="w-7 h-6 flex items-center justify-center rounded border theme-border theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+          :class="{ 'theme-accent-bg !border-transparent': singleViewIsJson }"
+          :style="singleViewIsJson ? { color: 'var(--accent-text)' } : {}"
+          @click.stop="toggleSingleView"
+          :title="singleViewIsJson ? 'Showing as JSON — click for PHP dump' : 'Showing as PHP dump — click for JSON'"
+        >
+          <Braces class="w-3.5 h-3.5" />
+        </button>
+
         <!-- View Toggle -->
         <div v-if="parsedData" class="flex items-center">
           <button
@@ -575,30 +603,44 @@ defineExpose({ focus })
           style="background: var(--bg-secondary)"
         >
           <!-- Expression Header (clickable) -->
-          <button
-            class="w-full px-3 py-2 theme-bg-tertiary border-b theme-border flex items-center gap-2 hover:theme-bg-hover transition-colors cursor-pointer text-left"
+          <div
+            class="w-full px-3 py-2 theme-bg-tertiary border-b theme-border flex items-center gap-2 transition-colors text-left"
             :class="{ 'border-b-0': isBlockCollapsed(block.index) }"
-            @click="toggleBlock(block.index)"
           >
-            <component
-              :is="isBlockCollapsed(block.index) ? ChevronRight : ChevronDown"
-              class="w-3.5 h-3.5 theme-text-muted flex-shrink-0"
-            />
-            <span
-              class="px-1.5 py-0.5 text-[10px] font-bold rounded theme-accent flex-shrink-0"
-              style="background: color-mix(in srgb, var(--accent-color) 20%, transparent)"
+            <button
+              class="flex items-center gap-2 flex-1 min-w-0 hover:theme-bg-hover cursor-pointer"
+              @click="toggleBlock(block.index)"
             >
-              {{ block.index }}
-            </span>
-            <code class="text-xs theme-text-secondary font-mono truncate flex-1">{{
-              block.expression
-            }}</code>
-          </button>
+              <component
+                :is="isBlockCollapsed(block.index) ? ChevronRight : ChevronDown"
+                class="w-3.5 h-3.5 theme-text-muted flex-shrink-0"
+              />
+              <span
+                class="px-1.5 py-0.5 text-[10px] font-bold rounded theme-accent flex-shrink-0"
+                style="background: color-mix(in srgb, var(--accent-color) 20%, transparent)"
+              >
+                {{ block.index }}
+              </span>
+              <code class="text-xs theme-text-secondary font-mono truncate flex-1 text-left">{{
+                block.expression
+              }}</code>
+            </button>
+            <button
+              v-if="blockHasToggle(block.output)"
+              class="w-6 h-5 flex items-center justify-center rounded border theme-border theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors flex-shrink-0"
+              :class="{ 'theme-accent-bg !border-transparent': blockIsJson(block.index, block.output) }"
+              :style="blockIsJson(block.index, block.output) ? { color: 'var(--accent-text)' } : {}"
+              @click.stop="toggleBlockView(block.index, detectBlockFormat(block.output), block.output)"
+              :title="blockIsJson(block.index, block.output) ? 'Showing as JSON — click for PHP dump' : 'Showing as PHP dump — click for JSON'"
+            >
+              <Braces class="w-3 h-3" />
+            </button>
+          </div>
           <!-- Output Content (collapsible) -->
           <pre
             v-show="!isBlockCollapsed(block.index)"
             class="p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary cursor-pointer hover:bg-white/5 transition-colors"
-            v-html="highlightBlockOutput(block.output)"
+            v-html="highlightBlockOutput(block.index, block.output)"
             @click="openBlockDetailModal(block)"
           ></pre>
         </div>
