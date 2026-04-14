@@ -189,9 +189,22 @@ export function useAI() {
   }
 
   /**
+   * Drop any main-process state (active stream, Claude Code session) tied to
+   * the current conversation so the next turn starts from a clean slate.
+   */
+  function clearBackendConversation(): void {
+    const oldId = aiStore.conversationId
+    if (!oldId) return
+    window.electronAPI.aiClearConversation(oldId).catch((err) => {
+      console.warn('Failed to clear AI conversation on main process:', err)
+    })
+  }
+
+  /**
    * Start a new conversation
    */
   function newConversation(): void {
+    clearBackendConversation()
     aiStore.newConversation()
   }
 
@@ -199,6 +212,7 @@ export function useAI() {
    * Clear all messages
    */
   function clearMessages(): void {
+    clearBackendConversation()
     aiStore.clearMessages()
   }
 

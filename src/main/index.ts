@@ -1122,6 +1122,10 @@ ipcMain.handle('ai:cancelStream', (_event, conversationId: string) => {
   aiService.cancelStream(conversationId)
 })
 
+ipcMain.handle('ai:clearConversation', (_event, conversationId: string) => {
+  aiService.clearConversation(conversationId)
+})
+
 ipcMain.handle('ai:testConnection', async () => {
   return await aiService.testConnection()
 })

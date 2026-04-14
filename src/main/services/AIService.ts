@@ -916,6 +916,18 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
   }
 
   /**
+   * Clear all main-process state tied to a conversation: cancel any active
+   * stream and drop the Claude Code SDK session so the next turn starts fresh.
+   */
+  clearConversation(conversationId: string): void {
+    this.cancelStream(conversationId)
+    const hadSession = this.claudeCodeSessions.delete(conversationId)
+    logger.debug(
+      `AI conversation cleared: ${conversationId}${hadSession ? ' (claude-code session dropped)' : ''}`
+    )
+  }
+
+  /**
    * Test connection with current settings
    */
   async testConnection(): Promise<{ success: boolean; error?: string }> {
