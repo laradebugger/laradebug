@@ -36,6 +36,8 @@ mac:
     - NSDocumentsFolderUsageDescription: Laradebug's Claude Code agent reads files in your Documents folder to analyze Laravel projects and related assets.
     - NSDownloadsFolderUsageDescription: Laradebug's Claude Code agent reads files in your Downloads folder (e.g. logs, SQL dumps) when you reference them in a conversation.
     - NSDesktopFolderUsageDescription: Laradebug's Claude Code agent reads files on your Desktop when your Laravel projects or referenced files live there.
+    - NSNetworkVolumesUsageDescription: Laradebug's Claude Code agent reads files on network-mounted volumes when your Laravel project lives on a shared drive.
+    - NSRemovableVolumesUsageDescription: Laradebug's Claude Code agent reads files on removable drives (USB sticks, external SSDs) when your Laravel project lives on one.
   notarize: true
   target:
     - target: dmg

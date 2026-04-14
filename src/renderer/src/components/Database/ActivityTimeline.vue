@@ -1,11 +1,18 @@
 <script setup lang="ts">
-import { computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { RefreshCw, Clock, Timer, RotateCcw } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { formatDistanceToNow, format, isToday, isYesterday } from 'date-fns'
 import type { ActivityTimelineEntry } from '@shared/types'
 
 const databaseStore = useDatabaseStore()
+
+const hasLoaded = ref(false)
+
+async function runLoad() {
+  hasLoaded.value = true
+  await databaseStore.loadActivity()
+}
 
 // Auto-refresh interval
 let refreshInterval: ReturnType<typeof setInterval> | null = null
@@ -53,7 +60,7 @@ watch(
   (enabled) => {
     if (enabled) {
       refreshInterval = setInterval(() => {
-        databaseStore.loadActivity()
+        runLoad()
       }, 30000)
     } else if (refreshInterval) {
       clearInterval(refreshInterval)
@@ -61,10 +68,6 @@ watch(
     }
   }
 )
-
-onMounted(() => {
-  databaseStore.loadActivity()
-})
 
 onUnmounted(() => {
   if (refreshInterval) {
@@ -115,7 +118,7 @@ onUnmounted(() => {
         class="p-1 rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
         title="Refresh"
         :disabled="databaseStore.isLoadingActivity"
-        @click="databaseStore.loadActivity()"
+        @click="runLoad()"
       >
         <RotateCcw
           :class="['w-3.5 h-3.5', databaseStore.isLoadingActivity ? 'animate-spin' : '']"
@@ -159,7 +162,7 @@ onUnmounted(() => {
         v-else-if="databaseStore.activityEntries.length === 0"
         class="p-4 text-center text-[10px] theme-text-muted"
       >
-        No activity in the selected time range
+        {{ hasLoaded ? 'No activity in the selected time range' : 'Click refresh to load activity' }}
       </div>
 
       <!-- Activity list -->

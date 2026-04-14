@@ -469,6 +469,11 @@ function handleEditorMount(editor: any, monaco: any) {
     emit('clearAllPanels')
   })
 
+  // Cmd+/ - toggle line comment (uses Monaco's built-in action)
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Slash, () => {
+    editor.getAction('editor.action.commentLine')?.run()
+  })
+
   // Log model information for debugging
   const model = editor.getModel()
   console.log('[CodeEditor] Model URI:', model?.uri?.toString())

@@ -106,7 +106,28 @@ const {
 } = useAI()
 
 const inputMessage = ref('')
+const inputRef = ref<HTMLTextAreaElement | null>(null)
 const messagesContainer = ref<HTMLElement | null>(null)
+
+function resizeInput() {
+  const el = inputRef.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.overflowY = 'hidden'
+  if (!inputMessage.value) return
+  const next = el.scrollHeight
+  const max = parseFloat(getComputedStyle(el).maxHeight) || Infinity
+  if (next > max) {
+    el.style.height = `${max}px`
+    el.style.overflowY = 'auto'
+  } else {
+    el.style.height = `${next}px`
+  }
+}
+
+watch(inputMessage, () => {
+  nextTick(resizeInput)
+})
 const copiedCode = ref<string | null>(null)
 const appliedFile = ref<string | null>(null)
 const applyingFile = ref<string | null>(null)
@@ -178,6 +199,7 @@ function handleSend() {
   if (!inputMessage.value.trim() || isStreaming.value || isWaiting.value) return
   sendMessage(inputMessage.value.trim())
   inputMessage.value = ''
+  nextTick(resizeInput)
 }
 
 function handleKeydown(e: KeyboardEvent) {
@@ -639,17 +661,18 @@ const activeToolActivity = computed(() => {
 
     <!-- Input Area -->
     <div class="border-t theme-border p-3 theme-bg-primary">
-      <div class="flex items-stretch gap-2 p-1.5 rounded-lg theme-bg-tertiary border theme-border">
-        <input
+      <div class="flex items-end gap-2 p-1.5 rounded-lg theme-bg-tertiary border theme-border">
+        <textarea
+          ref="inputRef"
           v-model="inputMessage"
-          type="text"
+          rows="1"
           placeholder="Ask about your code..."
           :disabled="!isEnabled || !isConfigured || isProcessing"
-          class="flex-1 bg-transparent text-sm theme-text-primary placeholder:theme-text-muted focus:outline-none px-2 py-1 disabled:opacity-50"
+          class="flex-1 bg-transparent border-0 text-sm leading-5 theme-text-primary placeholder:theme-text-muted focus:outline-none px-2 py-1.5 disabled:opacity-50 resize-none overflow-y-hidden max-h-[40vh] sm:max-h-48"
           @keydown="handleKeydown"
         />
         <button
-          class="flex-shrink-0 px-3 rounded theme-accent-bg transition-colors hover:brightness-110 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+          class="flex-shrink-0 h-8 w-8 rounded theme-accent-bg transition-colors hover:brightness-110 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
           style="color: var(--accent-text)"
           :disabled="!inputMessage.trim() || !isEnabled || !isConfigured || isProcessing"
           @click="handleSend"

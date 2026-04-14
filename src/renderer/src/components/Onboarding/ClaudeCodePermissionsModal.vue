@@ -206,9 +206,15 @@ async function close(): Promise<void> {
               </div>
             </div>
 
-            <div class="text-xs theme-text-muted mb-4">
+            <div class="text-xs theme-text-muted mb-2">
               Tip: when you click <strong>Grant access</strong>, macOS will show its own permission
               dialog. Click <em>OK</em> to allow.
+            </div>
+            <div class="text-xs theme-text-muted mb-4">
+              macOS may also ask separately about <strong>network volumes</strong> and
+              <strong>removable drives</strong> if your project lives on one. Those prompts fire
+              automatically the first time Claude Code touches such a location — there's no way to
+              pre-flight them.
             </div>
 
             <div class="flex justify-end gap-2">

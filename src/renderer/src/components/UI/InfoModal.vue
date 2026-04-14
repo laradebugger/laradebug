@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, onUnmounted } from 'vue'
+import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { X } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -51,7 +51,8 @@ const shortcutGroups: ShortcutGroup[] = [
       { keys: ['⌘', 'S'], description: 'Save File / Save Snippet' },
       { keys: ['⌘', '⇧', 'S'], description: 'Search Snippets' },
       { keys: ['⌘', 'Z'], description: 'Undo' },
-      { keys: ['⌘', '⇧', 'Z'], description: 'Redo' }
+      { keys: ['⌘', '⇧', 'Z'], description: 'Redo' },
+      { keys: ['⌘', '/'], description: 'Toggle Line Comment' }
     ]
   },
   {
@@ -63,6 +64,17 @@ const shortcutGroups: ShortcutGroup[] = [
     ]
   }
 ]
+
+const appVersion = ref('')
+
+onMounted(async () => {
+  try {
+    const info = await window.electronAPI.getAppInfo()
+    appVersion.value = info.version
+  } catch (e) {
+    console.error('[InfoModal] Failed to load app version:', e)
+  }
+})
 
 function handleBackdropClick(e: MouseEvent) {
   if (e.target === e.currentTarget) {
@@ -108,7 +120,7 @@ onUnmounted(() => {
           <div class="flex items-center justify-between px-5 py-4 border-b theme-border">
             <div>
               <h2 class="text-lg font-semibold theme-text-primary">Laradebug</h2>
-              <p class="text-xs theme-text-muted mt-0.5">Version 1.0.0</p>
+              <p class="text-xs theme-text-muted mt-0.5">Version {{ appVersion }}</p>
             </div>
             <button
               class="p-1.5 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
