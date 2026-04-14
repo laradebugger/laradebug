@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useServiceStatusStore } from '../../stores/serviceStatusStore'
 import { useSessionStore } from '../../stores/sessionStore'
+import { useUIStore } from '../../stores/uiStore'
 import { useTheme } from '../../composables/useTheme'
 import type { SshSettings } from '../../../../shared/types'
 import ProjectList from '../Sidebar/ProjectList.vue'
@@ -19,13 +21,16 @@ import PortConflictModal from '../UI/PortConflictModal.vue'
 import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
 import OnboardingModal from '../Onboarding/OnboardingModal.vue'
 import { useFileStore } from '../../stores/fileStore'
-import { PanelLeftClose, PanelLeft, FolderCode, CodeXml } from 'lucide-vue-next'
+import { PanelLeftClose, FolderCode, CodeXml } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
 const serviceStatusStore = useServiceStatusStore()
 const sessionStore = useSessionStore()
 const fileStore = useFileStore()
+const uiStore = useUIStore()
+const { sidebarCollapsed } = storeToRefs(uiStore)
+const { toggleSidebar } = uiStore
 const { watchTheme } = useTheme()
 
 const hasActiveProject = computed(() => !!projectStore.activeProject)
@@ -73,16 +78,11 @@ async function refreshServiceStatus() {
 
 type SidebarTab = 'projects' | 'snippets'
 const activeTab = ref<SidebarTab>('projects')
-const sidebarCollapsed = ref(false)
 
 const editorContainerRef = ref<InstanceType<typeof EditorContainer> | null>(null)
 
 function handleSnippetInsert(code: string): void {
   editorContainerRef.value?.insertCode(code)
-}
-
-function toggleSidebar(): void {
-  sidebarCollapsed.value = !sidebarCollapsed.value
 }
 
 // Handle going back from file browser to project list
@@ -126,6 +126,9 @@ function handleKeydown(e: KeyboardEvent) {
   } else if (mod && e.key === 'p' && !e.shiftKey) {
     e.preventDefault()
     showProjectSwitcher.value = true
+  } else if (mod && e.key === 'b' && !e.shiftKey) {
+    e.preventDefault()
+    toggleSidebar()
   }
 }
 
@@ -250,10 +253,10 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
       <!-- Sidebar -->
       <aside
         class="theme-bg-secondary border-r theme-border flex flex-col overflow-hidden transition-all duration-200 no-drag"
-        :class="sidebarCollapsed ? 'w-11' : 'w-60'"
+        :class="sidebarCollapsed ? 'w-0 border-r-0' : 'w-60'"
       >
         <div class="flex border-b theme-border">
-          <div v-if="!sidebarCollapsed" class="flex flex-1">
+          <div class="flex flex-1">
             <button
               class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium cursor-pointer transition-all duration-150 relative"
               :class="
@@ -289,15 +292,13 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
           </div>
           <button
             class="flex items-center justify-center w-11 bg-transparent border-none theme-text-muted cursor-pointer transition-all duration-150 hover:theme-text-primary hover:theme-bg-hover flex-shrink-0"
-            :class="sidebarCollapsed ? 'w-full py-2.5' : ''"
             @click="toggleSidebar"
-            :title="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+            title="Collapse sidebar (⌘B)"
           >
-            <PanelLeft v-if="sidebarCollapsed" class="w-4 h-4" />
-            <PanelLeftClose v-else class="w-4 h-4" />
+            <PanelLeftClose class="w-4 h-4" />
           </button>
         </div>
-        <div v-if="!sidebarCollapsed" class="flex-1 overflow-hidden flex flex-col">
+        <div class="flex-1 overflow-hidden flex flex-col">
           <template v-if="activeTab === 'projects'">
             <FileBrowser v-if="hasActiveProject" @back="handleFileBrowserBack" />
             <ProjectList v-else />

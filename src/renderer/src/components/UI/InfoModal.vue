@@ -38,6 +38,7 @@ const shortcutGroups: ShortcutGroup[] = [
   {
     title: 'Navigation',
     shortcuts: [
+      { keys: ['⌘', 'B'], description: 'Toggle Sidebar' },
       { keys: ['⌘', 'E'], description: 'Focus Editor' },
       { keys: ['⌘', 'T'], description: 'Focus Tinker Output' },
       { keys: ['⌘', 'W'], description: 'Close Tab' },

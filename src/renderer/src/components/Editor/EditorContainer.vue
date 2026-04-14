@@ -31,8 +31,11 @@ import {
   ChevronDown,
   Monitor,
   Globe,
-  WandSparkles
+  WandSparkles,
+  PanelLeft
 } from 'lucide-vue-next'
+import { storeToRefs } from 'pinia'
+import { useUIStore } from '../../stores/uiStore'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
@@ -57,6 +60,9 @@ const httpStore = useHttpStore()
 const historyStore = useHistoryStore()
 const settingsStore = useSettingsStore()
 const databaseStore = useDatabaseStore()
+const uiStore = useUIStore()
+const { sidebarCollapsed } = storeToRefs(uiStore)
+const { toggleSidebar } = uiStore
 const { isEnabled: isAIEnabled, isConfigured: isAIConfigured } = useAI()
 
 // Computed for file editing mode
@@ -861,7 +867,15 @@ defineExpose({
       :class="isRemote ? 'border-orange-500/50' : 'theme-border'"
     >
       <!-- Left: Environment Badge -->
-      <div class="flex items-center">
+      <div class="flex items-center gap-2">
+        <button
+          v-if="sidebarCollapsed"
+          @click="toggleSidebar"
+          class="flex items-center justify-center w-6 h-6 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
+          title="Expand sidebar (⌘B)"
+        >
+          <PanelLeft class="w-4 h-4" />
+        </button>
         <div
           class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide"
           :class="envBadgeClasses"
