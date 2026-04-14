@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { watch, computed, ref } from 'vue'
-import { ArrowLeft, RefreshCw, GitBranch, EyeOff, FilePlus, FolderPlus } from 'lucide-vue-next'
+import { ArrowLeft, RefreshCw, GitBranch, Eye, EyeOff, FilePlus, FolderPlus } from 'lucide-vue-next'
 
 const dockerIconPath = './icons/files/docker.svg'
 import { useFileStore } from '../../stores/fileStore'
@@ -85,18 +85,13 @@ async function refreshTree() {
   }
 }
 
-function handleToggleIgnored() {
-  fileStore.toggleHideGitIgnored()
+function handleToggleHidden() {
+  fileStore.toggleShowHidden()
 }
 
-// Filter root-level files when hideGitIgnored is enabled
 const visibleRootEntries = computed(() => {
-  if (!fileStore.hideGitIgnored) return fileStore.fileTree
-
-  return fileStore.fileTree.filter((entry) => {
-    const status = fileStore.getFileGitStatus(entry.path)
-    return status !== 'ignored'
-  })
+  if (fileStore.showHidden) return fileStore.fileTree
+  return fileStore.fileTree.filter((entry) => !entry.name.startsWith('.'))
 })
 
 // Root context menu state
@@ -184,21 +179,20 @@ async function handleActionConfirm(value?: string) {
           <span class="max-w-[60px] truncate">{{ fileStore.gitBranch || 'detached' }}</span>
         </div>
 
-        <!-- Toggle hide gitignored files -->
+        <!-- Toggle hidden file visibility -->
         <button
-          v-if="fileStore.isGitRepo"
           type="button"
           class="w-6 h-6 flex items-center justify-center rounded transition-colors"
           :class="
-            fileStore.hideGitIgnored
+            fileStore.showHidden
               ? 'theme-accent-bg'
               : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
           "
-          :style="fileStore.hideGitIgnored ? { color: 'var(--accent-text)' } : {}"
-          @click.stop="handleToggleIgnored"
-          title="Hide gitignored files"
+          :style="fileStore.showHidden ? { color: 'var(--accent-text)' } : {}"
+          @click.stop="handleToggleHidden"
+          :title="fileStore.showHidden ? 'Hide hidden files' : 'Show hidden files'"
         >
-          <EyeOff class="w-3.5 h-3.5" />
+          <component :is="fileStore.showHidden ? Eye : EyeOff" class="w-3.5 h-3.5" />
         </button>
 
         <!-- Refresh button -->

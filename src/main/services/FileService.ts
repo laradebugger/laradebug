@@ -49,7 +49,6 @@ export class FileService {
       const entries = await fs.readdir(dirPath, { withFileTypes: true })
 
       const result: FileEntry[] = entries
-        .filter((entry) => !entry.name.startsWith('.') || entry.name === '.env')
         .map((entry) => ({
           name: entry.name,
           path: path.join(dirPath, entry.name),
@@ -182,9 +181,6 @@ export class FileService {
         const entries = await fs.readdir(dir, { withFileTypes: true })
 
         for (const entry of entries) {
-          // Skip hidden files/directories (except .env)
-          if (entry.name.startsWith('.') && entry.name !== '.env') continue
-
           const fullPath = path.join(dir, entry.name)
           const relativePath = path.relative(baseDir, fullPath)
 

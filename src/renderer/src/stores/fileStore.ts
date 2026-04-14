@@ -16,7 +16,7 @@ export const useFileStore = defineStore('file', () => {
   const isGitRepo = ref(false)
   const gitBranch = ref<string | null>(null)
   const gitFileStatuses = ref<Record<string, GitFileStatus>>({})
-  const hideGitIgnored = ref(false)
+  const showHidden = ref(false)
   const showGitStatus = ref(true)
 
   // Watcher state
@@ -339,9 +339,9 @@ export const useFileStore = defineStore('file', () => {
     await updateIgnoredFiles()
   }
 
-  // Toggle hide gitignored files
-  function toggleHideGitIgnored(): void {
-    hideGitIgnored.value = !hideGitIgnored.value
+  // Toggle visibility of hidden (dotfile) entries
+  function toggleShowHidden(): void {
+    showHidden.value = !showHidden.value
   }
 
   // Toggle show git status
@@ -377,9 +377,6 @@ export const useFileStore = defineStore('file', () => {
   function handleFileAdded(filePath: string, isDirectory: boolean): void {
     const parentPath = filePath.substring(0, filePath.lastIndexOf('/'))
     const name = filePath.substring(filePath.lastIndexOf('/') + 1)
-
-    // Skip hidden files (except .env)
-    if (name.startsWith('.') && name !== '.env') return
 
     // Check if entry already exists to prevent duplicates
     if (parentPath === currentProjectPath.value) {
@@ -491,7 +488,7 @@ export const useFileStore = defineStore('file', () => {
     isGitRepo,
     gitBranch,
     gitFileStatuses,
-    hideGitIgnored,
+    showHidden,
     showGitStatus,
 
     // Watcher state
@@ -523,7 +520,7 @@ export const useFileStore = defineStore('file', () => {
     getFileGitStatus,
     updateGitStatus,
     updateIgnoredFiles,
-    toggleHideGitIgnored,
+    toggleShowHidden,
     toggleShowGitStatus,
 
     // Watcher actions

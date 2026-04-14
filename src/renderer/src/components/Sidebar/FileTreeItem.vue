@@ -119,15 +119,10 @@ const gitStatusColor = computed((): string | undefined => {
   }
 })
 
-// Filter children to hide ignored files if setting is enabled
 const visibleChildren = computed(() => {
   if (!props.entry.children) return []
-  if (!fileStore.hideGitIgnored) return props.entry.children
-
-  return props.entry.children.filter((child) => {
-    const status = fileStore.getFileGitStatus(child.path)
-    return status !== 'ignored'
-  })
+  if (fileStore.showHidden) return props.entry.children
+  return props.entry.children.filter((child) => !child.name.startsWith('.'))
 })
 
 function handleClick(event: MouseEvent) {
