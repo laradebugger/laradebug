@@ -623,6 +623,9 @@ $__laradebug_http_start = [];
             .trim()
             .replace(/\s*\/\/\s*vendor\/.*?:\d+$/gm, '')
             .replace(/^\[!\].*?Tinker session\.?\s*\n?/gm, '')
+            .replace(/<\/?(?:info|comment|question|error|warning|return|aside|hidden)>/gi, '')
+            .replace(/<(?:fg|bg|options)=[^>]+>/gi, '')
+            .replace(/<\/>/g, '')
             .trim()
 
           // Extract SQL queries from output

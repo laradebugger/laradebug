@@ -431,10 +431,10 @@ function highlightXml(output: string): string {
     '<span class="text-cyan-400">$1</span>'
   )
 
-  // Highlight attributes
+  // Highlight attributes (only on escaped attribute values, never on our own injected spans)
   result = result.replace(
-    /(\s)([a-zA-Z][a-zA-Z0-9-]*)=/g,
-    '$1<span class="text-purple-400">$2</span>='
+    /(\s)([a-zA-Z][a-zA-Z0-9-]*)=(&quot;)/g,
+    '$1<span class="text-purple-400">$2</span>=$3'
   )
 
   // Highlight attribute values
