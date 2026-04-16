@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted, toRaw } from 'vue'
-import { X, Database, RefreshCw } from 'lucide-vue-next'
+import { X, Database, RefreshCw, ChevronDown } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
+import { useSettingsStore } from '../../stores/settingsStore'
 import DatabaseSidebar from './DatabaseSidebar.vue'
 import DatabaseToolbar from './DatabaseToolbar.vue'
 import DatabaseGrid from './DatabaseGrid.vue'
 import DatabasePagination from './DatabasePagination.vue'
 import RowInspectorModal from './RowInspectorModal.vue'
+import type { AvailableConnection } from '@shared/types'
 
 const emit = defineEmits<{
   close: []
@@ -17,6 +19,7 @@ const emit = defineEmits<{
 const databaseStore = useDatabaseStore()
 const projectStore = useProjectStore()
 const sessionStore = useSessionStore()
+const settingsStore = useSettingsStore()
 
 // Sidebar resize state
 const sidebarWidth = ref(192) // 12rem = 192px (w-48)
@@ -34,9 +37,22 @@ watch(
       databaseStore.setProjectPath(path, sshForDb)
       await databaseStore.loadConnectionInfo()
       await databaseStore.loadTables()
+      if (settingsStore.settings.featureFlags?.databaseConnectionSwitcher) {
+        await databaseStore.loadAvailableConnections()
+      }
     }
   },
   { immediate: true, deep: true }
+)
+
+// React to feature flag toggle while panel is open
+watch(
+  () => settingsStore.settings.featureFlags?.databaseConnectionSwitcher,
+  async (enabled) => {
+    if (enabled && databaseStore.availableConnections.length === 0 && projectStore.activeProject?.path) {
+      await databaseStore.loadAvailableConnections()
+    }
+  }
 )
 
 function handleClose() {
@@ -46,6 +62,13 @@ function handleClose() {
 
 async function handleRefresh() {
   await databaseStore.refresh()
+}
+
+function handleConnectionChange(event: Event) {
+  const target = event.target as HTMLSelectElement
+  const connName = target.value
+  const conn = databaseStore.availableConnections.find((c: AvailableConnection) => c.name === connName) ?? null
+  databaseStore.switchConnection(conn)
 }
 
 // Resize handlers
@@ -93,7 +116,36 @@ onUnmounted(() => {
       <div class="flex items-center gap-2">
         <Database class="w-4 h-4 theme-text-muted" />
         <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Database</span>
-        <span v-if="databaseStore.connectionInfo" class="text-xs theme-text-muted">
+        <!-- Connection switcher dropdown (when feature flag enabled) -->
+        <select
+          v-if="settingsStore.settings.featureFlags?.databaseConnectionSwitcher && databaseStore.availableConnections.length > 0"
+          :value="databaseStore.selectedConnection?.name || databaseStore.defaultConnectionName"
+          @change="handleConnectionChange"
+          class="text-xs theme-bg-tertiary border theme-border rounded px-2 py-0.5 theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer max-w-[250px]"
+        >
+          <optgroup
+            v-for="group in (() => {
+              const laravel = databaseStore.availableConnections.filter((c: AvailableConnection) => c.isLaravelConnection)
+              const discovered = databaseStore.availableConnections.filter((c: AvailableConnection) => !c.isLaravelConnection)
+              return [
+                { label: 'Connections', items: laravel },
+                ...(discovered.length > 0 ? [{ label: 'Discovered', items: discovered }] : [])
+              ]
+            })()"
+            :key="group.label"
+            :label="group.label"
+          >
+            <option
+              v-for="conn in group.items"
+              :key="conn.name"
+              :value="conn.name"
+            >
+              {{ conn.database || conn.name }} ({{ conn.driver }})
+            </option>
+          </optgroup>
+        </select>
+        <!-- Static connection info (default) -->
+        <span v-else-if="databaseStore.connectionInfo" class="text-xs theme-text-muted">
           {{ databaseStore.connectionInfo.database }}
           <span class="opacity-60">({{ databaseStore.connectionInfo.driver }})</span>
         </span>

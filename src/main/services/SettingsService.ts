@@ -5,7 +5,8 @@ import type {
   AppSettings,
   AISettings,
   AIAutocompleteSettings,
-  ClaudeCodePermissions
+  ClaudeCodePermissions,
+  FeatureFlags
 } from '../../shared/types'
 
 // API key field names and their secure storage keys
@@ -98,6 +99,10 @@ const DEFAULT_AI_SETTINGS: AISettings = {
   claudeCodePermissions: DEFAULT_CLAUDE_CODE_PERMISSIONS
 }
 
+const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
+  databaseConnectionSwitcher: false
+}
+
 /**
  * Default settings values
  */
@@ -113,6 +118,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   externalEditor: 'vscode',
   externalEditorCustomCommand: '',
   ai: DEFAULT_AI_SETTINGS,
+  featureFlags: DEFAULT_FEATURE_FLAGS,
   onboardingComplete: false
 }
 
@@ -162,6 +168,10 @@ export class SettingsService {
             ...(stored.ai?.claudeCodePermissions?.status || {})
           }
         }
+      },
+      featureFlags: {
+        ...DEFAULT_FEATURE_FLAGS,
+        ...(stored.featureFlags || {})
       }
     }
 

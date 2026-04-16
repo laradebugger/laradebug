@@ -1006,33 +1006,41 @@ ipcMain.handle('git:cleanup', (_event, projectPath: string) => {
 
 // ============ Database IPC Handlers ============
 
-ipcMain.handle('database:getConnectionInfo', async (_event, projectPath: string, sshSettings?: SshSettings) => {
+ipcMain.handle('database:getAvailableConnections', async (_event, projectPath: string, sshSettings?: SshSettings) => {
   try {
-    return await databaseService.getConnectionInfo(projectPath, sshSettings)
+    return await databaseService.getAvailableConnections(projectPath, sshSettings)
   } catch (err) {
     throw new Error(err instanceof Error ? err.message : String(err))
   }
 })
 
-ipcMain.handle('database:getTables', async (_event, projectPath: string, sshSettings?: SshSettings) => {
+ipcMain.handle('database:getConnectionInfo', async (_event, projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
   try {
-    return await databaseService.getTables(projectPath, sshSettings)
+    return await databaseService.getConnectionInfo(projectPath, sshSettings, connectionName, databaseOverride)
   } catch (err) {
     throw new Error(err instanceof Error ? err.message : String(err))
   }
 })
 
-ipcMain.handle('database:getColumns', async (_event, projectPath: string, table: string, sshSettings?: SshSettings) => {
+ipcMain.handle('database:getTables', async (_event, projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
   try {
-    return await databaseService.getTableColumns(projectPath, table, sshSettings)
+    return await databaseService.getTables(projectPath, sshSettings, connectionName, databaseOverride)
   } catch (err) {
     throw new Error(err instanceof Error ? err.message : String(err))
   }
 })
 
-ipcMain.handle('database:getForeignKeys', async (_event, projectPath: string, table: string, sshSettings?: SshSettings) => {
+ipcMain.handle('database:getColumns', async (_event, projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
   try {
-    return await databaseService.getForeignKeys(projectPath, table, sshSettings)
+    return await databaseService.getTableColumns(projectPath, table, sshSettings, connectionName, databaseOverride)
+  } catch (err) {
+    throw new Error(err instanceof Error ? err.message : String(err))
+  }
+})
+
+ipcMain.handle('database:getForeignKeys', async (_event, projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  try {
+    return await databaseService.getForeignKeys(projectPath, table, sshSettings, connectionName, databaseOverride)
   } catch (err) {
     console.error('Failed to load foreign keys:', err)
     return []
@@ -1041,19 +1049,19 @@ ipcMain.handle('database:getForeignKeys', async (_event, projectPath: string, ta
 
 ipcMain.handle(
   'database:getData',
-  async (_event, projectPath: string, table: string, options: QueryOptions, sshSettings?: SshSettings) => {
+  async (_event, projectPath: string, table: string, options: QueryOptions, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
     checkRateLimit('database:getData')
     try {
-      return await databaseService.getTableData(projectPath, table, options, sshSettings)
+      return await databaseService.getTableData(projectPath, table, options, sshSettings, connectionName, databaseOverride)
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : String(err))
     }
   }
 )
 
-ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: string, sshSettings?: SshSettings) => {
+ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
   try {
-    return await databaseService.executeRawSql(projectPath, sql, sshSettings)
+    return await databaseService.executeRawSql(projectPath, sql, sshSettings, connectionName, databaseOverride)
   } catch (err) {
     throw new Error(err instanceof Error ? err.message : String(err))
   }
@@ -1061,9 +1069,9 @@ ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: s
 
 ipcMain.handle(
   'database:getRecentActivity',
-  async (_event, projectPath: string, options: ActivityTimelineOptions, sshSettings?: SshSettings) => {
+  async (_event, projectPath: string, options: ActivityTimelineOptions, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
     try {
-      return await databaseService.getRecentActivity(projectPath, options, sshSettings)
+      return await databaseService.getRecentActivity(projectPath, options, sshSettings, connectionName, databaseOverride)
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : String(err))
     }
@@ -1072,9 +1080,9 @@ ipcMain.handle(
 
 ipcMain.handle(
   'database:commitChanges',
-  async (_event, projectPath: string, payload: DatabaseCommitPayload, sshSettings?: SshSettings) => {
+  async (_event, projectPath: string, payload: DatabaseCommitPayload, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
     try {
-      return await databaseService.commitChanges(projectPath, payload, sshSettings)
+      return await databaseService.commitChanges(projectPath, payload, sshSettings, connectionName, databaseOverride)
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : String(err))
     }

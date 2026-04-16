@@ -16,7 +16,8 @@ import {
   ExternalLink,
   Download,
   RotateCcw,
-  FolderOpen
+  FolderOpen,
+  Database
 } from 'lucide-vue-next'
 import type { UpdateStatus } from '../../../../preload/index'
 import Modal from '../UI/Modal.vue'
@@ -133,7 +134,10 @@ const defaultForm = {
   theme: 'dark' as 'dark' | 'light',
   externalEditor: 'vscode' as ExternalEditor,
   externalEditorCustomCommand: '',
-  ai: { ...defaultAISettings }
+  ai: { ...defaultAISettings },
+  featureFlags: {
+    databaseConnectionSwitcher: false
+  }
 }
 
 // Available font options
@@ -397,6 +401,10 @@ function syncFormWithSettings() {
         ...(settings.ai?.autocomplete || {})
       },
       basePrompt: settings.ai?.basePrompt ?? defaultBasePrompt
+    },
+    featureFlags: {
+      databaseConnectionSwitcher: false,
+      ...(settings.featureFlags || {})
     }
   }
   // Reset connection test when syncing
@@ -771,6 +779,37 @@ function formatTimeout(ms: number): string {
           <div class="flex justify-between text-[10px] theme-text-muted mt-1 px-[2px]">
             <span>0s</span>
             <span>30s</span>
+          </div>
+        </div>
+
+        <!-- Experimental Features -->
+        <div class="border-t theme-border pt-4 mt-4">
+          <div class="flex items-center gap-2 mb-3">
+            <Database class="w-4 h-4 theme-text-secondary" />
+            <h3 class="text-sm font-medium theme-text-primary">Experimental Features</h3>
+          </div>
+
+          <div class="flex items-center justify-between py-2">
+            <div>
+              <label class="text-sm theme-text-primary">Database connection switcher</label>
+              <p class="text-xs theme-text-muted mt-0.5">
+                Show a dropdown to switch between available database connections
+              </p>
+            </div>
+            <button
+              @click="form.featureFlags.databaseConnectionSwitcher = !form.featureFlags.databaseConnectionSwitcher"
+              :class="[
+                'relative w-11 h-6 rounded-full transition-colors',
+                form.featureFlags.databaseConnectionSwitcher ? 'theme-accent-bg' : 'theme-bg-tertiary'
+              ]"
+            >
+              <span
+                :class="[
+                  'absolute top-1 w-4 h-4 rounded-full bg-white transition-all',
+                  form.featureFlags.databaseConnectionSwitcher ? 'left-6' : 'left-1'
+                ]"
+              />
+            </button>
           </div>
         </div>
       </div>

@@ -274,8 +274,15 @@ export interface AppSettings {
   // AI settings
   ai: AISettings
 
+  // Feature flags
+  featureFlags: FeatureFlags
+
   // Onboarding
   onboardingComplete: boolean
+}
+
+export interface FeatureFlags {
+  databaseConnectionSwitcher: boolean
 }
 
 // ============ Service Status Types ============
@@ -599,6 +606,19 @@ export interface ParsedColumnType {
 export interface ConnectionInfo {
   driver: 'mysql' | 'pgsql' | 'sqlite' | 'sqlsrv'
   database: string
+}
+
+export interface AvailableConnection {
+  name: string
+  driver: string
+  database: string
+  connection: string
+  isLaravelConnection: boolean
+}
+
+export interface AvailableConnectionsResult {
+  default: string
+  connections: AvailableConnection[]
 }
 
 export type FilterOperator =

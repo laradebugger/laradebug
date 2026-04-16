@@ -38,6 +38,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   externalEditor: 'vscode',
   externalEditorCustomCommand: '',
   ai: DEFAULT_AI_SETTINGS,
+  featureFlags: {
+    databaseConnectionSwitcher: false
+  },
   onboardingComplete: false
 }
 

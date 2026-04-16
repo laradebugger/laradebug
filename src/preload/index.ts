@@ -43,6 +43,7 @@ import type {
   DatabaseCommitPayload,
   DatabaseCommitResult,
   ForeignKeyInfo,
+  AvailableConnectionsResult,
   AIProvider,
   AIModelFetchResult,
   ProtectedFolder,
@@ -92,6 +93,7 @@ export type {
   DatabaseCommitPayload,
   DatabaseCommitResult,
   ForeignKeyInfo,
+  AvailableConnectionsResult,
   AIProvider,
   AIModelFetchResult,
   ProtectedFolder,
@@ -299,26 +301,33 @@ export interface ElectronAPI {
   onGitStatusChanged: (callback: (projectPath: string, status: GitStatus) => void) => () => void
 
   // Database Viewer
-  databaseGetConnectionInfo: (projectPath: string, sshSettings?: SshSettings) => Promise<ConnectionInfo>
-  databaseGetTables: (projectPath: string, sshSettings?: SshSettings) => Promise<TableInfo[]>
-  databaseGetColumns: (projectPath: string, table: string, sshSettings?: SshSettings) => Promise<ColumnInfo[]>
-  databaseGetForeignKeys: (projectPath: string, table: string, sshSettings?: SshSettings) => Promise<ForeignKeyInfo[]>
+  databaseGetAvailableConnections: (projectPath: string, sshSettings?: SshSettings) => Promise<AvailableConnectionsResult>
+  databaseGetConnectionInfo: (projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ConnectionInfo>
+  databaseGetTables: (projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<TableInfo[]>
+  databaseGetColumns: (projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ColumnInfo[]>
+  databaseGetForeignKeys: (projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ForeignKeyInfo[]>
   databaseGetData: (
     projectPath: string,
     table: string,
     options: QueryOptions,
-    sshSettings?: SshSettings
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
   ) => Promise<DbQueryResult>
-  databaseExecuteRaw: (projectPath: string, sql: string, sshSettings?: SshSettings) => Promise<DbQueryResult>
+  databaseExecuteRaw: (projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<DbQueryResult>
   databaseGetRecentActivity: (
     projectPath: string,
     options: ActivityTimelineOptions,
-    sshSettings?: SshSettings
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
   ) => Promise<ActivityTimelineResult>
   databaseCommitChanges: (
     projectPath: string,
     payload: DatabaseCommitPayload,
-    sshSettings?: SshSettings
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
   ) => Promise<DatabaseCommitResult>
 
   // Window State
@@ -696,21 +705,24 @@ const electronAPI: ElectronAPI = {
   },
 
   // Database Viewer
-  databaseGetConnectionInfo: (projectPath, sshSettings?) =>
-    ipcRenderer.invoke('database:getConnectionInfo', projectPath, sshSettings),
-  databaseGetTables: (projectPath, sshSettings?) => ipcRenderer.invoke('database:getTables', projectPath, sshSettings),
-  databaseGetColumns: (projectPath, table, sshSettings?) =>
-    ipcRenderer.invoke('database:getColumns', projectPath, table, sshSettings),
-  databaseGetForeignKeys: (projectPath, table, sshSettings?) =>
-    ipcRenderer.invoke('database:getForeignKeys', projectPath, table, sshSettings),
-  databaseGetData: (projectPath, table, options, sshSettings?) =>
-    ipcRenderer.invoke('database:getData', projectPath, table, options, sshSettings),
-  databaseExecuteRaw: (projectPath, sql, sshSettings?) =>
-    ipcRenderer.invoke('database:executeRaw', projectPath, sql, sshSettings),
-  databaseGetRecentActivity: (projectPath, options, sshSettings?) =>
-    ipcRenderer.invoke('database:getRecentActivity', projectPath, options, sshSettings),
-  databaseCommitChanges: (projectPath, payload, sshSettings?) =>
-    ipcRenderer.invoke('database:commitChanges', projectPath, payload, sshSettings),
+  databaseGetAvailableConnections: (projectPath, sshSettings?) =>
+    ipcRenderer.invoke('database:getAvailableConnections', projectPath, sshSettings),
+  databaseGetConnectionInfo: (projectPath, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:getConnectionInfo', projectPath, sshSettings, connectionName, databaseOverride),
+  databaseGetTables: (projectPath, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:getTables', projectPath, sshSettings, connectionName, databaseOverride),
+  databaseGetColumns: (projectPath, table, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:getColumns', projectPath, table, sshSettings, connectionName, databaseOverride),
+  databaseGetForeignKeys: (projectPath, table, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:getForeignKeys', projectPath, table, sshSettings, connectionName, databaseOverride),
+  databaseGetData: (projectPath, table, options, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:getData', projectPath, table, options, sshSettings, connectionName, databaseOverride),
+  databaseExecuteRaw: (projectPath, sql, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:executeRaw', projectPath, sql, sshSettings, connectionName, databaseOverride),
+  databaseGetRecentActivity: (projectPath, options, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:getRecentActivity', projectPath, options, sshSettings, connectionName, databaseOverride),
+  databaseCommitChanges: (projectPath, payload, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:commitChanges', projectPath, payload, sshSettings, connectionName, databaseOverride),
 
   // Window State
   isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),

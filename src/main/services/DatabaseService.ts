@@ -18,7 +18,8 @@ import type {
   SshSettings,
   DatabaseCommitPayload,
   DatabaseCommitResult,
-  ForeignKeyInfo
+  ForeignKeyInfo,
+  AvailableConnectionsResult
 } from '../../shared/types'
 
 export class DatabaseService {
@@ -107,16 +108,104 @@ export class DatabaseService {
   }
 
   /**
+   * Generate PHP code to set up the $db variable for the correct connection
+   */
+  private getDbSetupCode(connectionName?: string, databaseOverride?: string): string {
+    if (!connectionName) return '$db = DB::getFacadeRoot();'
+    const safeName = connectionName.replace(/[^a-zA-Z0-9_]/g, '')
+    if (databaseOverride) {
+      const safeDb = databaseOverride.replace(/'/g, "\\'")
+      return `
+        config(['database.connections._temp_browse' => array_merge(
+          config('database.connections.${safeName}'),
+          ['database' => '${safeDb}']
+        )]);
+        DB::purge('_temp_browse');
+        $db = DB::connection('_temp_browse');
+      `
+    }
+    return `$db = DB::connection('${safeName}');`
+  }
+
+  /**
+   * Get all available database connections (Laravel-configured + discovered on same servers)
+   */
+  async getAvailableConnections(projectPath: string, sshSettings?: SshSettings): Promise<AvailableConnectionsResult> {
+    const phpCode = `
+      $laravelConnections = config('database.connections');
+      $default = config('database.default');
+      $result = [];
+      $discoveredServers = [];
+
+      foreach ($laravelConnections as $name => $config) {
+        $driver = $config['driver'] ?? 'unknown';
+        $database = $config['database'] ?? '';
+
+        $result[] = [
+          'name' => $name,
+          'driver' => $driver,
+          'database' => $database,
+          'connection' => $name,
+          'isLaravelConnection' => true,
+        ];
+
+        $serverKey = $driver . ':' . ($config['host'] ?? '') . ':' . ($config['port'] ?? '');
+        if ($driver === 'sqlite' || isset($discoveredServers[$serverKey])) continue;
+        $discoveredServers[$serverKey] = true;
+
+        try {
+          $conn = DB::connection($name);
+          $databases = [];
+          if ($driver === 'mysql') {
+            $databases = array_column($conn->select('SHOW DATABASES'), 'Database');
+          } elseif ($driver === 'pgsql') {
+            $databases = array_column($conn->select("SELECT datname FROM pg_database WHERE datistemplate = false"), 'datname');
+          } elseif ($driver === 'sqlsrv') {
+            $databases = array_column($conn->select("SELECT name FROM sys.databases WHERE database_id > 4"), 'name');
+          }
+
+          $configuredDbs = [];
+          foreach ($laravelConnections as $c) {
+            if (($c['driver'] ?? '') === $driver && ($c['host'] ?? '') === ($config['host'] ?? '')) {
+              $configuredDbs[] = $c['database'] ?? '';
+            }
+          }
+
+          $systemDbs = ['information_schema', 'performance_schema', 'mysql', 'sys', 'postgres', 'template0', 'template1', 'master', 'tempdb', 'model', 'msdb'];
+          foreach ($databases as $db) {
+            if (in_array($db, $configuredDbs) || in_array($db, $systemDbs)) continue;
+            $result[] = [
+              'name' => $name . ':' . $db,
+              'driver' => $driver,
+              'database' => $db,
+              'connection' => $name,
+              'isLaravelConnection' => false,
+            ];
+          }
+        } catch (\\Exception $e) {
+          // Silently skip discovery failures
+        }
+      }
+      return ['default' => $default, 'connections' => $result];
+    `
+
+    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as AvailableConnectionsResult
+    return result
+  }
+
+  /**
    * Get database connection info from .env file
    */
-  async getConnectionInfo(projectPath: string, sshSettings?: SshSettings): Promise<ConnectionInfo> {
-    if (sshSettings) {
-      // Get connection info from remote via PHP/tinker
+  async getConnectionInfo(projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<ConnectionInfo> {
+    // When a specific connection or database override is requested, use tinker to get info
+    if (sshSettings || connectionName || databaseOverride) {
       try {
+        const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
         const phpCode = `
-          $driver = config('database.default');
-          $database = config('database.connections.' . $driver . '.database');
-          return ['driver' => $driver, 'database' => $database];
+          ${dbSetup}
+          $conn = $db->getConfig('driver');
+          $database = $db->getDatabaseName();
+          return ['driver' => $conn, 'database' => $database];
         `
         const result = await this.executePHP(projectPath, phpCode, sshSettings) as { driver: string; database: string }
         return {
@@ -152,33 +241,38 @@ export class DatabaseService {
   /**
    * Get all tables in the database
    */
-  async getTables(projectPath: string, sshSettings?: SshSettings): Promise<TableInfo[]> {
-    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings)
+  async getTables(projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<TableInfo[]> {
+    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings, connectionName, databaseOverride)
+    const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
 
     let phpCode: string
 
     switch (connectionInfo.driver) {
       case 'sqlite':
         phpCode = `
-          $tables = DB::select("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+          ${dbSetup}
+          $tables = $db->select("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
           return array_map(fn($t) => ['name' => $t->name], $tables);
         `
         break
       case 'pgsql':
         phpCode = `
-          $tables = DB::select("SELECT tablename as name FROM pg_catalog.pg_tables WHERE schemaname = 'public' ORDER BY tablename");
+          ${dbSetup}
+          $tables = $db->select("SELECT tablename as name FROM pg_catalog.pg_tables WHERE schemaname = 'public' ORDER BY tablename");
           return array_map(fn($t) => ['name' => $t->name], $tables);
         `
         break
       case 'sqlsrv':
         phpCode = `
-          $tables = DB::select("SELECT TABLE_NAME as name FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME");
+          ${dbSetup}
+          $tables = $db->select("SELECT TABLE_NAME as name FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME");
           return array_map(fn($t) => ['name' => $t->name], $tables);
         `
         break
       default: // mysql
         phpCode = `
-          $tables = DB::select("SHOW TABLES");
+          ${dbSetup}
+          $tables = $db->select("SHOW TABLES");
           return array_map(function($t) {
             $arr = (array)$t;
             return ['name' => reset($arr)];
@@ -193,8 +287,9 @@ export class DatabaseService {
   /**
    * Get columns for a specific table
    */
-  async getTableColumns(projectPath: string, table: string, sshSettings?: SshSettings): Promise<ColumnInfo[]> {
-    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings)
+  async getTableColumns(projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<ColumnInfo[]> {
+    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings, connectionName, databaseOverride)
+    const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
     const escapedTable = table.replace(/[^a-zA-Z0-9_]/g, '')
 
     let phpCode: string
@@ -202,7 +297,8 @@ export class DatabaseService {
     switch (connectionInfo.driver) {
       case 'sqlite':
         phpCode = `
-          $columns = DB::select("PRAGMA table_info(${escapedTable})");
+          ${dbSetup}
+          $columns = $db->select("PRAGMA table_info(${escapedTable})");
           return array_map(fn($c) => [
             'name' => $c->name,
             'type' => $c->type,
@@ -214,7 +310,8 @@ export class DatabaseService {
         break
       case 'pgsql':
         phpCode = `
-          $columns = DB::select("
+          ${dbSetup}
+          $columns = $db->select("
             SELECT column_name as name, data_type as type, is_nullable, column_default,
               (SELECT COUNT(*) FROM information_schema.table_constraints tc
                JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name
@@ -235,7 +332,8 @@ export class DatabaseService {
         break
       default: // mysql
         phpCode = `
-          $columns = DB::select("SHOW COLUMNS FROM \`${escapedTable}\`");
+          ${dbSetup}
+          $columns = $db->select("SHOW COLUMNS FROM \`${escapedTable}\`");
           return array_map(fn($c) => [
             'name' => $c->Field,
             'type' => $c->Type,
@@ -256,9 +354,12 @@ export class DatabaseService {
   async getForeignKeys(
     projectPath: string,
     table: string,
-    sshSettings?: SshSettings
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
   ): Promise<ForeignKeyInfo[]> {
-    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings)
+    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings, connectionName, databaseOverride)
+    const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
     const escapedTable = table.replace(/[^a-zA-Z0-9_]/g, '')
 
     let phpCode: string
@@ -266,7 +367,8 @@ export class DatabaseService {
     switch (connectionInfo.driver) {
       case 'sqlite':
         phpCode = `
-          $fks = DB::select("PRAGMA foreign_key_list(${escapedTable})");
+          ${dbSetup}
+          $fks = $db->select("PRAGMA foreign_key_list(${escapedTable})");
           return array_map(fn($fk) => [
             'column' => $fk->from,
             'referencedTable' => $fk->table,
@@ -276,7 +378,8 @@ export class DatabaseService {
         break
       case 'pgsql':
         phpCode = `
-          $fks = DB::select("
+          ${dbSetup}
+          $fks = $db->select("
             SELECT
               kcu.column_name as column_name,
               ccu.table_name as referenced_table,
@@ -300,7 +403,8 @@ export class DatabaseService {
         break
       default: // mysql
         phpCode = `
-          $fks = DB::select("
+          ${dbSetup}
+          $fks = $db->select("
             SELECT
               COLUMN_NAME as column_name,
               REFERENCED_TABLE_NAME as referenced_table,
@@ -329,7 +433,9 @@ export class DatabaseService {
     projectPath: string,
     table: string,
     options: QueryOptions,
-    sshSettings?: SshSettings
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
   ): Promise<DbQueryResult> {
     const { page = 1, orderBy = '', orderDir = 'asc', filters = [] } = options
     // Enforce max rows limit to prevent loading huge datasets
@@ -339,6 +445,7 @@ export class DatabaseService {
     const escapedOrderBy = orderBy.replace(/[^a-zA-Z0-9_]/g, '')
     const escapedOrderDir = orderDir === 'desc' ? 'desc' : 'asc'
     const offset = (page - 1) * perPage
+    const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
 
     // Build filter conditions
     let filterCode = ''
@@ -367,8 +474,9 @@ export class DatabaseService {
     const orderByCode = escapedOrderBy ? `->orderBy('${escapedOrderBy}', '${escapedOrderDir}')` : ''
 
     const phpCode = `
+      ${dbSetup}
       $startTime = microtime(true);
-      $query = DB::table('${escapedTable}')${filterCode};
+      $query = $db->table('${escapedTable}')${filterCode};
       $total = $query->count();
       $rows = $query
         ${orderByCode}
@@ -396,22 +504,24 @@ export class DatabaseService {
   /**
    * Execute raw SQL query
    */
-  async executeRawSql(projectPath: string, sql: string, sshSettings?: SshSettings): Promise<DbQueryResult> {
+  async executeRawSql(projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<DbQueryResult> {
     // Escape the SQL for PHP string
     const escapedSql = sql.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+    const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
 
     const phpCode = `
+      ${dbSetup}
       $startTime = microtime(true);
       $sql = '${escapedSql}';
       $isSelect = preg_match('/^\\s*(SELECT|SHOW|DESCRIBE|EXPLAIN|PRAGMA)/i', $sql);
 
       if ($isSelect) {
-        $rows = DB::select($sql);
+        $rows = $db->select($sql);
         $rows = array_map(fn($r) => (array)$r, $rows);
         $columns = array_keys($rows[0] ?? []);
         $total = count($rows);
       } else {
-        $affected = DB::statement($sql);
+        $affected = $db->statement($sql);
         $rows = [['affected_rows' => $affected ? 1 : 0]];
         $columns = ['affected_rows'];
         $total = 1;
@@ -439,30 +549,33 @@ export class DatabaseService {
   async getRecentActivity(
     projectPath: string,
     options: ActivityTimelineOptions = {},
-    sshSettings?: SshSettings
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
   ): Promise<ActivityTimelineResult> {
     const { hoursBack = 1, limit = 100 } = options
 
-    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings)
+    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings, connectionName, databaseOverride)
+    const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
 
     // Build driver-specific table listing query
     let getTablesCode: string
     switch (connectionInfo.driver) {
       case 'sqlite':
         getTablesCode = `
-          $tableResults = DB::select("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+          $tableResults = $db->select("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
           $tableNames = array_map(fn($t) => $t->name, $tableResults);
         `
         break
       case 'pgsql':
         getTablesCode = `
-          $tableResults = DB::select("SELECT tablename as name FROM pg_catalog.pg_tables WHERE schemaname = 'public' ORDER BY tablename");
+          $tableResults = $db->select("SELECT tablename as name FROM pg_catalog.pg_tables WHERE schemaname = 'public' ORDER BY tablename");
           $tableNames = array_map(fn($t) => $t->name, $tableResults);
         `
         break
       default: // mysql
         getTablesCode = `
-          $tableResults = DB::select("SHOW TABLES");
+          $tableResults = $db->select("SHOW TABLES");
           $tableNames = array_map(function($t) {
             $arr = (array)$t;
             return reset($arr);
@@ -479,7 +592,7 @@ export class DatabaseService {
           $tableColumns = [];
           foreach ($tableNames as $t) {
             try {
-              $cols = DB::select("PRAGMA table_info(" . $t . ")");
+              $cols = $db->select("PRAGMA table_info(" . $t . ")");
               $colNames = array_map(fn($c) => $c->name, $cols);
               $tableColumns[$t] = $colNames;
             } catch (\\Exception $e) {}
@@ -489,7 +602,7 @@ export class DatabaseService {
       case 'pgsql':
         columnDetectionCode = `
           $tableColumns = [];
-          $allCols = DB::select("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name IN ('created_at', 'updated_at', 'id')");
+          $allCols = $db->select("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name IN ('created_at', 'updated_at', 'id')");
           foreach ($allCols as $col) {
             $tableColumns[$col->table_name][] = $col->column_name;
           }
@@ -498,7 +611,7 @@ export class DatabaseService {
       default: // mysql
         columnDetectionCode = `
           $tableColumns = [];
-          $allCols = DB::select("SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('created_at', 'updated_at', 'id')");
+          $allCols = $db->select("SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('created_at', 'updated_at', 'id')");
           foreach ($allCols as $col) {
             $tableColumns[$col->TABLE_NAME][] = $col->COLUMN_NAME;
           }
@@ -506,6 +619,7 @@ export class DatabaseService {
     }
 
     const phpCode = `
+      ${dbSetup}
       $startTime = microtime(true);
       $hoursBack = ${hoursBack};
       $limit = ${limit};
@@ -542,7 +656,7 @@ export class DatabaseService {
         // Fetch created records
         if ($hasCreatedAt) {
           try {
-            $created = DB::table($table)
+            $created = $db->table($table)
               ->select($primaryKey, 'created_at')
               ->where('created_at', '>=', $cutoff)
               ->orderBy('created_at', 'desc')
@@ -565,7 +679,7 @@ export class DatabaseService {
         // Fetch updated records (where updated_at > created_at to avoid duplicates)
         if ($hasUpdatedAt && $hasCreatedAt) {
           try {
-            $updated = DB::table($table)
+            $updated = $db->table($table)
               ->select($primaryKey, 'updated_at')
               ->where('updated_at', '>=', $cutoff)
               ->whereColumn('updated_at', '>', 'created_at')
@@ -587,7 +701,7 @@ export class DatabaseService {
         } elseif ($hasUpdatedAt) {
           // Table only has updated_at
           try {
-            $updated = DB::table($table)
+            $updated = $db->table($table)
               ->select($primaryKey, 'updated_at')
               ->where('updated_at', '>=', $cutoff)
               ->orderBy('updated_at', 'desc')
@@ -632,9 +746,12 @@ export class DatabaseService {
   async commitChanges(
     projectPath: string,
     payload: DatabaseCommitPayload,
-    sshSettings?: SshSettings
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
   ): Promise<DatabaseCommitResult> {
     const escapedTable = payload.table.replace(/[^a-zA-Z0-9_]/g, '')
+    const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
 
     // Base64 encode the payload to avoid shell escaping issues
     const payloadJson = JSON.stringify({
@@ -645,6 +762,7 @@ export class DatabaseService {
     const payloadBase64 = Buffer.from(payloadJson).toString('base64')
 
     const phpCode = `
+      ${dbSetup}
       $startTime = microtime(true);
       $payload = json_decode(base64_decode('${payloadBase64}'), true);
       $errors = [];
@@ -653,12 +771,12 @@ export class DatabaseService {
       $deletedCount = 0;
 
       try {
-        DB::beginTransaction();
+        $db->beginTransaction();
 
         foreach ($payload['inserts'] ?? [] as $insert) {
           try {
             $values = collect($insert['values'])->filter(fn($v, $k) => $v !== null || true)->toArray();
-            DB::table('${escapedTable}')->insert($values);
+            $db->table('${escapedTable}')->insert($values);
             $insertedCount++;
           } catch (\\Exception $e) {
             $errors[] = 'Insert failed: ' . $e->getMessage();
@@ -667,7 +785,7 @@ export class DatabaseService {
 
         foreach ($payload['updates'] ?? [] as $update) {
           try {
-            $query = DB::table('${escapedTable}');
+            $query = $db->table('${escapedTable}');
             foreach ($update['primaryKey'] as $col => $val) {
               $query->where($col, '=', $val);
             }
@@ -680,7 +798,7 @@ export class DatabaseService {
 
         foreach ($payload['deletes'] ?? [] as $delete) {
           try {
-            $query = DB::table('${escapedTable}');
+            $query = $db->table('${escapedTable}');
             foreach ($delete['primaryKey'] as $col => $val) {
               $query->where($col, '=', $val);
             }
@@ -692,7 +810,7 @@ export class DatabaseService {
         }
 
         if (count($errors) > 0) {
-          DB::rollBack();
+          $db->rollBack();
           return [
             'success' => false,
             'insertedCount' => 0,
@@ -703,7 +821,7 @@ export class DatabaseService {
           ];
         }
 
-        DB::commit();
+        $db->commit();
 
         return [
           'success' => true,
@@ -714,7 +832,7 @@ export class DatabaseService {
           'executionTime' => round((microtime(true) - $startTime) * 1000)
         ];
       } catch (\\Exception $e) {
-        DB::rollBack();
+        $db->rollBack();
         return [
           'success' => false,
           'insertedCount' => 0,

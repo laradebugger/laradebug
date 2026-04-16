@@ -13,7 +13,8 @@ import type {
   PendingUpdate,
   PendingInsert,
   DatabaseCommitPayload,
-  ForeignKeyInfo
+  ForeignKeyInfo,
+  AvailableConnection
 } from '@shared/types'
 
 export const useDatabaseStore = defineStore('database', () => {
@@ -63,6 +64,12 @@ export const useDatabaseStore = defineStore('database', () => {
 
   // SSH settings (when execution target is remote)
   const sshSettings = ref<SshSettings | null>(null)
+
+  // Connection switcher state
+  const availableConnections = ref<AvailableConnection[]>([])
+  const selectedConnection = ref<AvailableConnection | null>(null)
+  const defaultConnectionName = ref<string | null>(null)
+  const isLoadingConnections = ref(false)
 
   // Activity Timeline state
   const activityEntries = ref<ActivityTimelineEntry[]>([])
@@ -128,6 +135,21 @@ export const useDatabaseStore = defineStore('database', () => {
     () => pendingUpdates.value.size + pendingInserts.value.size + pendingDeletes.value.size
   )
 
+  // Connection switcher computed
+  const effectiveConnectionName = computed(() => {
+    if (selectedConnection.value && selectedConnection.value.name !== defaultConnectionName.value) {
+      return selectedConnection.value.connection
+    }
+    return undefined
+  })
+
+  const effectiveDatabaseOverride = computed(() => {
+    if (selectedConnection.value && !selectedConnection.value.isLaravelConnection) {
+      return selectedConnection.value.database
+    }
+    return undefined
+  })
+
   // ============ Helpers ============
 
   function getRowKey(row: Record<string, unknown>): string {
@@ -179,7 +201,9 @@ export const useDatabaseStore = defineStore('database', () => {
     try {
       connectionInfo.value = await window.electronAPI.databaseGetConnectionInfo(
         projectPath.value,
-        getSshForIpc()
+        getSshForIpc(),
+        effectiveConnectionName.value,
+        effectiveDatabaseOverride.value
       )
     } catch (err) {
       console.error('Failed to load connection info:', err)
@@ -194,7 +218,7 @@ export const useDatabaseStore = defineStore('database', () => {
     error.value = null
 
     try {
-      tables.value = await window.electronAPI.databaseGetTables(projectPath.value, getSshForIpc())
+      tables.value = await window.electronAPI.databaseGetTables(projectPath.value, getSshForIpc(), effectiveConnectionName.value, effectiveDatabaseOverride.value)
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to load tables'
       tables.value = []
@@ -230,7 +254,9 @@ export const useDatabaseStore = defineStore('database', () => {
       const fks = await window.electronAPI.databaseGetForeignKeys(
         projectPath.value,
         selectedTable.value,
-        getSshForIpc()
+        getSshForIpc(),
+        effectiveConnectionName.value,
+        effectiveDatabaseOverride.value
       )
       const map = new Map<string, ForeignKeyInfo>()
       for (const fk of fks) {
@@ -249,7 +275,9 @@ export const useDatabaseStore = defineStore('database', () => {
       columns.value = await window.electronAPI.databaseGetColumns(
         projectPath.value,
         selectedTable.value,
-        getSshForIpc()
+        getSshForIpc(),
+        effectiveConnectionName.value,
+        effectiveDatabaseOverride.value
       )
 
       const primaryColumn = columns.value.find((c) => c.isPrimary)
@@ -289,7 +317,9 @@ export const useDatabaseStore = defineStore('database', () => {
         projectPath.value,
         selectedTable.value,
         options,
-        getSshForIpc()
+        getSshForIpc(),
+        effectiveConnectionName.value,
+        effectiveDatabaseOverride.value
       )
 
       rows.value = result.rows
@@ -325,7 +355,9 @@ export const useDatabaseStore = defineStore('database', () => {
       const result = await window.electronAPI.databaseExecuteRaw(
         projectPath.value,
         rawSql.value,
-        getSshForIpc()
+        getSshForIpc(),
+        effectiveConnectionName.value,
+        effectiveDatabaseOverride.value
       )
 
       rows.value = result.rows
@@ -440,6 +472,41 @@ export const useDatabaseStore = defineStore('database', () => {
     }
   }
 
+  async function loadAvailableConnections() {
+    if (!projectPath.value) return
+
+    isLoadingConnections.value = true
+    try {
+      const result = await window.electronAPI.databaseGetAvailableConnections(
+        projectPath.value,
+        getSshForIpc()
+      )
+      availableConnections.value = result.connections
+      defaultConnectionName.value = result.default
+    } catch (err) {
+      console.error('Failed to load available connections:', err)
+      availableConnections.value = []
+    } finally {
+      isLoadingConnections.value = false
+    }
+  }
+
+  async function switchConnection(conn: AvailableConnection | null) {
+    selectedConnection.value = conn
+    // Reset table state
+    selectedTable.value = null
+    columns.value = []
+    rows.value = []
+    totalRows.value = 0
+    filters.value = []
+    foreignKeys.value = new Map()
+    discardAllChanges()
+    clearSelection()
+    // Reload for the new connection
+    await loadConnectionInfo()
+    await loadTables()
+  }
+
   function reset() {
     tables.value = []
     selectedTable.value = null
@@ -459,6 +526,10 @@ export const useDatabaseStore = defineStore('database', () => {
     // Reset FK and navigation state
     foreignKeys.value = new Map()
     jumpedToRowKey.value = null
+    // Reset connection switcher state
+    availableConnections.value = []
+    selectedConnection.value = null
+    defaultConnectionName.value = null
     // Reset activity state
     activityEntries.value = []
     activityError.value = null
@@ -490,7 +561,9 @@ export const useDatabaseStore = defineStore('database', () => {
         {
           hoursBack: activityHoursBack.value
         },
-        getSshForIpc()
+        getSshForIpc(),
+        effectiveConnectionName.value,
+        effectiveDatabaseOverride.value
       )
       activityEntries.value = result.entries
     } catch (err) {
@@ -847,7 +920,9 @@ export const useDatabaseStore = defineStore('database', () => {
       const result = await window.electronAPI.databaseCommitChanges(
         projectPath.value,
         payload,
-        getSshForIpc()
+        getSshForIpc(),
+        effectiveConnectionName.value,
+        effectiveDatabaseOverride.value
       )
 
       if (!result.success) {
@@ -892,6 +967,12 @@ export const useDatabaseStore = defineStore('database', () => {
     projectPath,
     lastSql,
     lastExecutionTime,
+
+    // Connection switcher state
+    availableConnections,
+    selectedConnection,
+    defaultConnectionName,
+    isLoadingConnections,
 
     // Activity Timeline state
     activityEntries,
@@ -951,6 +1032,10 @@ export const useDatabaseStore = defineStore('database', () => {
     setRawSql,
     refresh,
     reset,
+
+    // Connection switcher actions
+    loadAvailableConnections,
+    switchConnection,
 
     // Activity Timeline actions
     loadActivity,
