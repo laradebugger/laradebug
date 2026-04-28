@@ -1,6 +1,6 @@
 {
   "name": "laradebug",
-  "version": "0.0.23",
+  "version": "0.0.24",
   "description": "Laravel Artisan Tinker, enhanced. SQL queries, Ray dumps, live logs, AI assistance, and a database explorer — no switching required.",
   "main": "./out/main/index.js",
   "author": "",
