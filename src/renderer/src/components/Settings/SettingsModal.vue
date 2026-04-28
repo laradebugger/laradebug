@@ -146,6 +146,19 @@ const fontOptions = ['Menlo', 'SF Mono', 'Monaco', 'Geist Mono', 'Fira Code', 'J
 // Local form state (to allow editing without immediately saving)
 const form = ref({ ...defaultForm })
 
+// Guarded accessor so the toggle still renders if featureFlags is ever missing
+// from the form (e.g. legacy settings.json predating this key).
+const databaseSwitcherEnabled = computed({
+  get: () => form.value.featureFlags?.databaseConnectionSwitcher ?? false,
+  set: (val: boolean) => {
+    if (!form.value.featureFlags) {
+      form.value.featureFlags = { databaseConnectionSwitcher: val }
+    } else {
+      form.value.featureFlags.databaseConnectionSwitcher = val
+    }
+  }
+})
+
 // API key visibility toggles
 const showOpenAIKey = ref(false)
 const showAnthropicKey = ref(false)
@@ -528,6 +541,12 @@ watch(
   (newProvider) => {
     // Reset connection test result when provider changes
     connectionTestResult.value = null
+    if (
+      newProvider === 'claude-code' &&
+      !AI_MODEL_OPTIONS['claude-code'].includes(form.value.ai.model)
+    ) {
+      form.value.ai.model = 'opus'
+    }
     // Fetch models for the new provider
     fetchModels(newProvider)
   }
@@ -797,16 +816,16 @@ function formatTimeout(ms: number): string {
               </p>
             </div>
             <button
-              @click="form.featureFlags.databaseConnectionSwitcher = !form.featureFlags.databaseConnectionSwitcher"
+              @click="databaseSwitcherEnabled = !databaseSwitcherEnabled"
               :class="[
                 'relative w-11 h-6 rounded-full transition-colors',
-                form.featureFlags.databaseConnectionSwitcher ? 'theme-accent-bg' : 'theme-bg-tertiary'
+                databaseSwitcherEnabled ? 'theme-accent-bg' : 'theme-bg-tertiary'
               ]"
             >
               <span
                 :class="[
                   'absolute top-1 w-4 h-4 rounded-full bg-white transition-all',
-                  form.featureFlags.databaseConnectionSwitcher ? 'left-6' : 'left-1'
+                  databaseSwitcherEnabled ? 'left-6' : 'left-1'
                 ]"
               />
             </button>

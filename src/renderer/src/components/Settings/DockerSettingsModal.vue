@@ -6,9 +6,12 @@ const dockerIconPath = './icons/files/docker.svg'
 import type {
   DockerSettings,
   DockerDetectionResult,
+  DetectedPhp,
   ExecutionMode,
   Project
 } from '@shared/types'
+
+const CUSTOM_PHP_SENTINEL = '__custom__'
 
 const props = defineProps<{
   show: boolean
@@ -32,6 +35,24 @@ const containerName = ref('')
 const phpPath = ref('php')
 const workDir = ref('/var/www/html')
 
+// Local PHP version picker state
+const availablePhpVersions = ref<DetectedPhp[]>([])
+const isDiscoveringPhp = ref(false)
+const localPhpSelection = ref<string>('') // '' = system default; path or CUSTOM_PHP_SENTINEL
+const customLocalPhpPath = ref<string>('')
+
+const resolvedLocalPhpPath = computed<string>(() => {
+  if (localPhpSelection.value === CUSTOM_PHP_SENTINEL) {
+    return customLocalPhpPath.value.trim()
+  }
+  return localPhpSelection.value
+})
+
+const defaultPhpLabel = computed<string>(() => {
+  const def = availablePhpVersions.value.find((p) => p.isDefault)
+  return def ? `auto-detected: PHP ${def.version}` : 'auto-detected'
+})
+
 // Test connection state
 const isTesting = ref(false)
 const testResult = ref<{
@@ -53,7 +74,12 @@ const availableServices = computed(() => detection.value?.services || [])
 // Current Docker settings as object
 const currentSettings = computed<DockerSettings | undefined>(() => {
   if (executionMode.value === 'local') {
-    return undefined
+    const localPath = resolvedLocalPhpPath.value
+    if (!localPath) return undefined
+    return {
+      executionMode: 'local',
+      localPhpPath: localPath
+    }
   }
 
   const settings: DockerSettings = {
@@ -114,10 +140,44 @@ async function loadSettings() {
         composeService.value = detection.value.sailServiceName
       }
     }
+
+    // Discover installed PHP versions on the host (in parallel with the rest of the modal)
+    void loadPhpVersions(existingSettings?.localPhpPath || '')
   } catch (err) {
     console.error('Failed to detect Docker config:', err)
   } finally {
     isDetecting.value = false
+  }
+}
+
+async function loadPhpVersions(savedPath: string) {
+  isDiscoveringPhp.value = true
+  try {
+    const versions = await window.electronAPI.discoverPhpVersions()
+    availablePhpVersions.value = versions
+
+    if (savedPath) {
+      const matched = versions.find((v) => v.path === savedPath)
+      if (matched) {
+        localPhpSelection.value = matched.path
+        customLocalPhpPath.value = ''
+      } else {
+        localPhpSelection.value = CUSTOM_PHP_SENTINEL
+        customLocalPhpPath.value = savedPath
+      }
+    } else {
+      localPhpSelection.value = ''
+      customLocalPhpPath.value = ''
+    }
+  } catch (err) {
+    console.error('Failed to discover PHP versions:', err)
+    availablePhpVersions.value = []
+    if (savedPath) {
+      localPhpSelection.value = CUSTOM_PHP_SENTINEL
+      customLocalPhpPath.value = savedPath
+    }
+  } finally {
+    isDiscoveringPhp.value = false
   }
 }
 
@@ -192,8 +252,12 @@ watch(
   }
 )
 
-// Reset test result when mode changes
+// Reset test result when mode or local PHP selection changes
 watch(executionMode, () => {
+  testResult.value = null
+})
+
+watch([localPhpSelection, customLocalPhpPath], () => {
   testResult.value = null
 })
 </script>
@@ -272,6 +336,42 @@ watch(executionMode, () => {
                     </p>
                   </div>
                 </label>
+
+                <!-- PHP Version Picker (Local mode only) -->
+                <div v-if="executionMode === 'local'" class="pl-7 pr-1 space-y-2">
+                  <label class="block text-xs font-medium theme-text-muted mb-1">
+                    PHP version
+                  </label>
+                  <select
+                    v-model="localPhpSelection"
+                    :disabled="isDiscoveringPhp"
+                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)] disabled:opacity-50"
+                  >
+                    <option value="">
+                      System default ({{ defaultPhpLabel }})
+                    </option>
+                    <option
+                      v-for="php in availablePhpVersions"
+                      :key="php.path"
+                      :value="php.path"
+                    >
+                      {{ php.label }}{{ php.isDefault ? ' (default)' : '' }}
+                    </option>
+                    <option :value="CUSTOM_PHP_SENTINEL">Custom path…</option>
+                  </select>
+
+                  <input
+                    v-if="localPhpSelection === CUSTOM_PHP_SENTINEL"
+                    v-model="customLocalPhpPath"
+                    type="text"
+                    placeholder="/path/to/php"
+                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  />
+
+                  <p v-if="isDiscoveringPhp" class="text-xs theme-text-muted">
+                    Discovering installed PHP versions…
+                  </p>
+                </div>
 
                 <!-- Laravel Sail -->
                 <label

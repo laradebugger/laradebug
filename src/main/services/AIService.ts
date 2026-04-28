@@ -806,7 +806,7 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
     messageId: string
   ): Promise<void> {
     const settings = settingsService.get('ai') as AISettings
-    const modelName = settings.model || 'sonnet'
+    const modelName = settings.model || 'opus'
 
     // Get the latest user message
     const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user')
@@ -983,7 +983,7 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
         const systemMessage = messages.find((m) => m.role === 'system')
         const userMessages = messages.filter((m) => m.role !== 'system')
         const prompt = userMessages.map((m) => m.content).join('\n\n')
-        const modelName = settings.model || 'sonnet'
+        const modelName = settings.model || 'opus'
 
         let resultText = ''
         const claudePath = resolveClaudeBinary()

@@ -43,8 +43,9 @@ export function buildTinkerCommand(
 
   // Default to local execution if no Docker settings
   if (!dockerSettings || dockerSettings.executionMode === 'local') {
+    const localPhp = dockerSettings?.localPhpPath?.trim()
     return {
-      command: resolvePhpPath(),
+      command: localPhp || resolvePhpPath(),
       args: ['artisan', 'tinker', `--execute=${code}`],
       options: baseOptions
     }

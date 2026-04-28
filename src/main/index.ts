@@ -375,6 +375,12 @@ ipcMain.handle(
   }
 )
 
+// PHP Discovery (local PHP versions installed on the host)
+ipcMain.handle('php:discoverVersions', async () => {
+  const { discoverPhpVersions } = await import('./services/PhpDetectionService')
+  return await discoverPhpVersions()
+})
+
 // SSH Remote
 ipcMain.handle(
   'project:updateSshConfigs',

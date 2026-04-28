@@ -37,6 +37,7 @@ import type {
   ActivityTimelineResult,
   DockerSettings,
   DockerDetectionResult,
+  DetectedPhp,
   SshSettings,
   SshConfig,
   SshTestResult,
@@ -87,6 +88,7 @@ export type {
   ActivityTimelineResult,
   DockerSettings,
   DockerDetectionResult,
+  DetectedPhp,
   SshSettings,
   SshConfig,
   SshTestResult,
@@ -162,6 +164,9 @@ export interface ElectronAPI {
     laravelVersion?: string
     error?: string
   }>
+
+  // PHP Discovery
+  discoverPhpVersions: () => Promise<DetectedPhp[]>
 
   // Service Status
   checkServiceStatus: (projectPath: string, sshSettings?: SshSettings) => Promise<ServiceCheckResult>
@@ -456,6 +461,9 @@ const electronAPI: ElectronAPI = {
   detectDocker: (projectPath) => ipcRenderer.invoke('docker:detect', projectPath),
   testDockerConnection: (projectPath, dockerSettings) =>
     ipcRenderer.invoke('docker:testConnection', projectPath, dockerSettings),
+
+  // PHP Discovery
+  discoverPhpVersions: () => ipcRenderer.invoke('php:discoverVersions'),
 
   // Service Status
   checkServiceStatus: (projectPath, sshSettings?) => ipcRenderer.invoke('status:checkAll', projectPath, sshSettings),

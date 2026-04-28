@@ -7,7 +7,14 @@ import type { DockerSettings, SshSettings } from '../../shared/types'
  * - Validates container/service names to prevent injection
  */
 export function validateDockerSettings(projectPath: string, settings?: DockerSettings): void {
-  if (!settings || settings.executionMode === 'local') {
+  if (!settings) {
+    return
+  }
+
+  if (settings.executionMode === 'local') {
+    if (settings.localPhpPath && /[;&|`$\n\r]/.test(settings.localPhpPath)) {
+      throw new Error('Invalid local PHP path: contains forbidden characters')
+    }
     return
   }
 

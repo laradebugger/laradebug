@@ -60,6 +60,19 @@ export interface DockerSettings {
   // Database overrides (useful when DB runs in Docker on non-standard ports)
   dbHost?: string // Override DB_HOST (e.g., '127.0.0.1', 'host.docker.internal')
   dbPort?: number // Override DB_PORT (e.g., 33060 for MySQL in Docker)
+  // Override PHP binary on the host for local execution mode (Herd, Homebrew, etc.).
+  // Only honored when executionMode === 'local'. Empty/undefined falls back to resolvePhpPath().
+  localPhpPath?: string
+}
+
+export type DetectedPhpSource = 'herd' | 'homebrew' | 'mamp' | 'system' | 'path'
+
+export interface DetectedPhp {
+  path: string // absolute binary path
+  version: string // e.g. "8.3.30"
+  source: DetectedPhpSource
+  label: string // e.g. "Herd PHP 8.3.30"
+  isDefault?: boolean // true if this binary matches the auto-detected default
 }
 
 export interface DockerDetectionResult {

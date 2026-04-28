@@ -22,6 +22,18 @@ import type {
   AvailableConnectionsResult
 } from '../../shared/types'
 
+/**
+ * Pull the human-readable cause out of a Laravel QueryException message,
+ * which usually looks like:
+ *   SQLSTATE[HY000] [2002] php_network_getaddresses: getaddrinfo for mysql failed... (Connection: mysql, SQL: SHOW TABLES)
+ * Strip the SQL suffix and the SQLSTATE prefix so the panel banner is readable.
+ */
+function extractDbErrorMessage(raw: string): string {
+  const withoutSql = raw.replace(/\s*\(Connection:[^)]*,\s*SQL:[^)]*\)\s*$/, '')
+  const sqlState = withoutSql.match(/SQLSTATE\[[^\]]+\](?:\s*\[\d+\])?\s*(.*)/)
+  return (sqlState ? sqlState[1] : withoutSql).trim() || raw
+}
+
 export class DatabaseService {
   private readonly DEFAULT_TIMEOUT_MS = 30000
   private readonly MAX_ROWS_PER_PAGE = 1000
@@ -30,8 +42,11 @@ export class DatabaseService {
    * Execute PHP code via artisan tinker and return JSON result
    */
   private async executePHP(projectPath: string, code: string, sshSettings?: SshSettings): Promise<unknown> {
-    // Wrap code to output JSON
-    const wrappedCode = `echo json_encode((function() { ${code} })());`
+    // Wrap code to output JSON. The outer try/catch turns any uncaught
+    // exception (e.g. QueryException from a misconfigured connection)
+    // into a structured envelope so the parser below can surface a clean
+    // error message instead of "Failed to parse output: ...".
+    const wrappedCode = `try { echo json_encode((function() { ${code} })()); } catch (\\Throwable $__e) { echo json_encode(['__dbError' => $__e->getMessage()]); }`
 
     let command: string
     let args: string[]
@@ -85,6 +100,11 @@ export class DatabaseService {
             .trim()
 
           const result = JSON.parse(cleanOutput)
+          if (result && typeof result === 'object' && '__dbError' in result) {
+            const raw = String((result as { __dbError: unknown }).__dbError)
+            reject(new Error(extractDbErrorMessage(raw)))
+            return
+          }
           resolve(result)
         } catch (err) {
           logger.error('Failed to parse PHP output:', stdout)

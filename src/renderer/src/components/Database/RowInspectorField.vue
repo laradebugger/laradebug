@@ -30,11 +30,25 @@ const emit = defineEmits<{
 
 const isNull = computed(() => props.value === null || props.value === undefined)
 
+/** Content-based JSON detection for text columns (e.g. MariaDB reports json as longtext) */
+const looksLikeJson = computed(() => {
+  if (props.parsedType.category === 'json') return false
+  if (typeof props.value !== 'string') return false
+  const trimmed = props.value.trim()
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return false
+  try {
+    JSON.parse(trimmed)
+    return true
+  } catch {
+    return false
+  }
+})
+
 /** A "large" field is auto-collapsed in the list and gets an expand button. */
 const isLarge = computed(() => {
   if (isNull.value) return false
   const cat = props.parsedType.category
-  if (cat === 'json' || cat === 'binary') return true
+  if (cat === 'json' || cat === 'binary' || looksLikeJson.value) return true
   if (typeof props.value === 'string' && props.value.length > 200) return true
   if (typeof props.value === 'string' && props.value.includes('\n')) return true
   return false
@@ -140,6 +154,12 @@ async function copyValue() {
       <span v-else-if="parsedType.category === 'enum'" class="enum-pill">
         <HighlightedText :text="String(value)" :query="query" />
       </span>
+      <JsonRenderer
+        v-else-if="looksLikeJson"
+        :value="value"
+        :focused="focused"
+        :query="query"
+      />
       <StringRenderer
         v-else
         :value="value"
