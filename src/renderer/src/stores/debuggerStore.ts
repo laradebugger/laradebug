@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useSettingsStore } from './settingsStore'
+import { foldColorEvent } from './foldColorEvent'
 
 export interface DebuggerEvent {
   id: string
@@ -8,6 +9,7 @@ export interface DebuggerEvent {
   type: string
   content: unknown
   label?: string
+  level?: 'error' | 'warning' | null
   origin?: {
     file?: string
     line_number?: number
@@ -59,6 +61,7 @@ export const useDebuggerStore = defineStore('debugger', () => {
   const totalEventCount = computed(() => events.value.length)
 
   function addEvent(event: DebuggerEvent) {
+    if (foldColorEvent(events.value, event)) return
     events.value.push(event)
   }
 
