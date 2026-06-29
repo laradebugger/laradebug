@@ -67,3 +67,24 @@ describe('parseExceptionDump — frames', () => {
     expect(app?.line).toBe(27)
   })
 })
+
+describe('parseExceptionDump — LaraDumps', () => {
+  // Cleaned form of LaraDumps' real Symfony sf-dump of `ds(new RuntimeException(...))`
+  // (a bare throwable; a direct ds() dump has no trace section).
+  const LARADUMPS_EXCEPTION = [
+    'RuntimeException {#2',
+    '  #message: "Unknown named parameter $column"',
+    '  #code: 0',
+    '  #file: "/app/Foo.php"',
+    '  #line: 3',
+    '}'
+  ].join('\n')
+
+  it('parses a LaraDumps direct dump exception (class + message, no frames)', () => {
+    const exc = parseExceptionDump(LARADUMPS_EXCEPTION)
+    expect(exc).not.toBeNull()
+    expect(exc!.class).toBe('RuntimeException')
+    expect(exc!.message).toBe('Unknown named parameter $column')
+    expect(exc!.frames).toEqual([])
+  })
+})

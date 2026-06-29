@@ -224,7 +224,7 @@ export class DebuggerService extends EventEmitter {
 
     // Map of type to content extractor
     const extractors: Record<string, () => unknown> = {
-      dump: () => payload.dump?.original_content ?? payload.dump?.dump,
+      dump: () => this.parseVarDumperHtml(payload.dump?.dump ?? payload.dump?.original_content),
       queries: () => payload.queries,
       logs: () => payload.logs,
       table: () => payload.table?.values ?? payload.table,
@@ -317,6 +317,17 @@ export class DebuggerService extends EventEmitter {
       return value.map((v) => this.parseVarDumperHtml(v))
     }
 
+    // Recurse into plain objects so sf-dump HTML nested in a property (e.g. an
+    // exception payload's `context` field) is cleaned too, not just bare strings.
+    // Without this, objects fall through untouched and render as a raw escaped blob.
+    if (value !== null && typeof value === 'object') {
+      const out: Record<string, unknown> = {}
+      for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+        out[key] = this.parseVarDumperHtml(val)
+      }
+      return out
+    }
+
     if (typeof value !== 'string') {
       return value
     }
@@ -342,9 +353,10 @@ export class DebuggerService extends EventEmitter {
       if (preMatch && preMatch[1]) {
         let extracted = preMatch[1]
 
-        // Remove HTML tags but preserve structure with newlines
-        // Replace closing tags that indicate new lines with newlines
-        extracted = extracted.replace(/<\/span>\s*<span/g, '</span><span')
+        // Preserve line breaks between adjacent spans. sf-dump separates dump
+        // lines with a newline (+ indent) between a closing and opening span;
+        // collapsing that whitespace would merge two lines (e.g. "23" + "trace").
+        extracted = extracted.replace(/<\/span>[^\S\n]*\n\s*<span/g, '</span>\n<span')
 
         // Replace <samp> tags (used for array/object content indentation)
         extracted = extracted.replace(/<samp[^>]*>/gi, '\n')
@@ -385,8 +397,13 @@ export class DebuggerService extends EventEmitter {
       .replace(/&gt;/g, '>')
       .replace(/&amp;/g, '&')
       .replace(/&quot;/g, '"')
-      .replace(/&#039;/g, "'")
       .replace(/&nbsp;/g, ' ')
+      // Numeric entities (decimal and hex) — sf-dump uses these for things like
+      // … (&#8230;) and › (&#8250;) in stack traces.
+      .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) =>
+        String.fromCodePoint(parseInt(hex, 16))
+      )
+      .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
   }
 
   private extractLabel(item: DebuggerPayload['payloads'][0]): string | undefined {
