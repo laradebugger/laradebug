@@ -24,6 +24,8 @@ import type {
   HttpRequest,
   OutputData
 } from '../../../../shared/types'
+import { parseExceptionDump } from '../../utils/exceptionDump'
+import ExceptionView from './ExceptionView.vue'
 
 const props = defineProps<{
   modal: ModalInstance
@@ -98,15 +100,7 @@ const rawContent = computed(() => {
     }
     case 'debugger': {
       const event = data as DebuggerEvent
-      const content = event.content
-      if (content === null) return 'null'
-      if (content === undefined) return 'undefined'
-      if (typeof content === 'string') return content
-      try {
-        return JSON.stringify(content, null, 2)
-      } catch {
-        return String(content)
-      }
+      return formatDebuggerContent(event.content)
     }
     case 'pail': {
       const entry = data as PailLogEntry
@@ -141,6 +135,11 @@ const rawContent = computed(() => {
     default:
       return ''
   }
+})
+
+const parsedException = computed(() => {
+  if (props.modal.panelType !== 'debugger') return null
+  return parseExceptionDump((props.modal.data as DebuggerEvent).content)
 })
 
 // Count search matches (uses debounced query)
@@ -324,6 +323,33 @@ function formatSql(query: string): string {
   }
 
   return result
+}
+
+// Render a debugger event's object content readably: each top-level field as its
+// own block, with multi-line string values (e.g. a cleaned exception/trace dump)
+// shown as real line breaks instead of an escaped JSON string.
+function formatDebuggerContent(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (content === null || content === undefined) return String(content)
+  if (typeof content !== 'object' || Array.isArray(content)) {
+    try {
+      return JSON.stringify(content, null, 2)
+    } catch {
+      return String(content)
+    }
+  }
+  return Object.entries(content as Record<string, unknown>)
+    .map(([key, val]) => {
+      if (typeof val === 'string') {
+        return val.includes('\n') ? `${key}:\n${val}` : `${key}: ${val}`
+      }
+      try {
+        return `${key}: ${JSON.stringify(val, null, 2)}`
+      } catch {
+        return `${key}: ${String(val)}`
+      }
+    })
+    .join('\n\n')
 }
 
 // Format JSON with syntax highlighting
@@ -741,7 +767,13 @@ onMounted(() => {
 
       <!-- Content -->
       <div ref="contentRef" class="flex-1 overflow-auto p-4 theme-bg-secondary">
+        <ExceptionView
+          v-if="parsedException"
+          :exception="parsedException"
+          :level="(modal.data as any)?.level ?? null"
+        />
         <pre
+          v-else
           class="font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary"
           v-html="formattedContentHtml"
         ></pre>

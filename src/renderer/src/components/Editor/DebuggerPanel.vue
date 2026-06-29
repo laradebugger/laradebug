@@ -16,6 +16,7 @@ import {
 } from 'lucide-vue-next'
 import { useDebuggerStore, type DebuggerEvent } from '../../stores/debuggerStore'
 import { useModalStack } from '../../composables/useModalStack'
+import { parseExceptionDump } from '../../utils/exceptionDump'
 
 const debuggerStore = useDebuggerStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
@@ -96,6 +97,10 @@ function formatContent(event: DebuggerEvent): string {
   } catch {
     return String(content)
   }
+}
+
+function asException(event: DebuggerEvent) {
+  return parseExceptionDump(event.content)
 }
 
 function getOriginPath(event: DebuggerEvent): string | null {
@@ -253,7 +258,12 @@ function openDetailModal(event: DebuggerEvent) {
           </div>
 
           <!-- Event Content -->
+          <div v-if="asException(event)" class="text-xs p-3">
+            <span class="font-semibold text-red-400">{{ asException(event)!.class }}</span>
+            <span class="theme-text-primary"> — {{ asException(event)!.message }}</span>
+          </div>
           <pre
+            v-else
             class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary max-h-48 overflow-auto"
             >{{ formatContent(event) }}</pre
           >
