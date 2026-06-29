@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseExceptionDump } from './exceptionDump'
+import { parseExceptionDump, firstAppFrame } from './exceptionDump'
 
 // A trimmed copy of the real cleaned content laradebug produces for a logged exception.
 const RAY_LOGGED = {
@@ -40,5 +40,30 @@ describe('parseExceptionDump — detection', () => {
     expect(parseExceptionDump({ value: 'just a log line' })).toBeNull()
     expect(parseExceptionDump('array:2 [ "a" => 1 "b" => 2 ]')).toBeNull()
     expect(parseExceptionDump(42)).toBeNull()
+  })
+})
+
+describe('parseExceptionDump — frames', () => {
+  it('parses frames with vendor classification, call and snippet', () => {
+    const exc = parseExceptionDump(RAY_LOGGED)!
+    expect(exc.frames.length).toBe(2)
+
+    expect(exc.frames[0].file).toContain('ForwardsCalls.php')
+    expect(exc.frames[0].line).toBe(23)
+    expect(exc.frames[0].isVendor).toBe(true)
+    expect(exc.frames[0].call).toBe(
+      'Illuminate\\Database\\Eloquent\\Builder->forwardCallTo($object, $method, $parameters)'
+    )
+    expect(exc.frames[0].snippet).toContain('return $object->{$method}(...$parameters);')
+
+    expect(exc.frames[1].file).toContain('app/Jobs/CheckProvisioningTimeout.php')
+    expect(exc.frames[1].isVendor).toBe(false)
+  })
+
+  it('firstAppFrame returns the first non-vendor frame', () => {
+    const exc = parseExceptionDump(RAY_LOGGED)!
+    const app = firstAppFrame(exc)
+    expect(app?.file).toContain('CheckProvisioningTimeout.php')
+    expect(app?.line).toBe(27)
   })
 })
