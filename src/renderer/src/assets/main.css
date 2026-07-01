@@ -340,3 +340,14 @@
     background: var(--accent-hover);
   }
 }
+
+/*
+ * Suppress Monaco's element-level hover tooltips (the dark "Close (Escape)" style
+ * keybinding tooltips on the find/replace widget control buttons). These are
+ * rendered by the hover service as `.monaco-hover.workbench-hover` and flicker when
+ * the cursor is near the button edge. Content/marker hovers use a different widget
+ * (`.monaco-hover` without `.workbench-hover`) and are unaffected.
+ */
+.monaco-hover.workbench-hover {
+  display: none !important;
+}

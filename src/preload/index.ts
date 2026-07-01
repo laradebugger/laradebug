@@ -229,6 +229,7 @@ export interface ElectronAPI {
   onMenuShowShortcuts: (callback: () => void) => () => void
   onMenuFocusEditor: (callback: () => void) => () => void
   onMenuFocusOutput: (callback: () => void) => () => void
+  onMenuAutoLayout: (callback: () => void) => () => void
 
   // Debugger Server
   debuggerStart: (port?: number) => Promise<{ success: boolean; error?: string }>
@@ -243,6 +244,7 @@ export interface ElectronAPI {
   pailStatus: (projectPath: string) => Promise<{ isRunning: boolean }>
   onPailLog: (callback: (projectPath: string, entry: PailLogEntry) => void) => () => void
   onPailStopped: (callback: (projectPath: string) => void) => () => void
+  onPailError: (callback: (projectPath: string, message: string) => void) => () => void
 
   // SSH Tunnel
   sshTunnelOpen: (sshSettings: SshSettings, ports: number[]) => Promise<{ success: boolean; error?: string }>
@@ -415,7 +417,7 @@ export interface UpdateStatus {
   info?: {
     version: string
     releaseDate?: string
-    releaseNotes?: string
+    releaseNotes?: string | { version: string; note: string | null }[]
   }
   progress?: {
     percent: number
@@ -577,6 +579,11 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.on('menu:focusOutput', handler)
     return () => ipcRenderer.removeListener('menu:focusOutput', handler)
   },
+  onMenuAutoLayout: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:autoLayout', handler)
+    return () => ipcRenderer.removeListener('menu:autoLayout', handler)
+  },
 
   // Debugger Server
   debuggerStart: (port?: number) => ipcRenderer.invoke('ray:start', port),
@@ -619,6 +626,17 @@ const electronAPI: ElectronAPI = {
     }
     ipcRenderer.on('pail:stopped', handler)
     return () => ipcRenderer.removeListener('pail:stopped', handler)
+  },
+  onPailError: (callback) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      projectPath: string,
+      message: string
+    ) => {
+      callback(projectPath, message)
+    }
+    ipcRenderer.on('pail:error', handler)
+    return () => ipcRenderer.removeListener('pail:error', handler)
   },
 
   // SSH Tunnel

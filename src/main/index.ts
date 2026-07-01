@@ -720,6 +720,12 @@ pailService.on('stopped', (projectPath) => {
   }
 })
 
+pailService.on('pail-error', (projectPath, message) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('pail:error', projectPath, message)
+  }
+})
+
 // SSH Tunnel Service
 ipcMain.handle('sshTunnel:open', async (_event, sshSettings: SshSettings, ports: number[]) => {
   return await sshTunnelService.openTunnel(sshSettings, ports)

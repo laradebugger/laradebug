@@ -1,8 +1,17 @@
 <script setup lang="ts">
-import { ref, watch, computed, nextTick } from 'vue'
-import { X, Check, AlertCircle, Loader2 } from 'lucide-vue-next'
+import { ref, watch, computed, nextTick, type Component } from 'vue'
+import {
+  X,
+  Check,
+  AlertCircle,
+  Loader2,
+  SlidersHorizontal,
+  Laptop,
+  Sailboat,
+  Layers,
+  Container
+} from 'lucide-vue-next'
 
-const dockerIconPath = './icons/files/docker.svg'
 import type {
   DockerSettings,
   DockerDetectionResult,
@@ -70,6 +79,51 @@ const dockerTestResultRef = ref<HTMLElement | null>(null)
 
 // Available services from detection
 const availableServices = computed(() => detection.value?.services || [])
+
+// Docker brand icon (served from renderer/public)
+const dockerIconPath = './icons/files/docker.svg'
+
+// Execution modes for the segmented selector (Sail/Compose appear only when detected)
+// `img` overrides `icon` when set (used for the Docker brand logo)
+type ModeOption = { id: ExecutionMode; label: string; icon: Component; img?: string; hint: string }
+
+const availableModes = computed<ModeOption[]>(() => {
+  const modes: ModeOption[] = [
+    { id: 'local', label: 'Local', icon: Laptop, hint: 'Runs on this machine using your local PHP' }
+  ]
+  if (detection.value?.hasSail) {
+    modes.push({
+      id: 'sail',
+      label: 'Sail',
+      icon: Sailboat,
+      hint: 'Runs inside the Laravel Sail container'
+    })
+  }
+  if (detection.value?.hasDockerCompose) {
+    modes.push({
+      id: 'docker-compose',
+      label: 'Compose',
+      icon: Layers,
+      hint: 'Runs via docker compose exec'
+    })
+  }
+  modes.push({
+    id: 'docker',
+    label: 'Docker',
+    icon: Container,
+    img: dockerIconPath,
+    hint: 'Runs in a specific Docker container'
+  })
+  return modes
+})
+
+// Metadata for the currently selected mode (falls back to the first available)
+const activeModeMeta = computed(
+  () => availableModes.value.find((m) => m.id === executionMode.value) ?? availableModes.value[0]
+)
+
+// At 4 modes the labelled pills get cramped, so collapse to icon-only (label → tooltip)
+const iconOnly = computed(() => availableModes.value.length >= 4)
 
 // Current Docker settings as object
 const currentSettings = computed<DockerSettings | undefined>(() => {
@@ -276,7 +330,7 @@ watch([localPhpSelection, customLocalPhpPath], () => {
           <!-- Header -->
           <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
             <div class="flex items-center gap-2">
-              <img :src="dockerIconPath" alt="Docker" class="w-4 h-4" />
+              <SlidersHorizontal class="w-4 h-4" />
               <span class="text-sm font-medium theme-text-primary">Execution Environment</span>
             </div>
             <button
@@ -308,48 +362,56 @@ watch([localPhpSelection, customLocalPhpPath], () => {
                 </div>
               </div>
 
-              <!-- Execution Mode Selection -->
+              <!-- Execution mode selector -->
               <div class="space-y-2">
                 <label class="text-xs font-medium theme-text-muted uppercase tracking-wide">
                   Run commands using
                 </label>
 
-                <!-- Local PHP -->
-                <label
-                  class="flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors"
-                  :class="
-                    executionMode === 'local'
-                      ? 'border-accent theme-bg-primary'
-                      : 'theme-border hover:theme-bg-hover'
-                  "
-                >
-                  <input
-                    v-model="executionMode"
-                    type="radio"
-                    value="local"
-                    class="mt-0.5 accent-[var(--accent)]"
-                  />
-                  <div class="flex-1 min-w-0">
-                    <span class="text-sm font-medium theme-text-primary">Local PHP</span>
-                    <p class="text-xs theme-text-muted mt-0.5">
-                      Run commands using local PHP installation
-                    </p>
-                  </div>
-                </label>
+                <div class="flex gap-1 p-1 rounded-lg theme-bg-primary border theme-border">
+                  <button
+                    v-for="mode in availableModes"
+                    :key="mode.id"
+                    type="button"
+                    :title="mode.label"
+                    class="flex flex-1 items-center justify-center gap-1.5 px-2 py-2 text-sm rounded-md transition-colors"
+                    :class="
+                      executionMode === mode.id
+                        ? 'theme-accent-bg font-medium'
+                        : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
+                    "
+                    :style="executionMode === mode.id ? { color: 'var(--accent-text)' } : {}"
+                    @click="executionMode = mode.id"
+                  >
+                    <img v-if="mode.img" :src="mode.img" alt="" class="w-4 h-4 flex-shrink-0" />
+                    <component v-else :is="mode.icon" class="w-4 h-4 flex-shrink-0" />
+                    <span v-if="!iconOnly" class="truncate">{{ mode.label }}</span>
+                  </button>
+                </div>
+              </div>
 
-                <!-- PHP Version Picker (Local mode only) -->
-                <div v-if="executionMode === 'local'" class="pl-7 pr-1 space-y-2">
-                  <label class="block text-xs font-medium theme-text-muted mb-1">
-                    PHP version
-                  </label>
+              <!-- Active mode detail panel -->
+              <div class="rounded-lg border theme-border theme-bg-primary p-3 space-y-3">
+                <p class="flex items-center gap-2 text-xs theme-text-secondary">
+                  <img
+                    v-if="activeModeMeta.img"
+                    :src="activeModeMeta.img"
+                    alt=""
+                    class="w-3.5 h-3.5 flex-shrink-0"
+                  />
+                  <component v-else :is="activeModeMeta.icon" class="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>{{ activeModeMeta.hint }}</span>
+                </p>
+
+                <!-- Local: PHP version -->
+                <div v-if="executionMode === 'local'" class="space-y-2">
+                  <label class="block text-xs font-medium theme-text-muted">PHP version</label>
                   <select
                     v-model="localPhpSelection"
                     :disabled="isDiscoveringPhp"
-                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)] disabled:opacity-50"
+                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-secondary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent-color)] disabled:opacity-50"
                   >
-                    <option value="">
-                      System default ({{ defaultPhpLabel }})
-                    </option>
+                    <option value="">System default ({{ defaultPhpLabel }})</option>
                     <option
                       v-for="php in availablePhpVersions"
                       :key="php.path"
@@ -365,7 +427,7 @@ watch([localPhpSelection, customLocalPhpPath], () => {
                     v-model="customLocalPhpPath"
                     type="text"
                     placeholder="/path/to/php"
-                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-secondary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent-color)]"
                   />
 
                   <p v-if="isDiscoveringPhp" class="text-xs theme-text-muted">
@@ -373,149 +435,70 @@ watch([localPhpSelection, customLocalPhpPath], () => {
                   </p>
                 </div>
 
-                <!-- Laravel Sail -->
-                <label
-                  v-if="detection?.hasSail"
-                  class="flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors"
-                  :class="
-                    executionMode === 'sail'
-                      ? 'border-accent theme-bg-primary'
-                      : 'theme-border hover:theme-bg-hover'
-                  "
-                >
-                  <input
-                    v-model="executionMode"
-                    type="radio"
-                    value="sail"
-                    class="mt-0.5 accent-[var(--accent)]"
-                  />
-                  <div class="flex-1 min-w-0">
-                    <span class="text-sm font-medium theme-text-primary">Laravel Sail</span>
-                    <p class="text-xs theme-text-muted mt-0.5">
-                      Run commands inside Sail container
-                    </p>
+                <!-- Docker Compose: service + compose file -->
+                <div v-else-if="executionMode === 'docker-compose'" class="space-y-3">
+                  <!-- Only show service dropdown if there are multiple services -->
+                  <div v-if="availableServices.length > 1">
+                    <label class="block text-xs font-medium theme-text-muted mb-1">Service</label>
+                    <select
+                      v-model="composeService"
+                      class="w-full px-3 py-2 text-sm rounded-lg theme-bg-secondary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent-color)]"
+                    >
+                      <option v-for="service in availableServices" :key="service" :value="service">
+                        {{ service }}
+                      </option>
+                    </select>
                   </div>
-                </label>
 
-                <!-- Docker Compose -->
-                <label
-                  v-if="detection?.hasDockerCompose"
-                  class="flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors"
-                  :class="
-                    executionMode === 'docker-compose'
-                      ? 'border-accent theme-bg-primary'
-                      : 'theme-border hover:theme-bg-hover'
-                  "
-                >
-                  <input
-                    v-model="executionMode"
-                    type="radio"
-                    value="docker-compose"
-                    class="mt-0.5 accent-[var(--accent)]"
-                  />
-                  <div class="flex-1 min-w-0">
-                    <span class="text-sm font-medium theme-text-primary">Docker Compose</span>
-                    <p class="text-xs theme-text-muted mt-0.5">
-                      Run commands via docker compose exec
-                    </p>
+                  <div>
+                    <label class="block text-xs font-medium theme-text-muted mb-1">Compose file</label>
+                    <input
+                      v-model="composePath"
+                      type="text"
+                      placeholder="docker-compose.yml"
+                      class="w-full px-3 py-2 text-sm rounded-lg theme-bg-secondary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent-color)]"
+                    />
                   </div>
-                </label>
-
-                <!-- Plain Docker -->
-                <label
-                  class="flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors"
-                  :class="
-                    executionMode === 'docker'
-                      ? 'border-accent theme-bg-primary'
-                      : 'theme-border hover:theme-bg-hover'
-                  "
-                >
-                  <input
-                    v-model="executionMode"
-                    type="radio"
-                    value="docker"
-                    class="mt-0.5 accent-[var(--accent)]"
-                  />
-                  <div class="flex-1 min-w-0">
-                    <span class="text-sm font-medium theme-text-primary">Docker Container</span>
-                    <p class="text-xs theme-text-muted mt-0.5">
-                      Run commands in a specific container
-                    </p>
-                  </div>
-                </label>
-              </div>
-
-              <!-- Docker Compose Options -->
-              <div v-if="executionMode === 'docker-compose'" class="space-y-3 pt-2">
-                <!-- Only show service dropdown if there are multiple services -->
-                <div v-if="availableServices.length > 1">
-                  <label class="block text-xs font-medium theme-text-muted mb-1">Service</label>
-                  <select
-                    v-model="composeService"
-                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                  >
-                    <option v-for="service in availableServices" :key="service" :value="service">
-                      {{ service }}
-                    </option>
-                  </select>
                 </div>
 
-                <div>
-                  <label class="block text-xs font-medium theme-text-muted mb-1"
-                    >Compose file</label
-                  >
-                  <input
-                    v-model="composePath"
-                    type="text"
-                    placeholder="docker-compose.yml"
-                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                  />
-                </div>
-              </div>
-
-              <!-- Plain Docker Options -->
-              <div v-if="executionMode === 'docker'" class="space-y-3 pt-2">
-                <div>
-                  <label class="block text-xs font-medium theme-text-muted mb-1"
-                    >Container name</label
-                  >
+                <!-- Docker: container name -->
+                <div v-else-if="executionMode === 'docker'">
+                  <label class="block text-xs font-medium theme-text-muted mb-1">Container name</label>
                   <input
                     v-model="containerName"
                     type="text"
                     placeholder="my-laravel-container"
-                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                    class="w-full px-3 py-2 text-sm rounded-lg theme-bg-secondary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent-color)]"
                   />
                 </div>
-              </div>
 
-              <!-- Advanced Options (for Docker modes) -->
-              <div
-                v-if="executionMode !== 'local' && executionMode !== 'sail'"
-                class="space-y-3 pt-2 border-t theme-border"
-              >
-                <p class="text-xs font-medium theme-text-muted uppercase tracking-wide pt-2">
-                  Advanced
-                </p>
-                <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label class="block text-xs font-medium theme-text-muted mb-1">PHP path</label>
-                    <input
-                      v-model="phpPath"
-                      type="text"
-                      placeholder="php"
-                      class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                    />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-medium theme-text-muted mb-1"
-                      >Working dir</label
-                    >
-                    <input
-                      v-model="workDir"
-                      type="text"
-                      placeholder="/var/www/html"
-                      class="w-full px-3 py-2 text-sm rounded-lg theme-bg-primary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                    />
+                <!-- Advanced (Docker / Compose only) -->
+                <div
+                  v-if="executionMode === 'docker' || executionMode === 'docker-compose'"
+                  class="space-y-3 pt-3 border-t theme-border"
+                >
+                  <p class="text-xs font-medium theme-text-muted uppercase tracking-wide">
+                    Advanced
+                  </p>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-medium theme-text-muted mb-1">PHP path</label>
+                      <input
+                        v-model="phpPath"
+                        type="text"
+                        placeholder="php"
+                        class="w-full px-3 py-2 text-sm rounded-lg theme-bg-secondary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent-color)]"
+                      />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-medium theme-text-muted mb-1">Working dir</label>
+                      <input
+                        v-model="workDir"
+                        type="text"
+                        placeholder="/var/www/html"
+                        class="w-full px-3 py-2 text-sm rounded-lg theme-bg-secondary theme-text-primary theme-border border focus:outline-none focus:ring-1 focus:ring-[var(--accent-color)]"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

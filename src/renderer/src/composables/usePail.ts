@@ -12,6 +12,7 @@ export function usePail(projectPath: Ref<string | undefined> | (() => string | u
 
   let cleanupLogListener: (() => void) | null = null
   let cleanupStoppedListener: (() => void) | null = null
+  let cleanupErrorListener: (() => void) | null = null
 
   function getProjectPath(): string | undefined {
     if (typeof projectPath === 'function') {
@@ -51,15 +52,18 @@ export function usePail(projectPath: Ref<string | undefined> | (() => string | u
       const result = await window.electronAPI.pailStart(path, sshSettings)
 
       if (result.success) {
+        pailStore.clearError()
         pailStore.setRunning(true)
         setupEventListeners()
         return true
       } else {
         error.value = result.error || 'Failed to start Pail'
+        pailStore.setError(error.value)
         return false
       }
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Failed to start Pail'
+      pailStore.setError(error.value)
       return false
     }
   }
@@ -119,6 +123,17 @@ export function usePail(projectPath: Ref<string | undefined> | (() => string | u
         pailStore.setRunning(false)
       }
     })
+
+    cleanupErrorListener = window.electronAPI.onPailError(
+      (eventProjectPath: string, message: string) => {
+        const currentPath = getProjectPath()
+        if (currentPath === eventProjectPath) {
+          error.value = message
+          pailStore.setError(message)
+          pailStore.setRunning(false)
+        }
+      }
+    )
   }
 
   function cleanupEventListeners() {
@@ -129,6 +144,10 @@ export function usePail(projectPath: Ref<string | undefined> | (() => string | u
     if (cleanupStoppedListener) {
       cleanupStoppedListener()
       cleanupStoppedListener = null
+    }
+    if (cleanupErrorListener) {
+      cleanupErrorListener()
+      cleanupErrorListener = null
     }
   }
 

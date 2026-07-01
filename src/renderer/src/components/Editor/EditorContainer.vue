@@ -738,6 +738,7 @@ let unsubscribeFocusEditor: (() => void) | null = null
 let unsubscribeFocusOutput: (() => void) | null = null
 let unsubscribeClearOutput: (() => void) | null = null
 let unsubscribeClearAllPanels: (() => void) | null = null
+let unsubscribeAutoLayout: (() => void) | null = null
 
 // Refs for focus management
 const codeEditorRef = ref<InstanceType<typeof CodeEditor> | null>(null)
@@ -824,6 +825,9 @@ onMounted(() => {
   unsubscribeClearAllPanels = window.electronAPI.onMenuClearAllPanels(() => {
     handleClearAllPanels()
   })
+  unsubscribeAutoLayout = window.electronAPI.onMenuAutoLayout(() => {
+    optimizePanels()
+  })
   window.addEventListener('resize', handleWindowResize)
 })
 
@@ -837,6 +841,7 @@ onUnmounted(() => {
   unsubscribeFocusOutput?.()
   unsubscribeClearOutput?.()
   unsubscribeClearAllPanels?.()
+  unsubscribeAutoLayout?.()
   window.removeEventListener('resize', handleWindowResize)
   document.removeEventListener('click', handleClickOutsideDropdown)
 })
@@ -895,7 +900,7 @@ defineExpose({
           class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
           style="border-color: var(--border-color)"
           @click="optimizePanels"
-          title="Auto-arrange panels (400px max for side panels, 60/40 editor/output)"
+          title="Auto-arrange panels (⌘⇧A) — 400px max for side panels, 60/40 editor/output"
         >
           <PanelsLeftBottom class="w-3.5 h-3.5" />
           Auto Layout
@@ -1207,6 +1212,7 @@ defineExpose({
                 @show-shortcuts="showInfo = true"
                 @clear-output="handleClearOutput"
                 @clear-all-panels="handleClearAllPanels"
+                @auto-layout="optimizePanels"
               />
               <!-- Tinker Editor (default) -->
               <CodeEditor
@@ -1222,6 +1228,7 @@ defineExpose({
                 @show-shortcuts="showInfo = true"
                 @clear-output="handleClearOutput"
                 @clear-all-panels="handleClearAllPanels"
+                @auto-layout="optimizePanels"
               />
             </div>
           </div>

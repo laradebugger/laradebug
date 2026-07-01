@@ -184,6 +184,13 @@ export function createMenu(): void {
             sendToFocusedWindow('menu:focusOutput')
           }
         },
+        {
+          label: 'Auto Layout',
+          accelerator: 'CmdOrCtrl+Shift+A',
+          click: () => {
+            sendToFocusedWindow('menu:autoLayout')
+          }
+        },
         { type: 'separator' as const },
         { role: 'toggleDevTools' as const },
         { type: 'separator' as const },

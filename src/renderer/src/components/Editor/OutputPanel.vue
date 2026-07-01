@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, computed, reactive } from 'vue'
 import QueryTable from './QueryTable.vue'
-import { Copy, Table, AlignLeft, ChevronDown, ChevronRight, Maximize2, Braces } from 'lucide-vue-next'
+import {
+  Copy,
+  Table,
+  AlignLeft,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Maximize2,
+  Braces
+} from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
 import type { OutputFormat } from '../../types'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
@@ -169,6 +179,26 @@ function toggleBlock(index: number) {
 
 function isBlockCollapsed(index: number): boolean {
   return collapsedBlocks.has(index)
+}
+
+// Whether every timeline block is currently collapsed
+const allCollapsed = computed(() => {
+  const blocks = timelineBlocks.value
+  if (!blocks || blocks.length === 0) return false
+  return blocks.every((block) => collapsedBlocks.has(block.index))
+})
+
+// Expand all blocks when all are collapsed, otherwise collapse all
+function toggleAllBlocks() {
+  const blocks = timelineBlocks.value
+  if (!blocks) return
+  if (allCollapsed.value) {
+    collapsedBlocks.clear()
+  } else {
+    for (const block of blocks) {
+      collapsedBlocks.add(block.index)
+    }
+  }
 }
 
 // Reset collapsed state, view overrides, and parse cache when output changes
@@ -553,6 +583,17 @@ defineExpose({ focus })
         >
       </div>
       <div class="flex items-center gap-2">
+        <!-- Expand all / Collapse all (timeline groups) -->
+        <button
+          v-if="hasTimeline && timelineBlocks && timelineBlocks.length > 1"
+          class="w-7 h-6 flex items-center justify-center rounded border theme-border theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+          @click="toggleAllBlocks"
+          :title="allCollapsed ? 'Expand all' : 'Collapse all'"
+        >
+          <ChevronsUpDown v-if="allCollapsed" class="w-3.5 h-3.5" />
+          <ChevronsDownUp v-else class="w-3.5 h-3.5" />
+        </button>
+
         <!-- JSON/PHP Toggle (auto-converted dumps) -->
         <button
           v-if="canToggleSingleView"

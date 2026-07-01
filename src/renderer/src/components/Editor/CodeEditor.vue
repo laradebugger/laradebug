@@ -30,6 +30,7 @@ const emit = defineEmits<{
   (e: 'showShortcuts'): void
   (e: 'clearOutput'): void
   (e: 'clearAllPanels'): void
+  (e: 'autoLayout'): void
 }>()
 
 const projectStore = useProjectStore()
@@ -467,6 +468,11 @@ function handleEditorMount(editor: any, monaco: any) {
   // Override Cmd+Shift+F (Monaco's default: format document) - open project file search
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, () => {
     emit('openFileSearch')
+  })
+
+  // Cmd+Shift+A - auto layout panels
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyA, () => {
+    emit('autoLayout')
   })
 
   // Cmd+/ - toggle line comment (uses Monaco's built-in action)

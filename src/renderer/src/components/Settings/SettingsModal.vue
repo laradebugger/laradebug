@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onMounted, computed } from 'vue'
+import { ref, watch, onMounted, computed, type Component } from 'vue'
 import {
   Bug,
   Code,
@@ -11,6 +11,10 @@ import {
   X,
   Loader2,
   SlidersHorizontal,
+  Laptop,
+  Sailboat,
+  Layers,
+  Container,
   FileText,
   AlertCircle,
   ExternalLink,
@@ -43,9 +47,6 @@ import type {
 const settingsStore = useSettingsStore()
 const projectStore = useProjectStore()
 
-// Docker icon path
-const dockerIconPath = './icons/files/docker.svg'
-
 // Tab configuration
 type TabId = 'debugger' | 'editor' | 'ai' | 'docker'
 const activeTab = ref<TabId>('debugger')
@@ -54,7 +55,7 @@ const tabs = [
   { id: 'debugger' as TabId, label: 'Debugger', icon: Bug },
   { id: 'editor' as TabId, label: 'Editor', icon: Code },
   { id: 'ai' as TabId, label: 'AI', icon: Sparkles },
-  { id: 'docker' as TabId, label: 'Docker', icon: null } // Uses custom docker icon
+  { id: 'docker' as TabId, label: 'Environment', icon: SlidersHorizontal }
 ]
 
 // Watch for initialTab from store to open on correct tab
@@ -238,6 +239,56 @@ const isSavingDocker = ref(false)
 
 // Available Docker services from detection
 const availableDockerServices = computed(() => dockerDetection.value?.services || [])
+
+// Docker brand icon (served from renderer/public)
+const dockerIconPath = './icons/files/docker.svg'
+
+// Execution modes for the segmented selector (Sail/Compose appear only when detected)
+// `img` overrides `icon` when set (used for the Docker brand logo)
+type DockerModeOption = {
+  id: ExecutionMode
+  label: string
+  icon: Component
+  img?: string
+  hint: string
+}
+
+const dockerModes = computed<DockerModeOption[]>(() => {
+  const modes: DockerModeOption[] = [
+    { id: 'local', label: 'Local', icon: Laptop, hint: 'Runs on this machine using your local PHP' }
+  ]
+  if (dockerDetection.value?.hasSail) {
+    modes.push({
+      id: 'sail',
+      label: 'Sail',
+      icon: Sailboat,
+      hint: 'Runs inside the Laravel Sail container'
+    })
+  }
+  if (dockerDetection.value?.hasDockerCompose) {
+    modes.push({
+      id: 'docker-compose',
+      label: 'Compose',
+      icon: Layers,
+      hint: 'Runs via docker compose exec'
+    })
+  }
+  modes.push({
+    id: 'docker',
+    label: 'Docker',
+    icon: Container,
+    img: dockerIconPath,
+    hint: 'Runs in a specific Docker container'
+  })
+  return modes
+})
+
+const activeDockerMode = computed(
+  () => dockerModes.value.find((m) => m.id === dockerExecutionMode.value) ?? dockerModes.value[0]
+)
+
+// At 4 modes the labelled pills get cramped, so collapse to icon-only (label → tooltip)
+const dockerModeIconOnly = computed(() => dockerModes.value.length >= 4)
 
 // Current Docker settings as object
 const currentDockerSettings = computed<DockerSettings | undefined>(() => {
@@ -691,8 +742,7 @@ function formatTimeout(ms: number): string {
           "
           :style="activeTab === tab.id ? { color: 'var(--accent-text)' } : {}"
         >
-          <img v-if="tab.id === 'docker'" :src="dockerIconPath" alt="Docker" class="w-4 h-4" />
-          <component v-else :is="tab.icon" class="w-4 h-4" />
+          <component :is="tab.icon" class="w-4 h-4" />
           {{ tab.label }}
         </button>
       </div>
@@ -1620,7 +1670,7 @@ function formatTimeout(ms: number): string {
         <template v-else>
           <!-- Project info header -->
           <div class="flex items-center gap-3 py-2 border-b theme-border pb-3 mb-3">
-            <img :src="dockerIconPath" alt="Docker" class="w-6 h-6" />
+            <SlidersHorizontal class="w-6 h-6" />
             <div class="flex-1 min-w-0">
               <p class="text-sm font-medium theme-text-primary truncate">
                 {{ projectStore.activeProject.name }}
@@ -1652,106 +1702,39 @@ function formatTimeout(ms: number): string {
               >Execution Environment</label
             >
 
-            <!-- Local PHP -->
-            <label
-              class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary mb-2"
-              :class="
-                dockerExecutionMode === 'local'
-                  ? 'theme-bg-tertiary border border-accent'
-                  : 'border theme-border'
-              "
-            >
-              <input
-                type="radio"
-                v-model="dockerExecutionMode"
-                value="local"
-                class="mt-0.5 accent-[var(--accent-color)]"
-              />
-              <div>
-                <span class="text-sm theme-text-primary">Local PHP</span>
-                <p class="text-xs theme-text-muted mt-0.5">
-                  Run commands using local PHP installation
-                </p>
-              </div>
-            </label>
+            <!-- Segmented mode selector -->
+            <div class="flex gap-1 p-1 rounded-lg theme-bg-primary border theme-border">
+              <button
+                v-for="mode in dockerModes"
+                :key="mode.id"
+                type="button"
+                :title="mode.label"
+                class="flex flex-1 items-center justify-center gap-1.5 px-2 py-2 text-sm rounded-md transition-colors"
+                :class="
+                  dockerExecutionMode === mode.id
+                    ? 'theme-accent-bg font-medium'
+                    : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
+                "
+                :style="dockerExecutionMode === mode.id ? { color: 'var(--accent-text)' } : {}"
+                @click="dockerExecutionMode = mode.id"
+              >
+                <img v-if="mode.img" :src="mode.img" alt="" class="w-4 h-4 flex-shrink-0" />
+                <component v-else :is="mode.icon" class="w-4 h-4 flex-shrink-0" />
+                <span v-if="!dockerModeIconOnly" class="truncate">{{ mode.label }}</span>
+              </button>
+            </div>
 
-            <!-- Laravel Sail -->
-            <label
-              class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary mb-2"
-              :class="
-                dockerExecutionMode === 'sail'
-                  ? 'theme-bg-tertiary border border-accent'
-                  : dockerDetection?.hasSail
-                    ? 'border theme-border'
-                    : 'border theme-border opacity-50'
-              "
-            >
-              <input
-                type="radio"
-                v-model="dockerExecutionMode"
-                value="sail"
-                :disabled="!dockerDetection?.hasSail"
-                class="mt-0.5 accent-[var(--accent-color)]"
+            <!-- Active mode hint -->
+            <p class="flex items-center gap-2 text-xs theme-text-secondary mt-3">
+              <img
+                v-if="activeDockerMode.img"
+                :src="activeDockerMode.img"
+                alt=""
+                class="w-3.5 h-3.5 flex-shrink-0"
               />
-              <div class="flex-1">
-                <div class="flex items-center gap-2">
-                  <span class="text-sm theme-text-primary">Laravel Sail</span>
-                  <span
-                    v-if="dockerDetection?.hasSail"
-                    class="text-[10px] px-1.5 py-0.5 rounded theme-accent-bg"
-                    style="color: var(--accent-text)"
-                    >Detected</span
-                  >
-                </div>
-                <p class="text-xs theme-text-muted mt-0.5">Run commands inside Sail container</p>
-              </div>
-            </label>
-
-            <!-- Docker Compose -->
-            <label
-              class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary mb-2"
-              :class="
-                dockerExecutionMode === 'docker-compose'
-                  ? 'theme-bg-tertiary border border-accent'
-                  : 'border theme-border'
-              "
-            >
-              <input
-                type="radio"
-                v-model="dockerExecutionMode"
-                value="docker-compose"
-                class="mt-0.5 accent-[var(--accent-color)]"
-              />
-              <div>
-                <span class="text-sm theme-text-primary">Docker Compose</span>
-                <p class="text-xs theme-text-muted mt-0.5">
-                  Run commands inside a Docker Compose service
-                </p>
-              </div>
-            </label>
-
-            <!-- Plain Docker -->
-            <label
-              class="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors hover:theme-bg-tertiary"
-              :class="
-                dockerExecutionMode === 'docker'
-                  ? 'theme-bg-tertiary border border-accent'
-                  : 'border theme-border'
-              "
-            >
-              <input
-                type="radio"
-                v-model="dockerExecutionMode"
-                value="docker"
-                class="mt-0.5 accent-[var(--accent-color)]"
-              />
-              <div>
-                <span class="text-sm theme-text-primary">Docker Container</span>
-                <p class="text-xs theme-text-muted mt-0.5">
-                  Run commands inside a specific Docker container
-                </p>
-              </div>
-            </label>
+              <component v-else :is="activeDockerMode.icon" class="w-3.5 h-3.5 flex-shrink-0" />
+              <span>{{ activeDockerMode.hint }}</span>
+            </p>
           </div>
 
           <!-- Service/Container Configuration -->

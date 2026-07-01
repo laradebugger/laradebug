@@ -16,6 +16,7 @@ export const usePailStore = defineStore('pail', () => {
   const isRunning = ref(false)
   const showPanel = ref(true)
   const clearOnRun = ref(false)
+  const lastError = ref<string | null>(null)
 
   const logCount = computed(() => logs.value.length)
 
@@ -25,6 +26,15 @@ export const usePailStore = defineStore('pail', () => {
 
   function clearLogs() {
     logs.value = []
+    lastError.value = null
+  }
+
+  function setError(message: string | null) {
+    lastError.value = message
+  }
+
+  function clearError() {
+    lastError.value = null
   }
 
   function setEnabled(enabled: boolean) {
@@ -60,9 +70,12 @@ export const usePailStore = defineStore('pail', () => {
     isRunning,
     showPanel,
     clearOnRun,
+    lastError,
     logCount,
     addLog,
     clearLogs,
+    setError,
+    clearError,
     setEnabled,
     setRunning,
     togglePanel,

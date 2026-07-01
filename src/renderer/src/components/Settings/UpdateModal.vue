@@ -1,15 +1,36 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed } from 'vue'
-import { X, Download, RotateCcw, Sparkles, Loader2 } from 'lucide-vue-next'
+import { X, Download, RotateCcw, Loader2 } from 'lucide-vue-next'
+import { Marked } from 'marked'
+import appIcon from '../../assets/icon.png'
 import type { UpdateStatus } from '../../../../preload/index'
 
 const show = ref(false)
 const updateStatus = ref<UpdateStatus>({ state: 'idle' })
 const appVersion = ref('')
 
+const marked = new Marked()
+
 // Computed for display
 const newVersion = computed(() => updateStatus.value.info?.version || 'Unknown')
 const downloadProgress = computed(() => updateStatus.value.progress?.percent || 0)
+
+// Render release notes (GitHub release body) as markdown. electron-updater may
+// deliver releaseNotes as a string or as an array of { version, note } entries.
+const releaseNotesHtml = computed(() => {
+  const notes = updateStatus.value.info?.releaseNotes
+  let raw = ''
+  if (typeof notes === 'string') {
+    raw = notes
+  } else if (Array.isArray(notes)) {
+    raw = notes
+      .map((n) => (n.version ? `## ${n.version}\n\n${n.note ?? ''}` : n.note ?? ''))
+      .join('\n\n')
+  }
+  raw = raw.trim()
+  if (!raw) return null
+  return marked.parse(raw) as string
+})
 
 const isDownloading = computed(() => updateStatus.value.state === 'downloading')
 const isDownloaded = computed(() => updateStatus.value.state === 'downloaded')
@@ -73,18 +94,20 @@ onUnmounted(() => {
           class="relative w-full max-w-md m-4 theme-bg-secondary rounded-xl shadow-2xl border theme-border overflow-hidden"
         >
           <!-- Header with gradient -->
-          <div class="relative px-6 pt-6 pb-4 bg-gradient-to-br from-amber-500/20 to-orange-500/10">
+          <div class="relative py-5 px-6 bg-gradient-to-br from-amber-500/20 to-orange-500/10">
             <button
-              class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-lg theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+              class="absolute top-1/2 -translate-y-1/2 right-4 w-8 h-8 flex items-center justify-center rounded-lg theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
               @click="dismiss"
             >
               <X class="w-5 h-5" />
             </button>
 
             <div class="flex items-center gap-3">
-              <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-lg">
-                <Sparkles class="w-6 h-6 text-white" />
-              </div>
+  <img
+                :src="appIcon"
+                alt="Laradebug"
+                class="w-12 h-12 rounded-xl shadow-lg"
+              />
               <div>
                 <h2 class="text-lg font-semibold theme-text-primary">Update Available</h2>
                 <p class="text-sm theme-text-secondary">A new version of Laradebug is ready</p>
@@ -93,7 +116,7 @@ onUnmounted(() => {
           </div>
 
           <!-- Content -->
-          <div class="px-6 py-5">
+          <div class="p-6">
             <!-- Version info -->
             <div class="flex items-center justify-between p-4 rounded-lg theme-bg-tertiary mb-4">
               <div>
@@ -105,6 +128,17 @@ onUnmounted(() => {
                 <p class="text-xs theme-text-muted uppercase tracking-wider mb-1">New</p>
                 <p class="text-sm font-mono text-amber-400 font-semibold">v{{ newVersion }}</p>
               </div>
+            </div>
+
+            <!-- What's new / changelog -->
+            <div class="mb-4">
+              <p class="text-xs theme-text-muted uppercase tracking-wider mb-2">What's new</p>
+              <div
+                v-if="releaseNotesHtml"
+                class="changelog max-h-48 overflow-auto p-3 rounded-lg theme-bg-tertiary text-sm theme-text-secondary"
+                v-html="releaseNotesHtml"
+              ></div>
+              <p v-else class="text-sm theme-text-muted italic">No release notes provided.</p>
             </div>
 
             <!-- Download progress -->
@@ -185,5 +219,50 @@ onUnmounted(() => {
 .modal-enter-from .relative,
 .modal-leave-to .relative {
   transform: scale(0.95) translateY(10px);
+}
+
+/* Changelog markdown styling */
+.changelog :deep(h1),
+.changelog :deep(h2),
+.changelog :deep(h3) {
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0.75rem 0 0.35rem;
+  font-size: 0.875rem;
+}
+.changelog :deep(h1:first-child),
+.changelog :deep(h2:first-child),
+.changelog :deep(h3:first-child) {
+  margin-top: 0;
+}
+.changelog :deep(p) {
+  margin: 0.35rem 0;
+}
+.changelog :deep(ul),
+.changelog :deep(ol) {
+  margin: 0.35rem 0;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.changelog :deep(ol) {
+  list-style: decimal;
+}
+.changelog :deep(li) {
+  margin: 0.15rem 0;
+}
+.changelog :deep(a) {
+  color: var(--accent-color);
+  text-decoration: underline;
+}
+.changelog :deep(code) {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8em;
+  padding: 0.1em 0.3em;
+  border-radius: 0.25rem;
+  background: var(--bg-primary);
+}
+.changelog :deep(strong) {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 </style>

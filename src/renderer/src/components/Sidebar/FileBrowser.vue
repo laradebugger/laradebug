@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { watch, computed, ref } from 'vue'
-import { ArrowLeft, RefreshCw, GitBranch, Eye, EyeOff, FilePlus, FolderPlus } from 'lucide-vue-next'
+import { ArrowLeft, RefreshCw, GitBranch, Eye, EyeOff, FilePlus, FolderPlus, SlidersHorizontal } from 'lucide-vue-next'
 
-const dockerIconPath = './icons/files/docker.svg'
 import { useFileStore } from '../../stores/fileStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useFileWatcher } from '../../composables/useFileWatcher'
@@ -232,7 +231,7 @@ async function handleActionConfirm(value?: string) {
         "
         @click="showDockerSettings = true"
       >
-        <img :src="dockerIconPath" alt="Docker" class="w-5 h-5" />
+        <SlidersHorizontal class="w-5 h-5" />
         <span v-if="dockerModeLabel">{{ dockerModeLabel }}</span>
       </button>
     </div>

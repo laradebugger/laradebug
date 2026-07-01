@@ -27,6 +27,64 @@ export class PailService extends EventEmitter {
     return text.replace(/\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g, '')
   }
 
+  /**
+   * Classify common Pail/SSH failures into a friendly, actionable message.
+   * Returns null when the text contains no recognized fatal error, so normal
+   * output (and unrelated stderr noise) flows through untouched.
+   */
+  private classifyPailError(text: string, isSsh: boolean): string | null {
+    // Pail package not installed
+    if (text.includes('not defined') || text.includes('Command "pail"')) {
+      return 'Laravel Pail is not installed. Run: composer require laravel/pail --dev'
+    }
+
+    const lower = text.toLowerCase()
+
+    // Permission denied writing the pail temp file (storage/pail/<hash>.pail)
+    if (
+      lower.includes('os error 13') ||
+      (lower.includes('permission denied') &&
+        (lower.includes('storage/pail') ||
+          lower.includes('storage\\pail') ||
+          lower.includes('.pail') ||
+          lower.includes('failed to open stream')))
+    ) {
+      return "Pail can't write to storage/pail on the server (permission denied). Make it writable, e.g. `chmod -R ug+rwX storage/pail`, and ensure it's owned by the deploy/SSH user."
+    }
+
+    // storage/pail directory missing
+    if (
+      (lower.includes('no such file or directory') || lower.includes('os error 2')) &&
+      (lower.includes('storage/pail') || lower.includes('.pail'))
+    ) {
+      return 'The storage/pail directory is missing on the server. Create it writable by the deploy/SSH user: `mkdir -p storage/pail && chmod -R ug+rwX storage/pail`.'
+    }
+
+    if (isSsh) {
+      if (
+        lower.includes('permission denied (publickey') ||
+        lower.includes('permission denied (password')
+      ) {
+        return 'SSH authentication failed (permission denied). Check the username, SSH key, and that your key is authorized on the server.'
+      }
+      if (lower.includes('host key verification failed')) {
+        return 'SSH host key verification failed. The server host key may have changed — update your known_hosts entry.'
+      }
+      if (lower.includes('could not resolve hostname')) {
+        return "Could not resolve the SSH host. Check the host name in this project's SSH settings."
+      }
+      if (
+        lower.includes('connection timed out') ||
+        lower.includes('operation timed out') ||
+        lower.includes('connection refused')
+      ) {
+        return 'SSH connection failed (timed out / refused). Check the host, port, and that the server is reachable.'
+      }
+    }
+
+    return null
+  }
+
   async start(
     projectPath: string,
     sshSettings?: SshSettings
@@ -89,14 +147,16 @@ export class PailService extends EventEmitter {
 
           logger.debug(`[PailService] stdout (${raw.length} bytes):`, JSON.stringify(raw.substring(0, 300)))
 
-          // With -tt, stderr merges into stdout — check for pail-not-found errors
-          if (text.includes('not defined') || text.includes('Command "pail"')) {
+          // With -tt, the remote command's stderr merges into stdout — classify
+          // fatal errors (pail not installed, permission denied on storage/pail, ...)
+          const stdoutErr = this.classifyPailError(text, !!sshSettings)
+          if (stdoutErr) {
             if (!started) {
               started = true
-              resolve({
-                success: false,
-                error: 'Laravel Pail is not installed. Run: composer require laravel/pail --dev'
-              })
+              resolve({ success: false, error: stdoutErr })
+            } else {
+              this.emit('pail-error', projectPath, stdoutErr)
+              void this.stop(projectPath)
             }
             return
           }
@@ -137,14 +197,15 @@ export class PailService extends EventEmitter {
 
           logger.debug('[PailService] stderr:', text)
 
-          // Check for common errors
-          if (text.includes('not defined') || text.includes('Command "pail"')) {
+          // Classify common errors (SSH auth/host-key/DNS/timeout, permission denied, ...)
+          const stderrErr = this.classifyPailError(text, !!sshSettings)
+          if (stderrErr) {
             if (!started) {
               started = true
-              resolve({
-                success: false,
-                error: 'Laravel Pail is not installed. Run: composer require laravel/pail --dev'
-              })
+              resolve({ success: false, error: stderrErr })
+            } else {
+              this.emit('pail-error', projectPath, stderrErr)
+              void this.stop(projectPath)
             }
           }
         })
