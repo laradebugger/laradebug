@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted, toRaw } from 'vue'
-import { X, Database, RefreshCw, ChevronDown } from 'lucide-vue-next'
+import { X, Database, RefreshCw } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'

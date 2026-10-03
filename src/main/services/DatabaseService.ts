@@ -1,4 +1,5 @@
 import { spawn } from 'child_process'
+import type { SpawnOptions } from 'child_process'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { validateDockerSettings, buildTinkerCommand } from '../utils'
@@ -50,7 +51,7 @@ export class DatabaseService {
 
     let command: string
     let args: string[]
-    let options: { env?: NodeJS.ProcessEnv; cwd?: string }
+    let options: SpawnOptions
 
     if (sshSettings) {
       // Execute via SSH on remote server

@@ -168,7 +168,7 @@ async function fetchModels(provider?: AIProvider, forceRefresh = false) {
 }
 
 // Available models for current provider
-const availableModels = computed(() => {
+const availableModels = computed<AIModelInfo[]>(() => {
   return providerModels.value.length > 0
     ? providerModels.value
     : AI_MODEL_OPTIONS[aiProvider.value].map((id) => ({ id }))

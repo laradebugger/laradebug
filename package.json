@@ -14,7 +14,7 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "vue-tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
-    "test": "vitest run",
+    "test": "npm run test:main && npm run test:renderer",
     "test:main": "vitest run --config vitest.config.ts",
     "test:renderer": "vitest run --config vitest.config.web.ts",
     "test:watch": "vitest",

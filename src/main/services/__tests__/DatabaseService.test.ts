@@ -21,6 +21,16 @@ vi.mock('../../utils/safeEnvironment', () => ({
   }))
 }))
 
+// Mock SettingsService (the real one builds an electron-store at import time)
+vi.mock('../SettingsService', () => ({
+  settingsService: {
+    get: vi.fn((key: string) => {
+      if (key === 'defaultTimeout') return 30000
+      return null
+    })
+  }
+}))
+
 // Mock ProjectService
 vi.mock('../ProjectService', () => ({
   projectService: {

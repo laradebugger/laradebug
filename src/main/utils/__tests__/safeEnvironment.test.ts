@@ -1,17 +1,62 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { getSafeEnvironment, clearEnvironmentCache, wouldBeFiltered } from '../safeEnvironment'
 
+function setPlatform(platform: NodeJS.Platform): void {
+  Object.defineProperty(globalThis.process, 'platform', { value: platform, configurable: true })
+}
+
 describe('safeEnvironment', () => {
   let originalEnv: NodeJS.ProcessEnv
+  const originalPlatform = globalThis.process.platform
 
   beforeEach(() => {
     originalEnv = { ...globalThis.process.env }
+    // PATH is only augmented on macOS; pin the platform so these tests give the
+    // same result on any machine. The macOS behaviour has its own block below.
+    setPlatform('linux')
     clearEnvironmentCache()
   })
 
   afterEach(() => {
     globalThis.process.env = originalEnv
+    setPlatform(originalPlatform)
     clearEnvironmentCache()
+  })
+
+  describe('PATH augmentation on macOS', () => {
+    beforeEach(() => {
+      setPlatform('darwin')
+    })
+
+    it('should put common PHP locations before the original PATH', () => {
+      globalThis.process.env = { PATH: '/usr/bin:/bin', HOME: '/Users/test' }
+
+      const entries = getSafeEnvironment(true).PATH!.split(':')
+
+      expect(entries.slice(-2)).toEqual(['/usr/bin', '/bin'])
+      expect(entries).toContain('/opt/homebrew/bin')
+      expect(entries).toContain('/usr/local/bin')
+      expect(entries).toContain('/Users/test/Library/Application Support/Herd/bin')
+      expect(entries.indexOf('/opt/homebrew/bin')).toBeLessThan(entries.indexOf('/usr/bin'))
+    })
+
+    it('should not repeat a directory that is already on the PATH', () => {
+      globalThis.process.env = { PATH: '/opt/homebrew/bin:/usr/bin', HOME: '/Users/test' }
+
+      const entries = getSafeEnvironment(true).PATH!.split(':')
+
+      expect(entries.filter((entry) => entry === '/opt/homebrew/bin')).toHaveLength(1)
+    })
+
+    it('should skip the home-based locations when HOME is not set', () => {
+      globalThis.process.env = { PATH: '/usr/bin' }
+
+      const entries = getSafeEnvironment(true).PATH!.split(':')
+
+      expect(entries.some((entry) => entry.includes('Herd'))).toBe(false)
+      expect(entries.some((entry) => entry.startsWith('/Library'))).toBe(false)
+      expect(entries).toContain('/opt/homebrew/bin')
+    })
   })
 
   describe('getSafeEnvironment', () => {

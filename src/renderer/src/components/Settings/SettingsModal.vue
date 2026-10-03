@@ -467,8 +467,8 @@ function syncFormWithSettings() {
       basePrompt: settings.ai?.basePrompt ?? defaultBasePrompt
     },
     featureFlags: {
-      databaseConnectionSwitcher: false,
-      ...(settings.featureFlags || {})
+      ...defaultForm.featureFlags,
+      ...settings.featureFlags
     }
   }
   // Reset connection test when syncing
@@ -552,14 +552,14 @@ async function fetchModels(provider?: AIProvider, forceRefresh = false) {
 }
 
 // Available models for current provider
-const availableModels = computed(() => {
+const availableModels = computed<AIModelInfo[]>(() => {
   return providerModels.value.length > 0
     ? providerModels.value
     : AI_MODEL_OPTIONS[form.value.ai.provider].map((id) => ({ id }))
 })
 
 // Available autocomplete models (all models from current provider)
-const availableAutocompleteModels = computed(() => {
+const availableAutocompleteModels = computed<AIModelInfo[]>(() => {
   return providerModels.value.length > 0
     ? providerModels.value
     : AI_MODEL_OPTIONS[form.value.ai.provider].map((id) => ({ id }))

@@ -1,4 +1,4 @@
-import type { ParsedColumnType, ColumnCategory } from '@shared/types'
+import type { ParsedColumnType } from '@shared/types'
 
 export function parseColumnType(
   raw: string,

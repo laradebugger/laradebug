@@ -76,7 +76,7 @@ import type {
   AIModelInfo,
   AIModelFetchResult
 } from '../../shared/types'
-import { AI_AUTOCOMPLETE_MODEL_DEFAULTS, AI_MODEL_OPTIONS } from '../../shared/types'
+import { AI_AUTOCOMPLETE_MODEL_DEFAULTS } from '../../shared/types'
 
 export interface AICompletionRequest {
   code: string
@@ -954,8 +954,7 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
       // Use generateText instead of streamText for clearer error handling
       await generateText({
         model,
-        messages: [{ role: 'user', content: 'Say "ok".' }],
-        maxTokens: 5
+        messages: [{ role: 'user', content: 'Say "ok".' }]
       })
 
       return { success: true }

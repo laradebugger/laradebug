@@ -195,8 +195,6 @@ const envType = computed(() => {
   return projectEnv.value === 'production' ? 'production' : 'local'
 })
 
-const isProduction = computed(() => envType.value === 'production')
-
 const envLabel = computed(() => {
   if (isRemote.value) {
     const label = activeSshConfig.value?.label || activeSshConfig.value?.host || 'Remote'
