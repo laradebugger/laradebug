@@ -565,6 +565,53 @@ export interface AIStreamChunk {
   done: boolean
 }
 
+// A tool that cannot continue until the user answers in the AI panel
+export type ToolRequestKind = 'run' | 'permission'
+
+export interface ToolRequest {
+  id: string
+  conversationId: string
+  kind: ToolRequestKind
+  toolName: string
+  input: Record<string, unknown>
+  canAlwaysAllow: boolean // the SDK offered a rule that skips this prompt for the session
+  description: string // "Run PHP in Tinker", "Edit app/Models/User.php"
+}
+
+export type ToolAnswer = { behavior: 'allow'; always?: boolean } | { behavior: 'deny' }
+
+export interface ToolActivityEvent {
+  conversationId: string
+  messageId: string
+  toolCallId: string
+  toolName: string
+  phase: 'call' | 'result' | 'error'
+  input?: Record<string, unknown>
+  summary?: string // one line: "42 lines", "edited app/Models/User.php"
+}
+
+export type AIErrorKind =
+  | 'auth'
+  | 'billing'
+  | 'model'
+  | 'rate-limit'
+  | 'network'
+  | 'cancelled'
+  | 'limit'
+  | 'unknown'
+
+export interface AIErrorInfo {
+  kind: AIErrorKind
+  message: string
+  provider: AIProvider
+  resetsAt?: number // epoch ms, when a rate limit says when it lifts
+}
+
+export interface AIStreamErrorEvent {
+  conversationId: string
+  error: AIErrorInfo
+}
+
 export interface AIConversation {
   id: string
   projectId: string
