@@ -78,6 +78,7 @@ export class DatabaseService {
 
     const outcome = await phpRunner.run({
       runId: `db-${crypto.randomUUID()}`,
+      pool: 'database',
       projectPath,
       source,
       dockerSettings: project?.docker,

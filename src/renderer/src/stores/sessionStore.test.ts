@@ -42,6 +42,17 @@ describe('sessionStore results', () => {
     expect(store.activeSession?.startedAt).toBeNull()
   })
 
+  it('clears the previous result when a new run starts', () => {
+    const store = useSessionStore()
+    store.setActiveProject('p1')
+    store.setResult('p1', { ...errorResult('old failure'), output: 'old failure' })
+
+    store.setExecuting('p1', true)
+
+    expect(store.activeSession?.result).toBeNull()
+    expect(store.activeSession?.output).toBe('')
+  })
+
   it('builds an error result from a message', () => {
     const result = errorResult('spawn php ENOENT')
 

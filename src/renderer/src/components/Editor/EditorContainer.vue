@@ -305,7 +305,7 @@ function onAfterEnterEvents(el: Element) {
 // Check if there's any data to clear
 const hasDataToClear = computed(() => {
   return !!(
-    activeSession.value?.output ||
+    activeSession.value?.result ||
     (activeSession.value?.sqlQueries?.length ?? 0) > 0 ||
     debuggerStore.eventCount > 0 ||
     pailStore.logCount > 0 ||

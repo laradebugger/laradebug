@@ -158,9 +158,10 @@ if (!class_exists('LaradebugRunner', false)) {
          */
         public static function rewrite($code)
         {
-            $hasTag = preg_match('/^<\?php/', $code) === 1;
-            // "<?php " without a newline keeps every line number
-            $source = $hasTag ? $code : '<?php ' . $code;
+            // A pasted open tag is dropped but the whitespace around it stays, so lines keep their numbers;
+            // "<?php " without a newline then puts the first statement on line 1
+            $code = preg_replace('/^(\s*)<\?php/', '$1', $code, 1);
+            $source = '<?php ' . $code;
 
             $parser = self::makeParser();
             if ($parser === null) {
@@ -170,12 +171,21 @@ if (!class_exists('LaradebugRunner', false)) {
             try {
                 $statements = $parser['parser']->parse($source);
             } catch (\PhpParser\Error $e) {
-                return ['code' => null, 'parser' => $parser['version'], 'error' => ['message' => $e->getRawMessage(), 'line' => $e->getStartLine()]];
+                // Like psysh: a missing final semicolon is not an error
+                if (strpos($e->getRawMessage(), 'unexpected EOF') === false && strpos($e->getRawMessage(), 'unexpected end of file') === false) {
+                    return ['code' => null, 'parser' => $parser['version'], 'error' => ['message' => $e->getRawMessage(), 'line' => $e->getStartLine()]];
+                }
+                try {
+                    $source .= ';';
+                    $statements = $parser['parser']->parse($source);
+                } catch (\PhpParser\Error $retry) {
+                    return ['code' => null, 'parser' => $parser['version'], 'error' => ['message' => $e->getRawMessage(), 'line' => $e->getStartLine()]];
+                }
             }
 
             $edits = [];
             $index = 0;
-            foreach ($statements ?: [] as $statement) {
+            foreach (self::topLevelStatements($statements ?: []) as $statement) {
                 if (!$statement instanceof \PhpParser\Node\Stmt\Expression) {
                     continue;
                 }
@@ -204,6 +214,22 @@ if (!class_exists('LaradebugRunner', false)) {
             }
 
             return ['code' => self::stripOpenTag($source), 'parser' => $parser['version'], 'error' => null];
+        }
+
+        /** Statements the user wrote at the top level, looking inside a namespace declaration. */
+        private static function topLevelStatements(array $statements)
+        {
+            $result = [];
+            foreach ($statements as $statement) {
+                if ($statement instanceof \PhpParser\Node\Stmt\Namespace_) {
+                    foreach ($statement->stmts ?: [] as $inner) {
+                        $result[] = $inner;
+                    }
+                } else {
+                    $result[] = $statement;
+                }
+            }
+            return $result;
         }
 
         private static function stripOpenTag($source)
@@ -293,8 +319,9 @@ if (!class_exists('LaradebugRunner', false)) {
                     self::emit(['type' => 'request', 'request' => $request]);
                 });
                 \Illuminate\Support\Facades\Event::listen(\Illuminate\Http\Client\Events\ConnectionFailed::class, function ($event) {
-                    $id = spl_object_id($event->request);
-                    if (!isset(self::$requests[$id])) {
+                    // Laravel wraps the failed request in a new object, so find it by method and URL
+                    $id = self::pendingRequestId($event->request);
+                    if ($id === null) {
                         return;
                     }
                     $request = self::$requests[$id];
@@ -304,6 +331,24 @@ if (!class_exists('LaradebugRunner', false)) {
                     self::emit(['type' => 'request', 'request' => $request]);
                 });
             }
+        }
+
+        /** The pending request matching a (possibly re-wrapped) request object, oldest first. */
+        private static function pendingRequestId($request)
+        {
+            $id = spl_object_id($request);
+            if (isset(self::$requests[$id])) {
+                return $id;
+            }
+            foreach (self::$requests as $pendingId => $pending) {
+                if ($pending['method'] === $request->method() && $pending['url'] === $request->url()) {
+                    return $pendingId;
+                }
+            }
+            foreach (self::$requests as $pendingId => $pending) {
+                return $pendingId;
+            }
+            return null;
         }
 
         /** Bindings can hold objects; keep JSON flat and readable. */
@@ -325,7 +370,11 @@ if (!class_exists('LaradebugRunner', false)) {
             $frames = [self::frame($e->getFile(), $e->getLine(), null)];
             foreach ($e->getTrace() as $trace) {
                 $call = isset($trace['function']) ? ($trace['class'] ?? '') . ($trace['type'] ?? '') . $trace['function'] . '()' : null;
-                $frames[] = self::frame($trace['file'] ?? '', $trace['line'] ?? 0, $call);
+                $frame = self::frame($trace['file'] ?? '', $trace['line'] ?? 0, $call);
+                if ($frame['file'] === 'laradebug runner') {
+                    break; // below this is the runner and the psysh bootstrap, never the user's concern
+                }
+                $frames[] = $frame;
             }
             $line = null;
             foreach ($frames as $frame) {

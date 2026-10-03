@@ -480,6 +480,31 @@ describe('TinkerService', () => {
       expect(childProcess.spawn).not.toHaveBeenCalled()
     })
 
+    it('cleans Tinker noise out of printed text', async () => {
+      const result = await run(
+        record({ type: 'start', parser: 'nikic/php-parser@5' }) +
+          "[!] Aliasing 'User' to 'App\\Models\\User' for this Tinker session.\n" +
+          '"once" // vendor/psy/psysh/src/ExecutionClosure.php(41) : eval()\'d code(66) : eval()\'d code:1\n' +
+          '<warning> WARNING </warning> Undefined array key "missing"\n' +
+          record({ type: 'end', reason: 'ok' })
+      )
+
+      expect(result.blocks).toEqual([
+        { kind: 'output', text: '"once"\n WARNING  Undefined array key "missing"' }
+      ])
+    })
+
+    it('rejects a run id that is not a plain token', async () => {
+      const sessionId = await service.startSession('/project')
+      const childProcess = await import('child_process')
+
+      const result = await service.execute(sessionId, '1;', { executionId: 'x"; rm -rf /' })
+
+      expect(result.status).toBe('error')
+      expect(result.stderr).toMatch(/run id/i)
+      expect(childProcess.spawn).not.toHaveBeenCalled()
+    })
+
     it('cancels through the run id', async () => {
       const sessionId = await service.startSession('/project')
       const childProcess = await import('child_process')

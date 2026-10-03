@@ -122,6 +122,22 @@ describe('PhpRunner', () => {
     await Promise.all(running)
   })
 
+  it('does not let database calls use up the budget for runs', async () => {
+    const runner = new PhpRunner()
+    const dbCalls = Array.from({ length: 5 }, (_, i) =>
+      runner.run({ ...request(`db-${i}`), pool: 'database' })
+    )
+    await new Promise((r) => setImmediate(r))
+
+    const tinkerRun = runner.run(request('run-1'))
+    await new Promise((r) => setImmediate(r))
+
+    expect(procs).toHaveLength(6)
+    procs.forEach((p) => p.simulateOutput('', 0))
+    expect((await tinkerRun).end).toBe('exited')
+    await Promise.all(dbCalls)
+  })
+
   it('reports a spawn failure', async () => {
     const runner = new PhpRunner()
     const promise = runner.run(request())

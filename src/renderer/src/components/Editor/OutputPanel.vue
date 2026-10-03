@@ -43,7 +43,9 @@ const singleOutput = computed(() =>
   blocks.value.length === 1 && blocks.value[0].kind === 'output' ? blocks.value[0].text : ''
 )
 const plainText = computed(() => props.result?.output ?? '')
-const hasContent = computed(() => blocks.value.length > 0 || strip.value !== null)
+const hasContent = computed(
+  () => blocks.value.length > 0 || strip.value !== null || (props.result?.notices.length ?? 0) > 0
+)
 
 // Scroll to top when a new result lands
 watch(

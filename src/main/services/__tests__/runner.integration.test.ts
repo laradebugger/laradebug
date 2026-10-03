@@ -112,6 +112,71 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
     expect(result.blocks[1].text).toBe('middle')
   }, 30000)
 
+  it('accepts code without a trailing semicolon, like psysh does', async () => {
+    const result = await run('$x = 2;\n$x * 3')
+
+    expect(result.status).toBe('ok')
+    expect(result.blocks.map((b) => b.text)).toEqual(['2', '6'])
+  }, 30000)
+
+  it('accepts a <?php tag after leading blank lines', async () => {
+    const result = await run('\n\n<?php\n$x = 1;\ncollect([1, 2, 3)->sum();')
+
+    expect(result.status).toBe('error')
+    expect(result.parseError?.line).toBe(5)
+  }, 30000)
+
+  it('does not show the Tinker class-alias line as output', async () => {
+    const result = await run('User::query()->toSql();')
+
+    expect(result.status).toBe('ok')
+    expect(result.blocks).toHaveLength(1)
+    expect(result.output).not.toContain('Aliasing')
+  }, 30000)
+
+  it('strips the psysh source suffix from a dump() the code calls itself', async () => {
+    const result = await run('dump("once");')
+
+    expect(result.blocks).toEqual([{ kind: 'output', text: '"once"' }])
+  }, 30000)
+
+  it('strips console formatter tags from warnings', async () => {
+    const result = await run('$arr = [];\n$v = $arr["missing"];')
+
+    expect(result.output).not.toMatch(/<\/?warning>/)
+    expect(result.output).toContain('Undefined array key')
+  }, 30000)
+
+  it('records an outgoing request that failed to connect', async () => {
+    const result = await service.execute(
+      sessionId,
+      'Illuminate\\Support\\Facades\\Http::timeout(2)->get("http://127.0.0.1:9/x");',
+      { interceptSql: false, interceptHttp: true }
+    )
+
+    expect(result.httpRequests).toHaveLength(1)
+    expect(result.httpRequests[0]).toMatchObject({
+      url: 'http://127.0.0.1:9/x',
+      error: 'Connection failed'
+    })
+  }, 30000)
+
+  it('shows expression results inside a namespace declaration', async () => {
+    const result = await run('namespace Scratch;\n$x = 1;\n$x + 1;')
+
+    expect(result.blocks.map((b) => b.text)).toEqual(['1', '2'])
+  }, 30000)
+
+  it('keeps exception frames to the user code and the app, not the psysh bootstrap', async () => {
+    const result = await run('throw new RuntimeException("boom");')
+
+    const files = result.exception!.frames.map((f) => f.file)
+    expect(files[0]).toBe('your code')
+    expect(files.some((f) => f.endsWith('/artisan'))).toBe(false)
+    expect(result.exception!.frames.filter((f) => !f.isVendor && !f.isUser)).toEqual([])
+    expect(result.exception!.frames.length).toBeLessThan(6)
+  }, 30000)
+
   it('does not wrap dump() and ray() calls', async () => {
     const result = await run('dump("once");')
 

@@ -7,10 +7,14 @@ import type { RunnerItem } from '../utils/runnerRecords'
 import { logger } from './LoggerService'
 import type { DockerSettings, SshSettings } from '../../shared/types'
 
+export type RunPool = 'tinker' | 'database'
+
 export interface RunRequest {
   runId: string
   projectPath: string
   source: string
+  // Each pool has its own budget, so database browsing cannot refuse a run
+  pool?: RunPool
   dockerSettings?: DockerSettings
   sshSettings?: SshSettings
   enableDebugger?: boolean
@@ -35,7 +39,7 @@ interface RunningProcess {
   end: RunEnd | null
 }
 
-const MAX_CONCURRENT = 5
+const MAX_CONCURRENT_PER_POOL = 5
 const FORCE_KILL_DELAY_MS = 2000
 
 /**
@@ -51,9 +55,17 @@ export class PhpRunner {
     return this.running.size
   }
 
+  private runningIn(pool: RunPool): number {
+    let count = 0
+    for (const tracked of this.running.values()) {
+      if ((tracked.request.pool ?? 'tinker') === pool) count++
+    }
+    return count
+  }
+
   async run(request: RunRequest): Promise<RunOutcome> {
     const startTime = Date.now()
-    if (this.running.size >= MAX_CONCURRENT) {
+    if (this.runningIn(request.pool ?? 'tinker') >= MAX_CONCURRENT_PER_POOL) {
       return {
         end: 'refused',
         items: [],

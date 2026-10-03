@@ -103,6 +103,11 @@ export const useSessionStore = defineStore('session', () => {
     const session = getOrCreateSession(projectId)
     session.isExecuting = isExecuting
     session.startedAt = isExecuting ? Date.now() : null
+    // A new run replaces the last result; showing a stale error while the fix runs misleads
+    if (isExecuting) {
+      session.result = null
+      session.output = ''
+    }
   }
 
   // Store the result of the last run; `output` mirrors its plain text for the AI and history

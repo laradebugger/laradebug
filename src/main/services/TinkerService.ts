@@ -40,6 +40,23 @@ export interface ExecuteOptions {
 
 const DEFAULT_TIMEOUT_MS = 30000
 
+// Run ids go into the remote command line and the pkill pattern, so only plain tokens are accepted
+const RUN_ID_PATTERN = /^[A-Za-z0-9-]+$/
+
+/**
+ * Tinker and psysh add noise to what the code prints: the class-alias notice,
+ * the `// vendor/psy/...` source comment after a dump(), and console
+ * formatter tags that Laravel's output style does not render.
+ */
+export function cleanTinkerText(text: string): string {
+  return text
+    .replace(/^\[!\].*?Tinker session\.?\s*\n?/gm, '')
+    .replace(/\s*\/\/\s*vendor\/.*?:\d+$/gm, '')
+    .replace(/<\/?(?:info|comment|question|error|warning|return|aside|hidden)>/gi, '')
+    .replace(/<(?:fg|bg|options)=[^>]+>/gi, '')
+    .replace(/<\/>/g, '')
+}
+
 /**
  * Plain-text form of a result, used for history, the copy button and the AI context.
  */
@@ -93,7 +110,7 @@ export function outcomeToResult(outcome: RunOutcome): ExecutionResult {
 
   for (const item of outcome.items) {
     if (item.kind === 'text') {
-      const text = item.text.trim()
+      const text = cleanTinkerText(item.text).trim()
       if (text) blocks.push({ kind: 'output', text })
       continue
     }
@@ -205,6 +222,9 @@ export class TinkerService extends EventEmitter {
     }
 
     const runId = options.executionId ?? crypto.randomUUID()
+    if (!RUN_ID_PATTERN.test(runId)) {
+      return emptyResult('error', 'Invalid run id')
+    }
     session.currentRunId = runId
     const project = projectService.getProjectByPath(session.projectPath)
     const timeoutMs = options.timeout ?? settingsService.get('defaultTimeout') ?? DEFAULT_TIMEOUT_MS
