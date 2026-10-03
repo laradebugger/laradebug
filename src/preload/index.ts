@@ -6,6 +6,11 @@ import type {
   SaveFileOptions,
   CloseConfirmationRequest,
   ResultMode,
+  AIErrorKind,
+  AIStreamErrorEvent,
+  ToolRequest,
+  ToolAnswer,
+  ToolActivityEvent,
   ValidationResult,
   Project,
   ExecutionResult,
@@ -351,15 +356,13 @@ export interface ElectronAPI {
   ) => Promise<void>
   aiCancelStream: (conversationId: string) => void
   aiClearConversation: (conversationId: string) => Promise<void>
-  aiTestConnection: () => Promise<{ success: boolean; error?: string }>
+  aiTestConnection: () => Promise<{ success: boolean; error?: string; kind?: AIErrorKind }>
   aiChat: (
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
   ) => Promise<{ content?: string; error?: string }>
-  aiResolveToolResult: (
-    toolCallId: string,
-    result: { output: string; error?: string }
-  ) => Promise<void>
-  aiRejectTool: (toolCallId: string) => void
+  aiResolveToolResult: (toolCallId: string, result: ExecutionResult) => Promise<void>
+  aiAnswerToolRequest: (id: string, answer: ToolAnswer) => Promise<void>
+  aiOpenClaudeLogin: () => Promise<{ opened: boolean; command: string }>
   aiGetCompletion: (request: {
     code: string
     cursorOffset: number
@@ -375,27 +378,9 @@ export interface ElectronAPI {
   aiCheckOllamaStatus: () => Promise<{ running: boolean }>
   aiCheckClaudeCodeStatus: () => Promise<{ installed: boolean; authenticated: boolean }>
   onAIStreamChunk: (callback: (chunk: AIStreamChunk) => void) => () => void
-  onAIStreamError: (
-    callback: (error: { conversationId: string; error: string }) => void
-  ) => () => void
-  onAIToolApprovalRequired: (
-    callback: (toolCall: {
-      id: string
-      toolName: string
-      args: Record<string, unknown>
-      description: string
-    }) => void
-  ) => () => void
-  onAIToolActivity: (
-    callback: (activity: {
-      conversationId: string
-      messageId: string
-      type: 'call' | 'result'
-      toolName: string
-      args?: Record<string, unknown>
-      result?: string
-    }) => void
-  ) => () => void
+  onAIStreamError: (callback: (error: AIStreamErrorEvent) => void) => () => void
+  onAIToolRequest: (callback: (request: ToolRequest) => void) => () => void
+  onAIToolActivity: (callback: (activity: ToolActivityEvent) => void) => () => void
   onAIModelDeprecated: (
     callback: (data: { model: string; provider: string }) => void
   ) => () => void
@@ -767,7 +752,8 @@ const electronAPI: ElectronAPI = {
   aiChat: (messages) => ipcRenderer.invoke('ai:chat', messages),
   aiResolveToolResult: (toolCallId, result) =>
     ipcRenderer.invoke('ai:resolveToolResult', toolCallId, result),
-  aiRejectTool: (toolCallId) => ipcRenderer.invoke('ai:rejectTool', toolCallId),
+  aiAnswerToolRequest: (id, answer) => ipcRenderer.invoke('ai:answerToolRequest', id, answer),
+  aiOpenClaudeLogin: () => ipcRenderer.invoke('ai:openClaudeLogin'),
   aiGetCompletion: (request) => ipcRenderer.invoke('ai:getCompletion', request),
   aiGetModels: (provider, forceRefresh) =>
     ipcRenderer.invoke('ai:getModels', provider, forceRefresh) as Promise<AIModelFetchResult>,
@@ -792,37 +778,21 @@ const electronAPI: ElectronAPI = {
     return () => ipcRenderer.removeListener('ai:streamChunk', handler)
   },
   onAIStreamError: (callback) => {
-    const handler = (
-      _event: Electron.IpcRendererEvent,
-      error: { conversationId: string; error: string }
-    ) => {
+    const handler = (_event: Electron.IpcRendererEvent, error: AIStreamErrorEvent) => {
       callback(error)
     }
     ipcRenderer.on('ai:streamError', handler)
     return () => ipcRenderer.removeListener('ai:streamError', handler)
   },
-  onAIToolApprovalRequired: (callback) => {
-    const handler = (
-      _event: Electron.IpcRendererEvent,
-      toolCall: { id: string; toolName: string; args: Record<string, unknown>; description: string }
-    ) => {
-      callback(toolCall)
+  onAIToolRequest: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, request: ToolRequest) => {
+      callback(request)
     }
-    ipcRenderer.on('ai:toolApprovalRequired', handler)
-    return () => ipcRenderer.removeListener('ai:toolApprovalRequired', handler)
+    ipcRenderer.on('ai:toolRequest', handler)
+    return () => ipcRenderer.removeListener('ai:toolRequest', handler)
   },
   onAIToolActivity: (callback) => {
-    const handler = (
-      _event: Electron.IpcRendererEvent,
-      activity: {
-        conversationId: string
-        messageId: string
-        type: 'call' | 'result'
-        toolName: string
-        args?: Record<string, unknown>
-        result?: string
-      }
-    ) => {
+    const handler = (_event: Electron.IpcRendererEvent, activity: ToolActivityEvent) => {
       callback(activity)
     }
     ipcRenderer.on('ai:toolActivity', handler)

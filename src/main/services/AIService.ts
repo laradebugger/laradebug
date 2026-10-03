@@ -1,80 +1,29 @@
 import { EventEmitter } from 'events'
-import { streamText, generateText, LanguageModel, CoreMessage, Tool } from 'ai'
+import { generateText, type LanguageModel } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
-// Lazy-loaded: the Claude Agent SDK is ESM-only, so we must use dynamic import()
-let _claudeCodeQuery: typeof import('@anthropic-ai/claude-agent-sdk').query | null = null
-async function getClaudeCodeQuery() {
-  if (!_claudeCodeQuery) {
-    const mod = await import('@anthropic-ai/claude-agent-sdk')
-    _claudeCodeQuery = mod.query
-  }
-  return _claudeCodeQuery
-}
-import { z } from 'zod'
-import { execFile } from 'child_process'
-import { promisify } from 'util'
-import { existsSync } from 'fs'
-import { homedir } from 'os'
-
-const execFileAsync = promisify(execFile)
-import { readFile, readdir } from 'fs/promises'
-
-/**
- * Resolve the claude binary path by checking known install locations.
- * Electron apps on macOS don't inherit the full shell PATH, so we
- * need to check common locations for both native and npm installs.
- */
-let _resolvedClaudePath: string | null = null
-function resolveClaudeBinary(): string | null {
-  if (_resolvedClaudePath) return _resolvedClaudePath
-
-  const home = homedir()
-  const candidates = [
-    // Native install (claude install / desktop app)
-    join(home, '.local', 'bin', 'claude'),
-    // npm global (default prefix)
-    '/usr/local/bin/claude',
-    // npm global (Homebrew Node on Apple Silicon)
-    '/opt/homebrew/bin/claude',
-    // npm global (Homebrew Node on Intel)
-    '/usr/local/opt/node/bin/claude',
-    // Cargo / other
-    join(home, '.cargo', 'bin', 'claude')
-  ]
-
-  // Also check nvm versions if nvm is installed
-  const nvmDir = join(home, '.nvm', 'versions', 'node')
-  try {
-    const nodeDirs = require('fs').readdirSync(nvmDir).reverse()
-    for (const dir of nodeDirs) {
-      candidates.push(join(nvmDir, dir, 'bin', 'claude'))
-    }
-  } catch {
-    // nvm not installed
-  }
-
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) {
-      _resolvedClaudePath = candidate
-      return candidate
-    }
-  }
-
-  return null
-}
-import { join, relative } from 'path'
 import { logger } from './LoggerService'
 import { settingsService } from './SettingsService'
+import { ToolRequests } from './ai/toolRequests'
+import { streamVercel } from './ai/vercelChat'
+import { streamClaudeCode, loadAgentSdk } from './ai/claudeCodeChat'
+import { describeAIError, claudeCodeError } from './ai/errors'
+import { resolveClaudeBinary, checkClaudeCodeStatus, openClaudeLogin } from './ai/claudeBinary'
+import type { ChatEmitter } from './ai/events'
 import type {
   AIMessage,
-  AIStreamChunk,
   AIContext,
   AISettings,
   AIProvider,
   AIModelInfo,
-  AIModelFetchResult
+  AIModelFetchResult,
+  AIErrorKind,
+  AIStreamErrorEvent,
+  ExecutionResult,
+  ToolAnswer,
+  ToolRequest,
+  ToolActivityEvent
 } from '../../shared/types'
 import { AI_AUTOCOMPLETE_MODEL_DEFAULTS } from '../../shared/types'
 
@@ -85,26 +34,6 @@ export interface AICompletionRequest {
   contextLines: number
   maxTokens: number
 }
-
-interface ActiveStream {
-  abortController: AbortController
-  conversationId: string
-}
-
-interface PendingToolCall {
-  id: string
-  toolName: string
-  args: Record<string, unknown>
-  resolve: (result: unknown) => void
-  reject: (error: Error) => void
-  conversationId: string
-  timestamp: number
-}
-
-// Timeout for pending tool calls (5 minutes)
-const TOOL_CALL_TIMEOUT_MS = 5 * 60 * 1000
-// Cleanup interval (1 minute)
-const TOOL_CALL_CLEANUP_INTERVAL_MS = 60 * 1000
 
 // Model cache entry
 interface CachedModel {
@@ -127,20 +56,190 @@ const OPENAI_CHAT_MODEL_PREFIXES = ['gpt-', 'chatgpt-', 'o1', 'o3', 'o4']
 // OpenAI model exclusion patterns
 const OPENAI_MODEL_EXCLUDES = ['realtime', 'audio', 'instruct', 'search']
 
+/**
+ * The AI assistant as the IPC layer sees it. The chat loops live in
+ * ./ai; this class picks one, owns the model instances and the tool
+ * requests, and turns loop events into EventEmitter events.
+ */
 export class AIService extends EventEmitter {
-  private activeStreams: Map<string, ActiveStream> = new Map()
-  private pendingToolCalls: Map<string, PendingToolCall> = new Map()
-  private toolCallCleanupInterval: ReturnType<typeof setInterval> | null = null
+  private activeStreams = new Map<string, AbortController>()
+  private requests = new ToolRequests()
   // Cache model instances to avoid recreating on every request
   private modelCache: Map<string, CachedModel> = new Map()
   // Cache fetched model lists per provider
   private modelListCache: Map<string, CachedModelList> = new Map()
-  // Track Claude Code SDK session IDs for multi-turn conversations
+  // Claude Code SDK session ids, for multi-turn conversations
   private claudeCodeSessions: Map<string, string> = new Map()
 
   constructor() {
     super()
-    this.startToolCallCleanup()
+    this.requests.on('request', (request: ToolRequest) => this.emit('toolRequest', request))
+  }
+
+  /** Stop the tool request sweeper (shutdown and tests). */
+  stop(): void {
+    this.requests.stop()
+  }
+
+  private emitter(): ChatEmitter {
+    return {
+      streamChunk: (chunk) => this.emit('streamChunk', chunk),
+      toolActivity: (activity: ToolActivityEvent) => this.emit('toolActivity', activity),
+      streamError: (error: AIStreamErrorEvent) => this.emit('streamError', error)
+    }
+  }
+
+  /**
+   * One assistant turn. Errors never throw out of here: they reach the
+   * renderer as a streamError with a kind the panel can act on.
+   */
+  async streamMessage(
+    conversationId: string,
+    messages: AIMessage[],
+    context?: AIContext
+  ): Promise<void> {
+    const settings = settingsService.get('ai') as AISettings
+    const provider = settings.provider
+    const controller = new AbortController()
+    this.activeStreams.set(conversationId, controller)
+    const messageId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
+    const emit = this.emitter()
+    const run = {
+      conversationId,
+      messageId,
+      messages,
+      context,
+      settings,
+      signal: controller.signal,
+      emit,
+      requests: this.requests
+    }
+
+    try {
+      if (provider === 'claude-code') {
+        const sessionId = this.claudeCodeSessions.get(conversationId)
+        // Check the login before the first message so no tokens are spent on a dead session
+        if (!sessionId) {
+          const status = await checkClaudeCodeStatus()
+          if (!status.installed) {
+            emit.streamError({
+              conversationId,
+              error: claudeCodeError('unknown', { detail: 'Claude Code CLI is not installed.' })
+            })
+            return
+          }
+          if (!status.authenticated) {
+            emit.streamError({ conversationId, error: claudeCodeError('not_logged_in') })
+            return
+          }
+        }
+        const claudePath = resolveClaudeBinary()
+        if (!claudePath) {
+          emit.streamError({
+            conversationId,
+            error: claudeCodeError('unknown', { detail: 'Claude Code CLI is not installed.' })
+          })
+          return
+        }
+        await streamClaudeCode(run, {
+          projectPath: context?.projectPath,
+          sessionId,
+          claudePath,
+          onSession: (id) => this.claudeCodeSessions.set(conversationId, id)
+        })
+        return
+      }
+
+      let model: LanguageModel
+      try {
+        model = this.getModel()
+      } catch (error) {
+        emit.streamError({
+          conversationId,
+          error: {
+            kind: 'auth',
+            message: error instanceof Error ? error.message : 'API key not configured',
+            provider
+          }
+        })
+        return
+      }
+      await streamVercel(run, model, provider, context?.projectPath)
+    } catch (error) {
+      const info = describeAIError(error, provider)
+      if (info.kind !== 'cancelled') {
+        logger.error('AI stream failed:', info.message)
+        emit.streamError({ conversationId, error: info })
+      }
+    } finally {
+      this.activeStreams.delete(conversationId)
+    }
+  }
+
+  /** The renderer ran approved code; hand the whole result to the waiting tool. */
+  resolveToolResult(toolCallId: string, result: ExecutionResult): void {
+    if (!this.requests.resolveRun(toolCallId, result)) {
+      logger.warn(`No pending run request: ${toolCallId}`)
+    }
+  }
+
+  answerToolRequest(id: string, answer: ToolAnswer): void {
+    if (!this.requests.answer(id, answer)) logger.warn(`No pending tool request: ${id}`)
+  }
+
+  cancelStream(conversationId: string): void {
+    this.activeStreams.get(conversationId)?.abort()
+    this.activeStreams.delete(conversationId)
+    this.requests.rejectAll(conversationId, 'cancelled by the user')
+  }
+
+  /**
+   * Clear all main-process state tied to a conversation: cancel any active
+   * stream and drop the Claude Code SDK session so the next turn starts fresh.
+   */
+  clearConversation(conversationId: string): void {
+    this.cancelStream(conversationId)
+    const hadSession = this.claudeCodeSessions.delete(conversationId)
+    logger.debug(
+      `AI conversation cleared: ${conversationId}${hadSession ? ' (claude-code session dropped)' : ''}`
+    )
+  }
+
+  checkClaudeCodeStatus(): ReturnType<typeof checkClaudeCodeStatus> {
+    return checkClaudeCodeStatus()
+  }
+
+  openClaudeLogin(): ReturnType<typeof openClaudeLogin> {
+    return openClaudeLogin()
+  }
+
+  /**
+   * Test connection with current settings; the error is worded like the chat's cards
+   */
+  async testConnection(): Promise<{ success: boolean; error?: string; kind?: AIErrorKind }> {
+    const settings = settingsService.get('ai') as AISettings
+    try {
+      if (settings.provider === 'claude-code') {
+        const status = await checkClaudeCodeStatus()
+        if (!status.installed) {
+          return { success: false, error: 'Claude Code CLI is not installed.', kind: 'unknown' }
+        }
+        if (!status.authenticated) {
+          return { success: false, error: 'Claude Code is not logged in.', kind: 'auth' }
+        }
+        return { success: true }
+      }
+      // generateText instead of streamText so a failure is a thrown error
+      await generateText({
+        model: this.getModel(),
+        messages: [{ role: 'user', content: 'Say "ok".' }]
+      })
+      return { success: true }
+    } catch (error) {
+      const info = describeAIError(error, settings.provider)
+      logger.error('AI test connection failed:', info.message)
+      return { success: false, error: info.message, kind: info.kind }
+    }
   }
 
   /**
@@ -154,252 +253,6 @@ export class AIService extends EventEmitter {
       hash = hash & hash // Convert to 32-bit integer
     }
     return hash.toString(16)
-  }
-
-  /**
-   * Start periodic cleanup of stale pending tool calls
-   */
-  private startToolCallCleanup(): void {
-    this.toolCallCleanupInterval = setInterval(() => {
-      const now = Date.now()
-      for (const [id, pending] of this.pendingToolCalls) {
-        if (now - pending.timestamp > TOOL_CALL_TIMEOUT_MS) {
-          pending.reject(new Error('Tool call timed out'))
-          this.pendingToolCalls.delete(id)
-          logger.warn(`Cleaned up stale tool call: ${id}`)
-        }
-      }
-    }, TOOL_CALL_CLEANUP_INTERVAL_MS)
-  }
-
-  /**
-   * Stop the cleanup interval (for testing or shutdown)
-   */
-  stopCleanup(): void {
-    if (this.toolCallCleanupInterval) {
-      clearInterval(this.toolCallCleanupInterval)
-      this.toolCallCleanupInterval = null
-    }
-  }
-
-  // Files/patterns the AI is not allowed to read
-  private readonly fileBlacklist: string[] = [
-    '.env',
-    '.env.local',
-    '.env.production',
-    '.env.staging',
-    '.env.testing',
-    '.env.example',
-    'auth.json',
-    'credentials.json',
-    '.git/config',
-    'id_rsa',
-    'id_ed25519',
-    '.npmrc',
-    '.pypirc'
-  ]
-
-  // Patterns to block (checked with includes)
-  private readonly fileBlacklistPatterns: string[] = [
-    'secret',
-    'password',
-    'credential',
-    'private_key',
-    '.pem',
-    '.key'
-  ]
-
-  /**
-   * Check if a file path is blacklisted
-   */
-  private isFileBlacklisted(filePath: string): boolean {
-    const normalizedPath = filePath.toLowerCase()
-    const fileName = normalizedPath.split('/').pop() || ''
-
-    // Check exact matches
-    if (this.fileBlacklist.some((blocked) => fileName === blocked.toLowerCase())) {
-      return true
-    }
-
-    // Check patterns
-    if (
-      this.fileBlacklistPatterns.some((pattern) => normalizedPath.includes(pattern.toLowerCase()))
-    ) {
-      return true
-    }
-
-    return false
-  }
-
-  /**
-   * Create tools for file operations
-   */
-  private createTools(projectPath?: string): Record<string, Tool> | undefined {
-    if (!projectPath) return undefined
-
-    const basePath = projectPath
-
-    return {
-      read_file: {
-        description:
-          'Read the contents of a file from the Laravel project. Use this to examine models, controllers, migrations, etc. Note: sensitive files like .env are blocked.',
-        inputSchema: z.object({
-          path: z
-            .string()
-            .describe(
-              'Relative path from project root (e.g., "app/Models/User.php", "database/migrations/2024_01_01_create_users_table.php")'
-            )
-        }),
-        execute: async ({ path: filePath }: { path: string }) => {
-          try {
-            // Security: check blacklist first
-            if (this.isFileBlacklisted(filePath)) {
-              return {
-                error: 'Access denied: this file contains sensitive information and cannot be read'
-              }
-            }
-
-            const fullPath = join(basePath, filePath)
-            // Security: ensure path is within project
-            const relativePath = relative(basePath, fullPath)
-            if (relativePath.startsWith('..') || relativePath.startsWith('/')) {
-              return { error: 'Access denied: path outside project directory' }
-            }
-            const content = await readFile(fullPath, 'utf-8')
-            return { path: filePath, content: content.slice(0, 10000) }
-          } catch (error) {
-            return {
-              error: `Failed to read file: ${error instanceof Error ? error.message : 'Unknown error'}`
-            }
-          }
-        }
-      },
-
-      list_directory: {
-        description: 'List files in a directory. Use this to explore the project structure.',
-        inputSchema: z.object({
-          path: z
-            .string()
-            .describe('Relative path from project root (e.g., "app/Models", "database/migrations")')
-        }),
-        execute: async ({ path: dirPath }: { path: string }) => {
-          try {
-            const fullPath = join(basePath, dirPath)
-            const relativePath = relative(basePath, fullPath)
-            if (relativePath.startsWith('..') || relativePath.startsWith('/')) {
-              return { error: 'Access denied: path outside project directory' }
-            }
-            const entries = await readdir(fullPath, { withFileTypes: true })
-            const files = entries.map((e) => ({
-              name: e.name,
-              type: e.isDirectory() ? 'directory' : 'file'
-            }))
-            return { path: dirPath, files }
-          } catch (error) {
-            return {
-              error: `Failed to list directory: ${error instanceof Error ? error.message : 'Unknown error'}`
-            }
-          }
-        }
-      },
-
-      find_file: {
-        description: 'Search for files by name pattern in common Laravel directories.',
-        inputSchema: z.object({
-          filename: z
-            .string()
-            .describe('Filename or partial name to search for (e.g., "User", "CreateUsersTable")')
-        }),
-        execute: async ({ filename }: { filename: string }) => {
-          const searchDirs = [
-            'app/Models',
-            'app/Http/Controllers',
-            'database/migrations',
-            'app/Services',
-            'config',
-            'routes'
-          ]
-          const results: string[] = []
-          const searchLower = filename.toLowerCase()
-
-          for (const dir of searchDirs) {
-            try {
-              const fullPath = join(basePath, dir)
-              const entries = await readdir(fullPath, { withFileTypes: true })
-              for (const entry of entries) {
-                if (entry.isFile() && entry.name.toLowerCase().includes(searchLower)) {
-                  results.push(`${dir}/${entry.name}`)
-                }
-              }
-            } catch {
-              // Directory doesn't exist, skip
-            }
-          }
-
-          return { query: filename, matches: results.slice(0, 20) }
-        }
-      },
-
-      execute_tinker: {
-        description:
-          'Execute PHP code in Laravel Tinker. Use this to test code, query the database, or verify implementations. REQUIRES USER APPROVAL before execution.',
-        inputSchema: z.object({
-          code: z.string().describe('PHP code to execute in Tinker (without <?php tags)')
-        }),
-        execute: async ({ code }: { code: string }, { toolCallId }: { toolCallId: string }) => {
-          // This tool requires user approval - emit event and wait
-          return new Promise((resolve, reject) => {
-            const pendingCall: PendingToolCall = {
-              id: toolCallId,
-              toolName: 'execute_tinker',
-              args: { code },
-              resolve,
-              reject,
-              conversationId: '', // Will be set by the caller
-              timestamp: Date.now()
-            }
-            this.pendingToolCalls.set(toolCallId, pendingCall)
-
-            // Emit event to UI for approval
-            this.emit('toolApprovalRequired', {
-              id: toolCallId,
-              toolName: 'execute_tinker',
-              args: { code },
-              description: 'Execute PHP code in Tinker'
-            })
-          })
-        }
-      }
-    }
-  }
-
-  /**
-   * Resolve a pending tool call with a result from the renderer
-   * This is used when the renderer executes the code and sends back the result
-   */
-  resolveToolWithResult(toolCallId: string, result: { output: string; error?: string }): void {
-    const pending = this.pendingToolCalls.get(toolCallId)
-    if (!pending) {
-      logger.warn(`No pending tool call found: ${toolCallId}`)
-      return
-    }
-
-    this.pendingToolCalls.delete(toolCallId)
-    pending.resolve(result)
-  }
-
-  /**
-   * Reject a pending tool call
-   */
-  rejectTool(toolCallId: string): void {
-    const pending = this.pendingToolCalls.get(toolCallId)
-    if (!pending) {
-      logger.warn(`No pending tool call found: ${toolCallId}`)
-      return
-    }
-
-    this.pendingToolCalls.delete(toolCallId)
-    pending.resolve({ error: 'User rejected the tool execution' })
   }
 
   /**
@@ -508,467 +361,6 @@ export class AIService extends EventEmitter {
   }
 
   /**
-   * Build system prompt with context
-   */
-  private buildSystemPrompt(context?: AIContext): string {
-    const settings = settingsService.getAll()
-    const basePrompt = settings.ai.basePrompt || ''
-
-    let systemContent = `You are an expert Laravel development assistant integrated into Laradebug, a desktop application for running Laravel Tinker commands with enhanced debugging capabilities.
-
-## Your Role
-- Help developers write and debug PHP code for Laravel Tinker sessions
-- Analyze errors, SQL queries, HTTP requests, and debug output
-- Suggest code improvements and explain Laravel/Eloquent patterns
-- Provide concise, actionable solutions
-
-${basePrompt}
-
-## Response Guidelines
-1. **Code suggestions for Tinker**: Wrap PHP code in \`\`\`php code blocks. The user can click "Apply to Editor" to use it in Tinker.
-2. **File modifications**: When suggesting changes to a project file, use the format \`\`\`php:path/to/file.php to specify the target file. For example:
-   \`\`\`php:app/Models/User.php
-   // The full updated file content
-   \`\`\`
-   This shows an "Apply to File" button that writes directly to that file.
-3. **Be concise**: Developers want quick answers. Skip unnecessary preamble.
-4. **Explain briefly**: When fixing errors, briefly explain what went wrong.
-5. **Use Laravel conventions**: Follow PSR-12, use Eloquent patterns, facades appropriately.
-6. **Consider context**: Use the provided context (code, output, queries, errors) to give relevant answers.
-
-## Common Tasks
-- Debugging errors from Tinker output
-- Writing Eloquent queries (explain query builder vs raw SQL trade-offs)
-- Testing model relationships
-- Exploring data with collections
-- Debugging N+1 queries (visible in SQL panel)
-- Testing API endpoints and analyzing responses
-
-## Available Tools
-You have access to tools to interact with the Laravel project:
-- **read_file**: Read a file's contents (models, controllers, migrations, etc.)
-- **list_directory**: List files in a directory
-- **find_file**: Search for files by name
-- **execute_tinker**: Execute PHP code in Tinker (requires user approval)
-
-When the user asks about specific files (like "update the User model"), use these tools to read the actual file first before providing suggestions. Always read the file to understand the current implementation.
-
-When the user asks you to run or test code, use **execute_tinker** to run it and see the results. The user will be asked to approve execution before it runs.
-
-`
-
-    if (context) {
-      systemContent += '\n## Current Context\n'
-
-      if (context.projectPath) {
-        systemContent += `**Project**: ${context.projectPath}\n\n`
-      }
-
-      if (context.code) {
-        systemContent += `### Editor Code (what user is working on)\n\`\`\`php\n${context.code}\n\`\`\`\n\n`
-      }
-
-      if (context.output) {
-        systemContent += `### Last Execution Output\n\`\`\`\n${context.output.slice(0, 2000)}${context.output.length > 2000 ? '\n...(truncated)' : ''}\n\`\`\`\n\n`
-      }
-
-      if (context.sqlQueries?.length) {
-        const recentQueries = context.sqlQueries.slice(-10)
-        systemContent += `### Recent SQL Queries (${context.sqlQueries.length} total, showing last ${recentQueries.length})\n`
-        for (const q of recentQueries) {
-          systemContent += `- \`${q.query.slice(0, 200)}${q.query.length > 200 ? '...' : ''}\` (${q.time}ms)\n`
-        }
-        systemContent += '\n'
-      }
-
-      if (context.httpRequests?.length) {
-        const recentRequests = context.httpRequests.slice(-5)
-        systemContent += `### Recent HTTP Requests (${context.httpRequests.length} total)\n`
-        for (const r of recentRequests) {
-          systemContent += `- ${r.method} ${r.url} → ${r.statusCode} (${r.duration || 'N/A'}ms)\n`
-        }
-        systemContent += '\n'
-      }
-
-      if (context.debuggerEvents?.length) {
-        const recentEvents = context.debuggerEvents.slice(-5)
-        systemContent += `### Debug Events (Ray/dump output)\n`
-        for (const e of recentEvents) {
-          const content = typeof e.content === 'string' ? e.content : JSON.stringify(e.content)
-          systemContent += `- [${e.type}] ${content.slice(0, 150)}${content.length > 150 ? '...' : ''}\n`
-        }
-        systemContent += '\n'
-      }
-
-      if (context.logs?.length) {
-        const recentLogs = context.logs.slice(-5)
-        systemContent += `### Laravel Logs\n`
-        for (const l of recentLogs) {
-          systemContent += `- [${l.level.toUpperCase()}] ${l.message.slice(0, 150)}${l.message.length > 150 ? '...' : ''}\n`
-        }
-        systemContent += '\n'
-      }
-
-      if (context.openFiles?.length) {
-        systemContent += `### Open Files\n`
-        for (const f of context.openFiles.slice(0, 5)) {
-          systemContent += `- ${f.name} (${f.language})\n`
-        }
-        systemContent += '\n'
-      }
-    }
-
-    return systemContent
-  }
-
-  /**
-   * Convert AIMessage[] to CoreMessage[] for Vercel AI SDK
-   */
-  private convertMessages(messages: AIMessage[], context?: AIContext): CoreMessage[] {
-    const coreMessages: CoreMessage[] = []
-
-    // Add system message with context
-    coreMessages.push({
-      role: 'system',
-      content: this.buildSystemPrompt(context)
-    })
-
-    // Convert user messages (skip system messages, they're already handled)
-    for (const msg of messages) {
-      if (msg.role === 'system') continue
-
-      if (msg.role === 'user') {
-        coreMessages.push({ role: 'user', content: msg.content })
-      } else if (msg.role === 'assistant') {
-        coreMessages.push({ role: 'assistant', content: msg.content })
-      }
-    }
-
-    return coreMessages
-  }
-
-  /**
-   * Stream a message
-   */
-  async streamMessage(
-    conversationId: string,
-    messages: AIMessage[],
-    context?: AIContext
-  ): Promise<void> {
-    const abortController = new AbortController()
-    this.activeStreams.set(conversationId, { abortController, conversationId })
-
-    const messageId = `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-
-    try {
-      const settings = settingsService.get('ai') as AISettings
-
-      // Claude Code uses its own SDK, not Vercel AI SDK
-      if (settings.provider === 'claude-code') {
-        await this.streamMessageClaudeCode(conversationId, messages, context, messageId)
-        return
-      }
-
-      const model = this.getModel()
-      const coreMessages = this.convertMessages(messages, context)
-      // Skip tools for Ollama as many models don't support them
-      const tools =
-        settings.provider === 'ollama' ? undefined : this.createTools(context?.projectPath)
-
-      // Build options - maxSteps is valid but types are overly strict
-      const streamOptions = {
-        model,
-        messages: coreMessages,
-        tools,
-        maxSteps: tools ? 5 : 1, // Only allow multi-step if tools are available
-        abortSignal: abortController.signal,
-        onStepFinish: (step: {
-          toolCalls?: Array<{ toolName: string; input: unknown }>
-          toolResults?: Array<{ toolName: string; output: unknown }>
-        }) => {
-          // Log tool usage for debugging
-          if (step.toolCalls && step.toolCalls.length > 0) {
-            for (const toolCall of step.toolCalls) {
-              logger.debug(`AI tool call: ${toolCall.toolName}`, toolCall.input)
-            }
-          }
-          if (step.toolResults && step.toolResults.length > 0) {
-            for (const toolResult of step.toolResults) {
-              logger.debug(
-                `AI tool result: ${toolResult.toolName}`,
-                typeof toolResult.output === 'string'
-                  ? toolResult.output.slice(0, 200)
-                  : toolResult.output
-              )
-            }
-          }
-        }
-      }
-
-      const result = streamText(streamOptions as Parameters<typeof streamText>[0])
-
-      // Use fullStream to see all events including tool calls
-      for await (const part of result.fullStream) {
-        if (part.type === 'text-delta') {
-          const streamChunk: AIStreamChunk = {
-            conversationId,
-            messageId,
-            delta: part.text,
-            done: false
-          }
-          this.emit('streamChunk', streamChunk)
-        } else if (part.type === 'tool-call') {
-          // Notify renderer about tool call
-          logger.debug(`Calling tool: ${part.toolName}`)
-          this.emit('toolActivity', {
-            conversationId,
-            messageId,
-            type: 'call',
-            toolName: part.toolName,
-            args: part.input as Record<string, unknown>
-          })
-        } else if (part.type === 'tool-result') {
-          // Tool executed, notify renderer
-          logger.debug(`Tool ${part.toolName} completed`)
-          this.emit('toolActivity', {
-            conversationId,
-            messageId,
-            type: 'result',
-            toolName: part.toolName,
-            result:
-              typeof part.output === 'string'
-                ? part.output.slice(0, 500)
-                : JSON.stringify(part.output).slice(0, 500)
-          })
-        }
-      }
-
-      // Send done signal
-      this.emit('streamChunk', {
-        conversationId,
-        messageId,
-        delta: '',
-        done: true
-      } as AIStreamChunk)
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') {
-        logger.debug('AI stream cancelled')
-      } else {
-        logger.error('AI stream error:', error)
-        this.emit('streamError', {
-          conversationId,
-          error: error instanceof Error ? error.message : 'Unknown error'
-        })
-      }
-    } finally {
-      this.activeStreams.delete(conversationId)
-    }
-  }
-
-  /**
-   * Check if Claude Code CLI is installed and authenticated
-   */
-  async checkClaudeCodeStatus(): Promise<{
-    installed: boolean
-    authenticated: boolean
-    binaryPath?: string
-  }> {
-    const claudePath = resolveClaudeBinary()
-    if (!claudePath) {
-      return { installed: false, authenticated: false }
-    }
-
-    try {
-      await execFileAsync(claudePath, ['--version'], { timeout: 5000 })
-    } catch {
-      return { installed: false, authenticated: false }
-    }
-
-    try {
-      // "auth status" is a fast local check — no LLM call, no tokens
-      const { stdout } = await execFileAsync(claudePath, ['auth', 'status'], { timeout: 5000 })
-      const authenticated = !stdout.toLowerCase().includes('not logged in')
-      return { installed: true, authenticated, binaryPath: claudePath }
-    } catch {
-      // If "auth status" isn't available, fall back to assuming authenticated
-      // (the actual query will fail later with a clear error if not)
-      return { installed: true, authenticated: true, binaryPath: claudePath }
-    }
-  }
-
-  /**
-   * Stream a message using the Claude Code Agent SDK
-   */
-  private async streamMessageClaudeCode(
-    conversationId: string,
-    messages: AIMessage[],
-    context: AIContext | undefined,
-    messageId: string
-  ): Promise<void> {
-    const settings = settingsService.get('ai') as AISettings
-    const modelName = settings.model || 'opus'
-
-    // Get the latest user message
-    const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user')
-    if (!lastUserMessage) return
-
-    // Check for existing session for multi-turn
-    const sessionId = this.claudeCodeSessions.get(conversationId)
-
-    // Build prompt: on first message include conversation history for context
-    let prompt: string
-    if (sessionId) {
-      prompt = lastUserMessage.content
-    } else {
-      // Include prior conversation for context on first SDK call
-      const history = messages.filter((m) => m.role !== 'system')
-      if (history.length > 1) {
-        prompt = history
-          .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
-          .join('\n\n')
-      } else {
-        prompt = lastUserMessage.content
-      }
-    }
-
-    try {
-      const claudePath = resolveClaudeBinary()
-      if (!claudePath) {
-        throw new Error('Claude Code CLI not found. Please install it and try again.')
-      }
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const queryOptions: any = {
-        systemPrompt: this.buildSystemPrompt(context),
-        model: modelName,
-        includePartialMessages: true,
-        maxTurns: 10,
-        pathToClaudeCodeExecutable: claudePath
-      }
-
-      if (sessionId) {
-        queryOptions.resume = sessionId
-      }
-
-      const claudeCodeQuery = await getClaudeCodeQuery()
-      const stream = claudeCodeQuery({
-        prompt,
-        options: queryOptions
-      })
-
-      for await (const message of stream) {
-        // Check if stream was cancelled
-        if (!this.activeStreams.has(conversationId)) break
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const msg = message as any
-
-        // Capture session ID for multi-turn
-        if (msg.type === 'system' && msg.subtype === 'init' && msg.session_id) {
-          this.claudeCodeSessions.set(conversationId, msg.session_id)
-        }
-
-        // Handle partial streaming events (real-time text)
-        if (msg.type === 'stream_event' && msg.event) {
-          const event = msg.event
-          if (
-            event.type === 'content_block_delta' &&
-            event.delta?.type === 'text_delta' &&
-            event.delta.text
-          ) {
-            this.emit('streamChunk', {
-              conversationId,
-              messageId,
-              delta: event.delta.text,
-              done: false
-            } as AIStreamChunk)
-          }
-        }
-      }
-
-      // Send done signal
-      this.emit('streamChunk', {
-        conversationId,
-        messageId,
-        delta: '',
-        done: true
-      } as AIStreamChunk)
-    } catch (error) {
-      logger.error('Claude Code stream error:', error)
-      this.emit('streamError', {
-        conversationId,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      })
-    } finally {
-      this.activeStreams.delete(conversationId)
-    }
-  }
-
-  /**
-   * Cancel an active stream
-   */
-  cancelStream(conversationId: string): void {
-    const stream = this.activeStreams.get(conversationId)
-    if (stream) {
-      stream.abortController.abort()
-      this.activeStreams.delete(conversationId)
-    }
-  }
-
-  /**
-   * Clear all main-process state tied to a conversation: cancel any active
-   * stream and drop the Claude Code SDK session so the next turn starts fresh.
-   */
-  clearConversation(conversationId: string): void {
-    this.cancelStream(conversationId)
-    const hadSession = this.claudeCodeSessions.delete(conversationId)
-    logger.debug(
-      `AI conversation cleared: ${conversationId}${hadSession ? ' (claude-code session dropped)' : ''}`
-    )
-  }
-
-  /**
-   * Test connection with current settings
-   */
-  async testConnection(): Promise<{ success: boolean; error?: string }> {
-    try {
-      const settings = settingsService.get('ai') as AISettings
-
-      // Claude Code uses CLI authentication check
-      if (settings.provider === 'claude-code') {
-        const status = await this.checkClaudeCodeStatus()
-        if (!status.installed) {
-          return { success: false, error: 'Claude Code CLI is not installed' }
-        }
-        if (!status.authenticated) {
-          return {
-            success: false,
-            error: 'Claude Code CLI is not authenticated. Run "claude" in your terminal to log in.'
-          }
-        }
-        return { success: true }
-      }
-
-      const model = this.getModel()
-
-      // Use generateText instead of streamText for clearer error handling
-      await generateText({
-        model,
-        messages: [{ role: 'user', content: 'Say "ok".' }]
-      })
-
-      return { success: true }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Connection failed'
-      logger.error('AI test connection failed:', message)
-      return {
-        success: false,
-        error: message
-      }
-    }
-  }
-
-  /**
    * Simple non-streaming chat for quick AI interactions (e.g., SQL generation)
    */
   async chat(
@@ -990,13 +382,15 @@ When the user asks you to run or test code, use **execute_tinker** to run it and
         const queryOptions: any = {
           systemPrompt: systemMessage?.content,
           model: modelName,
+          tools: [],
           allowedTools: [],
+          settingSources: [],
           maxTurns: 1,
           ...(claudePath && { pathToClaudeCodeExecutable: claudePath })
         }
 
-        const claudeCodeQueryFn = await getClaudeCodeQuery()
-        for await (const message of claudeCodeQueryFn({ prompt, options: queryOptions })) {
+        const { query } = await loadAgentSdk()
+        for await (const message of query({ prompt, options: queryOptions })) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const msg = message as any
           if (msg.type === 'result' && msg.result) {
@@ -1324,14 +718,14 @@ Complete the code at the cursor position:`
           available: true,
           models: staleCache.models,
           fromCache: true,
-          error: `Using cached models. Refresh failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+          error: `Using cached models. Refresh failed: ${describeAIError(error, provider).message}`
         }
       }
 
       return {
         available: false,
         models: [],
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: describeAIError(error, provider).message
       }
     }
   }
@@ -1418,9 +812,7 @@ Complete the code at the cursor position:`
       .filter((m) => {
         const id = m.id.toLowerCase()
         // Must match at least one allowed prefix
-        const hasAllowedPrefix = OPENAI_CHAT_MODEL_PREFIXES.some((prefix) =>
-          id.startsWith(prefix)
-        )
+        const hasAllowedPrefix = OPENAI_CHAT_MODEL_PREFIXES.some((prefix) => id.startsWith(prefix))
         if (!hasAllowedPrefix) return false
         // Must not contain any excluded pattern
         return !OPENAI_MODEL_EXCLUDES.some((exclude) => id.includes(exclude))

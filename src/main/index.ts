@@ -41,6 +41,8 @@ import type {
   AppSettings,
   AIMessage,
   AIContext,
+  ToolAnswer,
+  ExecutionResult,
   QueryOptions,
   ActivityTimelineOptions,
   DockerSettings,
@@ -1213,16 +1215,15 @@ ipcMain.handle(
   }
 )
 
-ipcMain.handle(
-  'ai:resolveToolResult',
-  (_event, toolCallId: string, result: { output: string; error?: string }) => {
-    aiService.resolveToolWithResult(toolCallId, result)
-  }
-)
-
-ipcMain.handle('ai:rejectTool', (_event, toolCallId: string) => {
-  aiService.rejectTool(toolCallId)
+ipcMain.handle('ai:resolveToolResult', (_event, toolCallId: string, result: ExecutionResult) => {
+  aiService.resolveToolResult(toolCallId, result)
 })
+
+ipcMain.handle('ai:answerToolRequest', (_event, id: string, answer: ToolAnswer) => {
+  aiService.answerToolRequest(id, answer)
+})
+
+ipcMain.handle('ai:openClaudeLogin', async () => aiService.openClaudeLogin())
 
 ipcMain.handle(
   'ai:getCompletion',
@@ -1311,9 +1312,9 @@ aiService.on('streamError', (error) => {
   }
 })
 
-aiService.on('toolApprovalRequired', (toolCall) => {
+aiService.on('toolRequest', (request) => {
   if (mainWindow) {
-    mainWindow.webContents.send('ai:toolApprovalRequired', toolCall)
+    mainWindow.webContents.send('ai:toolRequest', request)
   }
 })
 
@@ -1478,6 +1479,7 @@ app.on('before-quit', (event) => {
   globalShortcut.unregisterAll()
 
   tinkerService.stopAllSessions()
+  aiService.stop()
   debuggerService.stopServer()
   pailService.stopAll()
   sshTunnelService.closeAll()
