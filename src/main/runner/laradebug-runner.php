@@ -48,8 +48,8 @@ if (!class_exists('LaradebugRunner', false)) {
                 return;
             }
 
-            $rewritten = self::rewrite($code);
-            self::emit(['type' => 'start', 'parser' => $rewritten['parser']]);
+            $rewritten = self::rewrite($code, self::$options['resultMode'] ?? 'auto');
+            self::emit(['type' => 'start', 'parser' => $rewritten['parser'], 'mode' => $rewritten['mode']]);
             if ($rewritten['parser'] === null) {
                 self::emit([
                     'type' => 'notice',
@@ -62,12 +62,15 @@ if (!class_exists('LaradebugRunner', false)) {
                 return;
             }
 
+            set_error_handler([self::class, 'onError']);
             try {
                 self::execute($rewritten['code']);
             } catch (\Throwable $e) {
                 self::emit(self::describeException($e));
                 self::finish('exception');
                 return;
+            } finally {
+                restore_error_handler();
             }
             self::finish('ok');
         }
@@ -76,6 +79,49 @@ if (!class_exists('LaradebugRunner', false)) {
         private static function execute($__ld_code)
         {
             eval($__ld_code);
+        }
+
+        /**
+         * Warnings, notices and deprecations become their own records instead of
+         * text from psysh; the errors psysh would turn into exceptions still are.
+         */
+        public static function onError($level, $message, $file, $line)
+        {
+            if (!(error_reporting() & $level)) {
+                return false; // suppressed with @ or by the ini setting
+            }
+            if ($level === E_USER_ERROR || $level === E_RECOVERABLE_ERROR) {
+                throw new \ErrorException($message, 0, $level, $file, $line);
+            }
+            $frame = self::frame($file, $line, null);
+            self::emit([
+                'type' => 'warning',
+                'level' => self::errorLevelName($level),
+                'message' => $message,
+                'line' => $frame['line'],
+                'file' => $frame['file'],
+                'isUser' => $frame['isUser']
+            ]);
+            return true;
+        }
+
+        private static function errorLevelName($level)
+        {
+            switch ($level) {
+                case E_WARNING:
+                case E_USER_WARNING:
+                case E_CORE_WARNING:
+                case E_COMPILE_WARNING:
+                    return 'Warning';
+                case E_NOTICE:
+                case E_USER_NOTICE:
+                    return 'Notice';
+                case E_DEPRECATED:
+                case E_USER_DEPRECATED:
+                    return 'Deprecated';
+                default:
+                    return 'Error';
+            }
         }
 
         /** Database mode: the code is a closure body that returns a value. */
@@ -154,9 +200,10 @@ if (!class_exists('LaradebugRunner', false)) {
         // ---- rewriting --------------------------------------------------------
 
         /**
-         * @return array{code: ?string, parser: ?string, error: ?array{message: string, line: int}}
+         * @param string $resultMode 'auto' | 'all' | 'explicit'
+         * @return array{code: ?string, parser: ?string, mode: string, error: ?array{message: string, line: int}}
          */
-        public static function rewrite($code)
+        public static function rewrite($code, $resultMode = 'auto')
         {
             // A pasted open tag is dropped but the whitespace around it stays, so lines keep their numbers;
             // "<?php " without a newline then puts the first statement on line 1
@@ -165,7 +212,7 @@ if (!class_exists('LaradebugRunner', false)) {
 
             $parser = self::makeParser();
             if ($parser === null) {
-                return ['code' => self::stripOpenTag($source), 'parser' => null, 'error' => null];
+                return ['code' => self::stripOpenTag($source), 'parser' => null, 'mode' => 'explicit', 'error' => null];
             }
 
             try {
@@ -173,24 +220,33 @@ if (!class_exists('LaradebugRunner', false)) {
             } catch (\PhpParser\Error $e) {
                 // Like psysh: a missing final semicolon is not an error
                 if (strpos($e->getRawMessage(), 'unexpected EOF') === false && strpos($e->getRawMessage(), 'unexpected end of file') === false) {
-                    return ['code' => null, 'parser' => $parser['version'], 'error' => ['message' => $e->getRawMessage(), 'line' => $e->getStartLine()]];
+                    return ['code' => null, 'parser' => $parser['version'], 'mode' => 'all', 'error' => ['message' => $e->getRawMessage(), 'line' => $e->getStartLine()]];
                 }
                 try {
                     $source .= ';';
                     $statements = $parser['parser']->parse($source);
                 } catch (\PhpParser\Error $retry) {
-                    return ['code' => null, 'parser' => $parser['version'], 'error' => ['message' => $e->getRawMessage(), 'line' => $e->getStartLine()]];
+                    return ['code' => null, 'parser' => $parser['version'], 'mode' => 'all', 'error' => ['message' => $e->getRawMessage(), 'line' => $e->getStartLine()]];
                 }
             }
 
+            $topLevel = self::topLevelStatements($statements ?: []);
+            // 'auto': code that prints or returns something has chosen its own output
+            $explicit = $resultMode === 'explicit'
+                || ($resultMode !== 'all' && self::printsSomething($statements ?: [], $topLevel));
+
             $edits = [];
             $index = 0;
-            foreach (self::topLevelStatements($statements ?: []) as $statement) {
-                if (!$statement instanceof \PhpParser\Node\Stmt\Expression) {
-                    continue;
-                }
-                $expr = $statement->expr;
-                if (self::isOutputExpression($expr)) {
+            foreach ($topLevel as $statement) {
+                if ($statement instanceof \PhpParser\Node\Stmt\Return_ && $statement->expr !== null) {
+                    // `return $x;` shows $x in every mode, and still ends the run
+                    $expr = $statement->expr;
+                } elseif ($statement instanceof \PhpParser\Node\Stmt\Expression && !$explicit) {
+                    $expr = $statement->expr;
+                    if (self::isOutputExpression($expr)) {
+                        continue;
+                    }
+                } else {
                     continue;
                 }
                 $index++;
@@ -213,7 +269,28 @@ if (!class_exists('LaradebugRunner', false)) {
                 $source = substr($source, 0, $edit[0]) . $edit[1] . substr($source, $edit[0]);
             }
 
-            return ['code' => self::stripOpenTag($source), 'parser' => $parser['version'], 'error' => null];
+            return ['code' => self::stripOpenTag($source), 'parser' => $parser['version'], 'mode' => $explicit ? 'explicit' : 'all', 'error' => null];
+        }
+
+        /** True when the code prints anywhere (echo, print, dump, …) or returns a value at the top level. */
+        private static function printsSomething(array $statements, array $topLevel)
+        {
+            foreach ($topLevel as $statement) {
+                if ($statement instanceof \PhpParser\Node\Stmt\Return_ && $statement->expr !== null) {
+                    return true;
+                }
+            }
+            $finder = new \PhpParser\NodeFinder();
+            return $finder->findFirst($statements, function ($node) {
+                if ($node instanceof \PhpParser\Node\Stmt\Echo_
+                    || $node instanceof \PhpParser\Node\Stmt\InlineHTML
+                    || $node instanceof \PhpParser\Node\Expr\Print_) {
+                    return true;
+                }
+                return $node instanceof \PhpParser\Node\Expr\FuncCall
+                    && $node->name instanceof \PhpParser\Node\Name
+                    && in_array(strtolower($node->name->toString()), self::OUTPUT_CALLS, true);
+            }) !== null;
         }
 
         /** Statements the user wrote at the top level, looking inside a namespace declaration. */

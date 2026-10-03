@@ -5,6 +5,7 @@ import { useHttpStore } from '../stores/httpStore'
 import { useDebuggerStore } from '../stores/debuggerStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { useProjectStore } from '../stores/projectStore'
+import { useSettingsStore } from '../stores/settingsStore'
 
 export function useTinker() {
   const sessionStore = useSessionStore()
@@ -13,6 +14,7 @@ export function useTinker() {
   const debuggerStore = useDebuggerStore()
   const historyStore = useHistoryStore()
   const projectStore = useProjectStore()
+  const settingsStore = useSettingsStore()
   const isConnected = ref(false)
   const error = ref<string | null>(null)
 
@@ -119,6 +121,7 @@ export function useTinker() {
         {
           interceptHttp: httpStore.isEnabled,
           interceptSql: latestSession.showSqlPanel,
+          resultMode: settingsStore.resultMode,
           executionId,
           sshSettings,
           enableDebugger: tunnelOpened

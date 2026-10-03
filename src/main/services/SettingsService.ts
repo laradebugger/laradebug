@@ -111,6 +111,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   rayPort: 23517,
   debuggerGracePeriod: 5000,
   defaultTimeout: 30000,
+  resultMode: 'auto',
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,

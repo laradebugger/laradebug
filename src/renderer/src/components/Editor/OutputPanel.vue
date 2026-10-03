@@ -16,12 +16,29 @@ import {
   Square
 } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
+import { useSettingsStore } from '../../stores/settingsStore'
 import type { OutputFormat } from '../../types'
-import type { ExecutionResult } from '@shared/types'
+import type { ExecutionResult, ResultMode } from '@shared/types'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
 import { viewBlocks, headline, type ViewBlock } from '../../utils/resultView'
 
 const { pushDetailModal } = useModalStack()
+const settingsStore = useSettingsStore()
+
+// Which expression results a run shows; persisted with the settings
+const RESULT_MODES: { value: ResultMode; label: string; title: string }[] = [
+  {
+    value: 'auto',
+    label: 'Auto',
+    title: 'Every expression, unless the code prints or returns something itself'
+  },
+  { value: 'all', label: 'All', title: 'Every expression, always' },
+  { value: 'explicit', label: 'Printed', title: 'Only what the code prints or returns' }
+]
+const resultMode = computed(() => settingsStore.resultMode)
+function setResultMode(mode: ResultMode) {
+  settingsStore.updateSettings({ resultMode: mode })
+}
 
 const props = defineProps<{
   result: ExecutionResult | null
@@ -45,6 +62,13 @@ const singleOutput = computed(() =>
 const plainText = computed(() => props.result?.output ?? '')
 const hasContent = computed(
   () => blocks.value.length > 0 || strip.value !== null || (props.result?.notices.length ?? 0) > 0
+)
+// An explicit run that printed nothing shows an empty panel; say why
+const explicitButEmpty = computed(
+  () =>
+    props.result?.status === 'ok' &&
+    props.result.resultMode === 'explicit' &&
+    blocks.value.length === 0
 )
 
 // Scroll to top when a new result lands
@@ -545,6 +569,30 @@ defineExpose({ focus })
           </button>
         </div>
 
+        <!-- Which results to show -->
+        <div
+          class="flex items-center rounded border theme-border overflow-hidden"
+          role="radiogroup"
+          aria-label="Results to show"
+        >
+          <button
+            v-for="mode in RESULT_MODES"
+            :key="mode.value"
+            class="h-6 px-2 text-[10px] font-medium uppercase tracking-wider transition-colors"
+            :class="
+              resultMode === mode.value
+                ? 'theme-accent-bg text-accent-text'
+                : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
+            "
+            role="radio"
+            :aria-checked="resultMode === mode.value"
+            :title="mode.title"
+            @click="setResultMode(mode.value)"
+          >
+            {{ mode.label }}
+          </button>
+        </div>
+
         <!-- Copy Button -->
         <button
           class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
@@ -606,7 +654,8 @@ defineExpose({ focus })
         <div
           v-for="block in blocks"
           :key="block.key"
-          class="rounded-lg border theme-border overflow-hidden"
+          class="rounded-lg border overflow-hidden"
+          :class="block.kind === 'warning' ? 'border-orange-500/40' : 'theme-border'"
           style="background: var(--bg-secondary)"
         >
           <!-- Expression header: number, source, collapse, JSON/PHP toggle -->
@@ -650,8 +699,25 @@ defineExpose({ focus })
               <Braces class="w-3 h-3" />
             </button>
           </div>
+          <!-- A PHP warning, notice or deprecation, where it happened -->
+          <div
+            v-if="block.kind === 'warning'"
+            class="px-3 py-2 flex items-start gap-2 bg-orange-500/10"
+          >
+            <AlertTriangle class="w-4 h-4 mt-0.5 flex-shrink-0 text-orange-400" />
+            <div class="min-w-0 flex-1 text-sm">
+              <span class="font-medium text-orange-400">{{ block.label }}</span>
+              <span v-if="block.line" class="ml-2 text-xs theme-text-muted"
+                >line {{ block.line }}</span
+              >
+              <p class="theme-text-primary font-mono whitespace-pre-wrap break-words mt-0.5">
+                {{ block.text }}
+              </p>
+            </div>
+          </div>
           <!-- Block content (collapsible for expressions) -->
           <pre
+            v-else
             v-show="block.kind === 'output' || !isBlockCollapsed(block.index!)"
             class="p-3 font-mono text-sm leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary cursor-pointer hover:bg-white/5 transition-colors"
             v-html="
@@ -671,6 +737,14 @@ defineExpose({ focus })
         ></pre>
       </div>
 
+      <p v-if="explicitButEmpty" class="text-sm theme-text-muted">
+        Nothing was printed. Only printed output and <code class="font-mono">return</code> values
+        are shown for this run.
+        <button class="underline hover:theme-text-primary" @click="setResultMode('all')">
+          Show every expression
+        </button>
+      </p>
+
       <details
         v-if="result?.stderr && (result.exception || result.parseError || result.status === 'ok')"
         class="mt-3"
@@ -683,7 +757,7 @@ defineExpose({ focus })
       </details>
 
       <div
-        v-if="!hasContent && !isExecuting"
+        v-if="!hasContent && !isExecuting && !explicitButEmpty"
         class="flex items-center justify-center h-full theme-text-muted text-sm"
       >
         <span

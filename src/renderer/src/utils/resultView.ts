@@ -2,9 +2,9 @@ import type { ExecutionResult } from '@shared/types'
 
 export interface ViewBlock {
   key: string
-  kind: 'expression' | 'output'
+  kind: 'expression' | 'output' | 'warning'
   index: number | null
-  label: string
+  label: string // the expression source, or the warning level
   line: number | null
   text: string
 }
@@ -13,25 +13,37 @@ export interface ViewBlock {
 export function viewBlocks(result: ExecutionResult | null): ViewBlock[] {
   if (!result) return []
   let outputs = 0
-  return result.blocks.map((block) =>
-    block.kind === 'expression'
-      ? {
-          key: `e${block.index}`,
-          kind: 'expression' as const,
-          index: block.index,
-          label: block.label,
-          line: block.line,
-          text: block.text
-        }
-      : {
-          key: `o${++outputs}`,
-          kind: 'output' as const,
-          index: null,
-          label: '',
-          line: null,
-          text: block.text
-        }
-  )
+  let warnings = 0
+  return result.blocks.map((block) => {
+    if (block.kind === 'expression') {
+      return {
+        key: `e${block.index}`,
+        kind: 'expression' as const,
+        index: block.index,
+        label: block.label,
+        line: block.line,
+        text: block.text
+      }
+    }
+    if (block.kind === 'warning') {
+      return {
+        key: `w${++warnings}`,
+        kind: 'warning' as const,
+        index: null,
+        label: block.level,
+        line: block.line,
+        text: block.message
+      }
+    }
+    return {
+      key: `o${++outputs}`,
+      kind: 'output' as const,
+      index: null,
+      label: '',
+      line: null,
+      text: block.text
+    }
+  })
 }
 
 /** The strip above the blocks that says what went wrong, or null when nothing did. */

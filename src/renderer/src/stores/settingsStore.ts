@@ -31,6 +31,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   rayPort: 23517,
   debuggerGracePeriod: 5000,
   defaultTimeout: 30000,
+  resultMode: 'auto',
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,
@@ -56,6 +57,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const rayAutoStart = computed(() => settings.value.rayAutoStart)
   const rayPort = computed(() => settings.value.rayPort)
   const defaultTimeout = computed(() => settings.value.defaultTimeout)
+  const resultMode = computed(() => settings.value.resultMode ?? 'auto')
   const editorFontSize = computed(() => settings.value.editorFontSize)
   const editorFontFamily = computed(() => settings.value.editorFontFamily)
   const editorLineHeight = computed(() => settings.value.editorLineHeight)
@@ -131,6 +133,7 @@ export const useSettingsStore = defineStore('settings', () => {
     rayAutoStart,
     rayPort,
     defaultTimeout,
+    resultMode,
     editorFontSize,
     editorFontFamily,
     editorLineHeight,

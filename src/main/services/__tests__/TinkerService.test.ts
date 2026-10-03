@@ -480,6 +480,57 @@ describe('TinkerService', () => {
       expect(childProcess.spawn).not.toHaveBeenCalled()
     })
 
+    it('maps a warning record to a warning block and the plain text', async () => {
+      const result = await run(
+        record({ type: 'start', parser: 'nikic/php-parser@5', mode: 'all' }) +
+          record({
+            type: 'warning',
+            level: 'Warning',
+            message: 'Undefined array key "x"',
+            line: 2,
+            file: 'your code',
+            isUser: true
+          }) +
+          record({ type: 'end', reason: 'ok' })
+      )
+
+      expect(result.status).toBe('ok')
+      expect(result.resultMode).toBe('all')
+      expect(result.blocks).toEqual([
+        {
+          kind: 'warning',
+          level: 'Warning',
+          message: 'Undefined array key "x"',
+          line: 2,
+          file: 'your code'
+        }
+      ])
+      expect(result.output).toContain('Warning: Undefined array key "x" (line 2)')
+    })
+
+    it('passes the result mode to the runner', async () => {
+      const sessionId = await service.startSession('/project')
+      const childProcess = await import('child_process')
+      let args: string[] = []
+      vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+        args = a as string[]
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput(record({ type: 'end', reason: 'ok' }), 0))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+
+      await service.execute(sessionId, '1;', { resultMode: 'explicit' })
+
+      const execute = args.find((a) => a.startsWith('--execute='))!
+      const options = JSON.stringify({
+        mode: 'tinker',
+        captureSql: true,
+        captureHttp: false,
+        resultMode: 'explicit'
+      })
+      expect(execute).toContain(Buffer.from(options).toString('base64'))
+    })
+
     it('cleans Tinker noise out of printed text', async () => {
       const result = await run(
         record({ type: 'start', parser: 'nikic/php-parser@5' }) +

@@ -56,13 +56,19 @@ export interface NormalizedException {
 
 export type RunStatus = 'ok' | 'error' | 'cancelled' | 'timeout'
 
-// One entry in the output panel: an expression's result, or text the code printed
+// Which expression results a run shows: every expression statement, only what the code
+// prints or returns, or decided per run from whether the code prints anything itself
+export type ResultMode = 'auto' | 'all' | 'explicit'
+
+// One entry in the output panel: an expression's result, text the code printed, or a PHP warning
 export type RunBlock =
   | { kind: 'expression'; index: number; label: string; line: number; text: string }
   | { kind: 'output'; text: string }
+  | { kind: 'warning'; level: string; message: string; line: number | null; file: string | null }
 
 export interface ExecutionResult {
   status: RunStatus
+  resultMode: 'all' | 'explicit' | null // what the runner settled on; null when it never started
   blocks: RunBlock[]
   exception: NormalizedException | null
   parseError: { message: string; line: number } | null
@@ -305,6 +311,7 @@ export interface AppSettings {
 
   // Execution settings
   defaultTimeout: number // in milliseconds
+  resultMode: ResultMode // which expression results a run shows
 
   // UI settings
   editorFontSize: number
@@ -775,7 +782,14 @@ export interface DatabaseCommitResult {
 
 // ============ External Editor Types ============
 
-export type ExternalEditor = 'vscode' | 'phpstorm' | 'sublime' | 'atom' | 'zed' | 'cursor' | 'custom'
+export type ExternalEditor =
+  | 'vscode'
+  | 'phpstorm'
+  | 'sublime'
+  | 'atom'
+  | 'zed'
+  | 'cursor'
+  | 'custom'
 
 export interface ExternalEditorOption {
   value: ExternalEditor

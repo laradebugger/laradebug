@@ -6,6 +6,7 @@ import type { SQLQuery, ExecutionResult } from '@shared/types'
 export function errorResult(message: string): ExecutionResult {
   return {
     status: 'error',
+    resultMode: null,
     blocks: [],
     exception: null,
     parseError: null,

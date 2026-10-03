@@ -23,6 +23,20 @@ describe('viewBlocks', () => {
     expect(blocks[1]).toMatchObject({ kind: 'output', index: null, text: 'printed' })
   })
 
+  it('keys warning blocks separately', () => {
+    const blocks = viewBlocks(
+      result({
+        blocks: [
+          { kind: 'warning', level: 'Notice', message: 'n', line: 1, file: 'your code' },
+          { kind: 'warning', level: 'Warning', message: 'w', line: null, file: null }
+        ]
+      })
+    )
+
+    expect(blocks.map((b) => b.key)).toEqual(['w1', 'w2'])
+    expect(blocks[0]).toMatchObject({ kind: 'warning', label: 'Notice', text: 'n', line: 1 })
+  })
+
   it('is empty for no result', () => {
     expect(viewBlocks(null)).toEqual([])
   })

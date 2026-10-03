@@ -12,6 +12,7 @@ import type {
   ExecutionResult,
   RunBlock,
   RunStatus,
+  ResultMode,
   SQLQuery,
   HttpRequest,
   NormalizedException,
@@ -36,6 +37,7 @@ export interface ExecuteOptions {
   executionId?: string
   sshSettings?: SshSettings
   enableDebugger?: boolean
+  resultMode?: ResultMode
 }
 
 const DEFAULT_TIMEOUT_MS = 30000
@@ -63,9 +65,14 @@ export function cleanTinkerText(text: string): string {
 export function resultToPlainText(result: Omit<ExecutionResult, 'output'>): string {
   const parts: string[] = []
   for (const block of result.blocks) {
-    parts.push(
-      block.kind === 'expression' ? `#${block.index} ${block.label}\n${block.text}` : block.text
-    )
+    if (block.kind === 'expression') {
+      parts.push(`#${block.index} ${block.label}\n${block.text}`)
+    } else if (block.kind === 'warning') {
+      const where = block.line ? ` (line ${block.line})` : block.file ? ` (${block.file})` : ''
+      parts.push(`${block.level}: ${block.message}${where}`)
+    } else {
+      parts.push(block.text)
+    }
   }
   if (result.parseError) {
     parts.push(`Parse error on line ${result.parseError.line}: ${result.parseError.message}`)
@@ -83,6 +90,7 @@ export function resultToPlainText(result: Omit<ExecutionResult, 'output'>): stri
 function emptyResult(status: RunStatus, stderr = ''): ExecutionResult {
   const base = {
     status,
+    resultMode: null,
     blocks: [] as RunBlock[],
     exception: null,
     parseError: null,
@@ -106,6 +114,7 @@ export function outcomeToResult(outcome: RunOutcome): ExecutionResult {
   const notices: string[] = []
   let exception: NormalizedException | null = null
   let parseError: ExecutionResult['parseError'] = null
+  let resultMode: ExecutionResult['resultMode'] = null
   let ended = false
 
   for (const item of outcome.items) {
@@ -117,6 +126,16 @@ export function outcomeToResult(outcome: RunOutcome): ExecutionResult {
     const record = item.record
     switch (record.type) {
       case 'start':
+        resultMode = record.mode ?? null
+        break
+      case 'warning':
+        blocks.push({
+          kind: 'warning',
+          level: record.level,
+          message: record.message,
+          line: record.isUser ? record.line : null,
+          file: record.file
+        })
         break
       case 'block':
         blocks.push({
@@ -174,6 +193,7 @@ export function outcomeToResult(outcome: RunOutcome): ExecutionResult {
   const stderr = outcome.error ? outcome.error : outcome.stderr
   const base = {
     status,
+    resultMode,
     blocks,
     exception,
     parseError,
@@ -214,7 +234,8 @@ export class TinkerService extends EventEmitter {
       source = buildRunnerSource(code, {
         mode: 'tinker',
         captureSql: options.interceptSql !== false,
-        captureHttp: options.interceptHttp === true
+        captureHttp: options.interceptHttp === true,
+        resultMode: options.resultMode ?? 'auto'
       })
     } catch (error) {
       if (error instanceof CodeTooLargeError) return emptyResult('error', error.message)

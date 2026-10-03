@@ -279,7 +279,8 @@ export function useAI() {
       // Execute through the existing session (same flow as normal execution)
       const result = await window.electronAPI.executeCode(session.sessionId!, code, {
         interceptHttp: httpStore.isEnabled,
-        interceptSql: session.showSqlPanel
+        interceptSql: session.showSqlPanel,
+        resultMode: settingsStore.resultMode
       })
 
       // Update SQL queries if enabled

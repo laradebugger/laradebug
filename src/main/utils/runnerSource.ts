@@ -4,6 +4,7 @@ export interface RunnerOptions {
   mode: 'tinker' | 'result'
   captureSql: boolean
   captureHttp: boolean
+  resultMode?: 'auto' | 'all' | 'explicit'
 }
 
 // Linux allows 128 KB per argument and the runner itself is about 10 KB

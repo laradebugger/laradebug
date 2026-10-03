@@ -3,7 +3,11 @@ import { mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
+import type { RunBlock } from '../../../shared/types'
+
 const laravel = process.env.LARADEBUG_TEST_LARAVEL
+
+const textOf = (block: RunBlock): string => (block.kind === 'warning' ? block.message : block.text)
 
 vi.mock('../SettingsService', () => ({
   settingsService: { get: (key: string) => (key === 'defaultTimeout' ? 30000 : null) }
@@ -34,20 +38,20 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
     expect(result.status).toBe('ok')
     expect(result.blocks).toHaveLength(1)
     expect(result.blocks[0]).toMatchObject({ kind: 'expression', line: 1 })
-    expect(result.blocks[0].text).toContain('"b" => 2')
+    expect(textOf(result.blocks[0])).toContain('"b" => 2')
   }, 30000)
 
   it('handles a trailing comment inside a method chain', async () => {
     const result = await run('collect([1, 2, 3])\n  ->map(fn ($n) => $n * 2) // double\n  ->sum();')
 
     expect(result.status).toBe('ok')
-    expect(result.blocks[0].text).toBe('12')
+    expect(textOf(result.blocks[0])).toBe('12')
   }, 30000)
 
   it('is not fooled by an output keyword inside a string', async () => {
     const result = await run('collect(["echo", "b"])->count();')
 
-    expect(result.blocks[0].text).toBe('2')
+    expect(textOf(result.blocks[0])).toBe('2')
   }, 30000)
 
   it.each([
@@ -106,17 +110,21 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
   }, 30000)
 
   it('keeps printed text in its place between blocks', async () => {
-    const result = await run('1;\necho "middle\\n";\n2;')
+    // In auto mode the echo would switch to explicit output, so ask for every expression
+    const result = await service.execute(sessionId, '1;\necho "middle\\n";\n2;', {
+      interceptSql: false,
+      resultMode: 'all'
+    })
 
     expect(result.blocks.map((b) => b.kind)).toEqual(['expression', 'output', 'expression'])
-    expect(result.blocks[1].text).toBe('middle')
+    expect(textOf(result.blocks[1])).toBe('middle')
   }, 30000)
 
   it('accepts code without a trailing semicolon, like psysh does', async () => {
     const result = await run('$x = 2;\n$x * 3')
 
     expect(result.status).toBe('ok')
-    expect(result.blocks.map((b) => b.text)).toEqual(['2', '6'])
+    expect(result.blocks.map(textOf)).toEqual(['2', '6'])
   }, 30000)
 
   it('accepts a <?php tag after leading blank lines', async () => {
@@ -164,7 +172,7 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
   it('shows expression results inside a namespace declaration', async () => {
     const result = await run('namespace Scratch;\n$x = 1;\n$x + 1;')
 
-    expect(result.blocks.map((b) => b.text)).toEqual(['1', '2'])
+    expect(result.blocks.map(textOf)).toEqual(['1', '2'])
   }, 30000)
 
   it('keeps exception frames to the user code and the app, not the psysh bootstrap', async () => {
@@ -176,6 +184,89 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
     expect(result.exception!.frames.filter((f) => !f.isVendor && !f.isUser)).toEqual([])
     expect(result.exception!.frames.length).toBeLessThan(6)
   }, 30000)
+
+  describe('warnings', () => {
+    it('reports a PHP warning as its own block with the user line, and the run stays ok', async () => {
+      const result = await run('$arr = [];\n$v = $arr["missing"];\n$v;')
+
+      expect(result.status).toBe('ok')
+      const warning = result.blocks.find((b) => b.kind === 'warning')
+      expect(warning).toMatchObject({ kind: 'warning', level: 'Warning', line: 2 })
+      expect(warning && 'message' in warning ? warning.message : '').toContain(
+        'Undefined array key'
+      )
+      expect(result.output).not.toMatch(/<\/?warning>/)
+    }, 30000)
+
+    it('respects the @ operator', async () => {
+      const result = await run('$arr = [];\n$v = @$arr["missing"];\n1;')
+
+      expect(result.blocks.some((b) => b.kind === 'warning')).toBe(false)
+    }, 30000)
+
+    it('reports a deprecation', async () => {
+      const result = await run('strlen(null);\n1;')
+
+      const warning = result.blocks.find((b) => b.kind === 'warning')
+      expect(warning).toMatchObject({ kind: 'warning', level: 'Deprecated', line: 1 })
+    }, 30000)
+
+    it('turns a user error into an exception', async () => {
+      const result = await run('trigger_error("bad", E_USER_ERROR);')
+
+      expect(result.status).toBe('error')
+      expect(result.exception?.message).toBe('bad')
+    }, 30000)
+  })
+
+  describe('result modes', () => {
+    const runWith = (code: string, resultMode: 'auto' | 'all' | 'explicit') =>
+      service.execute(sessionId, code, { interceptSql: false, resultMode })
+
+    it('auto: shows only what the code prints when it prints something', async () => {
+      const result = await runWith('$test = 123;\necho "other";', 'auto')
+
+      expect(result.resultMode).toBe('explicit')
+      expect(result.blocks).toEqual([{ kind: 'output', text: 'other' }])
+    }, 30000)
+
+    it('auto: shows the value of a top-level return', async () => {
+      const result = await runWith('$users = [1, 2, 3];\nreturn count($users);', 'auto')
+
+      expect(result.resultMode).toBe('explicit')
+      expect(result.blocks).toEqual([
+        { kind: 'expression', index: 1, label: 'count($users)', line: 2, text: '3' }
+      ])
+    }, 30000)
+
+    it('auto: shows every expression when nothing is printed', async () => {
+      const result = await runWith('$test = 123;\n$test + 1;', 'auto')
+
+      expect(result.resultMode).toBe('all')
+      expect(result.blocks.map(textOf)).toEqual(['123', '124'])
+    }, 30000)
+
+    it('auto: a word inside a string does not count as printing', async () => {
+      const result = await runWith('$s = "echo";\nstrlen($s);', 'auto')
+
+      expect(result.resultMode).toBe('all')
+      expect(result.blocks.map(textOf)).toEqual(['"echo"', '4'])
+    }, 30000)
+
+    it('all: shows every expression even next to an echo', async () => {
+      const result = await runWith('$test = 123;\necho "other";', 'all')
+
+      expect(result.resultMode).toBe('all')
+      expect(result.blocks.map((b) => b.kind)).toEqual(['expression', 'output'])
+    }, 30000)
+
+    it('explicit: shows nothing but printed output and returns', async () => {
+      const result = await runWith('$test = 123;\n$test + 1;', 'explicit')
+
+      expect(result.resultMode).toBe('explicit')
+      expect(result.blocks).toEqual([])
+    }, 30000)
+  })
 
   it('does not wrap dump() and ray() calls', async () => {
     const result = await run('dump("once");')

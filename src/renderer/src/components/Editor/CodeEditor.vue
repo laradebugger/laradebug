@@ -477,8 +477,8 @@ function handleEditorMount(editor: any, monaco: any) {
 function handleChange(value: string | undefined) {
   const newValue = value || ''
   localValue.value = newValue
-  // The failing line of the last run no longer applies once the code changes
-  setErrorMarker(null)
+  // The markers of the last run no longer apply once the code changes
+  setRunMarkers([])
   emit('update:modelValue', newValue)
 }
 
@@ -542,29 +542,37 @@ function focus() {
 
 const MARKER_OWNER = 'laradebug-run'
 
-// A red marker in the gutter and a squiggle on the line a run failed on
-function setErrorMarker(line: number | null, message = 'Run failed here'): void {
+export interface RunMarker {
+  line: number
+  message: string
+  severity: 'error' | 'warning'
+}
+
+// Squiggles on the lines a run failed or warned on; an empty list clears them
+function setRunMarkers(markers: RunMarker[]): void {
   const editor = editorRef.value
   const monaco = monacoRef.value
   const model = editor?.getModel()
   if (!editor || !monaco || !model) return
-  if (line === null || line < 1 || line > model.getLineCount()) {
-    monaco.editor.setModelMarkers(model, MARKER_OWNER, [])
-    return
-  }
-  monaco.editor.setModelMarkers(model, MARKER_OWNER, [
-    {
-      severity: monaco.MarkerSeverity.Error,
-      message,
-      startLineNumber: line,
-      startColumn: 1,
-      endLineNumber: line,
-      endColumn: model.getLineMaxColumn(line)
-    }
-  ])
+  const lineCount = model.getLineCount()
+  monaco.editor.setModelMarkers(
+    model,
+    MARKER_OWNER,
+    markers
+      .filter((marker) => marker.line >= 1 && marker.line <= lineCount)
+      .map((marker) => ({
+        severity:
+          marker.severity === 'error' ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
+        message: marker.message,
+        startLineNumber: marker.line,
+        startColumn: 1,
+        endLineNumber: marker.line,
+        endColumn: model.getLineMaxColumn(marker.line)
+      }))
+  )
 }
 
-defineExpose({ focus, setErrorMarker })
+defineExpose({ focus, setRunMarkers })
 </script>
 
 <template>

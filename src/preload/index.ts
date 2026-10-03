@@ -5,6 +5,7 @@ import type {
   ModelPropertyInfo,
   SaveFileOptions,
   CloseConfirmationRequest,
+  ResultMode,
   ValidationResult,
   Project,
   ExecutionResult,
@@ -183,6 +184,7 @@ export interface ElectronAPI {
       executionId?: string
       sshSettings?: SshSettings
       enableDebugger?: boolean
+      resultMode?: ResultMode
     }
   ) => Promise<ExecutionResult>
   stopSession: (sessionId: string) => Promise<void>

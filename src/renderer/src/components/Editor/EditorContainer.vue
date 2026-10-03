@@ -4,7 +4,7 @@ import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useFileStore } from '../../stores/fileStore'
 import { useTinker } from '../../composables/useTinker'
-import CodeEditor from './CodeEditor.vue'
+import CodeEditor, { type RunMarker } from './CodeEditor.vue'
 import OutputPanel from './OutputPanel.vue'
 import DataPanel from './DataPanel.vue'
 import EventsPanel from './EventsPanel.vue'
@@ -632,7 +632,7 @@ async function handleFormatCode() {
 
 async function handleExecute() {
   if (projectStore.activeProject) {
-    codeEditorRef.value?.setErrorMarker(null)
+    codeEditorRef.value?.setRunMarkers([])
     await execute(projectStore.activeProject.id)
   }
 }
@@ -743,23 +743,38 @@ let unsubscribeAutoLayout: (() => void) | null = null
 const codeEditorRef = ref<InstanceType<typeof CodeEditor> | null>(null)
 const outputPanelRef = ref<InstanceType<typeof OutputPanel> | null>(null)
 
-// Mark the line the last run failed on; the editor clears it on the next edit
+// Mark the lines the last run failed or warned on; the editor clears them on the next edit
 watch(
   () => activeSession.value?.result,
   (result) => {
     const editor = codeEditorRef.value
     if (!editor || isFileEditMode.value) return
-    if (!result) return editor.setErrorMarker(null)
+    if (!result) return editor.setRunMarkers([])
+    const markers: RunMarker[] = []
     if (result.parseError) {
-      return editor.setErrorMarker(result.parseError.line, result.parseError.message)
+      markers.push({
+        line: result.parseError.line,
+        message: result.parseError.message,
+        severity: 'error'
+      })
     }
-    if (result.exception) {
-      return editor.setErrorMarker(
-        result.exception.line ?? null,
-        `${result.exception.class}: ${result.exception.message}`
-      )
+    if (result.exception?.line) {
+      markers.push({
+        line: result.exception.line,
+        message: `${result.exception.class}: ${result.exception.message}`,
+        severity: 'error'
+      })
     }
-    editor.setErrorMarker(null)
+    for (const block of result.blocks) {
+      if (block.kind === 'warning' && block.line) {
+        markers.push({
+          line: block.line,
+          message: `${block.level}: ${block.message}`,
+          severity: 'warning'
+        })
+      }
+    }
+    editor.setRunMarkers(markers)
   }
 )
 

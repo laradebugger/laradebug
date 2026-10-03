@@ -41,7 +41,8 @@ import type {
   DockerSettings,
   DockerDetectionResult,
   ExecutionMode,
-  ExternalEditor
+  ExternalEditor,
+  ResultMode
 } from '@shared/types'
 
 const settingsStore = useSettingsStore()
@@ -129,6 +130,7 @@ const defaultForm = {
   rayPort: 23517,
   debuggerGracePeriod: 5000,
   defaultTimeout: 30000,
+  resultMode: 'auto' as ResultMode,
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,

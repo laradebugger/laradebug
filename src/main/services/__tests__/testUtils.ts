@@ -38,6 +38,7 @@ export function createMockExecutionResult(
 ): ExecutionResult {
   return {
     status: 'ok',
+    resultMode: 'all',
     blocks: [],
     exception: null,
     parseError: null,

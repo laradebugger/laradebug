@@ -5,9 +5,17 @@ export const RECORD_SEPARATOR = '\x1E'
 const RECORD_PREFIX = 'LD '
 
 export type RunnerRecord =
-  | { type: 'start'; parser: string | null }
+  | { type: 'start'; parser: string | null; mode?: 'all' | 'explicit' }
   | { type: 'block'; index: number; label: string; line: number; dump: string }
   | { type: 'parseError'; message: string; line: number }
+  | {
+      type: 'warning'
+      level: string
+      message: string
+      line: number
+      file: string
+      isUser: boolean
+    }
   | ({ type: 'exception' } & NormalizedException)
   | { type: 'query'; query: string; bindings: unknown[]; time: number; connection: string }
   | { type: 'request'; request: HttpRequest }
