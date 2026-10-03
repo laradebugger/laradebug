@@ -425,6 +425,7 @@ export interface OpenFile {
   language: string
   isDirty: boolean
   readOnly?: boolean // content is a placeholder and must never be saved
+  changedOnDisk?: boolean // disk differs from the tab and the tab has unsaved edits
 }
 
 // ============ AI Types ============

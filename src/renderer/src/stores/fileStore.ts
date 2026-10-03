@@ -332,6 +332,7 @@ export const useFileStore = defineStore('file', () => {
       if (result.success) {
         file.originalContent = file.content
         file.isDirty = false
+        file.changedOnDisk = false
         return true
       } else {
         console.error('Failed to save file:', result.error)
@@ -347,6 +348,44 @@ export const useFileStore = defineStore('file', () => {
   async function saveActiveFile(): Promise<boolean> {
     if (!activeFileId.value) return false
     return saveFile(activeFileId.value)
+  }
+
+  // Something else wrote the file: reload a clean tab, flag a dirty one
+  async function syncWithDisk(path: string): Promise<void> {
+    const file = openFiles.value.find((f) => f.path === path)
+    if (!file || file.readOnly) return
+    let result
+    try {
+      result = await window.electronAPI.readFile(path)
+    } catch {
+      return
+    }
+    // The echo of the app's own save looks like this
+    if (!result.editable || result.content === file.originalContent) return
+    if (file.isDirty) {
+      file.changedOnDisk = true
+      return
+    }
+    file.content = result.content
+    file.originalContent = result.content
+  }
+
+  // Replace the tab with what is on disk (the "Reload" choice)
+  async function reloadFromDisk(fileId: string): Promise<void> {
+    const file = openFiles.value.find((f) => f.id === fileId)
+    if (!file) return
+    const result = await window.electronAPI.readFile(file.path)
+    if (!result.editable) return
+    file.content = result.content
+    file.originalContent = result.content
+    file.isDirty = false
+    file.changedOnDisk = false
+  }
+
+  // Keep the tab's edits; the next save overwrites the disk (the "Keep mine" choice)
+  function keepLocalChanges(fileId: string): void {
+    const file = openFiles.value.find((f) => f.id === fileId)
+    if (file) file.changedOnDisk = false
   }
 
   // Mark a file as saved (after external save)
@@ -393,7 +432,7 @@ export const useFileStore = defineStore('file', () => {
   }
 
   // Handle file system events from watcher
-  function handleFileChange(event: FileWatchEvent): void {
+  async function handleFileChange(event: FileWatchEvent): Promise<void> {
     switch (event.type) {
       case 'add':
       case 'addDir':
@@ -404,7 +443,7 @@ export const useFileStore = defineStore('file', () => {
         handleFileDeleted(event.path, event.isDirectory)
         break
       case 'change':
-        // File content changed - handled by git status update
+        await syncWithDisk(event.path)
         break
     }
   }
@@ -540,6 +579,8 @@ export const useFileStore = defineStore('file', () => {
     // Actions
     loadFileTree,
     refresh,
+    reloadFromDisk,
+    keepLocalChanges,
     toggleFolder,
     isFolderExpanded,
     openFile,

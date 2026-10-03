@@ -123,4 +123,92 @@ describe('fileStore', () => {
       expect(await closed).toBe(true)
     })
   })
+
+  describe('changes on disk', () => {
+    beforeEach(() => {
+      api.readFile.mockResolvedValue(textFile('original'))
+    })
+
+    it('reloads a clean tab silently', async () => {
+      const store = useFileStore()
+      await store.openFile('/project/app/a.php')
+      api.readFile.mockResolvedValue(textFile('from disk'))
+
+      await store.handleFileChange({
+        type: 'change',
+        path: '/project/app/a.php',
+        isDirectory: false
+      })
+
+      expect(store.activeFile?.content).toBe('from disk')
+      expect(store.activeFile?.isDirty).toBe(false)
+      expect(store.activeFile?.changedOnDisk).toBeFalsy()
+    })
+
+    it('flags a dirty tab instead of replacing the edits', async () => {
+      const store = useFileStore()
+      await store.openFile('/project/app/a.php')
+      store.updateFileContent(store.activeFile!.id, 'mine')
+      api.readFile.mockResolvedValue(textFile('from disk'))
+
+      await store.handleFileChange({
+        type: 'change',
+        path: '/project/app/a.php',
+        isDirectory: false
+      })
+
+      expect(store.activeFile?.content).toBe('mine')
+      expect(store.activeFile?.changedOnDisk).toBe(true)
+    })
+
+    it('ignores the echo of its own save', async () => {
+      const store = useFileStore()
+      await store.openFile('/project/app/a.php')
+      store.updateFileContent(store.activeFile!.id, 'saved')
+      api.readFile.mockResolvedValue(textFile('saved'))
+      await store.saveFile(store.activeFile!.id)
+
+      await store.handleFileChange({
+        type: 'change',
+        path: '/project/app/a.php',
+        isDirectory: false
+      })
+
+      expect(store.activeFile?.changedOnDisk).toBeFalsy()
+      expect(store.activeFile?.content).toBe('saved')
+    })
+
+    it('reload and keep mine resolve the flag', async () => {
+      const store = useFileStore()
+      await store.openFile('/project/app/a.php')
+      store.updateFileContent(store.activeFile!.id, 'mine')
+      api.readFile.mockResolvedValue(textFile('from disk'))
+      await store.handleFileChange({
+        type: 'change',
+        path: '/project/app/a.php',
+        isDirectory: false
+      })
+
+      await store.reloadFromDisk(store.activeFile!.id)
+      expect(store.activeFile?.content).toBe('from disk')
+      expect(store.activeFile?.isDirty).toBe(false)
+      expect(store.activeFile?.changedOnDisk).toBe(false)
+
+      store.updateFileContent(store.activeFile!.id, 'mine again')
+      await store.handleFileChange({
+        type: 'change',
+        path: '/project/app/a.php',
+        isDirectory: false
+      })
+      api.readFile.mockResolvedValue(textFile('newer'))
+      await store.handleFileChange({
+        type: 'change',
+        path: '/project/app/a.php',
+        isDirectory: false
+      })
+      store.keepLocalChanges(store.activeFile!.id)
+      expect(store.activeFile?.changedOnDisk).toBe(false)
+      expect(store.activeFile?.content).toBe('mine again')
+    })
+  })
 })

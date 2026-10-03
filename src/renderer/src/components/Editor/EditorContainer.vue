@@ -32,7 +32,8 @@ import {
   Monitor,
   Globe,
   WandSparkles,
-  PanelLeft
+  PanelLeft,
+  AlertTriangle
 } from 'lucide-vue-next'
 import { storeToRefs } from 'pinia'
 import { useUIStore } from '../../stores/uiStore'
@@ -1227,7 +1228,18 @@ defineExpose({
                 </template>
               </div>
             </div>
-            <div class="flex-1 min-h-0 overflow-hidden">
+            <div class="flex-1 min-h-0 overflow-hidden flex flex-col">
+              <!-- Another program wrote this file while the tab had unsaved edits -->
+              <div
+                v-if="isFileEditMode && activeOpenFile?.changedOnDisk"
+                class="flex items-center gap-3 px-3 py-1.5 text-xs border-b theme-border bg-orange-500/10"
+              >
+                <AlertTriangle class="w-3.5 h-3.5 text-orange-400" />
+                <span class="theme-text-primary">Changed on disk</span>
+                <button class="underline theme-text-secondary hover:theme-text-primary" @click="fileStore.reloadFromDisk(activeOpenFile.id)">Reload</button>
+                <button class="underline theme-text-secondary hover:theme-text-primary" @click="fileStore.keepLocalChanges(activeOpenFile.id)">Keep mine</button>
+              </div>
+              <div class="flex-1 min-h-0">
               <!-- File Editor (when file is active) -->
               <CodeEditor
                 v-if="isFileEditMode && activeOpenFile"
@@ -1260,6 +1272,7 @@ defineExpose({
                 @clear-all-panels="handleClearAllPanels"
                 @auto-layout="optimizePanels"
               />
+              </div>
             </div>
           </div>
         </div>
