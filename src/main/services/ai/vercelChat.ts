@@ -1,0 +1,98 @@
+import { streamText, stepCountIs, type LanguageModel, type ModelMessage } from 'ai'
+import type { AIMessage, AIProvider } from '../../../shared/types'
+import type { ChatRun } from './events'
+import { createProjectTools, describeToolResult } from './projectTools'
+import { describeAIError } from './errors'
+import { buildSystemPrompt } from './systemPrompt'
+import { logger } from '../LoggerService'
+
+export const MAX_STEPS = 10
+
+/** The conversation as the SDK wants it: a system message, then user/assistant text. */
+export function toModelMessages(messages: AIMessage[], system: string): ModelMessage[] {
+  const out: ModelMessage[] = [{ role: 'system', content: system }]
+  for (const m of messages) {
+    if (m.role === 'user') out.push({ role: 'user', content: m.content })
+    else if (m.role === 'assistant' && m.content)
+      out.push({ role: 'assistant', content: m.content })
+  }
+  return out
+}
+
+/** One assistant turn through the Vercel AI SDK, tools included. */
+export async function streamVercel(
+  run: ChatRun,
+  model: LanguageModel,
+  provider: AIProvider,
+  projectPath: string | undefined
+): Promise<void> {
+  const { conversationId, messageId, emit } = run
+  const system = buildSystemPrompt(run.context, provider, run.settings.basePrompt || '')
+  // Many Ollama models reject tool definitions
+  const tools =
+    projectPath && provider !== 'ollama' ? createProjectTools(run, projectPath) : undefined
+  let failed = false
+
+  const result = streamText({
+    model,
+    messages: toModelMessages(run.messages, system),
+    tools,
+    stopWhen: stepCountIs(tools ? MAX_STEPS : 1),
+    abortSignal: run.signal,
+    onError: ({ error }) => {
+      // Reported through the 'error' part below; this keeps it in the main log too
+      logger.debug('AI stream error', error instanceof Error ? error.message : String(error))
+    }
+  })
+
+  for await (const part of result.fullStream) {
+    switch (part.type) {
+      case 'text-delta':
+        emit.streamChunk({ conversationId, messageId, delta: part.text, done: false })
+        break
+      case 'tool-call':
+        emit.toolActivity({
+          conversationId,
+          messageId,
+          toolCallId: part.toolCallId,
+          toolName: part.toolName,
+          phase: 'call',
+          input: part.input as Record<string, unknown>
+        })
+        break
+      case 'tool-result':
+        emit.toolActivity({
+          conversationId,
+          messageId,
+          toolCallId: part.toolCallId,
+          toolName: part.toolName,
+          phase: 'result',
+          summary: describeToolResult(part.toolName, part.output)
+        })
+        break
+      case 'tool-error':
+        emit.toolActivity({
+          conversationId,
+          messageId,
+          toolCallId: part.toolCallId,
+          toolName: part.toolName,
+          phase: 'error',
+          summary: part.error instanceof Error ? part.error.message : String(part.error)
+        })
+        break
+      case 'error': {
+        const info = describeAIError(part.error, provider)
+        if (info.kind !== 'cancelled') {
+          failed = true
+          emit.streamError({ conversationId, error: info })
+        }
+        break
+      }
+      default:
+        break
+    }
+    if (failed) break
+  }
+
+  if (!failed) emit.streamChunk({ conversationId, messageId, delta: '', done: true })
+}

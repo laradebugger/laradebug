@@ -54,7 +54,11 @@ export function describeToolResult(toolName: string, output: unknown): string {
   if (typeof o.error === 'string') return o.error
   switch (toolName) {
     case 'read_file':
-      return `${String(o.content ?? '').split('\n').length} lines`
+      return `${
+        String(o.content ?? '')
+          .replace(/\n$/, '')
+          .split('\n').length
+      } lines`
     case 'list_directory':
       return `${Array.isArray(o.files) ? o.files.length : 0} entries`
     case 'find_file':
