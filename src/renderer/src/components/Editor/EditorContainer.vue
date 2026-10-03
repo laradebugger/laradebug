@@ -755,12 +755,7 @@ function handleWindowResize() {
 // Close active tab (Cmd+W)
 async function handleCloseTab() {
   if (fileStore.activeFileId) {
-    const file = fileStore.activeFile
-    if (file?.isDirty) {
-      const confirmed = confirm('This file has unsaved changes. Close anyway?')
-      if (!confirmed) return
-    }
-    fileStore.closeFile(fileStore.activeFileId)
+    await fileStore.requestCloseFile(fileStore.activeFileId)
   }
 }
 
@@ -1203,6 +1198,7 @@ defineExpose({
                 key="file-editor"
                 :model-value="activeOpenFile.content"
                 :language="activeOpenFile.language"
+                :disabled="activeOpenFile.readOnly"
                 @update:model-value="handleFileContentChange"
                 @save="handleFileSave"
                 @open-file-search="emit('openFileSearch')"

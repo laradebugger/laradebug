@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { Project } from '@shared/types'
+import { useFileStore } from './fileStore'
 
 export type { Project }
 
@@ -53,10 +54,21 @@ export const useProjectStore = defineStore('project', () => {
         lastOpened: new Date().toISOString()
       }
 
-      // Add to store and set as active
-      await window.electronAPI.addProject(project)
-      projects.value.unshift(project)
-      activeProjectId.value = project.id
+      // Main keeps the existing entry (same id, Docker/SSH settings) when the folder is already listed
+      const saved = await window.electronAPI.addProject(project)
+      const index = projects.value.findIndex((p) => p.id === saved.id)
+      if (index >= 0) {
+        projects.value[index] = saved
+      } else {
+        projects.value.unshift(saved)
+      }
+
+      if (saved.id !== activeProjectId.value) {
+        const fileStore = useFileStore()
+        if (!(await fileStore.confirmDiscardChanges('switch project'))) return
+        fileStore.reset()
+        activeProjectId.value = saved.id
+      }
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Failed to add project'
       console.error('Failed to select project:', e)

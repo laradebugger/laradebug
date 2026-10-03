@@ -593,7 +593,13 @@ export const useDatabaseStore = defineStore('database', () => {
     recordId: number | string,
     targetColumn: string = 'id'
   ) {
+    // Same as selectTable: pending edits and the selection belong to the table
+    // being left, and would otherwise be committed against the new one
+    discardAllChanges()
+    clearSelection()
+
     selectedTable.value = tableName
+    currentPage.value = 1
     filters.value = [{ column: targetColumn, operator: '=', value: String(recordId) }]
     showFilters.value = true
     rawSqlMode.value = false

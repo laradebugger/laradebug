@@ -1,23 +1,8 @@
 import { promises as fs } from 'fs'
 import * as path from 'path'
+import type { FileEntry, FileReadResult, FileWriteResult } from '../../shared/types'
 
-export interface FileEntry {
-  name: string
-  path: string
-  isDirectory: boolean
-  children?: FileEntry[]
-}
-
-export interface FileReadResult {
-  content: string
-  encoding: string
-  size: number
-}
-
-export interface FileWriteResult {
-  success: boolean
-  error?: string
-}
+export type { FileEntry, FileReadResult, FileWriteResult }
 
 export interface FileInfo {
   size: number
@@ -81,7 +66,8 @@ export class FileService {
       return {
         content: `[Binary file: ${ext}]`,
         encoding: 'binary',
-        size: 0
+        size: 0,
+        editable: false
       }
     }
 
@@ -93,7 +79,8 @@ export class FileService {
         return {
           content: `[File too large: ${(stats.size / 1024 / 1024).toFixed(2)} MB]`,
           encoding: 'utf-8',
-          size: stats.size
+          size: stats.size,
+          editable: false
         }
       }
 
@@ -102,14 +89,16 @@ export class FileService {
       return {
         content,
         encoding: 'utf-8',
-        size: stats.size
+        size: stats.size,
+        editable: true
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       return {
         content: `[Error reading file: ${message}]`,
         encoding: 'utf-8',
-        size: 0
+        size: 0,
+        editable: false
       }
     }
   }
@@ -124,6 +113,50 @@ export class FileService {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       return { success: false, error: message }
+    }
+  }
+
+  /**
+   * Create a new file. Never replaces a file that is already there.
+   */
+  async createFile(filePath: string, content: string = ''): Promise<FileWriteResult> {
+    try {
+      await fs.mkdir(path.dirname(filePath), { recursive: true })
+      await fs.writeFile(filePath, content, { encoding: 'utf-8', flag: 'wx' })
+      return { success: true }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        return { success: false, error: `"${path.basename(filePath)}" already exists` }
+      }
+      const message = error instanceof Error ? error.message : 'Failed to create file'
+      return { success: false, error: message }
+    }
+  }
+
+  /**
+   * Rename a file or folder. Never replaces an existing target.
+   */
+  async renameFile(oldPath: string, newPath: string): Promise<FileWriteResult> {
+    try {
+      // A case-only rename hits the same entry on a case-insensitive disk, so it is allowed
+      const caseOnly = oldPath !== newPath && oldPath.toLowerCase() === newPath.toLowerCase()
+      if (!caseOnly && (await this.exists(newPath))) {
+        return { success: false, error: `"${path.basename(newPath)}" already exists` }
+      }
+      await fs.rename(oldPath, newPath)
+      return { success: true }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to rename'
+      return { success: false, error: message }
+    }
+  }
+
+  private async exists(targetPath: string): Promise<boolean> {
+    try {
+      await fs.lstat(targetPath)
+      return true
+    } catch {
+      return false
     }
   }
 

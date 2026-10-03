@@ -1,0 +1,126 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
+import { useFileStore } from './fileStore'
+import { useConfirm } from '../composables/useConfirm'
+
+const api = {
+  readFile: vi.fn(),
+  writeFile: vi.fn()
+}
+function textFile(content: string) {
+  return { content, encoding: 'utf-8', size: content.length, editable: true }
+}
+
+describe('fileStore', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    window.electronAPI = api as unknown as typeof window.electronAPI
+    api.writeFile.mockResolvedValue({ success: true })
+  })
+
+  describe('files that cannot be edited', () => {
+    beforeEach(() => {
+      api.readFile.mockResolvedValue({
+        content: '[Binary file: .sqlite]',
+        encoding: 'binary',
+        size: 0,
+        editable: false
+      })
+    })
+
+    it('opens a placeholder as a read-only tab', async () => {
+      const store = useFileStore()
+
+      await store.openFile('/project/database/database.sqlite')
+
+      expect(store.activeFile?.readOnly).toBe(true)
+    })
+
+    it('never writes a read-only tab back to disk', async () => {
+      const store = useFileStore()
+      await store.openFile('/project/database/database.sqlite')
+      const id = store.activeFileId!
+
+      store.updateFileContent(id, '[Binary file: .sqlite]x')
+      const saved = await store.saveFile(id)
+
+      expect(saved).toBe(false)
+      expect(api.writeFile).not.toHaveBeenCalled()
+      expect(store.activeFile?.isDirty).toBe(false)
+    })
+  })
+
+  describe('unsaved changes', () => {
+    async function openDirtyFile() {
+      api.readFile.mockResolvedValue(textFile('<?php'))
+      const store = useFileStore()
+      await store.openFile('/project/routes/web.php')
+      store.updateFileContent(store.activeFileId!, '<?php // edited')
+      return store
+    }
+
+    it('saves an edited text file', async () => {
+      const store = await openDirtyFile()
+
+      const saved = await store.saveFile(store.activeFileId!)
+
+      expect(saved).toBe(true)
+      expect(api.writeFile).toHaveBeenCalledWith('/project/routes/web.php', '<?php // edited')
+      expect(store.unsavedCount).toBe(0)
+    })
+
+    it('counts tabs with unsaved changes', async () => {
+      const store = await openDirtyFile()
+
+      expect(store.unsavedCount).toBe(1)
+    })
+
+    it('keeps the tabs open when the user declines to discard changes', async () => {
+      const store = await openDirtyFile()
+      const { current, answer } = useConfirm()
+
+      const closing = store.closeAllFiles()
+
+      expect(current.value?.title).toBe('Unsaved changes')
+      answer(false)
+      expect(await closing).toBe(false)
+      expect(store.openFiles).toHaveLength(1)
+    })
+
+    it('closes the tabs when the user agrees to discard changes', async () => {
+      const store = await openDirtyFile()
+      const { answer } = useConfirm()
+
+      const closing = store.closeAllFiles()
+      answer(true)
+
+      expect(await closing).toBe(true)
+      expect(store.openFiles).toHaveLength(0)
+    })
+
+    it('asks before closing a single tab with unsaved edits', async () => {
+      const store = await openDirtyFile()
+      const { current, answer } = useConfirm()
+
+      const closing = store.requestCloseFile(store.activeFileId!)
+
+      expect(current.value?.message).toContain('web.php')
+      answer(false)
+      expect(await closing).toBe(false)
+      expect(store.openFiles).toHaveLength(1)
+    })
+
+    it('closes clean tabs without asking', async () => {
+      api.readFile.mockResolvedValue(textFile('<?php'))
+      const store = useFileStore()
+      await store.openFile('/project/routes/web.php')
+
+      const { current } = useConfirm()
+      const closed = store.closeAllFiles()
+
+      expect(current.value).toBeNull()
+      expect(await closed).toBe(true)
+    })
+  })
+})

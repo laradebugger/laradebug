@@ -141,26 +141,36 @@ export class ProjectService {
     return this.store.get('projects', [])
   }
 
-  addProject(project: Project): void {
+  /**
+   * Add a project, or refresh the entry when its folder is already listed.
+   * Returns the stored project, which keeps its original id.
+   */
+  addProject(project: Project): Project {
     const projects = this.getRecentProjects()
     const existingIndex = projects.findIndex((p) => p.path === project.path)
+    const lastOpened = new Date().toISOString()
+    let stored: Project
 
     if (existingIndex >= 0) {
-      // Update existing project
-      projects[existingIndex] = {
-        ...project,
-        lastOpened: new Date().toISOString()
+      // Keep the id and the Docker/SSH settings; history and saved code hang off the id
+      const existing = projects[existingIndex]
+      stored = {
+        ...existing,
+        name: project.name,
+        laravelVersion: project.laravelVersion ?? existing.laravelVersion,
+        phpVersion: project.phpVersion ?? existing.phpVersion,
+        lastOpened
       }
+      projects[existingIndex] = stored
     } else {
       // Add new project at the beginning
-      projects.unshift({
-        ...project,
-        lastOpened: new Date().toISOString()
-      })
+      stored = { ...project, lastOpened }
+      projects.unshift(stored)
     }
 
     // Keep only last 20 projects
     this.store.set('projects', projects.slice(0, 20))
+    return stored
   }
 
   removeProject(projectId: string): void {

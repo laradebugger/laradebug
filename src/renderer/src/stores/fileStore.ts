@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { FileEntry, OpenFile, GitFileStatus, GitStatus, FileWatchEvent } from '@shared/types'
 import { getLanguageFromPath } from '../utils/languageDetection'
+import { useConfirm } from '../composables/useConfirm'
 
 export const useFileStore = defineStore('file', () => {
   // State
@@ -28,9 +29,9 @@ export const useFileStore = defineStore('file', () => {
     return openFiles.value.find((f) => f.id === activeFileId.value) || null
   })
 
-  const hasUnsavedChanges = computed(() => {
-    return openFiles.value.some((f) => f.isDirty)
-  })
+  const unsavedCount = computed(() => openFiles.value.filter((f) => f.isDirty).length)
+
+  const hasUnsavedChanges = computed(() => unsavedCount.value > 0)
 
   // Git status counts
   const gitStatusCount = computed(() => {
@@ -231,7 +232,9 @@ export const useFileStore = defineStore('file', () => {
         content: result.content,
         originalContent: result.content,
         language: getLanguageFromPath(filePath),
-        isDirty: false
+        isDirty: false,
+        // Binary, oversized and unreadable files come back as a placeholder text
+        readOnly: !result.editable
       }
 
       openFiles.value.push(file)
@@ -260,10 +263,43 @@ export const useFileStore = defineStore('file', () => {
     }
   }
 
-  // Close all files
-  function closeAllFiles(): void {
+  // Ask before throwing away unsaved edits. Resolves true when it is fine to
+  // continue; `action` finishes the sentence "They will be lost if you …".
+  async function confirmDiscardChanges(action = 'continue'): Promise<boolean> {
+    const count = unsavedCount.value
+    if (count === 0) return true
+    const what = count === 1 ? '1 file has' : `${count} files have`
+    return useConfirm().ask({
+      title: 'Unsaved changes',
+      message: `${what} unsaved changes. They will be lost if you ${action}.`,
+      confirmLabel: 'Discard Changes',
+      destructive: true
+    })
+  }
+
+  // Close one file, asking first when it has unsaved edits. Resolves true when it closed.
+  async function requestCloseFile(fileId: string): Promise<boolean> {
+    const file = openFiles.value.find((f) => f.id === fileId)
+    if (!file) return false
+    if (file.isDirty) {
+      const confirmed = await useConfirm().ask({
+        title: 'Unsaved changes',
+        message: `${file.name} has unsaved changes. They will be lost if you close it.`,
+        confirmLabel: 'Close Anyway',
+        destructive: true
+      })
+      if (!confirmed) return false
+    }
+    closeFile(fileId)
+    return true
+  }
+
+  // Close all files. Resolves false when the user chose to keep unsaved changes.
+  async function closeAllFiles(): Promise<boolean> {
+    if (!(await confirmDiscardChanges('close all files'))) return false
     openFiles.value = []
     activeFileId.value = null
+    return true
   }
 
   // Set active file
@@ -279,7 +315,7 @@ export const useFileStore = defineStore('file', () => {
   // Update file content (marks as dirty if changed)
   function updateFileContent(fileId: string, content: string): void {
     const file = openFiles.value.find((f) => f.id === fileId)
-    if (!file) return
+    if (!file || file.readOnly) return
 
     file.content = content
     file.isDirty = content !== file.originalContent
@@ -288,7 +324,7 @@ export const useFileStore = defineStore('file', () => {
   // Save a file
   async function saveFile(fileId: string): Promise<boolean> {
     const file = openFiles.value.find((f) => f.id === fileId)
-    if (!file) return false
+    if (!file || file.readOnly) return false
 
     try {
       const result = await window.electronAPI.writeFile(file.path, file.content)
@@ -497,6 +533,7 @@ export const useFileStore = defineStore('file', () => {
 
     // Computed
     activeFile,
+    unsavedCount,
     hasUnsavedChanges,
     gitStatusCount,
 
@@ -507,7 +544,9 @@ export const useFileStore = defineStore('file', () => {
     isFolderExpanded,
     openFile,
     closeFile,
+    requestCloseFile,
     closeAllFiles,
+    confirmDiscardChanges,
     setActiveFile,
     clearActiveFile,
     updateFileContent,

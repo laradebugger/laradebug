@@ -241,6 +241,8 @@ async function handleRenameSubmit() {
   const result = await window.electronAPI.renameFile(props.entry.path, newPath)
   if (result.success) {
     fileStore.refresh()
+  } else {
+    alert(`Could not rename: ${result.error ?? 'unknown error'}`)
   }
   isRenaming.value = false
 }
@@ -275,6 +277,8 @@ async function handleActionConfirm(value?: string) {
     const result = await window.electronAPI.deleteFile(props.entry.path)
     if (result.success) {
       fileStore.refresh()
+    } else {
+      alert(`Could not move to Trash: ${result.error ?? 'unknown error'}`)
     }
   } else if (actionModalType.value === 'newFile' && value) {
     const filePath = `${props.entry.path}/${value}`
@@ -285,6 +289,8 @@ async function handleActionConfirm(value?: string) {
         fileStore.toggleFolder(props.entry.path)
       }
       setTimeout(() => fileStore.openFile(filePath), 100)
+    } else {
+      alert(`Could not create the file: ${result.error ?? 'unknown error'}`)
     }
   } else if (actionModalType.value === 'newFolder' && value) {
     const folderPath = `${props.entry.path}/${value}`

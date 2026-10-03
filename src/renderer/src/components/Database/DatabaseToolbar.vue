@@ -20,6 +20,7 @@ import { useDatabaseStore } from '../../stores/databaseStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useAI } from '../../composables/useAI'
 import AISqlModal from './AISqlModal.vue'
+import { addEditorCommands } from '../../utils/editorKeybindings'
 import type { FilterOperator } from '@shared/types'
 import type * as Monaco from 'monaco-editor'
 
@@ -138,9 +139,9 @@ function handleEditorMount(editor: Monaco.editor.IStandaloneCodeEditor) {
   // Add Cmd+Enter / Ctrl+Enter keybinding
   if (monacoRef.value) {
     const monaco = monacoRef.value
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-      handleExecuteRawSql()
-    })
+    addEditorCommands(editor, [
+      [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => handleExecuteRawSql()]
+    ])
   }
 }
 

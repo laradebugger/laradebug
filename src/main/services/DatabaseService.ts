@@ -35,6 +35,29 @@ function extractDbErrorMessage(raw: string): string {
   return (sqlState ? sqlState[1] : withoutSql).trim() || raw
 }
 
+const FILTER_OPERATORS = new Set<string>([
+  '=',
+  '!=',
+  'like',
+  '>',
+  '<',
+  '>=',
+  '<=',
+  'is null',
+  'is not null'
+])
+
+/**
+ * A row can only be updated or deleted when every primary key column has a
+ * value. Without one the WHERE clause would be empty and hit the whole table.
+ */
+function assertPrimaryKey(primaryKey: Record<string, unknown> | undefined, action: string): void {
+  const values = Object.values(primaryKey ?? {})
+  if (values.length === 0 || values.some((value) => value === undefined || value === null)) {
+    throw new Error(`Cannot ${action} a row without a complete primary key`)
+  }
+}
+
 export class DatabaseService {
   private readonly DEFAULT_TIMEOUT_MS = 30000
   private readonly MAX_ROWS_PER_PAGE = 1000
@@ -468,28 +491,20 @@ export class DatabaseService {
     const offset = (page - 1) * perPage
     const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
 
-    // Build filter conditions
-    let filterCode = ''
-    if (filters.length > 0) {
-      const conditions = filters
-        .map((f) => {
-          const col = f.column.replace(/[^a-zA-Z0-9_]/g, '')
-          const val = f.value?.replace(/'/g, "\\'") || ''
-
-          switch (f.operator) {
-            case 'is null':
-              return `->whereNull('${col}')`
-            case 'is not null':
-              return `->whereNotNull('${col}')`
-            case 'like':
-              return `->where('${col}', 'like', '%${val}%')`
-            default:
-              return `->where('${col}', '${f.operator}', '${val}')`
-          }
-        })
-        .join('')
-      filterCode = conditions
-    }
+    // Filters travel as base64 JSON and are applied by the PHP below, so a
+    // filter value is never part of the PHP source. A value can come straight
+    // from a table cell (foreign-key jump), which makes it untrusted input.
+    const filterPayload = filters.map((f) => {
+      if (!FILTER_OPERATORS.has(f.operator)) {
+        throw new Error(`Unsupported filter operator: ${String(f.operator).slice(0, 40)}`)
+      }
+      return {
+        column: f.column.replace(/[^a-zA-Z0-9_]/g, ''),
+        operator: f.operator,
+        value: f.value ?? ''
+      }
+    })
+    const filtersBase64 = Buffer.from(JSON.stringify(filterPayload)).toString('base64')
 
     // Build orderBy clause (only if column specified)
     const orderByCode = escapedOrderBy ? `->orderBy('${escapedOrderBy}', '${escapedOrderDir}')` : ''
@@ -497,7 +512,19 @@ export class DatabaseService {
     const phpCode = `
       ${dbSetup}
       $startTime = microtime(true);
-      $query = $db->table('${escapedTable}')${filterCode};
+      $filters = json_decode(base64_decode('${filtersBase64}'), true);
+      $query = $db->table('${escapedTable}');
+      foreach ($filters as $filter) {
+        if ($filter['operator'] === 'is null') {
+          $query->whereNull($filter['column']);
+        } elseif ($filter['operator'] === 'is not null') {
+          $query->whereNotNull($filter['column']);
+        } elseif ($filter['operator'] === 'like') {
+          $query->where($filter['column'], 'like', '%' . $filter['value'] . '%');
+        } else {
+          $query->where($filter['column'], $filter['operator'], $filter['value']);
+        }
+      }
       $total = $query->count();
       $rows = $query
         ${orderByCode}
@@ -771,6 +798,13 @@ export class DatabaseService {
     connectionName?: string,
     databaseOverride?: string
   ): Promise<DatabaseCommitResult> {
+    for (const update of payload.updates) {
+      assertPrimaryKey(update.primaryKey, 'update')
+    }
+    for (const del of payload.deletes) {
+      assertPrimaryKey(del.primaryKey, 'delete')
+    }
+
     const escapedTable = payload.table.replace(/[^a-zA-Z0-9_]/g, '')
     const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
 
@@ -806,6 +840,9 @@ export class DatabaseService {
 
         foreach ($payload['updates'] ?? [] as $update) {
           try {
+            if (empty($update['primaryKey'])) {
+              throw new \\RuntimeException('row has no primary key');
+            }
             $query = $db->table('${escapedTable}');
             foreach ($update['primaryKey'] as $col => $val) {
               $query->where($col, '=', $val);
@@ -819,6 +856,9 @@ export class DatabaseService {
 
         foreach ($payload['deletes'] ?? [] as $delete) {
           try {
+            if (empty($delete['primaryKey'])) {
+              throw new \\RuntimeException('row has no primary key');
+            }
             $query = $db->table('${escapedTable}');
             foreach ($delete['primaryKey'] as $col => $val) {
               $query->where($col, '=', $val);

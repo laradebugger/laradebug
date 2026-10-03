@@ -26,6 +26,7 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { useClaudeCodePermissionsModal } from '../../composables/useClaudeCodePermissionsModal'
 import ClaudeCodePermissionsModal from '../Onboarding/ClaudeCodePermissionsModal.vue'
 import { getFileIconPath } from '../../utils/fileIcons'
+import { sanitizeHtml } from '../../utils/safeHtml'
 import { Marked } from 'marked'
 import { markedHighlight } from 'marked-highlight'
 import hljs from 'highlight.js/lib/core'
@@ -270,7 +271,7 @@ function getFileName(filePath: string): string {
 
 // Render markdown content
 function renderMarkdown(content: string): string {
-  return marked.parse(content) as string
+  return sanitizeHtml(marked.parse(content) as string)
 }
 
 // Remove code blocks from content to get text only
@@ -299,7 +300,7 @@ function highlightCode(code: string, language: string): string {
 const renderedStreamingContent = computed(() => {
   if (!streamingContent.value) return ''
   // For streaming, render as markdown too for better preview
-  return marked.parse(streamingContent.value) as string
+  return renderMarkdown(streamingContent.value)
 })
 
 // Check if processing (waiting or streaming)

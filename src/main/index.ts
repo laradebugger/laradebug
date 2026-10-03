@@ -10,6 +10,7 @@ import {
   globalShortcut
 } from 'electron'
 import { join, normalize, relative, isAbsolute } from 'path'
+import { pathToFileURL } from 'url'
 import { existsSync } from 'fs'
 import { readFile } from 'fs/promises'
 import { electronApp, is } from '@electron-toolkit/utils'
@@ -34,6 +35,7 @@ import { settingsService } from './services/SettingsService'
 import { updateService } from './services/UpdateService'
 import { createMenu } from './menu'
 import { initPhpPath } from './utils/phpResolver'
+import { isAppUrl, isSafeExternalUrl } from './utils/navigation'
 import type {
   AppSettings,
   AIMessage,
@@ -45,6 +47,8 @@ import type {
   SshConfig,
   SshTestResult,
   ExternalEditor,
+  Project,
+  CloseConfirmationRequest,
   DatabaseCommitPayload,
   AIProvider,
   ProtectedFolder
@@ -63,6 +67,68 @@ const fileService = new FileService()
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
+
+// File tabs with unsaved edits, reported by the renderer. Closing the window
+// or quitting would lose them, so both ask first. The question is shown by
+// the renderer (ConfirmModal) so it looks like the rest of the app.
+let unsavedFileCount = 0
+let discardConfirmed = false
+let closeConfirmation: { resolve: (discard: boolean) => void; fallback: NodeJS.Timeout } | null =
+  null
+const CLOSE_CONFIRMATION_FALLBACK_MS = 5000
+
+function unsavedChangesSummary(): string {
+  const what = unsavedFileCount === 1 ? '1 file has' : `${unsavedFileCount} files have`
+  return `${what} unsaved changes`
+}
+
+/**
+ * Native fallback for when the renderer cannot answer (hung or gone).
+ */
+function confirmDiscardUnsavedNatively(): boolean {
+  if (!mainWindow || mainWindow.isDestroyed()) return true
+  const choice = dialog.showMessageBoxSync(mainWindow, {
+    type: 'warning',
+    message: unsavedChangesSummary(),
+    detail: 'The changes will be lost if you continue.',
+    buttons: ['Cancel', 'Discard Changes'],
+    defaultId: 0,
+    cancelId: 0
+  })
+  return choice === 1
+}
+
+/**
+ * Ask the renderer to show the unsaved-changes dialog. Resolves with the
+ * user's choice; a second request while one is open is answered with false.
+ */
+function askToDiscardUnsaved(reason: CloseConfirmationRequest['reason']): Promise<boolean> {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
+    return Promise.resolve(true)
+  }
+  if (closeConfirmation) return Promise.resolve(false)
+
+  return new Promise((resolve) => {
+    const fallback = setTimeout(() => {
+      closeConfirmation = null
+      resolve(confirmDiscardUnsavedNatively())
+    }, CLOSE_CONFIRMATION_FALLBACK_MS)
+    closeConfirmation = { resolve, fallback }
+    const request: CloseConfirmationRequest = { count: unsavedFileCount, reason }
+    mainWindow?.webContents.send('window:confirmClose', request)
+  })
+}
+
+/**
+ * Hand a link to the default browser or mail client. Anything else is dropped.
+ */
+function openExternalLink(url: string): void {
+  if (isSafeExternalUrl(url)) {
+    shell.openExternal(url)
+  } else {
+    logger.warn('Blocked link with a scheme that is not allowed:', url.slice(0, 200))
+  }
+}
 
 // Track session listeners for cleanup
 interface SessionListeners {
@@ -137,6 +203,16 @@ function validatePathWithinProject(filePath: string): void {
   if (!isWithinProject) {
     throw new Error('File path must be within a project directory')
   }
+}
+
+/**
+ * True when the path is the root folder of a known project.
+ */
+function isProjectRoot(filePath: string): boolean {
+  const normalizedPath = normalize(filePath)
+  return projectService
+    .getRecentProjects()
+    .some((project) => relative(normalize(project.path), normalizedPath) === '')
 }
 
 function createTray(): void {
@@ -242,16 +318,44 @@ function createWindow(): void {
     mainWindow?.webContents.send('window:fullscreenChange', false)
   })
 
+  mainWindow.on('close', (event) => {
+    if (unsavedFileCount === 0 || discardConfirmed) return
+    event.preventDefault()
+    askToDiscardUnsaved('close').then((discard) => {
+      if (!discard) return
+      discardConfirmed = true
+      mainWindow?.close()
+    })
+  })
+
+  mainWindow.on('closed', () => {
+    unsavedFileCount = 0
+    discardConfirmed = false
+  })
+
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    openExternalLink(details.url)
     return { action: 'deny' }
   })
 
+  const rendererFile = join(__dirname, '../renderer/index.html')
+  const devServerUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
+  const appUrl = devServerUrl ?? pathToFileURL(rendererFile).href
+
+  // The window only ever shows the app's own page. A link that would navigate
+  // it elsewhere opens in the browser instead, because any page loaded here
+  // would get the preload API.
+  mainWindow.webContents.on('will-navigate', (event) => {
+    if (isAppUrl(event.url, appUrl)) return
+    event.preventDefault()
+    openExternalLink(event.url)
+  })
+
   // Load the app
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  if (devServerUrl) {
+    mainWindow.loadURL(devServerUrl)
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    mainWindow.loadFile(rendererFile)
   }
 }
 
@@ -340,8 +444,8 @@ ipcMain.handle('project:getRecent', () => {
   return projectService.getRecentProjects()
 })
 
-ipcMain.handle('project:add', (_event, project) => {
-  projectService.addProject(project)
+ipcMain.handle('project:add', (_event, project: Project) => {
+  return projectService.addProject(project)
 })
 
 ipcMain.handle('project:remove', (_event, id: string) => {
@@ -839,15 +943,12 @@ ipcMain.handle('fs:writeFile', async (_event, filePath: string, content: string)
 
 ipcMain.handle('fs:deleteFile', async (_event, filePath: string) => {
   validatePathWithinProject(filePath)
-  const { unlink, rm } = await import('fs/promises')
-  const { statSync } = await import('fs')
+  if (isProjectRoot(filePath)) {
+    return { success: false, error: 'The project folder itself cannot be deleted from here' }
+  }
   try {
-    const stats = statSync(filePath)
-    if (stats.isDirectory()) {
-      await rm(filePath, { recursive: true })
-    } else {
-      await unlink(filePath)
-    }
+    // Move to the Trash so a wrong click can be undone in Finder
+    await shell.trashItem(filePath)
     return { success: true }
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : 'Failed to delete' }
@@ -857,29 +958,15 @@ ipcMain.handle('fs:deleteFile', async (_event, filePath: string) => {
 ipcMain.handle('fs:renameFile', async (_event, oldPath: string, newPath: string) => {
   validatePathWithinProject(oldPath)
   validatePathWithinProject(newPath)
-  const { rename } = await import('fs/promises')
-  try {
-    await rename(oldPath, newPath)
-    return { success: true }
-  } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Failed to rename' }
+  if (isProjectRoot(oldPath)) {
+    return { success: false, error: 'The project folder itself cannot be renamed from here' }
   }
+  return await fileService.renameFile(oldPath, newPath)
 })
 
 ipcMain.handle('fs:createFile', async (_event, filePath: string, content: string = '') => {
   validatePathWithinProject(filePath)
-  const { writeFile, mkdir } = await import('fs/promises')
-  const { dirname } = await import('path')
-  try {
-    await mkdir(dirname(filePath), { recursive: true })
-    await writeFile(filePath, content, 'utf-8')
-    return { success: true }
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to create file'
-    }
-  }
+  return await fileService.createFile(filePath, content)
 })
 
 ipcMain.handle('fs:createFolder', async (_event, folderPath: string) => {
@@ -1128,6 +1215,18 @@ gitService.on('statusChanged', (projectPath, status) => {
 // Window State
 ipcMain.handle('window:isFullscreen', () => {
   return mainWindow?.isFullScreen() ?? false
+})
+
+ipcMain.handle('window:setUnsavedCount', (_event, count: number) => {
+  unsavedFileCount = Number.isInteger(count) && count > 0 ? count : 0
+})
+
+ipcMain.handle('window:confirmCloseResult', (_event, discard: boolean) => {
+  if (!closeConfirmation) return
+  clearTimeout(closeConfirmation.fallback)
+  const { resolve } = closeConfirmation
+  closeConfirmation = null
+  resolve(discard === true)
 })
 
 // AI Service
@@ -1408,7 +1507,17 @@ app.on('window-all-closed', () => {
   }
 })
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  if (unsavedFileCount > 0 && !discardConfirmed) {
+    event.preventDefault()
+    askToDiscardUnsaved('quit').then((discard) => {
+      if (!discard) return
+      discardConfirmed = true
+      app.quit()
+    })
+    return
+  }
+
   // Unregister global shortcuts
   globalShortcut.unregisterAll()
 

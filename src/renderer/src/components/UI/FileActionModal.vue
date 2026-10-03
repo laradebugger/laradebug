@@ -77,7 +77,7 @@ function handleBackdropClick(event: MouseEvent) {
             <span class="text-sm font-medium theme-text-primary">
               {{
                 type === 'delete'
-                  ? 'Confirm Delete'
+                  ? 'Move to Trash'
                   : type === 'newFile'
                     ? 'New File'
                     : 'New Folder'
@@ -94,7 +94,7 @@ function handleBackdropClick(event: MouseEvent) {
           <!-- Delete confirmation -->
           <template v-if="type === 'delete'">
             <p class="text-sm theme-text-primary mb-2">
-              Are you sure you want to delete this {{ isDirectory ? 'folder' : 'file' }}?
+              Move this {{ isDirectory ? 'folder' : 'file' }} to the Trash?
             </p>
             <p
               class="text-sm font-medium theme-text-primary bg-red-500/10 px-3 py-2 rounded border border-red-500/20"
@@ -102,7 +102,7 @@ function handleBackdropClick(event: MouseEvent) {
               {{ targetName }}
             </p>
             <p v-if="isDirectory" class="text-xs text-red-400 mt-2">
-              This will delete all contents inside the folder.
+              Everything inside the folder goes to the Trash with it.
             </p>
           </template>
 
@@ -138,7 +138,7 @@ function handleBackdropClick(event: MouseEvent) {
                 : 'bg-purple-500 hover:bg-purple-600 text-white'
             ]"
           >
-            {{ type === 'delete' ? 'Delete' : 'Create' }}
+            {{ type === 'delete' ? 'Move to Trash' : 'Create' }}
           </button>
         </div>
       </div>

@@ -140,6 +140,37 @@ export class SettingsService {
         settings: DEFAULT_SETTINGS
       }
     })
+    this.moveStoredKeysToSecureStorage()
+  }
+
+  /**
+   * Write settings to disk without the API keys, which live in secure storage
+   */
+  private persist(settings: AppSettings): void {
+    const ai = { ...settings.ai }
+    for (const { field } of API_KEY_MAPPINGS) {
+      delete ai[field]
+    }
+    this.store.set('settings', { ...settings, ai })
+  }
+
+  /**
+   * Earlier versions could write API keys into settings.json. Move any that
+   * are still there into secure storage and rewrite the file without them.
+   */
+  private moveStoredKeysToSecureStorage(): void {
+    const stored = this.store.get('settings', DEFAULT_SETTINGS)
+    const found = API_KEY_MAPPINGS.filter(({ field }) => stored.ai?.[field])
+    if (found.length === 0) return
+
+    for (const { field, secureKey } of found) {
+      const plainValue = stored.ai[field]
+      if (plainValue && !secureStorageService.getSecureValue(secureKey)) {
+        secureStorageService.setSecureValue(secureKey, plainValue)
+      }
+    }
+    this.persist(stored)
+    logger.info(`Moved ${found.length} API key(s) from settings.json to secure storage`)
   }
 
   /**
@@ -198,10 +229,7 @@ export class SettingsService {
    * Set a specific setting value
    */
   set<K extends keyof AppSettings>(key: K, value: AppSettings[K]): void {
-    const settings = this.getAll()
-    settings[key] = value
-    this.store.set('settings', settings)
-    logger.debug(`Setting updated: ${key} = ${JSON.stringify(redactForLog(key, value))}`)
+    this.update({ [key]: value } as Partial<AppSettings>)
   }
 
   /**
@@ -212,7 +240,7 @@ export class SettingsService {
     const settings = this.getAll()
     const newSettings = { ...settings, ...updates }
 
-    // Handle API keys: store securely and remove from regular settings
+    // API keys go to secure storage; persist() leaves them out of the file
     if (updates.ai) {
       for (const { field, secureKey } of API_KEY_MAPPINGS) {
         if (field in updates.ai) {
@@ -222,12 +250,11 @@ export class SettingsService {
           } else {
             secureStorageService.deleteSecureValue(secureKey)
           }
-          delete newSettings.ai[field]
         }
       }
     }
 
-    this.store.set('settings', newSettings)
+    this.persist(newSettings)
     logger.debug('Settings updated:', redactForLog('', updates))
   }
 

@@ -63,7 +63,8 @@ watch(
   { immediate: true }
 )
 
-function handleBack() {
+async function handleBack() {
+  if (!(await fileStore.confirmDiscardChanges('leave the project'))) return
   fileStore.reset()
   emit('back')
 }
@@ -141,6 +142,8 @@ async function handleActionConfirm(value?: string) {
     if (result.success) {
       // Watcher will add it to tree
       setTimeout(() => fileStore.openFile(filePath), 100)
+    } else {
+      alert(`Could not create the file: ${result.error ?? 'unknown error'}`)
     }
   } else if (actionModalType.value === 'newFolder') {
     const folderPath = `${basePath}/${value}`

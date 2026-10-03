@@ -4,6 +4,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type {
   ModelPropertyInfo,
   SaveFileOptions,
+  CloseConfirmationRequest,
   ValidationResult,
   Project,
   ExecutionResult,
@@ -141,7 +142,7 @@ export interface ElectronAPI {
   // Project Management
   validateProject: (path: string) => Promise<ValidationResult>
   getRecentProjects: () => Promise<Project[]>
-  addProject: (project: Project) => Promise<void>
+  addProject: (project: Project) => Promise<Project>
   removeProject: (id: string) => Promise<void>
   getProjectById: (id: string) => Promise<Project | null>
   getProjectByPath: (path: string) => Promise<Project | null>
@@ -339,6 +340,9 @@ export interface ElectronAPI {
 
   // Window State
   isFullscreen: () => Promise<boolean>
+  setUnsavedCount: (count: number) => Promise<void>
+  onConfirmClose: (callback: (request: CloseConfirmationRequest) => void) => () => void
+  answerCloseConfirmation: (discard: boolean) => Promise<void>
   onFullscreenChange: (callback: (isFullscreen: boolean) => void) => () => void
 
   // AI Assistant
@@ -752,6 +756,16 @@ const electronAPI: ElectronAPI = {
 
   // Window State
   isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),
+  setUnsavedCount: (count) => ipcRenderer.invoke('window:setUnsavedCount', count),
+  onConfirmClose: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, request: CloseConfirmationRequest) => {
+      callback(request)
+    }
+    ipcRenderer.on('window:confirmClose', handler)
+    return () => ipcRenderer.removeListener('window:confirmClose', handler)
+  },
+  answerCloseConfirmation: (discard) =>
+    ipcRenderer.invoke('window:confirmCloseResult', discard),
   onFullscreenChange: (callback) => {
     const handler = (_event: Electron.IpcRendererEvent, isFullscreen: boolean) => {
       callback(isFullscreen)

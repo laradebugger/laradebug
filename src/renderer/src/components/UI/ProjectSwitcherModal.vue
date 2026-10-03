@@ -54,10 +54,13 @@ watch(filteredProjects, () => {
   selectedIndex.value = Math.min(selectedIndex.value, totalRows.value - 1)
 })
 
-function switchToProject(project: Project) {
+async function switchToProject(project: Project) {
   if (project.id !== projectStore.activeProjectId) {
+    emit('close')
+    if (!(await fileStore.confirmDiscardChanges('switch project'))) return
     fileStore.reset()
     projectStore.setActiveProject(project)
+    return
   }
   emit('close')
 }

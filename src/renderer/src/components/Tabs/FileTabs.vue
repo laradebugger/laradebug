@@ -5,13 +5,8 @@ import { getFileIconPath } from '../../utils/fileIcons'
 
 const fileStore = useFileStore()
 
-async function handleCloseFile(fileId: string) {
-  const file = fileStore.openFiles.find((f) => f.id === fileId)
-  if (file?.isDirty) {
-    const confirmed = confirm('This file has unsaved changes. Close anyway?')
-    if (!confirmed) return
-  }
-  fileStore.closeFile(fileId)
+function handleCloseFile(fileId: string) {
+  fileStore.requestCloseFile(fileId)
 }
 </script>
 

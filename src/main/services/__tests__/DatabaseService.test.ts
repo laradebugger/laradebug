@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { MockChildProcess } from './mocks/mockChildProcess'
 import { createMockEnvFile } from './testUtils'
+import type { FilterCondition } from '../../../shared/types'
 
 // Mock child_process
 vi.mock('child_process', () => ({
@@ -294,42 +295,6 @@ describe('DatabaseService', () => {
       expect(result.columns).toContain('email')
     })
 
-    it('should apply filters', async () => {
-      const childProcess = await import('child_process')
-
-      let capturedArgs: string[] = []
-      vi.mocked(childProcess.spawn).mockImplementationOnce((_cmd, args) => {
-        capturedArgs = args as string[]
-        const proc = new MockChildProcess()
-        setImmediate(() => {
-          proc.simulateOutput(
-            JSON.stringify({
-              columns: ['id', 'email'],
-              rows: [{ id: 1, email: 'john@example.com' }],
-              total: 1,
-              page: 1,
-              perPage: 25,
-              executionTime: 3,
-              sql: "SELECT * FROM users WHERE email = 'john@example.com'"
-            }),
-            0
-          )
-        })
-        return proc as unknown as ReturnType<typeof childProcess.spawn>
-      })
-
-      await databaseService.getTableData('/project', 'users', {
-        page: 1,
-        perPage: 25,
-        orderBy: '',
-        orderDir: 'asc',
-        filters: [{ column: 'email', operator: '=', value: 'john@example.com' }]
-      })
-
-      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
-      expect(executeArg).toContain("where('email'")
-    })
-
     it('should apply ordering', async () => {
       const childProcess = await import('child_process')
 
@@ -365,9 +330,9 @@ describe('DatabaseService', () => {
       expect(executeArg).toContain("orderBy('created_at', 'desc')")
     })
 
-    it('should handle is null filter', async () => {
+    // Runs getTableData against a canned response and returns the PHP that was sent
+    async function phpSentFor(filters: FilterCondition[]): Promise<string> {
       const childProcess = await import('child_process')
-
       let capturedArgs: string[] = []
       vi.mocked(childProcess.spawn).mockImplementationOnce((_cmd, args) => {
         capturedArgs = args as string[]
@@ -381,7 +346,7 @@ describe('DatabaseService', () => {
               page: 1,
               perPage: 25,
               executionTime: 1,
-              sql: 'SELECT * FROM users WHERE deleted_at IS NULL'
+              sql: ''
             }),
             0
           )
@@ -394,30 +359,116 @@ describe('DatabaseService', () => {
         perPage: 25,
         orderBy: 'id',
         orderDir: 'asc',
-        filters: [{ column: 'deleted_at', operator: 'is null', value: '' }]
+        filters
       })
 
-      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
-      expect(executeArg).toContain("whereNull('deleted_at')")
+      return capturedArgs.find((a) => a.includes('--execute=')) ?? ''
+    }
+
+    // The filters as the PHP side decodes them
+    function filtersInPhp(php: string): unknown {
+      const match = php.match(/\$filters = json_decode\(base64_decode\('([A-Za-z0-9+/=]*)'\), true\)/)
+      if (!match) throw new Error('No filter payload found in the generated PHP')
+      return JSON.parse(Buffer.from(match[1], 'base64').toString('utf-8'))
+    }
+
+    it('sends filters to PHP as data', async () => {
+      const php = await phpSentFor([{ column: 'email', operator: '=', value: 'john@example.com' }])
+
+      expect(filtersInPhp(php)).toEqual([
+        { column: 'email', operator: '=', value: 'john@example.com' }
+      ])
+    })
+
+    it('should handle is null filter', async () => {
+      const php = await phpSentFor([{ column: 'deleted_at', operator: 'is null', value: '' }])
+
+      expect(filtersInPhp(php)).toEqual([{ column: 'deleted_at', operator: 'is null', value: '' }])
+      expect(php).toContain('whereNull(')
     })
 
     it('should handle like filter', async () => {
+      const php = await phpSentFor([{ column: 'name', operator: 'like', value: 'john' }])
+
+      expect(filtersInPhp(php)).toEqual([{ column: 'name', operator: 'like', value: 'john' }])
+    })
+
+    it('never puts a filter value into the PHP source', async () => {
+      const value = `\\'); echo "INJECTED"; //`
+
+      const php = await phpSentFor([{ column: 'email', operator: '=', value }])
+
+      expect(php).not.toContain('INJECTED')
+      expect(filtersInPhp(php)).toEqual([{ column: 'email', operator: '=', value }])
+    })
+
+    it('strips characters that cannot be part of a column name', async () => {
+      const php = await phpSentFor([{ column: "email'); drop--", operator: '=', value: 'x' }])
+
+      expect(filtersInPhp(php)).toEqual([{ column: 'emaildrop', operator: '=', value: 'x' }])
+    })
+
+    it('rejects a filter operator it does not know', async () => {
+      const childProcess = await import('child_process')
+      const filters = [
+        { column: 'email', operator: "=', 1); echo 'x'; //", value: 'x' }
+      ] as unknown as FilterCondition[]
+
+      await expect(
+        databaseService.getTableData('/project', 'users', {
+          page: 1,
+          perPage: 25,
+          orderBy: '',
+          orderDir: 'asc',
+          filters
+        })
+      ).rejects.toThrow(/operator/i)
+      expect(childProcess.spawn).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('commitChanges', () => {
+    it('refuses an update that has no primary key', async () => {
       const childProcess = await import('child_process')
 
-      let capturedArgs: string[] = []
-      vi.mocked(childProcess.spawn).mockImplementationOnce((_cmd, args) => {
-        capturedArgs = args as string[]
+      await expect(
+        databaseService.commitChanges('/project', {
+          table: 'users',
+          inserts: [],
+          updates: [{ primaryKey: {}, changes: { name: 'Everyone' } }],
+          deletes: []
+        })
+      ).rejects.toThrow(/primary key/i)
+      expect(childProcess.spawn).not.toHaveBeenCalled()
+    })
+
+    it('refuses a delete whose primary key value is missing', async () => {
+      const childProcess = await import('child_process')
+
+      await expect(
+        databaseService.commitChanges('/project', {
+          table: 'users',
+          inserts: [],
+          updates: [],
+          deletes: [{ primaryKey: { id: undefined } as unknown as Record<string, number> }]
+        })
+      ).rejects.toThrow(/primary key/i)
+      expect(childProcess.spawn).not.toHaveBeenCalled()
+    })
+
+    it('sends a commit whose rows all have a primary key', async () => {
+      const childProcess = await import('child_process')
+      vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
             JSON.stringify({
-              columns: [],
-              rows: [],
-              total: 0,
-              page: 1,
-              perPage: 25,
-              executionTime: 1,
-              sql: "SELECT * FROM users WHERE name LIKE '%john%'"
+              success: true,
+              insertedCount: 0,
+              updatedCount: 1,
+              deletedCount: 1,
+              errors: [],
+              executionTime: 2
             }),
             0
           )
@@ -425,16 +476,14 @@ describe('DatabaseService', () => {
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
 
-      await databaseService.getTableData('/project', 'users', {
-        page: 1,
-        perPage: 25,
-        orderBy: 'id',
-        orderDir: 'asc',
-        filters: [{ column: 'name', operator: 'like', value: 'john' }]
+      const result = await databaseService.commitChanges('/project', {
+        table: 'users',
+        inserts: [],
+        updates: [{ primaryKey: { id: 5 }, changes: { name: 'Jane' } }],
+        deletes: [{ primaryKey: { id: 6 } }]
       })
 
-      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
-      expect(executeArg).toContain("where('name', 'like', '%john%')")
+      expect(result.success).toBe(true)
     })
   })
 

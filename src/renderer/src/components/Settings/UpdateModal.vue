@@ -3,6 +3,7 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { X, Download, RotateCcw, Loader2 } from 'lucide-vue-next'
 import { Marked } from 'marked'
 import appIcon from '../../assets/icon.png'
+import { sanitizeHtml } from '../../utils/safeHtml'
 import type { UpdateStatus } from '../../../../preload/index'
 
 const show = ref(false)
@@ -29,7 +30,7 @@ const releaseNotesHtml = computed(() => {
   }
   raw = raw.trim()
   if (!raw) return null
-  return marked.parse(raw) as string
+  return sanitizeHtml(marked.parse(raw) as string)
 })
 
 const isDownloading = computed(() => updateStatus.value.state === 'downloading')

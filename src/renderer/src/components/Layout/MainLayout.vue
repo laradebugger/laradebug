@@ -20,6 +20,7 @@ import AboutModal from '../UI/AboutModal.vue'
 import PortConflictModal from '../UI/PortConflictModal.vue'
 import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
 import OnboardingModal from '../Onboarding/OnboardingModal.vue'
+import ConfirmModal from '../UI/ConfirmModal.vue'
 import { useFileStore } from '../../stores/fileStore'
 import { PanelLeftClose, FolderCode, CodeXml } from 'lucide-vue-next'
 
@@ -34,6 +35,23 @@ const { toggleSidebar } = uiStore
 const { watchTheme } = useTheme()
 
 const hasActiveProject = computed(() => !!projectStore.activeProject)
+
+// Tell main how many tabs have unsaved edits so closing the window can ask first
+watch(
+  () => fileStore.unsavedCount,
+  (count) => {
+    window.electronAPI.setUnsavedCount(count)
+  },
+  { immediate: true }
+)
+
+// Main cannot draw the dialog itself, so it asks here before closing or quitting
+let cleanupConfirmCloseListener: (() => void) | null = null
+async function handleConfirmClose(request: { reason: 'close' | 'quit' }): Promise<void> {
+  const action = request.reason === 'quit' ? 'quit' : 'close the window'
+  const discard = await fileStore.confirmDiscardChanges(action)
+  await window.electronAPI.answerCloseConfirmation(discard)
+}
 const activeProjectPath = computed(() => projectStore.activeProject?.path || null)
 
 // Get SSH settings for the current execution target
@@ -158,6 +176,8 @@ onMounted(async () => {
     showOnboarding.value = true
   }
 
+  cleanupConfirmCloseListener = window.electronAPI.onConfirmClose(handleConfirmClose)
+
   // Listen for menu:showSettings event
   cleanupSettingsListener = window.electronAPI.onMenuShowSettings(() => {
     settingsStore.openModal()
@@ -199,6 +219,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   cleanupSettingsListener?.()
+  cleanupConfirmCloseListener?.()
   cleanupSnippetSearchListener?.()
   cleanupAboutListener?.()
   cleanupFullscreenListener?.()
@@ -341,6 +362,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
 
     <!-- Settings Modal -->
     <SettingsModal />
+    <ConfirmModal />
 
     <!-- File Search Modal -->
     <FileSearchModal :show="showFileSearch" @close="showFileSearch = false" />

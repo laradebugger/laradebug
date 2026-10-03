@@ -8,6 +8,7 @@ import { markedHighlight } from 'marked-highlight'
 import hljs from 'highlight.js/lib/core'
 import sql from 'highlight.js/lib/languages/sql'
 import type { ColumnInfo } from '@shared/types'
+import { sanitizeHtml } from '../../utils/safeHtml'
 
 hljs.registerLanguage('sql', sql)
 
@@ -263,7 +264,7 @@ function copyToClipboard(sql: string, messageIndex: number, blockIndex: number) 
 }
 
 function renderMarkdown(content: string): string {
-  return marked.parse(content) as string
+  return sanitizeHtml(marked.parse(content) as string)
 }
 
 function clearChat() {

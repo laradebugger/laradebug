@@ -8,6 +8,7 @@ import { useAutocomplete } from '@renderer/composables/useAutocomplete'
 import { createPhpCompletionProvider } from './completionProvider'
 import { createAIInlineCompletionProvider } from './aiCompletionProvider'
 import { monacoThemes } from '@renderer/themes'
+import { addEditorCommands } from '@renderer/utils/editorKeybindings'
 
 const props = withDefaults(
   defineProps<{
@@ -85,6 +86,7 @@ const editorOptions = computed(() => ({
   fontSize: settings.value.editorFontSize,
   lineHeight: settings.value.editorLineHeight,
   fontFamily: getFontStack(settings.value.editorFontFamily),
+  readOnly: props.disabled,
   lineNumbers: 'on' as const,
   minimap: { enabled: false },
   scrollBeyondLastLine: false,
@@ -430,55 +432,31 @@ function handleEditorMount(editor: any, monaco: any) {
   editorRef.value = editor
   monacoRef.value = monaco
 
-  // Add Cmd+Enter shortcut to execute
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-    emit('execute')
-  })
+  const { KeyMod, KeyCode } = monaco
 
-  // Add Cmd+S shortcut to save
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-    emit('save')
-  })
-
-  // Override Cmd+E (Monaco's "Find with Selection") - emit event to restore previous file
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyE, () => {
-    emit('focusEditor')
-  })
-
-  // Override Cmd+T - focus output panel
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyT, () => {
-    emit('focusOutput')
-  })
-
-  // Override Cmd+I - show keyboard shortcuts
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyI, () => {
-    emit('showShortcuts')
-  })
-
-  // Override Cmd+K - clear output
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, () => {
-    emit('clearOutput')
-  })
-
-  // Override Cmd+Shift+K - clear all panels
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyK, () => {
-    emit('clearAllPanels')
-  })
-
-  // Override Cmd+Shift+F (Monaco's default: format document) - open project file search
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, () => {
-    emit('openFileSearch')
-  })
-
-  // Cmd+Shift+A - auto layout panels
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyA, () => {
-    emit('autoLayout')
-  })
-
-  // Cmd+/ - toggle line comment (uses Monaco's built-in action)
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Slash, () => {
-    editor.getAction('editor.action.commentLine')?.run()
-  })
+  // Scoped to this editor: Monaco would otherwise share them with every editor on the page
+  addEditorCommands(editor, [
+    // Cmd+Enter - execute
+    [KeyMod.CtrlCmd | KeyCode.Enter, () => emit('execute')],
+    // Cmd+S - save
+    [KeyMod.CtrlCmd | KeyCode.KeyS, () => emit('save')],
+    // Cmd+E (Monaco's "Find with Selection") - restore previous file
+    [KeyMod.CtrlCmd | KeyCode.KeyE, () => emit('focusEditor')],
+    // Cmd+T - focus output panel
+    [KeyMod.CtrlCmd | KeyCode.KeyT, () => emit('focusOutput')],
+    // Cmd+I - show keyboard shortcuts
+    [KeyMod.CtrlCmd | KeyCode.KeyI, () => emit('showShortcuts')],
+    // Cmd+K - clear output
+    [KeyMod.CtrlCmd | KeyCode.KeyK, () => emit('clearOutput')],
+    // Cmd+Shift+K - clear all panels
+    [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyK, () => emit('clearAllPanels')],
+    // Cmd+Shift+F (Monaco's default: format document) - open project file search
+    [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyF, () => emit('openFileSearch')],
+    // Cmd+Shift+A - auto layout panels
+    [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyA, () => emit('autoLayout')],
+    // Cmd+/ - toggle line comment (uses Monaco's built-in action)
+    [KeyMod.CtrlCmd | KeyCode.Slash, () => editor.getAction('editor.action.commentLine')?.run()]
+  ])
 
   // Log model information for debugging
   const model = editor.getModel()

@@ -359,10 +359,17 @@ export interface FileEntry {
   children?: FileEntry[]
 }
 
+// Main asks the renderer to show the unsaved-changes dialog before the window closes
+export interface CloseConfirmationRequest {
+  count: number
+  reason: 'close' | 'quit'
+}
+
 export interface FileReadResult {
   content: string
   encoding: string
   size: number
+  editable: boolean // false when content is a placeholder (binary, too large, unreadable)
 }
 
 export interface FileWriteResult {
@@ -378,6 +385,7 @@ export interface OpenFile {
   originalContent: string
   language: string
   isDirty: boolean
+  readOnly?: boolean // content is a placeholder and must never be saved
 }
 
 // ============ AI Types ============
