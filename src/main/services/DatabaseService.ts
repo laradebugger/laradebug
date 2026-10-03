@@ -1,10 +1,7 @@
-import { spawn } from 'child_process'
-import type { SpawnOptions } from 'child_process'
 import * as fs from 'fs/promises'
 import * as path from 'path'
-import { validateDockerSettings, buildTinkerCommand } from '../utils'
-import { validateSshSettings } from '../utils/validateDockerSettings'
-import { buildSshTinkerCommand } from '../utils/tinkerCommand'
+import { buildRunnerSource } from '../utils/runnerSource'
+import { phpRunner } from './PhpRunner'
 import { logger } from './LoggerService'
 import { projectService } from './ProjectService'
 import { settingsService } from './SettingsService'
@@ -63,92 +60,56 @@ export class DatabaseService {
   private readonly MAX_ROWS_PER_PAGE = 1000
 
   /**
-   * Execute PHP code via artisan tinker and return JSON result
+   * Run a closure body (ending in `return …`) through the runner and return what it returned.
+   * The runner emits the value as a `result` record, so anything else the project prints is ignored.
    */
-  private async executePHP(projectPath: string, code: string, sshSettings?: SshSettings): Promise<unknown> {
-    // Wrap code to output JSON. The outer try/catch turns any uncaught
-    // exception (e.g. QueryException from a misconfigured connection)
-    // into a structured envelope so the parser below can surface a clean
-    // error message instead of "Failed to parse output: ...".
-    const wrappedCode = `try { echo json_encode((function() { ${code} })()); } catch (\\Throwable $__e) { echo json_encode(['__dbError' => $__e->getMessage()]); }`
+  private async executePHP(
+    projectPath: string,
+    code: string,
+    sshSettings?: SshSettings
+  ): Promise<unknown> {
+    const source = buildRunnerSource(code, {
+      mode: 'result',
+      captureSql: false,
+      captureHttp: false
+    })
+    const project = sshSettings ? null : projectService.getProjectByPath(projectPath)
+    const timeoutMs = settingsService.get('defaultTimeout') ?? this.DEFAULT_TIMEOUT_MS
 
-    let command: string
-    let args: string[]
-    let options: SpawnOptions
+    const outcome = await phpRunner.run({
+      runId: `db-${crypto.randomUUID()}`,
+      projectPath,
+      source,
+      dockerSettings: project?.docker,
+      sshSettings,
+      timeoutMs
+    })
 
-    if (sshSettings) {
-      // Execute via SSH on remote server
-      validateSshSettings(sshSettings)
-      const tinkerCmd = buildSshTinkerCommand(wrappedCode, sshSettings)
-      command = tinkerCmd.command
-      args = tinkerCmd.args
-      options = tinkerCmd.options
-    } else {
-      // Execute locally (with optional Docker)
-      const project = projectService.getProjectByPath(projectPath)
-      const dockerSettings = project?.docker
-      validateDockerSettings(projectPath, dockerSettings)
-      const tinkerCmd = buildTinkerCommand(projectPath, wrappedCode, dockerSettings)
-      command = tinkerCmd.command
-      args = tinkerCmd.args
-      options = tinkerCmd.options
+    if (outcome.end === 'timeout') {
+      throw new Error(`Execution timeout (${timeoutMs / 1000}s)`)
+    }
+    if (outcome.end === 'spawnError' || outcome.end === 'refused') {
+      throw new Error(outcome.error ?? 'Could not start PHP')
     }
 
-    return new Promise((resolve, reject) => {
+    for (const item of outcome.items) {
+      if (item.kind !== 'record') continue
+      if (item.record.type === 'result') return item.record.data
+      if (item.record.type === 'exception') {
+        throw new Error(extractDbErrorMessage(item.record.message))
+      }
+    }
 
-      const childProc = spawn(command, args, options)
-
-      let stdout = ''
-      let stderr = ''
-
-      childProc.stdout?.on('data', (data) => {
-        stdout += data.toString()
-      })
-
-      childProc.stderr?.on('data', (data) => {
-        stderr += data.toString()
-      })
-
-      childProc.on('close', (exitCode) => {
-        if (exitCode !== 0) {
-          logger.error('Database PHP execution failed:', stderr)
-          reject(new Error(stderr.trim() || `Process exited with code ${exitCode}`))
-          return
-        }
-
-        try {
-          // Clean up any tinker warning messages
-          const cleanOutput = stdout
-            .trim()
-            .replace(/^\[!\].*?Tinker session\.?\s*\n?/gm, '')
-            .trim()
-
-          const result = JSON.parse(cleanOutput)
-          if (result && typeof result === 'object' && '__dbError' in result) {
-            const raw = String((result as { __dbError: unknown }).__dbError)
-            reject(new Error(extractDbErrorMessage(raw)))
-            return
-          }
-          resolve(result)
-        } catch (err) {
-          logger.error('Failed to parse PHP output:', stdout)
-          reject(new Error(`Failed to parse output: ${stdout}`))
-        }
-      })
-
-      childProc.on('error', (err) => {
-        reject(err)
-      })
-
-      // Timeout handler - respect settings timeout
-      const timeout = settingsService.get('defaultTimeout') ?? this.DEFAULT_TIMEOUT_MS
-      setTimeout(() => {
-        if (!childProc.killed) {
-          childProc.kill()
-          reject(new Error(`Execution timeout (${timeout / 1000}s)`))
-        }
-      }, timeout)
-    })
+    if (outcome.exitCode !== 0) {
+      logger.error('Database PHP execution failed:', outcome.stderr)
+      throw new Error(outcome.stderr || `Process exited with code ${outcome.exitCode}`)
+    }
+    const printed = outcome.items
+      .filter((item) => item.kind === 'text')
+      .map((item) => (item as { text: string }).text)
+      .join('')
+    logger.error('Database PHP produced no result:', printed)
+    throw new Error('The database query produced no result')
   }
 
   /**
@@ -174,7 +135,10 @@ export class DatabaseService {
   /**
    * Get all available database connections (Laravel-configured + discovered on same servers)
    */
-  async getAvailableConnections(projectPath: string, sshSettings?: SshSettings): Promise<AvailableConnectionsResult> {
+  async getAvailableConnections(
+    projectPath: string,
+    sshSettings?: SshSettings
+  ): Promise<AvailableConnectionsResult> {
     const phpCode = `
       $laravelConnections = config('database.connections');
       $default = config('database.default');
@@ -233,14 +197,23 @@ export class DatabaseService {
       return ['default' => $default, 'connections' => $result];
     `
 
-    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as AvailableConnectionsResult
+    const result = (await this.executePHP(
+      projectPath,
+      phpCode,
+      sshSettings
+    )) as AvailableConnectionsResult
     return result
   }
 
   /**
    * Get database connection info from .env file
    */
-  async getConnectionInfo(projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<ConnectionInfo> {
+  async getConnectionInfo(
+    projectPath: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ): Promise<ConnectionInfo> {
     // When a specific connection or database override is requested, use tinker to get info
     if (sshSettings || connectionName || databaseOverride) {
       try {
@@ -251,7 +224,10 @@ export class DatabaseService {
           $database = $db->getDatabaseName();
           return ['driver' => $conn, 'database' => $database];
         `
-        const result = await this.executePHP(projectPath, phpCode, sshSettings) as { driver: string; database: string }
+        const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as {
+          driver: string
+          database: string
+        }
         return {
           driver: result.driver as ConnectionInfo['driver'],
           database: result.database
@@ -285,8 +261,18 @@ export class DatabaseService {
   /**
    * Get all tables in the database
    */
-  async getTables(projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<TableInfo[]> {
-    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings, connectionName, databaseOverride)
+  async getTables(
+    projectPath: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ): Promise<TableInfo[]> {
+    const connectionInfo = await this.getConnectionInfo(
+      projectPath,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
     const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
 
     let phpCode: string
@@ -331,8 +317,19 @@ export class DatabaseService {
   /**
    * Get columns for a specific table
    */
-  async getTableColumns(projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<ColumnInfo[]> {
-    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings, connectionName, databaseOverride)
+  async getTableColumns(
+    projectPath: string,
+    table: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ): Promise<ColumnInfo[]> {
+    const connectionInfo = await this.getConnectionInfo(
+      projectPath,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
     const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
     const escapedTable = table.replace(/[^a-zA-Z0-9_]/g, '')
 
@@ -402,7 +399,12 @@ export class DatabaseService {
     connectionName?: string,
     databaseOverride?: string
   ): Promise<ForeignKeyInfo[]> {
-    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings, connectionName, databaseOverride)
+    const connectionInfo = await this.getConnectionInfo(
+      projectPath,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
     const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
     const escapedTable = table.replace(/[^a-zA-Z0-9_]/g, '')
 
@@ -552,7 +554,13 @@ export class DatabaseService {
   /**
    * Execute raw SQL query
    */
-  async executeRawSql(projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<DbQueryResult> {
+  async executeRawSql(
+    projectPath: string,
+    sql: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ): Promise<DbQueryResult> {
     // Escape the SQL for PHP string
     const escapedSql = sql.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
     const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
@@ -603,7 +611,12 @@ export class DatabaseService {
   ): Promise<ActivityTimelineResult> {
     const { hoursBack = 1, limit = 100 } = options
 
-    const connectionInfo = await this.getConnectionInfo(projectPath, sshSettings, connectionName, databaseOverride)
+    const connectionInfo = await this.getConnectionInfo(
+      projectPath,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
     const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
 
     // Build driver-specific table listing query
@@ -785,7 +798,11 @@ export class DatabaseService {
       ];
     `
 
-    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as ActivityTimelineResult
+    const result = (await this.executePHP(
+      projectPath,
+      phpCode,
+      sshSettings
+    )) as ActivityTimelineResult
     return result
   }
   /**
@@ -905,7 +922,11 @@ export class DatabaseService {
       }
     `
 
-    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as DatabaseCommitResult
+    const result = (await this.executePHP(
+      projectPath,
+      phpCode,
+      sshSettings
+    )) as DatabaseCommitResult
     return result
   }
 }

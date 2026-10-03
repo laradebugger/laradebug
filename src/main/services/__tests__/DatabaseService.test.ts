@@ -3,6 +3,17 @@ import { MockChildProcess } from './mocks/mockChildProcess'
 import { createMockEnvFile } from './testUtils'
 import type { FilterCondition } from '../../../shared/types'
 
+const RS = '\x1E'
+/** The PHP the service asked for, decoded from the runner's --execute argument */
+const phpSent = (args: string[]): string => {
+  const execute = args.find((a) => a.startsWith('--execute=')) ?? ''
+  const match = execute.match(/LaradebugRunner::main\('([A-Za-z0-9+/=]*)', /)
+  return match ? Buffer.from(match[1], 'base64').toString('utf-8') : ''
+}
+/** What the runner prints for a successful database call */
+const resultRecord = (data: unknown): string =>
+  `\n${RS}LD ${JSON.stringify({ type: 'result', data })}\n\n${RS}LD {"type":"end","reason":"ok"}\n`
+
 // Mock child_process
 vi.mock('child_process', () => ({
   spawn: vi.fn()
@@ -114,6 +125,47 @@ describe('DatabaseService', () => {
   })
 
   describe('getTables', () => {
+    it('ignores output the project prints around the result', async () => {
+      const childProcess = await import('child_process')
+      vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
+        const proc = new MockChildProcess()
+        setImmediate(() => {
+          proc.simulateOutput(
+            'Deprecated: something in a service provider\n' +
+              resultRecord([{ name: 'users' }]) +
+              'trailing noise\n',
+            0
+          )
+        })
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+
+      const tables = await databaseService.getTables('/project')
+
+      expect(tables.map((t) => t.name)).toEqual(['users'])
+    })
+
+    it('sends the closure body through the runner in result mode', async () => {
+      const childProcess = await import('child_process')
+      let args: string[] = []
+      vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+        args = a as string[]
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput(resultRecord([]), 0))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+
+      await databaseService.getTables('/project')
+
+      const execute = args.find((a) => a.startsWith('--execute='))!
+      expect(execute).toContain('LaradebugRunner::main(')
+      expect(execute).toContain(
+        Buffer.from(
+          JSON.stringify({ mode: 'result', captureSql: false, captureHttp: false })
+        ).toString('base64')
+      )
+    })
+
     it('should return tables for mysql', async () => {
       const fs = await import('fs/promises')
       const childProcess = await import('child_process')
@@ -125,7 +177,7 @@ describe('DatabaseService', () => {
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify([{ name: 'users' }, { name: 'posts' }]), 0)
+          proc.simulateOutput(resultRecord([{ name: 'users' }, { name: 'posts' }]), 0)
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -146,7 +198,7 @@ describe('DatabaseService', () => {
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput(JSON.stringify([{ name: 'items' }]), 0)
+          proc.simulateOutput(resultRecord([{ name: 'items' }]), 0)
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -186,7 +238,7 @@ describe('DatabaseService', () => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
-            JSON.stringify([
+            resultRecord([
               { name: 'id', type: 'bigint', nullable: false, default: null, isPrimary: true },
               {
                 name: 'email',
@@ -229,7 +281,7 @@ describe('DatabaseService', () => {
         capturedArgs = args as string[]
         const proc = new MockChildProcess()
         setImmediate(() => {
-          proc.simulateOutput('[]', 0)
+          proc.simulateOutput(resultRecord([]), 0)
         })
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
@@ -238,7 +290,7 @@ describe('DatabaseService', () => {
       await databaseService.getTableColumns('/project', "users'; DROP TABLE users;--")
 
       // Check that special characters were stripped from table name
-      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
+      const executeArg = phpSent(capturedArgs)
       expect(executeArg).toBeDefined()
       // The sanitized table name should only contain alphanumeric and underscores
       // It should strip out the dangerous ; DROP TABLE portion
@@ -263,7 +315,7 @@ describe('DatabaseService', () => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
-            JSON.stringify({
+            resultRecord({
               columns: ['id', 'name', 'email'],
               rows: [
                 { id: 1, name: 'John', email: 'john@example.com' },
@@ -304,7 +356,7 @@ describe('DatabaseService', () => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
-            JSON.stringify({
+            resultRecord({
               columns: ['id', 'created_at'],
               rows: [],
               total: 0,
@@ -326,7 +378,7 @@ describe('DatabaseService', () => {
         orderDir: 'desc'
       })
 
-      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
+      const executeArg = phpSent(capturedArgs)
       expect(executeArg).toContain("orderBy('created_at', 'desc')")
     })
 
@@ -339,7 +391,7 @@ describe('DatabaseService', () => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
-            JSON.stringify({
+            resultRecord({
               columns: [],
               rows: [],
               total: 0,
@@ -362,12 +414,14 @@ describe('DatabaseService', () => {
         filters
       })
 
-      return capturedArgs.find((a) => a.includes('--execute=')) ?? ''
+      return phpSent(capturedArgs)
     }
 
     // The filters as the PHP side decodes them
     function filtersInPhp(php: string): unknown {
-      const match = php.match(/\$filters = json_decode\(base64_decode\('([A-Za-z0-9+/=]*)'\), true\)/)
+      const match = php.match(
+        /\$filters = json_decode\(base64_decode\('([A-Za-z0-9+/=]*)'\), true\)/
+      )
       if (!match) throw new Error('No filter payload found in the generated PHP')
       return JSON.parse(Buffer.from(match[1], 'base64').toString('utf-8'))
     }
@@ -462,7 +516,7 @@ describe('DatabaseService', () => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
-            JSON.stringify({
+            resultRecord({
               success: true,
               insertedCount: 0,
               updatedCount: 1,
@@ -500,7 +554,7 @@ describe('DatabaseService', () => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
-            JSON.stringify({
+            resultRecord({
               columns: ['id', 'name'],
               rows: [{ id: 1, name: 'Test' }],
               total: 1,
@@ -531,7 +585,7 @@ describe('DatabaseService', () => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
-            JSON.stringify({
+            resultRecord({
               columns: ['Tables_in_db'],
               rows: [{ Tables_in_db: 'users' }, { Tables_in_db: 'posts' }],
               total: 2,
@@ -560,7 +614,7 @@ describe('DatabaseService', () => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
-            JSON.stringify({
+            resultRecord({
               columns: [],
               rows: [],
               total: 0,
@@ -580,7 +634,7 @@ describe('DatabaseService', () => {
         "SELECT * FROM users WHERE name = 'O\\'Brien'"
       )
 
-      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
+      const executeArg = phpSent(capturedArgs)
       expect(executeArg).toBeDefined()
       // Should have escaped quotes and backslashes
       expect(executeArg).toContain('O')
@@ -600,7 +654,7 @@ describe('DatabaseService', () => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
-            JSON.stringify({
+            resultRecord({
               entries: [
                 {
                   tableName: 'users',
@@ -644,7 +698,7 @@ describe('DatabaseService', () => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
-            JSON.stringify({
+            resultRecord({
               entries: [],
               executionTime: 10
             }),
@@ -658,7 +712,7 @@ describe('DatabaseService', () => {
         hoursBack: 24
       })
 
-      const executeArg = capturedArgs.find((a) => a.includes('--execute='))
+      const executeArg = phpSent(capturedArgs)
       expect(executeArg).toContain('$hoursBack = 24')
     })
 
@@ -669,7 +723,7 @@ describe('DatabaseService', () => {
         const proc = new MockChildProcess()
         setImmediate(() => {
           proc.simulateOutput(
-            JSON.stringify({
+            resultRecord({
               entries: [],
               executionTime: 5
             }),
