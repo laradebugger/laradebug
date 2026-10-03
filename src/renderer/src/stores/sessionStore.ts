@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { OutputFormat, SQLQuery, ExecutionResult } from '@shared/types'
+import type { SQLQuery, ExecutionResult } from '@shared/types'
 
 /** A result with no blocks, carrying only a message. Used when the run never produced one. */
 export function errorResult(message: string): ExecutionResult {
@@ -33,8 +33,7 @@ export type ExecutionTarget = 'local' | string
 export interface Session {
   projectId: string
   code: string
-  output: string
-  outputFormat: OutputFormat
+  output: string // plain text of `result`, kept for the AI context and history
   sessionId: string | null // Tinker PHP session ID
   isExecuting: boolean
   startedAt: number | null // Date.now() when the current run began
@@ -57,7 +56,6 @@ export const useSessionStore = defineStore('session', () => {
         projectId,
         code: '',
         output: '',
-        outputFormat: 'plain',
         sessionId: null,
         isExecuting: false,
         startedAt: null,
@@ -94,27 +92,6 @@ export const useSessionStore = defineStore('session', () => {
     session.code = code
   }
 
-  // Update output for a project
-  function updateOutput(projectId: string, output: string, outputFormat?: OutputFormat): void {
-    const session = getOrCreateSession(projectId)
-    session.output = output
-    if (outputFormat) {
-      session.outputFormat = outputFormat
-    }
-  }
-
-  // Append to output
-  function appendOutput(projectId: string, output: string): void {
-    const session = getOrCreateSession(projectId)
-    session.output += output
-  }
-
-  // Set output format
-  function setOutputFormat(projectId: string, outputFormat: OutputFormat): void {
-    const session = getOrCreateSession(projectId)
-    session.outputFormat = outputFormat
-  }
-
   // Set Tinker session ID
   function setSessionId(projectId: string, sessionId: string | null): void {
     const session = getOrCreateSession(projectId)
@@ -133,7 +110,6 @@ export const useSessionStore = defineStore('session', () => {
     const session = getOrCreateSession(projectId)
     session.result = result
     session.output = result?.output ?? ''
-    session.outputFormat = 'plain'
   }
 
   // Start a new execution context
@@ -204,7 +180,6 @@ export const useSessionStore = defineStore('session', () => {
       // Reset session state but keep the session in the map
       session.code = ''
       session.output = ''
-      session.outputFormat = 'plain'
       session.sessionId = null
       session.isExecuting = false
       session.startedAt = null
@@ -236,9 +211,6 @@ export const useSessionStore = defineStore('session', () => {
     getOrCreateSession,
     setActiveProject,
     updateCode,
-    updateOutput,
-    appendOutput,
-    setOutputFormat,
     setSessionId,
     setExecuting,
     setResult,

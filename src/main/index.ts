@@ -131,13 +131,6 @@ function openExternalLink(url: string): void {
   }
 }
 
-// Track session listeners for cleanup
-interface SessionListeners {
-  outputHandler: (sid: string, output: string) => void
-  errorHandler: (sid: string, error: string) => void
-}
-const sessionListeners = new Map<string, SessionListeners>()
-
 // Rate limiting for IPC handlers
 interface RateLimitEntry {
   count: number
@@ -582,45 +575,7 @@ ipcMain.handle('ssh:testConnection', async (_event, ssh: SshSettings): Promise<S
 
 // Tinker Execution
 ipcMain.handle('tinker:start', async (_event, projectPath: string) => {
-  const sessionId = await tinkerService.startSession(projectPath)
-
-  // Forward output events to renderer
-  const outputHandler = (sid: string, output: string): void => {
-    if (sid === sessionId && mainWindow) {
-      mainWindow.webContents.send('tinker:output', sid, output)
-    }
-  }
-
-  const errorHandler = (sid: string, error: string): void => {
-    if (sid === sessionId && mainWindow) {
-      mainWindow.webContents.send('tinker:error', sid, error)
-    }
-  }
-
-  // Helper to cleanup this session's listeners
-  const cleanupSession = (): void => {
-    const listeners = sessionListeners.get(sessionId)
-    if (listeners) {
-      tinkerService.off('output', listeners.outputHandler)
-      tinkerService.off('error', listeners.errorHandler)
-      sessionListeners.delete(sessionId)
-    }
-  }
-
-  // Store listeners for later cleanup
-  sessionListeners.set(sessionId, { outputHandler, errorHandler })
-
-  tinkerService.on('output', outputHandler)
-  tinkerService.on('error', errorHandler)
-
-  // Clean up listeners when session closes
-  tinkerService.once('sessionClosed', (sid: string) => {
-    if (sid === sessionId) {
-      cleanupSession()
-    }
-  })
-
-  return sessionId
+  return await tinkerService.startSession(projectPath)
 })
 
 ipcMain.handle(
@@ -1522,14 +1477,7 @@ app.on('before-quit', (event) => {
   // Unregister global shortcuts
   globalShortcut.unregisterAll()
 
-  // stopAllSessions emits sessionClosed for each, triggering listener cleanup
   tinkerService.stopAllSessions()
-  // Clear any remaining session listeners as safety net
-  for (const listeners of sessionListeners.values()) {
-    tinkerService.off('output', listeners.outputHandler)
-    tinkerService.off('error', listeners.errorHandler)
-  }
-  sessionListeners.clear()
   debuggerService.stopServer()
   pailService.stopAll()
   sshTunnelService.closeAll()

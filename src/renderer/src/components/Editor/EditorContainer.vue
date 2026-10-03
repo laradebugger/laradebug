@@ -1255,7 +1255,10 @@ defineExpose({
         <div class="h-full overflow-hidden flex-1 min-w-0">
           <OutputPanel
             ref="outputPanelRef"
-            :output="activeSession?.output || ''"
+            :result="activeSession?.result ?? null"
+            :is-executing="activeSession?.isExecuting ?? false"
+            :started-at="activeSession?.startedAt ?? null"
+            @cancel="handleCancel"
           />
         </div>
 

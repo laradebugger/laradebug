@@ -1,4 +1,4 @@
-import { ref, onUnmounted, toRaw } from 'vue'
+import { ref, toRaw } from 'vue'
 import { useSessionStore, errorResult } from '../stores/sessionStore'
 import { usePailStore } from '../stores/pailStore'
 import { useHttpStore } from '../stores/httpStore'
@@ -201,31 +201,6 @@ export function useTinker() {
     sessionStore.setResult(projectId, null)
     sessionStore.updateSqlQueries(projectId, [])
   }
-
-  // Set up output listeners
-  const cleanupOutputListener = window.electronAPI.onTinkerOutput((tinkerSessionId, _output) => {
-    // Find session with this Tinker session ID
-    for (const [, session] of sessionStore.sessions) {
-      if (session.sessionId === tinkerSessionId) {
-        // Real-time output streaming (optional - could just use final result)
-        break
-      }
-    }
-  })
-
-  const cleanupErrorListener = window.electronAPI.onTinkerError((tinkerSessionId, errorMsg) => {
-    for (const [projectId, session] of sessionStore.sessions) {
-      if (session.sessionId === tinkerSessionId) {
-        sessionStore.appendOutput(projectId, `\nError: ${errorMsg}`)
-        break
-      }
-    }
-  })
-
-  onUnmounted(() => {
-    cleanupOutputListener()
-    cleanupErrorListener()
-  })
 
   return {
     isConnected,
