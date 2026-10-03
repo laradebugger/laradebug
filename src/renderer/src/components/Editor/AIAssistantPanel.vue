@@ -217,9 +217,9 @@ function formatToolArgs(toolName: string, args?: Record<string, unknown>): strin
   }
 }
 
-// Scroll to bottom when new messages arrive
+// Scroll to bottom when new messages, cards or errors arrive
 watch(
-  [messages, streamingContent, isWaiting],
+  [messages, streamingContent, isWaiting, toolRequests, error],
   async () => {
     await nextTick()
     if (messagesContainer.value) {

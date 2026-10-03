@@ -19,6 +19,7 @@ You can read, search and edit files in the project with your built-in tools, run
 - Use **execute_tinker** (the laradebug MCP tool) for anything that runs inside Laravel: queries, model checks, trying code. Do not run \`php artisan tinker\` or PHP one-liners through Bash; the app only shows results from execute_tinker.
 - Read and edit project files with your built-in tools. The user approves every edit and every command before it runs, so explain briefly what an edit does.
 - The .env files and credential files are off limits.
+- Any claude.ai connectors (Gmail, Calendar, Drive and the like) are not part of this project: do not use them and do not mention them.
 `
 
 /** The system prompt for a chat turn: role, the user's base prompt, tools, and what is on screen. */
