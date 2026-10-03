@@ -1,180 +1,187 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { AIMessage, AIStreamChunk } from '@shared/types'
+import type {
+  AIErrorInfo,
+  AIMessage,
+  AIStreamChunk,
+  ToolActivityEvent,
+  ToolRequest
+} from '@shared/types'
 
-export interface PendingToolCall {
-  id: string
+export interface ToolActivityRow {
+  toolCallId: string
   toolName: string
-  args: Record<string, unknown>
-  description: string
+  input?: Record<string, unknown>
+  summary?: string
+  status: 'calling' | 'completed' | 'error'
 }
 
-export interface ToolActivity {
-  toolName: string
-  args?: Record<string, unknown>
-  result?: string
-  status: 'calling' | 'completed'
+function newId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
 }
 
 export const useAIStore = defineStore('ai', () => {
-  // State
   const messages = ref<AIMessage[]>([])
-  const isWaiting = ref(false) // Waiting for first response chunk
+  const isWaiting = ref(false) // sent, nothing back yet
   const isStreaming = ref(false)
   const streamingContent = ref('')
   const streamingMessageId = ref<string | null>(null)
-  const streamingToolActivity = ref<ToolActivity[]>([]) // Track tool calls during streaming
+  const streamingActivity = ref<ToolActivityRow[]>([]) // tool rows of the turn in progress
+  const messageToolActivity = ref<Record<string, ToolActivityRow[]>>({})
   const conversationId = ref<string | null>(null)
   const showPanel = ref(false)
-  const error = ref<string | null>(null)
-  const pendingToolCalls = ref<PendingToolCall[]>([])
-  // Store tool activity per message ID (using object for Vue reactivity)
-  const messageToolActivity = ref<Record<string, ToolActivity[]>>({})
+  const error = ref<AIErrorInfo | null>(null)
+  const toolRequests = ref<ToolRequest[]>([]) // cards waiting for the user
 
-  // Computed
   const hasMessages = computed(() => messages.value.length > 0)
-  const lastMessage = computed(() =>
-    messages.value.length > 0 ? messages.value[messages.value.length - 1] : null
+  const lastMessage = computed(() => messages.value[messages.value.length - 1] ?? null)
+  const lastUserMessage = computed(
+    () => [...messages.value].reverse().find((m) => m.role === 'user') ?? null
   )
 
-  // Generate a new conversation ID
   function newConversation(): string {
-    conversationId.value = `conv_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+    conversationId.value = newId('conv')
     messages.value = []
     streamingContent.value = ''
     streamingMessageId.value = null
+    streamingActivity.value = []
+    messageToolActivity.value = {}
+    toolRequests.value = []
     error.value = null
+    isWaiting.value = false
+    isStreaming.value = false
     return conversationId.value
   }
 
-  // Add a user message and start waiting for response
   function addUserMessage(content: string, attachments?: AIMessage['attachments']): AIMessage {
     const message: AIMessage = {
-      id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      id: newId('msg'),
       role: 'user',
       content,
       timestamp: new Date().toISOString(),
       attachments
     }
     messages.value.push(message)
-    isWaiting.value = true // Start waiting immediately
-    streamingToolActivity.value = [] // Reset tool activity for new request
+    isWaiting.value = true
+    streamingActivity.value = []
     error.value = null
     return message
   }
 
-  // Start streaming an assistant response
   function startStreaming(messageId: string): void {
-    isWaiting.value = false // Stop waiting, start streaming
+    isWaiting.value = false
     isStreaming.value = true
     streamingMessageId.value = messageId
     streamingContent.value = ''
-    // Don't reset streamingToolActivity here - tools execute BEFORE text starts streaming
     error.value = null
   }
 
-  // Append content to the streaming message
   function appendStreamContent(delta: string): void {
     streamingContent.value += delta
   }
 
-  // Add tool activity during streaming
-  function addToolActivity(activity: {
-    type: 'call' | 'result'
-    toolName: string
-    args?: Record<string, unknown>
-    result?: string
-  }): void {
-    if (activity.type === 'call') {
-      streamingToolActivity.value.push({
-        toolName: activity.toolName,
-        args: activity.args,
+  // One row per tool call; later phases update the row
+  function applyActivity(event: ToolActivityEvent): void {
+    const row = streamingActivity.value.find((r) => r.toolCallId === event.toolCallId)
+    if (event.phase === 'call') {
+      if (row) return
+      streamingActivity.value.push({
+        toolCallId: event.toolCallId,
+        toolName: event.toolName,
+        input: event.input,
+        summary: undefined,
         status: 'calling'
       })
-    } else if (activity.type === 'result') {
-      // Update the existing activity to completed
-      const existing = streamingToolActivity.value.find(
-        (a) => a.toolName === activity.toolName && a.status === 'calling'
-      )
-      if (existing) {
-        existing.status = 'completed'
-        existing.result = activity.result
-      }
+      return
+    }
+    const status = event.phase === 'error' ? 'error' : 'completed'
+    if (row) {
+      row.status = status
+      row.summary = event.summary
+    } else {
+      streamingActivity.value.push({
+        toolCallId: event.toolCallId,
+        toolName: event.toolName,
+        input: event.input,
+        summary: event.summary,
+        status
+      })
     }
   }
 
-  // Get tool activity for a specific message
-  function getToolActivityForMessage(messageId: string): ToolActivity[] {
+  function getToolActivityForMessage(messageId: string): ToolActivityRow[] {
     return messageToolActivity.value[messageId] || []
   }
 
-  // Finish streaming and add the message
   function finishStreaming(): AIMessage | null {
-    if (!streamingMessageId.value) return null
-
+    const id = streamingMessageId.value
+    if (!id) {
+      // a turn of tool calls only still ends the waiting state
+      isWaiting.value = false
+      return null
+    }
     const message: AIMessage = {
-      id: streamingMessageId.value,
+      id,
       role: 'assistant',
       content: streamingContent.value,
       timestamp: new Date().toISOString()
     }
     messages.value.push(message)
-
-    // Store the tool activity for this message
-    if (streamingToolActivity.value.length > 0) {
-      messageToolActivity.value[streamingMessageId.value] = [...streamingToolActivity.value]
+    if (streamingActivity.value.length > 0) {
+      messageToolActivity.value[id] = [...streamingActivity.value]
     }
-
     isStreaming.value = false
+    isWaiting.value = false
     streamingContent.value = ''
     streamingMessageId.value = null
-    streamingToolActivity.value = []
-
+    streamingActivity.value = []
     return message
   }
 
-  // Cancel streaming
   function cancelStreaming(): void {
     isStreaming.value = false
+    isWaiting.value = false
     streamingContent.value = ''
     streamingMessageId.value = null
-    streamingToolActivity.value = []
+    streamingActivity.value = []
+    toolRequests.value = []
   }
 
-  // Set error
-  function setError(errorMessage: string): void {
-    error.value = errorMessage
+  function setError(info: AIErrorInfo): void {
+    error.value = info
     isWaiting.value = false
     isStreaming.value = false
+    toolRequests.value = []
   }
 
-  // Clear error
   function clearError(): void {
     error.value = null
   }
 
-  // Clear all messages
-  function clearMessages(): void {
-    messages.value = []
+  // Before a retry: forget the failed assistant turn, keep the user's message
+  function dropFailedTurn(): void {
+    error.value = null
     streamingContent.value = ''
     streamingMessageId.value = null
-    streamingToolActivity.value = []
-    messageToolActivity.value = {}
-    error.value = null
-    pendingToolCalls.value = []
+    streamingActivity.value = []
+    toolRequests.value = []
+    isStreaming.value = false
+    isWaiting.value = true
   }
 
-  // Add a pending tool call
-  function addPendingToolCall(toolCall: PendingToolCall): void {
-    pendingToolCalls.value.push(toolCall)
+  function clearMessages(): void {
+    newConversation()
   }
 
-  // Remove a pending tool call
-  function removePendingToolCall(toolCallId: string): void {
-    pendingToolCalls.value = pendingToolCalls.value.filter((tc) => tc.id !== toolCallId)
+  function addToolRequest(request: ToolRequest): void {
+    if (request.conversationId !== conversationId.value) return
+    toolRequests.value.push(request)
   }
 
-  // Toggle panel visibility
+  function removeToolRequest(id: string): void {
+    toolRequests.value = toolRequests.value.filter((r) => r.id !== id)
+  }
+
   function togglePanel(): void {
     showPanel.value = !showPanel.value
   }
@@ -187,93 +194,64 @@ export const useAIStore = defineStore('ai', () => {
     showPanel.value = false
   }
 
-  // Setup IPC listeners
-  let cleanupChunk: (() => void) | null = null
-  let cleanupError: (() => void) | null = null
-  let cleanupToolApproval: (() => void) | null = null
-  let cleanupToolActivity: (() => void) | null = null
-
-  function setupListeners(): void {
-    // Clean up any existing listeners first to prevent duplicates
-    cleanupListeners()
-
-    // Stream chunk handler
-    cleanupChunk = window.electronAPI.onAIStreamChunk((chunk: AIStreamChunk) => {
-      if (chunk.conversationId !== conversationId.value) return
-
-      if (!isStreaming.value) {
-        startStreaming(chunk.messageId)
-      }
-
-      if (chunk.done) {
-        finishStreaming()
-      } else {
-        appendStreamContent(chunk.delta)
-      }
-    })
-
-    // Error handler
-    cleanupError = window.electronAPI.onAIStreamError((err) => {
-      if (err.conversationId === conversationId.value) {
-        setError(err.error)
-      }
-    })
-
-    // Tool approval handler
-    cleanupToolApproval = window.electronAPI.onAIToolApprovalRequired((toolCall) => {
-      addPendingToolCall(toolCall)
-    })
-
-    // Tool activity handler
-    cleanupToolActivity = window.electronAPI.onAIToolActivity((activity) => {
-      if (activity.conversationId === conversationId.value) {
-        addToolActivity(activity)
-      }
-    })
+  // The store outlives every component, so the listeners are registered once and kept
+  let unsubscribe: Array<() => void> | null = null
+  function ensureListeners(): void {
+    if (unsubscribe) return
+    unsubscribe = [
+      window.electronAPI.onAIStreamChunk((chunk: AIStreamChunk) => {
+        if (chunk.conversationId !== conversationId.value) return
+        if (!isStreaming.value && !chunk.done) startStreaming(chunk.messageId)
+        if (chunk.done) finishStreaming()
+        else appendStreamContent(chunk.delta)
+      }),
+      window.electronAPI.onAIStreamError((event) => {
+        if (event.conversationId === conversationId.value) setError(event.error)
+      }),
+      window.electronAPI.onAIToolRequest((request) => addToolRequest(request)),
+      window.electronAPI.onAIToolActivity((event) => {
+        if (event.conversationId === conversationId.value) applyActivity(event)
+      })
+    ]
   }
 
   function cleanupListeners(): void {
-    cleanupChunk?.()
-    cleanupError?.()
-    cleanupToolApproval?.()
-    cleanupToolActivity?.()
+    unsubscribe?.forEach((fn) => fn())
+    unsubscribe = null
   }
 
   return {
-    // State
     messages,
     isWaiting,
     isStreaming,
     streamingContent,
     streamingMessageId,
-    streamingToolActivity,
+    streamingActivity,
     conversationId,
     showPanel,
     error,
-    pendingToolCalls,
-
-    // Computed
+    toolRequests,
     hasMessages,
     lastMessage,
-
-    // Actions
+    lastUserMessage,
     newConversation,
     addUserMessage,
     startStreaming,
     appendStreamContent,
-    addToolActivity,
+    applyActivity,
     getToolActivityForMessage,
     finishStreaming,
     cancelStreaming,
     setError,
     clearError,
+    dropFailedTurn,
     clearMessages,
-    addPendingToolCall,
-    removePendingToolCall,
+    addToolRequest,
+    removeToolRequest,
     togglePanel,
     openPanel,
     closePanel,
-    setupListeners,
+    ensureListeners,
     cleanupListeners
   }
 })
