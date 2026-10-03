@@ -9,6 +9,16 @@ export interface TinkerCommand {
   options: SpawnOptions
 }
 
+/** `-d laradebug.run=<id>` is an inert ini setting that makes the process findable with pkill. */
+function runIdArgs(runId?: string): string[] {
+  return runId ? ['-d', `laradebug.run=${runId}`] : []
+}
+
+/** Pattern for pkill -f that matches the marker but not the pkill command line itself. */
+export function killPattern(runId: string): string {
+  return `laradebug.ru[n]=${runId}`
+}
+
 /**
  * Build the command to execute artisan tinker based on execution mode
  */
@@ -16,7 +26,8 @@ export function buildTinkerCommand(
   projectPath: string,
   code: string,
   dockerSettings?: DockerSettings,
-  extraEnv?: NodeJS.ProcessEnv
+  extraEnv?: NodeJS.ProcessEnv,
+  runId?: string
 ): TinkerCommand {
   // Build database override environment variables
   const dbEnv: NodeJS.ProcessEnv = {}
@@ -41,12 +52,14 @@ export function buildTinkerCommand(
     env: baseEnv
   }
 
+  const artisanArgs = ['artisan', 'tinker', `--execute=${code}`]
+
   // Default to local execution if no Docker settings
   if (!dockerSettings || dockerSettings.executionMode === 'local') {
     const localPhp = dockerSettings?.localPhpPath?.trim()
     return {
       command: localPhp || resolvePhpPath(),
-      args: ['artisan', 'tinker', `--execute=${code}`],
+      args: [...runIdArgs(runId), ...artisanArgs],
       options: baseOptions
     }
   }
@@ -55,7 +68,7 @@ export function buildTinkerCommand(
     case 'sail':
       return {
         command: './vendor/bin/sail',
-        args: ['artisan', 'tinker', `--execute=${code}`],
+        args: ['php', ...runIdArgs(runId), ...artisanArgs],
         options: baseOptions
       }
 
@@ -77,9 +90,8 @@ export function buildTinkerCommand(
           workDir,
           service,
           phpPath,
-          'artisan',
-          'tinker',
-          `--execute=${code}`
+          ...runIdArgs(runId),
+          ...artisanArgs
         ],
         options: baseOptions
       }
@@ -94,19 +106,10 @@ export function buildTinkerCommand(
       const phpPath = dockerSettings.phpPath || 'php'
       const workDir = dockerSettings.workDir || '/var/www/html'
 
+      // Plain docker exec has no -T; that flag belongs to docker compose exec
       return {
         command: 'docker',
-        args: [
-          'exec',
-          '-T',
-          '-w',
-          workDir,
-          containerName,
-          phpPath,
-          'artisan',
-          'tinker',
-          `--execute=${code}`
-        ],
+        args: ['exec', '-w', workDir, containerName, phpPath, ...runIdArgs(runId), ...artisanArgs],
         options: { env: baseEnv }
       }
     }
@@ -114,7 +117,7 @@ export function buildTinkerCommand(
     default:
       return {
         command: resolvePhpPath(),
-        args: ['artisan', 'tinker', `--execute=${code}`],
+        args: [...runIdArgs(runId), ...artisanArgs],
         options: baseOptions
       }
   }
@@ -127,11 +130,7 @@ export function buildTinkerCommand(
  * string interpreted by the remote shell.
  */
 export function escapeForRemoteShell(code: string): string {
-  return code
-    .replace(/\\/g, '\\\\')
-    .replace(/"/g, '\\"')
-    .replace(/\$/g, '\\$')
-    .replace(/`/g, '\\`')
+  return code.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/`/g, '\\`')
 }
 
 /**
@@ -162,7 +161,7 @@ export function buildSshTinkerCommand(
   code: string,
   sshSettings: SshSettings,
   extraEnv?: NodeJS.ProcessEnv,
-  options?: { enableDebugger?: boolean }
+  options?: { enableDebugger?: boolean; runId?: string }
 ): TinkerCommand {
   const baseEnv = {
     ...getSafeEnvironment(),
@@ -177,9 +176,10 @@ export function buildSshTinkerCommand(
   const envPrefix = options?.enableDebugger
     ? 'RAY_ENABLED=1 SEND_DUMPS_TO_RAY=true SEND_LOG_CALLS_TO_RAY=true '
     : ''
+  const marker = options?.runId ? `-d laradebug.run=${options.runId} ` : ''
 
   // Build the remote command that runs on the server
-  const remoteCmd = `cd ${remotePath} && ${envPrefix}${phpPath} artisan tinker --execute="${escapeForRemoteShell(code)}"`
+  const remoteCmd = `cd ${remotePath} && ${envPrefix}${phpPath} ${marker}artisan tinker --execute="${escapeForRemoteShell(code)}"`
 
   const args = buildSshArgs(sshSettings)
   args.push(remoteCmd)
@@ -188,5 +188,61 @@ export function buildSshTinkerCommand(
     command: 'ssh',
     args,
     options: { env: baseEnv }
+  }
+}
+
+/**
+ * Command that stops a run where it executes. Local runs are killed through the
+ * child process directly, so this returns null for them.
+ */
+export function buildKillCommand(
+  runId: string,
+  projectPath: string,
+  dockerSettings?: DockerSettings,
+  sshSettings?: SshSettings
+): TinkerCommand | null {
+  const pkill = ['pkill', '-f', killPattern(runId)]
+  const env = getSafeEnvironment()
+
+  if (sshSettings) {
+    const args = buildSshArgs(sshSettings)
+    args.push(`pkill -f "${killPattern(runId)}"`)
+    return { command: 'ssh', args, options: { env } }
+  }
+
+  if (!dockerSettings || dockerSettings.executionMode === 'local') {
+    return null
+  }
+
+  switch (dockerSettings.executionMode) {
+    case 'sail':
+      return {
+        command: 'docker',
+        args: ['compose', 'exec', '-T', dockerSettings.composeService || 'laravel.test', ...pkill],
+        options: { cwd: projectPath, env }
+      }
+    case 'docker-compose':
+      return {
+        command: 'docker',
+        args: [
+          'compose',
+          '-f',
+          dockerSettings.composePath || 'docker-compose.yml',
+          'exec',
+          '-T',
+          dockerSettings.composeService || 'app',
+          ...pkill
+        ],
+        options: { cwd: projectPath, env }
+      }
+    case 'docker':
+      if (!dockerSettings.containerName) return null
+      return {
+        command: 'docker',
+        args: ['exec', dockerSettings.containerName, ...pkill],
+        options: { env }
+      }
+    default:
+      return null
   }
 }
