@@ -11,18 +11,21 @@ import {
   Trash2,
   Sparkles,
   Check,
-  Play,
   XCircle,
   Terminal,
   FileSearch,
   FolderOpen,
   Search,
+  Globe,
   ChevronDown,
   ChevronRight
 } from 'lucide-vue-next'
 import { useAI } from '../../composables/useAI'
 import { useAIStore } from '../../stores/aiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useProjectStore } from '../../stores/projectStore'
+import ToolRequestCard from './ToolRequestCard.vue'
+import AIErrorCard from './AIErrorCard.vue'
 import { useClaudeCodePermissionsModal } from '../../composables/useClaudeCodePermissionsModal'
 import ClaudeCodePermissionsModal from '../Onboarding/ClaudeCodePermissionsModal.vue'
 import { getFileIconPath } from '../../utils/fileIcons'
@@ -82,6 +85,7 @@ const emit = defineEmits<{
 
 const settingsStore = useSettingsStore()
 const aiStore = useAIStore()
+const projectStore = useProjectStore()
 const {
   show: showPermissionsModal,
   close: closePermissionsModal
@@ -96,13 +100,17 @@ const {
   hasMessages,
   isEnabled,
   isConfigured,
-  pendingToolCalls,
+  toolRequests,
+  loginCommand,
   sendMessage,
   cancelStream,
   applyToEditor,
   applyToFile,
-  approveTool,
-  rejectTool,
+  approveRun,
+  answerPermission,
+  denyRequest,
+  retry,
+  openClaudeLogin,
   newConversation
 } = useAI()
 
@@ -148,37 +156,62 @@ function toggleToolActivity(messageId: string) {
   }
 }
 
-// Get icon for tool name
+// Get icon for tool name (ours and Claude Code's)
 function getToolIcon(toolName: string) {
   switch (toolName) {
     case 'read_file':
+    case 'Read':
       return FileSearch
     case 'list_directory':
       return FolderOpen
     case 'find_file':
+    case 'Glob':
+    case 'Grep':
       return Search
     case 'execute_tinker':
+    case 'Bash':
       return Terminal
+    case 'WebFetch':
+    case 'WebSearch':
+      return Globe
     default:
       return FileCode
   }
 }
 
+// A file path as the project sees it
+function relativeToProject(path: string): string {
+  const root = projectStore.activeProject?.path
+  return root && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path
+}
+
 // Format tool arguments for display
 function formatToolArgs(toolName: string, args?: Record<string, unknown>): string {
   if (!args) return ''
+  const str = (key: string): string => (typeof args[key] === 'string' ? (args[key] as string) : '')
   switch (toolName) {
     case 'read_file':
-      return (args.path as string) || ''
     case 'list_directory':
-      return (args.path as string) || ''
+      return str('path')
     case 'find_file':
-      return (args.filename as string) || ''
+      return str('filename')
     case 'execute_tinker':
-      return (
-        ((args.code as string) || '').slice(0, 50) +
-        (((args.code as string) || '').length > 50 ? '...' : '')
-      )
+      return str('code').slice(0, 50) + (str('code').length > 50 ? '...' : '')
+    case 'Bash':
+      return str('command').slice(0, 60)
+    case 'Read':
+    case 'Edit':
+    case 'Write':
+    case 'MultiEdit':
+    case 'NotebookEdit':
+      return relativeToProject(str('file_path') || str('notebook_path'))
+    case 'Glob':
+    case 'Grep':
+      return str('pattern')
+    case 'WebFetch':
+      return str('url')
+    case 'WebSearch':
+      return str('query')
     default:
       return JSON.stringify(args).slice(0, 50)
   }
@@ -308,8 +341,8 @@ const isProcessing = computed(() => isWaiting.value || isStreaming.value)
 
 // Current in-flight tool call (most recent one still 'calling')
 const activeToolActivity = computed(() => {
-  for (let i = aiStore.streamingToolActivity.length - 1; i >= 0; i--) {
-    const a = aiStore.streamingToolActivity[i]
+  for (let i = aiStore.streamingActivity.length - 1; i >= 0; i--) {
+    const a = aiStore.streamingActivity[i]
     if (a.status === 'calling') return a
   }
   return null
@@ -544,9 +577,16 @@ const activeToolActivity = computed(() => {
                   />
                   <span class="theme-text-muted">{{ activity.toolName }}</span>
                   <span class="theme-text-secondary font-mono truncate max-w-[200px]">{{
-                    formatToolArgs(activity.toolName, activity.args)
+                    formatToolArgs(activity.toolName, activity.input)
                   }}</span>
+                  <span
+                    v-if="activity.summary"
+                    class="theme-text-muted truncate max-w-[160px]"
+                    :title="activity.summary"
+                    >{{ activity.summary }}</span
+                  >
                   <Check v-if="activity.status === 'completed'" class="w-3 h-3 text-green-500" />
+                  <XCircle v-else-if="activity.status === 'error'" class="w-3 h-3 text-red-400" />
                   <Loader2 v-else class="w-3 h-3 animate-spin theme-text-muted" />
                 </div>
               </div>
@@ -566,7 +606,7 @@ const activeToolActivity = computed(() => {
           <span class="theme-text-muted">Running tool:</span>
           <span class="font-mono theme-text-primary">{{ activeToolActivity.toolName }}</span>
           <span class="theme-text-secondary font-mono truncate max-w-[180px]">{{
-            formatToolArgs(activeToolActivity.toolName, activeToolActivity.args)
+            formatToolArgs(activeToolActivity.toolName, activeToolActivity.input)
           }}</span>
           <span class="ml-auto ai-strip-pulse"></span>
         </div>
@@ -599,44 +639,27 @@ const activeToolActivity = computed(() => {
           </div>
         </div>
 
-        <!-- Pending Tool Approvals -->
-        <div v-for="toolCall in pendingToolCalls" :key="toolCall.id" class="space-y-2">
-          <div class="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10">
-            <div class="flex items-center gap-2 mb-2">
-              <Terminal class="w-4 h-4 text-amber-500" />
-              <span class="text-sm font-medium text-amber-400">Execute Code</span>
-            </div>
-            <p class="text-xs theme-text-muted mb-2">AI wants to run this code in Tinker:</p>
-            <pre
-              class="text-xs p-2 rounded theme-bg-primary border theme-border overflow-x-auto mb-3"
-            ><code class="text-amber-300">{{ toolCall.args.code }}</code></pre>
-            <div class="flex items-center gap-2">
-              <button
-                class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
-                @click="approveTool(toolCall.id)"
-              >
-                <Play class="w-3 h-3" />
-                Run Code
-              </button>
-              <button
-                class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded theme-bg-tertiary hover:bg-red-500/20 theme-text-muted hover:text-red-400 border theme-border transition-colors"
-                @click="rejectTool(toolCall.id)"
-              >
-                <XCircle class="w-3 h-3" />
-                Reject
-              </button>
-            </div>
-          </div>
-        </div>
+        <!-- Tools waiting for the user: a run, or a Claude Code permission -->
+        <ToolRequestCard
+          v-for="request in toolRequests"
+          :key="request.id"
+          :request="request"
+          :busy="false"
+          @run="approveRun"
+          @allow="(id, always) => answerPermission(id, { behavior: 'allow', always })"
+          @deny="denyRequest"
+        />
 
-        <!-- Error -->
-        <div
-          v-if="error"
-          class="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/30"
-        >
-          <AlertCircle class="w-4 h-4 text-red-500 mt-0.5 flex-shrink-0" />
-          <p class="text-sm text-red-500">{{ error }}</p>
-        </div>
+        <!-- What went wrong and what to do about it -->
+        <AIErrorCard
+          v-if="error && error.kind !== 'cancelled'"
+          :error="error"
+          :can-retry="!isProcessing"
+          :login-command="loginCommand"
+          @retry="retry"
+          @open-settings="openSettings"
+          @login="openClaudeLogin"
+        />
       </template>
     </div>
 

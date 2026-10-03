@@ -536,18 +536,16 @@ async function fetchModels(provider?: AIProvider, forceRefresh = false) {
         modelIsDeprecated.value = true
       }
       if (result.error) {
-        modelFetchError.value = friendlyError(result.error)
+        modelFetchError.value = result.error
       }
     } else {
       // Fall back to hardcoded defaults
       providerModels.value = AI_MODEL_OPTIONS[p].map((id) => ({ id }))
-      modelFetchError.value = result.error ? friendlyError(result.error) : null
+      modelFetchError.value = result.error ?? null
     }
   } catch (error) {
     providerModels.value = AI_MODEL_OPTIONS[p].map((id) => ({ id }))
-    modelFetchError.value = friendlyError(
-      error instanceof Error ? error.message : 'Failed to fetch models'
-    )
+    modelFetchError.value = error instanceof Error ? error.message : 'Failed to fetch models'
   } finally {
     isLoadingModels.value = false
   }
@@ -620,30 +618,6 @@ watch(
   }
 )
 
-// Map raw API errors to user-friendly messages
-function friendlyError(error: string): string {
-  const lower = error.toLowerCase()
-  if (lower.includes('credit balance') || lower.includes('insufficient_quota') || lower.includes('billing'))
-    return 'Insufficient API credits. Please check your billing and add credits.'
-  if (lower.includes('invalid api key') || lower.includes('invalid x-api-key') || lower.includes('incorrect api key'))
-    return 'Invalid API key. Please double-check and try again.'
-  if (lower.includes('401') || lower.includes('authentication'))
-    return 'Authentication failed. Please verify your API key.'
-  if (lower.includes('403') || lower.includes('permission'))
-    return 'Access denied. Your API key may lack the required permissions.'
-  if (lower.includes('429') || lower.includes('rate limit'))
-    return 'Rate limited. Please wait a moment and try again.'
-  if (lower.includes('timeout') || lower.includes('timed out'))
-    return 'Connection timed out. Please check your network.'
-  if (lower.includes('econnrefused') || lower.includes('fetch failed') || lower.includes('network'))
-    return 'Could not reach the server. Please check your network connection.'
-  if (lower.includes('not found') || lower.includes('404'))
-    return 'Model not found. It may have been removed or renamed.'
-  if (lower.includes('500') || lower.includes('internal server error'))
-    return 'Provider server error. Please try again later.'
-  return error
-}
-
 // Test AI connection
 async function testConnection() {
   isTestingConnection.value = true
@@ -652,15 +626,12 @@ async function testConnection() {
   try {
     // Save current settings first so the test uses them
     await settingsStore.updateSettings(form.value)
-    const result = await window.electronAPI.aiTestConnection()
-    if (result.error) {
-      result.error = friendlyError(result.error)
-    }
-    connectionTestResult.value = result
+    // main words the error the same way the chat's error card does
+    connectionTestResult.value = await window.electronAPI.aiTestConnection()
   } catch (error) {
     connectionTestResult.value = {
       success: false,
-      error: friendlyError(error instanceof Error ? error.message : 'Connection failed')
+      error: error instanceof Error ? error.message : 'Connection failed'
     }
   } finally {
     isTestingConnection.value = false

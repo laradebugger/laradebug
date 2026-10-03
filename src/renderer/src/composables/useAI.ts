@@ -1,4 +1,4 @@
-import { ref, onMounted, onUnmounted, computed, toRaw } from 'vue'
+import { ref, computed, toRaw } from 'vue'
 import { useAIStore } from '../stores/aiStore'
 import { useSessionStore, errorResult } from '../stores/sessionStore'
 import { useDebuggerStore } from '../stores/debuggerStore'
@@ -8,7 +8,7 @@ import { useFileStore } from '../stores/fileStore'
 import { useProjectStore } from '../stores/projectStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useClaudeCodePermissionsModal } from './useClaudeCodePermissionsModal'
-import type { AIContext, AIAttachment } from '@shared/types'
+import type { AIContext, AIAttachment, ExecutionResult, ToolAnswer } from '@shared/types'
 
 export function useAI() {
   const aiStore = useAIStore()
@@ -21,8 +21,13 @@ export function useAI() {
   const settingsStore = useSettingsStore()
   const claudeCodePermissionsModal = useClaudeCodePermissionsModal()
 
+  // The store keeps the IPC listeners for the app's lifetime; several components call useAI()
+  aiStore.ensureListeners()
+
   const isTestingConnection = ref(false)
   const connectionError = ref<string | null>(null)
+  // Shown when Terminal could not be opened for `claude auth login`
+  const loginCommand = ref<string | null>(null)
 
   // Check if AI is enabled
   const isEnabled = computed(() => settingsStore.settings.ai?.enabled ?? false)
@@ -75,13 +80,22 @@ export function useAI() {
    * Send a message to the AI
    */
   async function sendMessage(content: string, attachments?: AIAttachment[]): Promise<void> {
+    const provider = settingsStore.settings.ai.provider
     if (!isEnabled.value) {
-      aiStore.setError('AI is not enabled. Please enable it in settings.')
+      aiStore.setError({
+        kind: 'unknown',
+        message: 'AI is not enabled. Enable it in settings.',
+        provider
+      })
       return
     }
 
     if (!isConfigured.value) {
-      aiStore.setError('AI is not configured. Please add your API key in settings.')
+      aiStore.setError({
+        kind: 'auth',
+        message: 'Add your API key in settings to use AI.',
+        provider
+      })
       return
     }
 
@@ -103,21 +117,39 @@ export function useAI() {
       aiStore.newConversation()
     }
 
-    // Add user message
     aiStore.addUserMessage(content, attachments)
+    loginCommand.value = null
+    await dispatch()
+  }
 
-    // Gather context
+  /** Send the conversation as it stands to the main process. */
+  async function dispatch(): Promise<void> {
     const context = gatherContext()
-
     try {
-      // Send to main process - convert reactive objects to plain objects for IPC
+      // Reactive objects cannot cross IPC
       const plainMessages = JSON.parse(JSON.stringify(toRaw(aiStore.messages)))
       const plainContext = JSON.parse(JSON.stringify(context))
-
       await window.electronAPI.aiSendMessage(aiStore.conversationId!, plainMessages, plainContext)
     } catch (error) {
-      aiStore.setError(error instanceof Error ? error.message : 'Failed to send message')
+      aiStore.setError({
+        kind: 'unknown',
+        message: error instanceof Error ? error.message : 'Failed to send message',
+        provider: settingsStore.settings.ai.provider
+      })
     }
+  }
+
+  /** Re-send the last user message after a failure. */
+  async function retry(): Promise<void> {
+    if (!aiStore.lastUserMessage || !aiStore.conversationId) return
+    aiStore.dropFailedTurn()
+    loginCommand.value = null
+    await dispatch()
+  }
+
+  async function openClaudeLogin(): Promise<void> {
+    const result = await window.electronAPI.aiOpenClaudeLogin()
+    loginCommand.value = result.opened ? null : result.command
   }
 
   /**
@@ -217,120 +249,67 @@ export function useAI() {
   }
 
   /**
-   * Approve a pending tool call - executes through the active session
-   * so that output populates all panels (SQL, HTTP, output, etc.)
+   * Approve a run request: execute through the session so every panel
+   * updates, then hand the whole result to the model.
    */
-  async function approveTool(toolCallId: string): Promise<void> {
+  async function approveRun(requestId: string): Promise<void> {
     const projectId = projectStore.activeProject?.id
-    if (!projectId) {
-      console.error('No active project')
-      return
-    }
+    const request = aiStore.toolRequests.find((r) => r.id === requestId)
+    if (!projectId || !request) return
+    const code = typeof request.input.code === 'string' ? request.input.code : ''
+    aiStore.removeToolRequest(requestId)
 
-    // Find the pending tool call to get the code
-    const toolCall = aiStore.pendingToolCalls.find((tc) => tc.id === toolCallId)
-    if (!toolCall) {
-      console.error('Tool call not found:', toolCallId)
-      return
-    }
-
-    const code = toolCall.args.code as string
-    if (!code) {
-      console.error('No code in tool call')
-      return
-    }
-
-    // Get or create the session state
     let session = sessionStore.getOrCreateSession(projectId)
-
-    // Start a Tinker session if one doesn't exist
     if (!session.sessionId) {
       const projectPath = projectStore.activeProject?.path
-      if (!projectPath) {
-        window.electronAPI.aiResolveToolResult(toolCallId, {
-          output: '',
-          error: 'No project path available'
-        })
-        aiStore.removePendingToolCall(toolCallId)
-        return
-      }
-
+      if (!projectPath) return finishRun(requestId, errorResult('No project path available'))
       try {
-        const newSessionId = await window.electronAPI.startSession(projectPath)
-        sessionStore.setSessionId(projectId, newSessionId)
+        sessionStore.setSessionId(projectId, await window.electronAPI.startSession(projectPath))
         session = sessionStore.getSession(projectId)!
       } catch (error) {
-        window.electronAPI.aiResolveToolResult(toolCallId, {
-          output: '',
-          error: `Failed to start Tinker session: ${error instanceof Error ? error.message : 'Unknown error'}`
-        })
-        aiStore.removePendingToolCall(toolCallId)
-        return
+        return finishRun(
+          requestId,
+          errorResult(
+            `Failed to start Tinker session: ${error instanceof Error ? error.message : 'Unknown error'}`
+          )
+        )
       }
     }
 
-    // Remove the pending tool call from UI
-    aiStore.removePendingToolCall(toolCallId)
-
-    // Mark session as executing
     sessionStore.setExecuting(projectId, true)
-
     try {
-      // Execute through the existing session (same flow as normal execution)
       const result = await window.electronAPI.executeCode(session.sessionId!, code, {
         interceptHttp: httpStore.isEnabled,
         interceptSql: session.showSqlPanel,
         resultMode: settingsStore.resultMode
       })
-
-      // Update SQL queries if enabled
       if (session.showSqlPanel && result.sqlQueries) {
         sessionStore.updateSqlQueries(projectId, result.sqlQueries)
       }
-
-      // Update HTTP requests if any
-      if (result.httpRequests && result.httpRequests.length > 0) {
-        httpStore.addRequests(result.httpRequests)
-      }
-
+      if (result.httpRequests?.length) httpStore.addRequests(result.httpRequests)
       sessionStore.setResult(projectId, result)
-
-      // Send result back to AI
-      window.electronAPI.aiResolveToolResult(toolCallId, {
-        output: result.output || '',
-        error: result.status === 'ok' ? undefined : result.output || result.stderr
-      })
+      await finishRun(requestId, result)
     } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : 'Execution failed'
-      sessionStore.setResult(projectId, errorResult(errorMsg))
-
-      // Send error back to AI
-      window.electronAPI.aiResolveToolResult(toolCallId, {
-        output: '',
-        error: errorMsg
-      })
+      const result = errorResult(error instanceof Error ? error.message : 'Execution failed')
+      sessionStore.setResult(projectId, result)
+      await finishRun(requestId, result)
     } finally {
       sessionStore.setExecuting(projectId, false)
     }
   }
 
-  /**
-   * Reject a pending tool call
-   */
-  function rejectTool(toolCallId: string): void {
-    window.electronAPI.aiRejectTool(toolCallId)
-    aiStore.removePendingToolCall(toolCallId)
+  function finishRun(requestId: string, result: ExecutionResult): Promise<void> {
+    return window.electronAPI.aiResolveToolResult(requestId, JSON.parse(JSON.stringify(result)))
   }
 
-  onMounted(() => {
-    // Setup IPC listeners in the store
-    aiStore.setupListeners()
-  })
+  function answerPermission(requestId: string, answer: ToolAnswer): void {
+    aiStore.removeToolRequest(requestId)
+    window.electronAPI.aiAnswerToolRequest(requestId, answer)
+  }
 
-  onUnmounted(() => {
-    // Cleanup listeners
-    aiStore.cleanupListeners()
-  })
+  function denyRequest(requestId: string): void {
+    answerPermission(requestId, { behavior: 'deny' })
+  }
 
   return {
     // State from store
@@ -341,11 +320,12 @@ export function useAI() {
     showPanel: computed(() => aiStore.showPanel),
     error: computed(() => aiStore.error),
     hasMessages: computed(() => aiStore.hasMessages),
-    pendingToolCalls: computed(() => aiStore.pendingToolCalls),
+    toolRequests: computed(() => aiStore.toolRequests),
 
     // Local state
     isTestingConnection,
     connectionError,
+    loginCommand,
     isEnabled,
     isConfigured,
 
@@ -357,8 +337,11 @@ export function useAI() {
     testConnection,
     newConversation,
     clearMessages,
-    approveTool,
-    rejectTool,
+    approveRun,
+    answerPermission,
+    denyRequest,
+    retry,
+    openClaudeLogin,
 
     // Panel controls
     togglePanel: () => aiStore.togglePanel(),
