@@ -16,6 +16,7 @@ import { readFile } from 'fs/promises'
 import { electronApp, is } from '@electron-toolkit/utils'
 import { projectService } from './services/ProjectService'
 import { tinkerService } from './services/TinkerService'
+import type { ExecuteOptions } from './services/TinkerService'
 import { dockerDetectionService } from './services/DockerDetectionService'
 import { AutocompleteService } from './services/AutocompleteService'
 import { SnippetsService } from './services/SnippetsService'
@@ -628,7 +629,7 @@ ipcMain.handle(
     _event,
     sessionId: string,
     code: string,
-    options?: { interceptHttp?: boolean; interceptSql?: boolean; sshSettings?: SshSettings; enableDebugger?: boolean }
+    options?: ExecuteOptions
   ) => {
     checkRateLimit('tinker:execute')
     return await tinkerService.execute(sessionId, code, options)

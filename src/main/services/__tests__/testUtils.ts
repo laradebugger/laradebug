@@ -37,12 +37,17 @@ export function createMockExecutionResult(
   overrides: Partial<ExecutionResult> = {}
 ): ExecutionResult {
   return {
-    success: true,
-    output: '',
-    outputFormat: 'plain',
+    status: 'ok',
+    blocks: [],
+    exception: null,
+    parseError: null,
+    notices: [],
     sqlQueries: [],
     httpRequests: [],
+    stderr: '',
+    exitCode: 0,
     executionTime: 100,
+    output: '',
     ...overrides
   }
 }

@@ -1,18 +1,5 @@
-export interface ExceptionFrame {
-  file: string
-  line: number
-  call?: string
-  snippet?: string[]
-  isVendor: boolean
-}
-
-export interface NormalizedException {
-  class: string
-  message: string
-  file?: string
-  line?: number
-  frames: ExceptionFrame[]
-}
+import type { ExceptionFrame, NormalizedException } from '@shared/types'
+export type { ExceptionFrame, NormalizedException }
 
 /** Pull scannable text out of a debugger event's (already-cleaned) content. */
 function extractText(content: unknown): string | null {

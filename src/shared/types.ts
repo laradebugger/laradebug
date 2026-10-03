@@ -13,6 +13,7 @@ export interface SQLQuery {
   query: string
   bindings: unknown[]
   time: number
+  connection?: string
 }
 
 // ============ HTTP Types ============
@@ -53,14 +54,25 @@ export interface NormalizedException {
 
 // ============ Execution Types ============
 
+export type RunStatus = 'ok' | 'error' | 'cancelled' | 'timeout'
+
+// One entry in the output panel: an expression's result, or text the code printed
+export type RunBlock =
+  | { kind: 'expression'; index: number; label: string; line: number; text: string }
+  | { kind: 'output'; text: string }
+
 export interface ExecutionResult {
-  success: boolean
-  output: string
-  error?: string
-  executionTime: number
-  outputFormat: OutputFormat
+  status: RunStatus
+  blocks: RunBlock[]
+  exception: NormalizedException | null
+  parseError: { message: string; line: number } | null
+  notices: string[]
   sqlQueries: SQLQuery[]
   httpRequests: HttpRequest[]
+  stderr: string
+  exitCode: number | null
+  executionTime: number
+  output: string // plain-text rendering of the blocks, for history, copy and the AI
 }
 
 // ============ Project Types ============

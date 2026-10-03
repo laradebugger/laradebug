@@ -1,5 +1,5 @@
 import { ref, onUnmounted, toRaw } from 'vue'
-import { useSessionStore } from '../stores/sessionStore'
+import { useSessionStore, errorResult } from '../stores/sessionStore'
 import { usePailStore } from '../stores/pailStore'
 import { useHttpStore } from '../stores/httpStore'
 import { useDebuggerStore } from '../stores/debuggerStore'
@@ -135,29 +135,21 @@ export function useTinker() {
         httpStore.addRequests(result.httpRequests)
       }
 
-      if (result.success) {
-        sessionStore.updateOutput(projectId, result.output, result.outputFormat)
+      sessionStore.setResult(projectId, result)
 
-        // Save to history
-        if (projectStore.activeProject) {
-          historyStore.addEntry(projectStore.activeProject.id, {
-            code: currentSession.code,
-            output: result.output,
-            outputFormat: result.outputFormat,
-            executionTime: result.executionTime
-          })
-        }
-      } else {
-        const errorOutput = result.error
-          ? `Error: ${result.error}\n${result.output}`
-          : result.output
-        sessionStore.updateOutput(projectId, errorOutput, 'plain')
+      // Save successful runs to history
+      if (result.status === 'ok' && projectStore.activeProject) {
+        historyStore.addEntry(projectStore.activeProject.id, {
+          code: currentSession.code,
+          output: result.output,
+          outputFormat: 'plain',
+          executionTime: result.executionTime
+        })
       }
     } catch (e) {
-      sessionStore.updateOutput(
+      sessionStore.setResult(
         projectId,
-        `Error: ${e instanceof Error ? e.message : 'Unknown error'}`,
-        'plain'
+        errorResult(e instanceof Error ? e.message : 'Unknown error')
       )
       sessionStore.updateSqlQueries(projectId, [])
     } finally {
@@ -206,7 +198,7 @@ export function useTinker() {
   }
 
   function clearOutput(projectId: string): void {
-    sessionStore.updateOutput(projectId, '')
+    sessionStore.setResult(projectId, null)
     sessionStore.updateSqlQueries(projectId, [])
   }
 

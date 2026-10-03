@@ -1256,7 +1256,6 @@ defineExpose({
           <OutputPanel
             ref="outputPanelRef"
             :output="activeSession?.output || ''"
-            :output-format="activeSession?.outputFormat || 'plain'"
           />
         </div>
 

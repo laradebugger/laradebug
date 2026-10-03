@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { createMockSpawn } from './mocks/mockChildProcess'
+import { createMockSpawn, MockChildProcess } from './mocks/mockChildProcess'
 import { validateDockerSettings } from '../../utils/validateDockerSettings'
 import { buildTinkerCommand } from '../../utils/tinkerCommand'
 
@@ -254,202 +254,6 @@ describe('TinkerService', () => {
     })
   })
 
-  describe('prepareCode', () => {
-    let service: InstanceType<typeof TinkerService>
-    let prepareMethod: (code: string) => string
-
-    beforeEach(() => {
-      service = new TinkerService()
-      prepareMethod = (
-        service as unknown as { prepareCode: typeof prepareMethod }
-      ).prepareCode.bind(service)
-    })
-
-    it('should not wrap code with explicit output statements', () => {
-      const testCases = [
-        'echo "hello"',
-        'print "hello"',
-        'print_r($arr)',
-        'var_dump($var)',
-        'dump($var)',
-        'dd($var)',
-        'ray($data)'
-      ]
-
-      for (const code of testCases) {
-        expect(prepareMethod(code)).toBe(code)
-      }
-    })
-
-    it('should wrap simple expressions with dump()', () => {
-      const result = prepareMethod('User::all()')
-      expect(result).toContain('dump(User::all())')
-      expect(result).toContain('Expression 1')
-    })
-
-    it('should handle variable assignments', () => {
-      const result = prepareMethod('$users = User::all()')
-      expect(result).toContain('$users = User::all()')
-      expect(result).toContain('dump($users)')
-    })
-
-    it('should not wrap control structures', () => {
-      const controlStructures = [
-        'if ($x) { echo "yes"; }',
-        'foreach ($items as $item) { }',
-        'for ($i = 0; $i < 10; $i++) { }',
-        'while ($x) { }',
-        'function test() { }'
-      ]
-
-      for (const code of controlStructures) {
-        const result = prepareMethod(code)
-        expect(result).not.toContain('dump(if')
-        expect(result).not.toContain('dump(foreach')
-        expect(result).not.toContain('dump(for')
-        expect(result).not.toContain('dump(while')
-        expect(result).not.toContain('dump(function')
-      }
-    })
-
-    it('should handle multiple expressions', () => {
-      const result = prepareMethod('1 + 1; 2 + 2')
-      expect(result).toContain('Expression 1')
-      expect(result).toContain('Expression 2')
-    })
-  })
-
-  describe('splitStatements', () => {
-    let service: InstanceType<typeof TinkerService>
-    let splitMethod: (code: string) => string[]
-
-    beforeEach(() => {
-      service = new TinkerService()
-      splitMethod = (
-        service as unknown as { splitStatements: typeof splitMethod }
-      ).splitStatements.bind(service)
-    })
-
-    it('should split simple statements', () => {
-      const result = splitMethod('a; b; c')
-      expect(result).toEqual(['a', 'b', 'c'])
-    })
-
-    it('should respect strings', () => {
-      const result = splitMethod('"a; b"; c')
-      expect(result).toEqual(['"a; b"', 'c'])
-    })
-
-    it('should respect nested brackets', () => {
-      const result = splitMethod('fn(a, b); c')
-      expect(result).toEqual(['fn(a, b)', 'c'])
-    })
-
-    it('should handle arrays', () => {
-      const result = splitMethod('[1, 2, 3]; next')
-      expect(result).toEqual(['[1, 2, 3]', 'next'])
-    })
-
-    it('should handle line comments', () => {
-      const result = splitMethod('a; // comment\nb')
-      expect(result.length).toBe(3)
-      expect(result[0]).toBe('a')
-      expect(result[1]).toContain('//')
-      expect(result[2]).toBe('b')
-    })
-  })
-
-  describe('extractSqlQueries', () => {
-    let service: InstanceType<typeof TinkerService>
-    let extractMethod: (output: string) => {
-      cleanOutput: string
-      queries: Array<{ query: string; bindings: unknown[]; time: number }>
-    }
-
-    beforeEach(() => {
-      service = new TinkerService()
-      extractMethod = (
-        service as unknown as { extractSqlQueries: typeof extractMethod }
-      ).extractSqlQueries.bind(service)
-    })
-
-    it('should extract SQL queries from output', () => {
-      const sqlLog = JSON.stringify([
-        { query: 'SELECT * FROM users', bindings: [], time: 5.2 },
-        { query: 'SELECT * FROM posts WHERE user_id = ?', bindings: [1], time: 2.1 }
-      ])
-      const output = `Result output\n___LARADEBUG_SQL_LOG___${sqlLog}___LARADEBUG_SQL_LOG___`
-
-      const result = extractMethod(output)
-
-      expect(result.cleanOutput).toBe('Result output')
-      expect(result.queries).toHaveLength(2)
-      expect(result.queries[0].query).toBe('SELECT * FROM users')
-      expect(result.queries[1].bindings).toEqual([1])
-    })
-
-    it('should return empty queries if no SQL log marker', () => {
-      const result = extractMethod('plain output')
-
-      expect(result.cleanOutput).toBe('plain output')
-      expect(result.queries).toHaveLength(0)
-    })
-
-    it('should handle malformed JSON gracefully', () => {
-      const output = '___LARADEBUG_SQL_LOG___invalid json___LARADEBUG_SQL_LOG___'
-      const result = extractMethod(output)
-
-      expect(result.queries).toHaveLength(0)
-    })
-  })
-
-  describe('detectOutputFormat', () => {
-    let service: InstanceType<typeof TinkerService>
-    let detectMethod: (output: string) => string
-
-    beforeEach(() => {
-      service = new TinkerService()
-      detectMethod = (
-        service as unknown as { detectOutputFormat: typeof detectMethod }
-      ).detectOutputFormat.bind(service)
-    })
-
-    it('should detect empty output as plain', () => {
-      expect(detectMethod('')).toBe('plain')
-      expect(detectMethod('   ')).toBe('plain')
-    })
-
-    it('should detect JSON', () => {
-      expect(detectMethod('{"key": "value"}')).toBe('json')
-      expect(detectMethod('[1, 2, 3]')).toBe('json')
-    })
-
-    it('should detect PHP dump format', () => {
-      expect(detectMethod('App\\Models\\User {#123')).toBe('php-dump')
-      expect(detectMethod('array:3 [')).toBe('php-dump')
-      expect(detectMethod('^ "string"')).toBe('php-dump')
-    })
-
-    it('should detect XML', () => {
-      expect(detectMethod('<?xml version="1.0"?><root></root>')).toBe('xml')
-    })
-
-    it('should detect HTML', () => {
-      expect(detectMethod('<!DOCTYPE html><html></html>')).toBe('html')
-      // Note: Simple div/p without html tag is detected as xml
-      expect(detectMethod('<html><body><div>content</div></body></html>')).toBe('html')
-    })
-
-    it('should detect timeline output as php-dump', () => {
-      expect(detectMethod('--- Expression 1: test ---\nvalue')).toBe('php-dump')
-    })
-
-    it('should detect SQL-like output', () => {
-      expect(detectMethod('SELECT * FROM users')).toBe('sql')
-      expect(detectMethod('+----+-------+')).toBe('sql')
-    })
-  })
-
   describe('session management', () => {
     let service: InstanceType<typeof TinkerService>
 
@@ -493,100 +297,206 @@ describe('TinkerService', () => {
 
   describe('execute', () => {
     let service: InstanceType<typeof TinkerService>
+    const RS = '\x1E'
+    const record = (data: object): string => `\n${RS}LD ${JSON.stringify(data)}\n`
 
     beforeEach(() => {
       service = new TinkerService()
     })
 
-    it('should return error for non-existent session', async () => {
-      const result = await service.execute('non-existent-session', 'code')
+    async function run(stdout: string, exitCode = 0, code = '$x = 1;') {
+      const sessionId = await service.startSession('/project')
+      const childProcess = await import('child_process')
+      vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput(stdout, exitCode))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+      return service.execute(sessionId, code)
+    }
 
-      expect(result.success).toBe(false)
-      expect(result.error).toBe('Session not found')
+    it('returns an error result for an unknown session', async () => {
+      const result = await service.execute('nope', '1;')
+
+      expect(result.status).toBe('error')
+      expect(result.stderr).toBe('Session not found')
     })
 
-    it('should execute code and return result', async () => {
+    it('sends the runner, not the raw code, to php', async () => {
       const sessionId = await service.startSession('/project')
-
-      // Add error listener to prevent unhandled error
-      service.on('error', () => {})
-
-      // Get the spawn mock and setup async response
       const childProcess = await import('child_process')
-      const mockSpawn = vi.mocked(childProcess.spawn)
-      const { MockChildProcess } = await import('./mocks/mockChildProcess')
-
-      // Set up the mock to return a process that completes successfully
-      mockSpawn.mockImplementationOnce(() => {
+      let args: string[] = []
+      vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+        args = a as string[]
         const proc = new MockChildProcess()
-        setImmediate(() => {
-          proc.simulateOutput('= "hello world"', 0)
-        })
+        setImmediate(() => proc.simulateOutput(record({ type: 'end', reason: 'ok' }), 0))
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
 
-      const result = await service.execute(sessionId, 'echo "hello world"')
+      await service.execute(sessionId, '$x = 1;')
 
-      expect(result.success).toBe(true)
-      expect(result.output).toContain('hello world')
-      expect(result.executionTime).toBeGreaterThanOrEqual(0)
-    }, 10000)
+      const execute = args.find((a) => a.startsWith('--execute='))!
+      expect(execute).toContain('LaradebugRunner::main(')
+      expect(execute).toContain(Buffer.from('$x = 1;').toString('base64'))
+      expect(execute).not.toContain('$x = 1;')
+    })
 
-    it('should handle execution errors', async () => {
-      const sessionId = await service.startSession('/project')
+    it('maps blocks, queries and printed text in order', async () => {
+      const result = await run(
+        record({ type: 'start', parser: 'nikic/php-parser@5' }) +
+          record({ type: 'block', index: 1, label: '$x = 1', line: 1, dump: '1' }) +
+          'printed\n' +
+          record({
+            type: 'query',
+            query: 'select 1',
+            bindings: [],
+            time: 0.4,
+            connection: 'sqlite'
+          }) +
+          record({
+            type: 'block',
+            index: 2,
+            label: 'DB::select("select 1")',
+            line: 2,
+            dump: 'array:1 []'
+          }) +
+          record({ type: 'end', reason: 'ok' })
+      )
 
-      // Add error listener to prevent unhandled error
-      service.on('error', () => {})
-
-      // Get the spawn mock
-      const childProcess = await import('child_process')
-      const mockSpawn = vi.mocked(childProcess.spawn)
-      const { MockChildProcess } = await import('./mocks/mockChildProcess')
-
-      mockSpawn.mockImplementationOnce(() => {
-        const proc = new MockChildProcess()
-        setImmediate(() => {
-          proc.simulateError('PHP Fatal error: ...', 1)
-        })
-        return proc as unknown as ReturnType<typeof childProcess.spawn>
-      })
-
-      const result = await service.execute(sessionId, 'invalid_code')
-
-      expect(result.success).toBe(false)
-      expect(result.error).toContain('PHP Fatal error')
-    }, 10000)
-
-    it('should emit output events', async () => {
-      const sessionId = await service.startSession('/project')
-      const outputs: string[] = []
-
-      // Add listeners to prevent unhandled error
-      service.on('output', (sid, output) => {
-        if (sid === sessionId) {
-          outputs.push(output)
+      expect(result.status).toBe('ok')
+      expect(result.blocks).toEqual([
+        { kind: 'expression', index: 1, label: '$x = 1', line: 1, text: '1' },
+        { kind: 'output', text: 'printed' },
+        {
+          kind: 'expression',
+          index: 2,
+          label: 'DB::select("select 1")',
+          line: 2,
+          text: 'array:1 []'
         }
-      })
-      service.on('error', () => {})
+      ])
+      expect(result.sqlQueries).toEqual([
+        { query: 'select 1', bindings: [], time: 0.4, connection: 'sqlite' }
+      ])
+      expect(result.output).toContain('#1 $x = 1\n1')
+      expect(result.output).toContain('printed')
+    })
 
+    it('treats dd() as a normal run that kept its queries', async () => {
+      const result = await run(
+        record({ type: 'start', parser: 'nikic/php-parser@5' }) +
+          record({
+            type: 'query',
+            query: 'select 1',
+            bindings: [],
+            time: 0.2,
+            connection: 'sqlite'
+          }) +
+          '"stop"\n' +
+          record({ type: 'end', reason: 'exit' }),
+        1
+      )
+
+      expect(result.status).toBe('ok')
+      expect(result.sqlQueries).toHaveLength(1)
+      expect(result.blocks).toEqual([{ kind: 'output', text: '"stop"' }])
+    })
+
+    it('reports an exception with the user line and keeps earlier blocks', async () => {
+      const result = await run(
+        record({ type: 'start', parser: 'nikic/php-parser@5' }) +
+          record({ type: 'block', index: 1, label: '$x = 1', line: 1, dump: '1' }) +
+          record({
+            type: 'exception',
+            class: 'RuntimeException',
+            message: 'boom',
+            line: 2,
+            frames: [{ file: 'your code', line: 2, call: null, isVendor: false, isUser: true }],
+            previous: null
+          }) +
+          record({ type: 'end', reason: 'exception' })
+      )
+
+      expect(result.status).toBe('error')
+      expect(result.exception?.class).toBe('RuntimeException')
+      expect(result.exception?.line).toBe(2)
+      expect(result.blocks).toHaveLength(1)
+      expect(result.output).toContain('RuntimeException: boom')
+    })
+
+    it('reports a parse error without running anything', async () => {
+      const result = await run(
+        record({ type: 'start', parser: 'nikic/php-parser@5' }) +
+          record({ type: 'parseError', message: "Syntax error, unexpected ')'", line: 3 }) +
+          record({ type: 'end', reason: 'parseError' })
+      )
+
+      expect(result.status).toBe('error')
+      expect(result.parseError).toEqual({ message: "Syntax error, unexpected ')'", line: 3 })
+      expect(result.blocks).toEqual([])
+    })
+
+    it('is an error when the process fails before the runner started', async () => {
+      const sessionId = await service.startSession('/project')
       const childProcess = await import('child_process')
-      const mockSpawn = vi.mocked(childProcess.spawn)
-      const { MockChildProcess } = await import('./mocks/mockChildProcess')
-
-      mockSpawn.mockImplementationOnce(() => {
+      vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
-        setImmediate(() => {
-          proc.stdout.emitData('line 1\n')
-          proc.stdout.emitData('line 2\n')
-          proc.simulateOutput('', 0)
-        })
+        setImmediate(() => proc.simulateError('Could not open input file: artisan', 1))
         return proc as unknown as ReturnType<typeof childProcess.spawn>
       })
 
-      await service.execute(sessionId, 'code')
+      const result = await service.execute(sessionId, '1;')
 
-      expect(outputs.length).toBeGreaterThan(0)
-    }, 10000)
+      expect(result.status).toBe('error')
+      expect(result.stderr).toContain('Could not open input file')
+      expect(result.blocks).toEqual([])
+    })
+
+    it('keeps plain output as ok when the runner never reported but php exited 0', async () => {
+      const result = await run('just text\n', 0)
+
+      expect(result.status).toBe('ok')
+      expect(result.blocks).toEqual([{ kind: 'output', text: 'just text' }])
+    })
+
+    it('carries a notice from the runner', async () => {
+      const result = await run(
+        record({ type: 'start', parser: null }) +
+          record({ type: 'notice', message: 'nikic/php-parser was not found' }) +
+          record({ type: 'end', reason: 'ok' })
+      )
+
+      expect(result.notices).toEqual(['nikic/php-parser was not found'])
+    })
+
+    it('refuses code over 100 KB without spawning', async () => {
+      const sessionId = await service.startSession('/project')
+      const childProcess = await import('child_process')
+
+      const result = await service.execute(sessionId, 'x'.repeat(100 * 1024 + 1))
+
+      expect(result.status).toBe('error')
+      expect(result.stderr).toMatch(/100 KB/)
+      expect(childProcess.spawn).not.toHaveBeenCalled()
+    })
+
+    it('cancels through the run id', async () => {
+      const sessionId = await service.startSession('/project')
+      const childProcess = await import('child_process')
+      let proc: MockChildProcess | null = null
+      vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
+        proc = new MockChildProcess()
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+
+      const pending = service.execute(sessionId, 'sleep(10);')
+      await new Promise((r) => setImmediate(r))
+      expect(service.cancelExecution(sessionId)).toBe(true)
+      const result = await pending
+
+      expect(result.status).toBe('cancelled')
+      expect(proc!.kill).toHaveBeenCalled()
+    })
   })
 
   describe('testConnection', () => {

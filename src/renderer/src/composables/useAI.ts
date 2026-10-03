@@ -1,6 +1,6 @@
 import { ref, onMounted, onUnmounted, computed, toRaw } from 'vue'
 import { useAIStore } from '../stores/aiStore'
-import { useSessionStore } from '../stores/sessionStore'
+import { useSessionStore, errorResult } from '../stores/sessionStore'
 import { useDebuggerStore } from '../stores/debuggerStore'
 import { useHttpStore } from '../stores/httpStore'
 import { usePailStore } from '../stores/pailStore'
@@ -292,24 +292,16 @@ export function useAI() {
         httpStore.addRequests(result.httpRequests)
       }
 
-      // Update output panel
-      if (result.success) {
-        sessionStore.updateOutput(projectId, result.output, result.outputFormat)
-      } else {
-        const errorOutput = result.error
-          ? `Error: ${result.error}\n${result.output}`
-          : result.output
-        sessionStore.updateOutput(projectId, errorOutput, 'plain')
-      }
+      sessionStore.setResult(projectId, result)
 
       // Send result back to AI
       window.electronAPI.aiResolveToolResult(toolCallId, {
         output: result.output || '',
-        error: result.error
+        error: result.status === 'ok' ? undefined : result.output || result.stderr
       })
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : 'Execution failed'
-      sessionStore.updateOutput(projectId, `Error: ${errorMsg}`, 'plain')
+      sessionStore.setResult(projectId, errorResult(errorMsg))
 
       // Send error back to AI
       window.electronAPI.aiResolveToolResult(toolCallId, {

@@ -1,6 +1,23 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { OutputFormat, SQLQuery } from '@shared/types'
+import type { OutputFormat, SQLQuery, ExecutionResult } from '@shared/types'
+
+/** A result with no blocks, carrying only a message. Used when the run never produced one. */
+export function errorResult(message: string): ExecutionResult {
+  return {
+    status: 'error',
+    blocks: [],
+    exception: null,
+    parseError: null,
+    notices: [],
+    sqlQueries: [],
+    httpRequests: [],
+    stderr: message,
+    exitCode: null,
+    executionTime: 0,
+    output: message
+  }
+}
 
 // Re-export for backwards compatibility
 export type { SQLQuery } from '@shared/types'
@@ -20,6 +37,8 @@ export interface Session {
   outputFormat: OutputFormat
   sessionId: string | null // Tinker PHP session ID
   isExecuting: boolean
+  startedAt: number | null // Date.now() when the current run began
+  result: ExecutionResult | null // the last run; `output` mirrors its plain text
   sqlQueries: SQLQuery[]
   showSqlPanel: boolean
   currentExecution: ExecutionContext | null // Current/last execution context
@@ -41,6 +60,8 @@ export const useSessionStore = defineStore('session', () => {
         outputFormat: 'plain',
         sessionId: null,
         isExecuting: false,
+        startedAt: null,
+        result: null,
         sqlQueries: [],
         showSqlPanel: true, // Default to enabled
         currentExecution: null,
@@ -104,6 +125,15 @@ export const useSessionStore = defineStore('session', () => {
   function setExecuting(projectId: string, isExecuting: boolean): void {
     const session = getOrCreateSession(projectId)
     session.isExecuting = isExecuting
+    session.startedAt = isExecuting ? Date.now() : null
+  }
+
+  // Store the result of the last run; `output` mirrors its plain text for the AI and history
+  function setResult(projectId: string, result: ExecutionResult | null): void {
+    const session = getOrCreateSession(projectId)
+    session.result = result
+    session.output = result?.output ?? ''
+    session.outputFormat = 'plain'
   }
 
   // Start a new execution context
@@ -177,6 +207,8 @@ export const useSessionStore = defineStore('session', () => {
       session.outputFormat = 'plain'
       session.sessionId = null
       session.isExecuting = false
+      session.startedAt = null
+      session.result = null
       session.sqlQueries = []
       session.showSqlPanel = true
       session.currentExecution = null
@@ -209,6 +241,7 @@ export const useSessionStore = defineStore('session', () => {
     setOutputFormat,
     setSessionId,
     setExecuting,
+    setResult,
     startExecution,
     endExecution,
     getCurrentExecution,
