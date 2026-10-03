@@ -632,6 +632,7 @@ async function handleFormatCode() {
 
 async function handleExecute() {
   if (projectStore.activeProject) {
+    codeEditorRef.value?.setErrorMarker(null)
     await execute(projectStore.activeProject.id)
   }
 }
@@ -741,6 +742,26 @@ let unsubscribeAutoLayout: (() => void) | null = null
 // Refs for focus management
 const codeEditorRef = ref<InstanceType<typeof CodeEditor> | null>(null)
 const outputPanelRef = ref<InstanceType<typeof OutputPanel> | null>(null)
+
+// Mark the line the last run failed on; the editor clears it on the next edit
+watch(
+  () => activeSession.value?.result,
+  (result) => {
+    const editor = codeEditorRef.value
+    if (!editor || isFileEditMode.value) return
+    if (!result) return editor.setErrorMarker(null)
+    if (result.parseError) {
+      return editor.setErrorMarker(result.parseError.line, result.parseError.message)
+    }
+    if (result.exception) {
+      return editor.setErrorMarker(
+        result.exception.line ?? null,
+        `${result.exception.class}: ${result.exception.message}`
+      )
+    }
+    editor.setErrorMarker(null)
+  }
+)
 
 // Track previous file for CMD+E restore
 const previousFileId = ref<string | null>(null)

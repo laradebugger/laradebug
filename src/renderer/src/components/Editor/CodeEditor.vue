@@ -477,6 +477,8 @@ function handleEditorMount(editor: any, monaco: any) {
 function handleChange(value: string | undefined) {
   const newValue = value || ''
   localValue.value = newValue
+  // The failing line of the last run no longer applies once the code changes
+  setErrorMarker(null)
   emit('update:modelValue', newValue)
 }
 
@@ -538,7 +540,31 @@ function focus() {
   editorRef.value?.focus()
 }
 
-defineExpose({ focus })
+const MARKER_OWNER = 'laradebug-run'
+
+// A red marker in the gutter and a squiggle on the line a run failed on
+function setErrorMarker(line: number | null, message = 'Run failed here'): void {
+  const editor = editorRef.value
+  const monaco = monacoRef.value
+  const model = editor?.getModel()
+  if (!editor || !monaco || !model) return
+  if (line === null || line < 1 || line > model.getLineCount()) {
+    monaco.editor.setModelMarkers(model, MARKER_OWNER, [])
+    return
+  }
+  monaco.editor.setModelMarkers(model, MARKER_OWNER, [
+    {
+      severity: monaco.MarkerSeverity.Error,
+      message,
+      startLineNumber: line,
+      startColumn: 1,
+      endLineNumber: line,
+      endColumn: model.getLineMaxColumn(line)
+    }
+  ])
+}
+
+defineExpose({ focus, setErrorMarker })
 </script>
 
 <template>
