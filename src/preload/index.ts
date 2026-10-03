@@ -213,10 +213,6 @@ export interface ElectronAPI {
   renameSnippetFolder: (id: string, name: string) => Promise<SnippetFolder | null>
   deleteSnippetFolder: (id: string) => Promise<void>
 
-  // Events
-  onTinkerOutput: (callback: (sessionId: string, output: string) => void) => () => void
-  onTinkerError: (callback: (sessionId: string, error: string) => void) => () => void
-
   // Menu Events
   onMenuOpenProject: (callback: () => void) => () => void
   onMenuCloseTab: (callback: () => void) => () => void
@@ -506,21 +502,6 @@ const electronAPI: ElectronAPI = {
   renameSnippetFolder: (id, name) => ipcRenderer.invoke('snippets:renameFolder', id, name),
   deleteSnippetFolder: (id) => ipcRenderer.invoke('snippets:deleteFolder', id),
 
-  // Events
-  onTinkerOutput: (callback) => {
-    const handler = (_event: Electron.IpcRendererEvent, sessionId: string, output: string) => {
-      callback(sessionId, output)
-    }
-    ipcRenderer.on('tinker:output', handler)
-    return () => ipcRenderer.removeListener('tinker:output', handler)
-  },
-  onTinkerError: (callback) => {
-    const handler = (_event: Electron.IpcRendererEvent, sessionId: string, error: string) => {
-      callback(sessionId, error)
-    }
-    ipcRenderer.on('tinker:error', handler)
-    return () => ipcRenderer.removeListener('tinker:error', handler)
-  },
 
   // Menu Events
   onMenuOpenProject: (callback) => {
