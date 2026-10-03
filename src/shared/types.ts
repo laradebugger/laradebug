@@ -31,6 +31,26 @@ export interface HttpRequest {
   error: string | null
 }
 
+// ============ Exception Types ============
+
+export interface ExceptionFrame {
+  file: string
+  line: number
+  call?: string | null
+  snippet?: string[]
+  isVendor: boolean
+  isUser?: boolean // a frame inside the code the user ran
+}
+
+export interface NormalizedException {
+  class: string
+  message: string
+  file?: string
+  line?: number | null
+  frames: ExceptionFrame[]
+  previous?: { class: string; message: string } | null
+}
+
 // ============ Execution Types ============
 
 export interface ExecutionResult {
