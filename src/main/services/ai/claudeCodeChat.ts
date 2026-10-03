@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { relative } from 'path'
+import { readFile } from 'fs/promises'
+import { join, relative } from 'path'
 import type { ToolRequest } from '../../../shared/types'
 import type { ChatRun } from './events'
 import { claudeCodeError, CLAUDE_CODE_MAX_TURNS } from './errors'
@@ -26,18 +27,28 @@ export function loadAgentSdk(): Promise<AgentSdk> {
 }
 
 const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+const SEARCH_TOOLS = new Set(['Grep', 'Glob'])
 
 function fileOf(input: Record<string, unknown>): string | null {
   const p = input.file_path ?? input.notebook_path
   return typeof p === 'string' ? p : null
 }
 
-/** Denies the same secret files `read_file` refuses, and anything outside the project. */
+/** The words of a shell command, without quotes, so file names can be checked. */
+function commandWords(command: string): string[] {
+  return command.split(/\s+/).map((w) => w.replace(/^['"]+|['"]+$/g, ''))
+}
+
+/**
+ * Denies the same secret files `read_file` refuses, and anything outside the
+ * project: file tools by path, Grep/Glob by their path and pattern, and Bash
+ * by the file names in the command (read-only commands never prompt).
+ */
 export function blacklistHook(projectPath: string): HookCallback {
   return async (input) => {
-    if (input.hook_event_name !== 'PreToolUse' || !FILE_TOOLS.has(input.tool_name)) return {}
-    const file = fileOf((input.tool_input ?? {}) as Record<string, unknown>)
-    if (!file) return {}
+    if (input.hook_event_name !== 'PreToolUse') return {}
+    const tool = input.tool_name
+    const args = (input.tool_input ?? {}) as Record<string, unknown>
     const deny = (reason: string) => ({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse' as const,
@@ -45,11 +56,35 @@ export function blacklistHook(projectPath: string): HookCallback {
         permissionDecisionReason: reason
       }
     })
-    if (isBlacklisted(file)) {
-      return deny(`Laradebug blocks access to ${relative(projectPath, file) || file}`)
+    const checkPath = (file: string) => {
+      if (isBlacklisted(file)) {
+        return deny(`Laradebug blocks access to ${relative(projectPath, file) || file}`)
+      }
+      if (!withinProject(projectPath, file)) {
+        return deny('Laradebug only allows files inside the project')
+      }
+      return null
     }
-    if (!withinProject(projectPath, file)) {
-      return deny('Laradebug only allows files inside the project')
+
+    if (FILE_TOOLS.has(tool)) {
+      const file = fileOf(args)
+      return (file && checkPath(file)) || {}
+    }
+    if (SEARCH_TOOLS.has(tool)) {
+      const path = typeof args.path === 'string' ? args.path : null
+      const pattern = typeof args.pattern === 'string' ? args.pattern : ''
+      if (path) {
+        const denied = checkPath(path)
+        if (denied) return denied
+      }
+      if (tool === 'Glob' && isBlacklisted(pattern)) {
+        return deny('Laradebug blocks searching for secret files')
+      }
+      return {}
+    }
+    if (tool === 'Bash' && typeof args.command === 'string') {
+      const secret = commandWords(args.command).find((w) => isBlacklisted(w))
+      if (secret) return deny(`Laradebug blocks access to ${secret}`)
     }
     return {}
   }
@@ -99,6 +134,25 @@ function firstLine(text: string): string {
 
 let requestCounter = 0
 
+const CLAUDE_MD_CAP = 16 * 1024
+
+/**
+ * The project's own instructions. Read here rather than through
+ * settingSources, which would also run the repo's hooks and honour its
+ * allow rules without the trust prompt the CLI shows.
+ */
+async function projectInstructions(projectPath: string): Promise<string> {
+  try {
+    const text = await readFile(join(projectPath, 'CLAUDE.md'), 'utf-8')
+    if (!text.trim()) return ''
+    const body =
+      text.length > CLAUDE_MD_CAP ? `${text.slice(0, CLAUDE_MD_CAP)}\n… (truncated)` : text
+    return `\n## Project instructions (CLAUDE.md)\n${body}\n`
+  } catch {
+    return ''
+  }
+}
+
 /** One assistant turn through the Claude Agent SDK, as a full agent in the project. */
 export async function streamClaudeCode(
   run: ChatRun,
@@ -128,6 +182,10 @@ export async function streamClaudeCode(
   run.signal.addEventListener('abort', () => abortController.abort(), { once: true })
 
   const canUseTool: CanUseTool = async (toolName, input, { signal, suggestions }) => {
+    // Asked after Stop: nothing to show the user
+    if (signal.aborted || run.signal.aborted) {
+      return { behavior: 'deny', message: 'The user declined.' }
+    }
     const request: ToolRequest = {
       id: `perm-${Date.now()}-${++requestCounter}`,
       conversationId,
@@ -135,7 +193,8 @@ export async function streamClaudeCode(
       toolName,
       input,
       canAlwaysAllow: (suggestions?.length ?? 0) > 0,
-      description: describeClaudeTool(toolName, input, projectPath ?? '')
+      description: describeClaudeTool(toolName, input, projectPath ?? ''),
+      projectPath
     }
     const onAbort = () => requests.rejectAll(conversationId, 'cancelled by the user')
     signal.addEventListener('abort', onAbort, { once: true })
@@ -150,13 +209,16 @@ export async function streamClaudeCode(
   }
 
   const options: Options = {
-    systemPrompt: buildSystemPrompt(run.context, 'claude-code', run.settings.basePrompt || ''),
+    systemPrompt:
+      buildSystemPrompt(run.context, 'claude-code', run.settings.basePrompt || '') +
+      (projectPath ? await projectInstructions(projectPath) : ''),
     model: run.settings.model || 'opus',
     includePartialMessages: true,
     maxTurns: CLAUDE_CODE_MAX_TURNS,
     pathToClaudeCodeExecutable: opts.claudePath,
     permissionMode: 'default',
-    settingSources: ['project'],
+    // Nothing from ~/.claude or the repo's .claude/ loads: no hooks, no allow rules
+    settingSources: [],
     canUseTool,
     abortController,
     ...(sessionId ? { resume: sessionId } : {})
@@ -175,7 +237,8 @@ export async function streamClaudeCode(
           toolName: 'execute_tinker',
           input: { code },
           canAlwaysAllow: false,
-          description: 'Run PHP in Tinker'
+          description: 'Run PHP in Tinker',
+          projectPath
         })
         return { content: [{ type: 'text', text: runRequestText(outcome) }] }
       }
@@ -183,11 +246,8 @@ export async function streamClaudeCode(
     Object.assign(options, {
       cwd: projectPath,
       tools: { type: 'preset', preset: 'claude_code' },
-      hooks: {
-        PreToolUse: [
-          { matcher: 'Read|Edit|Write|MultiEdit|NotebookEdit', hooks: [blacklistHook(projectPath)] }
-        ]
-      },
+      // No matcher: the hook sees every tool and decides for itself
+      hooks: { PreToolUse: [{ hooks: [blacklistHook(projectPath)] }] },
       mcpServers: {
         laradebug: agent.createSdkMcpServer({
           name: 'laradebug',
@@ -213,6 +273,8 @@ export async function streamClaudeCode(
       if (run.signal.aborted) break
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const msg = message as any
+      // Work done inside a subagent (Task) reports back through its own tool result
+      if (msg.parent_tool_use_id) continue
       switch (msg.type) {
         case 'system':
           if (msg.subtype === 'init' && msg.session_id) opts.onSession(msg.session_id)
@@ -304,5 +366,7 @@ export async function streamClaudeCode(
     }
   }
 
+  // Stopped: the renderer has already moved on, and a late done would end its next turn
+  if (run.signal.aborted) return
   if (!failed) emit.streamChunk({ conversationId, messageId, delta: '', done: true })
 }

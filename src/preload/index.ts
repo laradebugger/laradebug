@@ -9,6 +9,7 @@ import type {
   AIErrorKind,
   AIStreamErrorEvent,
   ToolRequest,
+  ToolRequestWithdrawn,
   ToolAnswer,
   ToolActivityEvent,
   ValidationResult,
@@ -380,6 +381,7 @@ export interface ElectronAPI {
   onAIStreamChunk: (callback: (chunk: AIStreamChunk) => void) => () => void
   onAIStreamError: (callback: (error: AIStreamErrorEvent) => void) => () => void
   onAIToolRequest: (callback: (request: ToolRequest) => void) => () => void
+  onAIToolRequestWithdrawn: (callback: (event: ToolRequestWithdrawn) => void) => () => void
   onAIToolActivity: (callback: (activity: ToolActivityEvent) => void) => () => void
   onAIModelDeprecated: (
     callback: (data: { model: string; provider: string }) => void
@@ -790,6 +792,13 @@ const electronAPI: ElectronAPI = {
     }
     ipcRenderer.on('ai:toolRequest', handler)
     return () => ipcRenderer.removeListener('ai:toolRequest', handler)
+  },
+  onAIToolRequestWithdrawn: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, event: ToolRequestWithdrawn) => {
+      callback(event)
+    }
+    ipcRenderer.on('ai:toolRequestWithdrawn', handler)
+    return () => ipcRenderer.removeListener('ai:toolRequestWithdrawn', handler)
   },
   onAIToolActivity: (callback) => {
     const handler = (_event: Electron.IpcRendererEvent, activity: ToolActivityEvent) => {

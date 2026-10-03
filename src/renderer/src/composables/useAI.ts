@@ -253,16 +253,21 @@ export function useAI() {
    * updates, then hand the whole result to the model.
    */
   async function approveRun(requestId: string): Promise<void> {
-    const projectId = projectStore.activeProject?.id
     const request = aiStore.toolRequests.find((r) => r.id === requestId)
-    if (!projectId || !request) return
-    const code = typeof request.input.code === 'string' ? request.input.code : ''
+    if (!request) return
     aiStore.removeToolRequest(requestId)
+    const code = typeof request.input.code === 'string' ? request.input.code : ''
+
+    // The project the model was reading, even if the user has switched since
+    const project = request.projectPath
+      ? projectStore.projects.find((p) => p.path === request.projectPath)
+      : projectStore.activeProject
+    if (!project) return finishRun(requestId, errorResult('No project is open for this run'))
+    const projectId = project.id
+    const projectPath = project.path
 
     let session = sessionStore.getOrCreateSession(projectId)
     if (!session.sessionId) {
-      const projectPath = projectStore.activeProject?.path
-      if (!projectPath) return finishRun(requestId, errorResult('No project path available'))
       try {
         sessionStore.setSessionId(projectId, await window.electronAPI.startSession(projectPath))
         session = sessionStore.getSession(projectId)!

@@ -23,6 +23,7 @@ import type {
   ExecutionResult,
   ToolAnswer,
   ToolRequest,
+  ToolRequestWithdrawn,
   ToolActivityEvent
 } from '../../shared/types'
 import { AI_AUTOCOMPLETE_MODEL_DEFAULTS } from '../../shared/types'
@@ -74,6 +75,9 @@ export class AIService extends EventEmitter {
   constructor() {
     super()
     this.requests.on('request', (request: ToolRequest) => this.emit('toolRequest', request))
+    this.requests.on('withdrawn', (event: ToolRequestWithdrawn) =>
+      this.emit('toolRequestWithdrawn', event)
+    )
   }
 
   /** Stop the tool request sweeper (shutdown and tests). */
@@ -118,20 +122,19 @@ export class AIService extends EventEmitter {
     try {
       if (provider === 'claude-code') {
         const sessionId = this.claudeCodeSessions.get(conversationId)
-        // Check the login before the first message so no tokens are spent on a dead session
-        if (!sessionId) {
-          const status = await checkClaudeCodeStatus()
-          if (!status.installed) {
-            emit.streamError({
-              conversationId,
-              error: claudeCodeError('unknown', { detail: 'Claude Code CLI is not installed.' })
-            })
-            return
-          }
-          if (!status.authenticated) {
-            emit.streamError({ conversationId, error: claudeCodeError('not_logged_in') })
-            return
-          }
+        // Check the login on every turn (a cheap local subprocess) so a logged-out
+        // CLI shows the card before any tokens are spent, also mid-conversation
+        const status = await checkClaudeCodeStatus()
+        if (!status.installed) {
+          emit.streamError({
+            conversationId,
+            error: claudeCodeError('unknown', { detail: 'Claude Code CLI is not installed.' })
+          })
+          return
+        }
+        if (!status.authenticated) {
+          emit.streamError({ conversationId, error: claudeCodeError('not_logged_in') })
+          return
         }
         const claudePath = resolveClaudeBinary()
         if (!claudePath) {
@@ -141,6 +144,8 @@ export class AIService extends EventEmitter {
           })
           return
         }
+        // Stop pressed during the status check: nothing to start
+        if (controller.signal.aborted) return
         await streamClaudeCode(run, {
           projectPath: context?.projectPath,
           sessionId,
@@ -172,7 +177,10 @@ export class AIService extends EventEmitter {
         emit.streamError({ conversationId, error: info })
       }
     } finally {
-      this.activeStreams.delete(conversationId)
+      // A newer turn may own the slot by now; only forget our own controller
+      if (this.activeStreams.get(conversationId) === controller) {
+        this.activeStreams.delete(conversationId)
+      }
     }
   }
 

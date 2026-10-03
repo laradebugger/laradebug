@@ -219,6 +219,42 @@ describe('streamVercel', () => {
     )
   })
 
+  it('withdraws a pending run request when the stream fails', async () => {
+    const h = harness([
+      {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: 'stream-start' as const, warnings: [] },
+            {
+              type: 'tool-call' as const,
+              toolCallId: 'run-9',
+              toolName: 'execute_tinker',
+              input: JSON.stringify({ code: '1' })
+            },
+            { type: 'error' as const, error: new Error('connect ECONNREFUSED') }
+          ]
+        })
+      }
+    ])
+    const withdrawn = vi.fn()
+    h.requests.on('withdrawn', withdrawn)
+
+    await streamVercel(h.run, h.model, 'anthropic', project())
+
+    expect(h.errors[0].error.kind).toBe('network')
+    expect(withdrawn).toHaveBeenCalledWith(expect.objectContaining({ id: 'run-9' }))
+  })
+
+  it('emits neither done nor an error once the user stopped the turn', async () => {
+    const h = harness([textStep('too late')])
+    h.controller.abort()
+
+    await streamVercel(h.run, h.model, 'anthropic', project())
+
+    expect(h.chunks.some((c) => c.done)).toBe(false)
+    expect(h.errors).toEqual([])
+  })
+
   it('sends no tools without a project path', async () => {
     const h = harness([textStep('hello')])
     await streamVercel(h.run, h.model, 'anthropic', undefined)

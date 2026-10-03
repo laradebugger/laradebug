@@ -1318,6 +1318,12 @@ aiService.on('toolRequest', (request) => {
   }
 })
 
+aiService.on('toolRequestWithdrawn', (event) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('ai:toolRequestWithdrawn', event)
+  }
+})
+
 aiService.on('toolActivity', (activity) => {
   if (mainWindow) {
     mainWindow.webContents.send('ai:toolActivity', activity)

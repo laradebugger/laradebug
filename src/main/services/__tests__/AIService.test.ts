@@ -27,6 +27,7 @@ import { AIService } from '../AIService'
 import { settingsService } from '../SettingsService'
 import { streamVercel } from '../ai/vercelChat'
 import { streamClaudeCode } from '../ai/claudeCodeChat'
+import { checkClaudeCodeStatus } from '../ai/claudeBinary'
 
 const user = [{ id: 'u', role: 'user' as const, content: 'hi', timestamp: '' }]
 
@@ -47,6 +48,28 @@ describe('AIService', () => {
 
     expect(streamClaudeCode).not.toHaveBeenCalled()
     expect(errors[0]).toMatchObject({ conversationId: 'c1', error: { kind: 'auth' } })
+    service.stop()
+  })
+
+  it('shows the login card on a later turn too, after the CLI logged out', async () => {
+    settingsService.update({
+      ai: { ...settingsService.get('ai'), enabled: true, provider: 'claude-code' }
+    })
+    vi.mocked(checkClaudeCodeStatus)
+      .mockResolvedValueOnce({ installed: true, authenticated: true })
+      .mockResolvedValueOnce({ installed: true, authenticated: false })
+    vi.mocked(streamClaudeCode).mockImplementationOnce(async (_run, opts) => opts.onSession('s1'))
+    const service = new AIService()
+    const errors: unknown[] = []
+    service.on('streamError', (e) => errors.push(e))
+
+    await service.streamMessage('c1', user)
+    await service.streamMessage('c1', user)
+
+    expect(streamClaudeCode).toHaveBeenCalledTimes(1)
+    expect(errors).toEqual([
+      { conversationId: 'c1', error: expect.objectContaining({ kind: 'auth' }) }
+    ])
     service.stop()
   })
 
@@ -83,6 +106,42 @@ describe('AIService', () => {
     await service.streamMessage('c1', user)
 
     expect(errors[0]).toMatchObject({ error: { kind: 'auth', provider: 'openai' } })
+    service.stop()
+  })
+
+  it('keeps Stop working when a new turn starts while the old one is still unwinding', async () => {
+    settingsService.update({
+      ai: {
+        ...settingsService.get('ai'),
+        enabled: true,
+        provider: 'anthropic',
+        anthropicApiKey: 'sk-test'
+      }
+    })
+    const service = new AIService()
+    const signals: AbortSignal[] = []
+    let finishFirst!: () => void
+    vi.mocked(streamVercel)
+      .mockImplementationOnce(async (run) => {
+        signals.push(run.signal)
+        await new Promise<void>((resolve) => (finishFirst = resolve))
+      })
+      .mockImplementationOnce(async (run) => {
+        signals.push(run.signal)
+        await new Promise<void>((resolve) => run.signal.addEventListener('abort', () => resolve()))
+      })
+
+    const first = service.streamMessage('c1', user, { projectPath: '/proj' })
+    await vi.waitFor(() => expect(signals.length).toBe(1))
+    const second = service.streamMessage('c1', user, { projectPath: '/proj' })
+    await vi.waitFor(() => expect(signals.length).toBe(2))
+    finishFirst()
+    await first
+
+    service.cancelStream('c1')
+    await second
+
+    expect(signals[1].aborted).toBe(true)
     service.stop()
   })
 

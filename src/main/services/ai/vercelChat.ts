@@ -94,5 +94,12 @@ export async function streamVercel(
     if (failed) break
   }
 
-  if (!failed) emit.streamChunk({ conversationId, messageId, delta: '', done: true })
+  if (failed) {
+    // A tool may still be waiting on the user; the model will never read its answer now
+    run.requests.rejectAll(conversationId, 'the request failed')
+    return
+  }
+  // Stopped: the renderer has already moved on, and a late done would end its next turn
+  if (run.signal.aborted) return
+  emit.streamChunk({ conversationId, messageId, delta: '', done: true })
 }

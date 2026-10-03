@@ -175,6 +175,8 @@ export const useAIStore = defineStore('ai', () => {
 
   function addToolRequest(request: ToolRequest): void {
     if (request.conversationId !== conversationId.value) return
+    // A request that arrives after Stop or an error has nobody waiting for its answer
+    if (!isWaiting.value && !isStreaming.value) return
     toolRequests.value.push(request)
   }
 
@@ -209,6 +211,7 @@ export const useAIStore = defineStore('ai', () => {
         if (event.conversationId === conversationId.value) setError(event.error)
       }),
       window.electronAPI.onAIToolRequest((request) => addToolRequest(request)),
+      window.electronAPI.onAIToolRequestWithdrawn((event) => removeToolRequest(event.id)),
       window.electronAPI.onAIToolActivity((event) => {
         if (event.conversationId === conversationId.value) applyActivity(event)
       })

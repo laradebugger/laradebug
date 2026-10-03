@@ -1,5 +1,10 @@
 import { EventEmitter } from 'events'
-import type { ExecutionResult, ToolAnswer, ToolRequest } from '../../../shared/types'
+import type {
+  ExecutionResult,
+  ToolAnswer,
+  ToolRequest,
+  ToolRequestWithdrawn
+} from '../../../shared/types'
 
 export type ToolRequestOutcome =
   | { type: 'result'; result: ExecutionResult }
@@ -19,7 +24,8 @@ const SWEEP_INTERVAL_MS = 60 * 1000
 /**
  * Tools that need the user: a run that the renderer executes, or a
  * permission Claude Code asks for. The tool waits on the promise; the
- * renderer answers over IPC. Emits 'request' with the ToolRequest.
+ * renderer answers over IPC. Emits 'request' with the ToolRequest and
+ * 'withdrawn' when main settles one itself.
  */
 export class ToolRequests extends EventEmitter {
   private pending = new Map<string, Pending>()
@@ -77,6 +83,14 @@ export class ToolRequests extends EventEmitter {
     if (!pending) return false
     this.pending.delete(id)
     pending.resolve(outcome)
+    if (outcome.type === 'cancelled') {
+      const withdrawn: ToolRequestWithdrawn = {
+        id,
+        conversationId: pending.request.conversationId,
+        reason: outcome.reason
+      }
+      this.emit('withdrawn', withdrawn)
+    }
     return true
   }
 }

@@ -69,6 +69,27 @@ describe('ToolRequests', () => {
     requests.stop()
   })
 
+  it('announces withdrawn requests, but not answered ones', async () => {
+    const requests = new ToolRequests()
+    const withdrawn = vi.fn()
+    requests.on('withdrawn', withdrawn)
+    requests.request(req({ id: 'a' }))
+    requests.request(req({ id: 'b', kind: 'permission' }))
+    requests.request(req({ id: 'c' }))
+
+    requests.answer('b', { behavior: 'deny' })
+    requests.rejectAll('conv-1', 'cancelled by the user')
+    requests.request(req({ id: 'd' }))
+    requests.sweep(Date.now() + 10 * 60 * 1000)
+
+    expect(withdrawn.mock.calls.map((c) => [c[0].id, c[0].reason])).toEqual([
+      ['a', 'cancelled by the user'],
+      ['c', 'cancelled by the user'],
+      ['d', 'timed out']
+    ])
+    requests.stop()
+  })
+
   it('sweep cancels requests older than five minutes', async () => {
     const requests = new ToolRequests()
     const old = requests.request(req({ id: 'old' }))

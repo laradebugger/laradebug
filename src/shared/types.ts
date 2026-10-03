@@ -577,9 +577,17 @@ export interface ToolRequest {
   input: Record<string, unknown>
   canAlwaysAllow: boolean // the SDK offered a rule that skips this prompt for the session
   description: string // "Run PHP in Tinker", "Edit app/Models/User.php"
+  projectPath?: string // the project the conversation was about when the tool asked
 }
 
 export type ToolAnswer = { behavior: 'allow'; always?: boolean } | { behavior: 'deny' }
+
+// Main settled a request on its own (Stop, timeout, a failed stream); the card goes away
+export interface ToolRequestWithdrawn {
+  id: string
+  conversationId: string
+  reason: string
+}
 
 export interface ToolActivityEvent {
   conversationId: string

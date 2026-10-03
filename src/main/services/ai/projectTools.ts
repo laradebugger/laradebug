@@ -160,7 +160,8 @@ export function createProjectTools(run: ChatRun, projectPath: string): Record<st
           toolName: 'execute_tinker',
           input: { code },
           canAlwaysAllow: false,
-          description: 'Run PHP in Tinker'
+          description: 'Run PHP in Tinker',
+          projectPath
         })
         return runRequestText(outcome)
       }

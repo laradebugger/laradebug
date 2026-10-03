@@ -13,6 +13,7 @@ const listeners: {
   chunk?: Handler<AIStreamChunk>
   error?: Handler<AIStreamErrorEvent>
   request?: Handler<ToolRequest>
+  withdrawn?: Handler<{ id: string; conversationId: string; reason: string }>
   activity?: Handler<ToolActivityEvent>
 } = {}
 const api = {
@@ -31,7 +32,13 @@ const api = {
   onAIToolActivity: vi.fn((cb: Handler<ToolActivityEvent>) => {
     listeners.activity = cb
     return () => {}
-  })
+  }),
+  onAIToolRequestWithdrawn: vi.fn(
+    (cb: Handler<{ id: string; conversationId: string; reason: string }>) => {
+      listeners.withdrawn = cb
+      return () => {}
+    }
+  )
 }
 
 function activity(overrides: Partial<ToolActivityEvent>): ToolActivityEvent {
@@ -102,6 +109,7 @@ describe('aiStore', () => {
     const store = useAIStore()
     store.ensureListeners()
     store.newConversation()
+    store.addUserMessage('hi') // requests only arrive while a turn is in flight
     const request: ToolRequest = {
       id: 'r1',
       conversationId: store.conversationId!,
@@ -116,7 +124,32 @@ describe('aiStore', () => {
     store.removeToolRequest('r1')
     expect(store.toolRequests).toEqual([])
     listeners.request!(request)
+    expect(store.toolRequests.length).toBe(1)
     store.newConversation()
+    expect(store.toolRequests).toEqual([])
+  })
+
+  it('drops a card when main withdraws the request, and ignores requests while idle', () => {
+    const store = useAIStore()
+    store.ensureListeners()
+    store.newConversation()
+    store.addUserMessage('hi')
+    const request: ToolRequest = {
+      id: 'r1',
+      conversationId: store.conversationId!,
+      kind: 'run',
+      toolName: 'execute_tinker',
+      input: {},
+      canAlwaysAllow: false,
+      description: ''
+    }
+    listeners.request!(request)
+    expect(store.toolRequests.length).toBe(1)
+    listeners.withdrawn!({ id: 'r1', conversationId: store.conversationId!, reason: 'timed out' })
+    expect(store.toolRequests).toEqual([])
+
+    store.cancelStreaming()
+    listeners.request!({ ...request, id: 'late' })
     expect(store.toolRequests).toEqual([])
   })
 

@@ -14,6 +14,9 @@ import type {
   ToolActivityEvent
 } from '../../../../shared/types'
 import { createMockExecutionResult } from '../../__tests__/testUtils'
+import { mkdtempSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecord = Record<string, any>
@@ -31,7 +34,7 @@ const settings: AISettings = {
   }
 }
 
-function harness(messages: AnyRecord[]) {
+function harness(messages: Array<AnyRecord | (() => void)>) {
   const chunks: AIStreamChunk[] = []
   const activity: ToolActivityEvent[] = []
   const errors: AIStreamErrorEvent[] = []
@@ -42,7 +45,10 @@ function harness(messages: AnyRecord[]) {
     query: ((params: AnyRecord) => {
       captured = params
       async function* gen() {
-        for (const m of messages) yield m
+        for (const m of messages) {
+          if (typeof m === 'function') m()
+          else yield m
+        }
       }
       return gen()
     }) as unknown as AgentSdk['query'],
@@ -106,16 +112,32 @@ describe('streamClaudeCode', () => {
     const o = h.options()
     expect(o.cwd).toBe('/proj')
     expect(o.tools).toEqual({ type: 'preset', preset: 'claude_code' })
-    expect(o.settingSources).toEqual(['project'])
+    expect(o.settingSources).toEqual([])
     expect(o.permissionMode).toBe('default')
     expect(o.maxTurns).toBe(30)
     expect(o.allowedTools).toEqual(['mcp__laradebug__execute_tinker'])
+    expect(o.hooks.PreToolUse[0].matcher).toBeUndefined()
     expect(o.mcpServers.laradebug.tools[0].name).toBe('execute_tinker')
     expect(o.pathToClaudeCodeExecutable).toBe('/usr/local/bin/claude')
     expect(o.abortController).toBeInstanceOf(AbortController)
     expect(h.onSession).toHaveBeenCalledWith('sess-1')
     expect(h.chunks.map((c) => c.delta).join('')).toBe('hi')
     expect(h.chunks.at(-1)?.done).toBe(true)
+  })
+
+  it('reads the project CLAUDE.md into the prompt instead of loading project settings', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ld-cc-'))
+    writeFileSync(join(dir, 'CLAUDE.md'), '# House rules\nAlways use enums.\n')
+    const h = harness([init, ok])
+    await h.startWith({ projectPath: dir })
+    const o = h.options()
+    expect(o.settingSources).toEqual([])
+    expect(o.systemPrompt).toContain('## Project instructions (CLAUDE.md)')
+    expect(o.systemPrompt).toContain('Always use enums.')
+
+    const bare = harness([init, ok])
+    await bare.startWith({ projectPath: mkdtempSync(join(tmpdir(), 'ld-cc-')) })
+    expect(bare.options().systemPrompt).not.toContain('Project instructions')
   })
 
   it('runs as a plain chat without a project', async () => {
@@ -234,6 +256,33 @@ describe('streamClaudeCode', () => {
     expect(await p).toEqual({ behavior: 'deny', message: 'The user declined.' })
   })
 
+  it('denies at once, without a card, when asked after Stop', async () => {
+    const h = harness([init, ok])
+    await h.start()
+    const canUseTool = h.options().canUseTool
+    const seen: AnyRecord[] = []
+    h.requests.on('request', (r) => seen.push(r))
+
+    const aborted = new AbortController()
+    aborted.abort()
+    expect(
+      await canUseTool('Bash', { command: 'ls' }, { signal: aborted.signal, suggestions: [] })
+    ).toEqual({
+      behavior: 'deny',
+      message: 'The user declined.'
+    })
+
+    h.controller.abort()
+    expect(
+      await canUseTool(
+        'Bash',
+        { command: 'ls' },
+        { signal: new AbortController().signal, suggestions: [] }
+      )
+    ).toEqual({ behavior: 'deny', message: 'The user declined.' })
+    expect(seen).toEqual([])
+  })
+
   it('runs execute_tinker through a run request', async () => {
     const h = harness([init, ok])
     await h.start()
@@ -251,6 +300,40 @@ describe('streamClaudeCode', () => {
     expect(await p).toEqual({
       content: [{ type: 'text', text: expect.stringMatching(/^Status: ok \(3 ms\)/) }]
     })
+  })
+
+  it('stops streaming and sends no done once the user stopped the turn', async () => {
+    let abort: () => void = () => {}
+    const h = harness([init, delta('before'), () => abort(), delta('after'), ok])
+    abort = () => h.controller.abort()
+
+    await h.start()
+
+    expect(h.chunks.map((c) => c.delta)).toEqual(['before'])
+    expect(h.chunks.some((c) => c.done)).toBe(false)
+    expect(h.errors).toEqual([])
+  })
+
+  it('keeps subagent text and tools out of the main reply', async () => {
+    const h = harness([
+      init,
+      { ...delta('main '), parent_tool_use_id: null },
+      { ...delta('nested'), parent_tool_use_id: 'task-1' },
+      {
+        type: 'assistant',
+        parent_tool_use_id: 'task-1',
+        message: { content: [{ type: 'tool_use', id: 'tu9', name: 'Read', input: {} }] }
+      },
+      {
+        type: 'user',
+        parent_tool_use_id: 'task-1',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'tu9', content: 'x' }] }
+      },
+      ok
+    ])
+    await h.start()
+    expect(h.chunks.map((c) => c.delta)).toEqual(['main ', ''])
+    expect(h.activity).toEqual([])
   })
 
   it('reports auth, rate limit and result errors', async () => {
@@ -358,6 +441,31 @@ describe('blacklistHook', () => {
   it('lets ordinary project files through', async () => {
     expect(await call('Read', { file_path: '/proj/app/Models/User.php' })).toEqual({})
     expect(await call('Bash', { command: 'ls' })).toEqual({})
+  })
+
+  it('denies Grep and Glob aimed at secret files or outside the project', async () => {
+    expect(await call('Grep', { pattern: '.', path: '/proj/.env' })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny' }
+    })
+    expect(await call('Grep', { pattern: 'x', path: '/Users/me/.aws' })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny' }
+    })
+    expect(await call('Glob', { pattern: '**/*.pem', path: '/proj' })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny' }
+    })
+    expect(await call('Grep', { pattern: 'User', path: '/proj/app' })).toEqual({})
+    expect(await call('Glob', { pattern: '**/*.php' })).toEqual({})
+  })
+
+  it('denies shell commands that name a secret file', async () => {
+    expect(await call('Bash', { command: 'cat .env' })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny' }
+    })
+    expect(
+      await call('Bash', { command: "sed -n 1p '/proj/storage/oauth-private.key'" })
+    ).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } })
+    expect(await call('Bash', { command: 'ls -la' })).toEqual({})
+    expect(await call('Bash', { command: 'php artisan key:generate' })).toEqual({})
   })
 })
 
