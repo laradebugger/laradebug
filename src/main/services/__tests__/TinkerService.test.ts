@@ -190,7 +190,7 @@ describe('TinkerService', () => {
       })
 
       expect(result.command).toBe('./vendor/bin/sail')
-      expect(result.args).toEqual(['artisan', 'tinker', '--execute=echo "test"'])
+      expect(result.args).toEqual(['php', 'artisan', 'tinker', '--execute=echo "test"'])
       expect(result.options.cwd).toBe('/project')
     })
 
@@ -227,7 +227,7 @@ describe('TinkerService', () => {
 
       expect(result.command).toBe('docker')
       expect(result.args).toContain('exec')
-      expect(result.args).toContain('-T')
+      expect(result.args).not.toContain('-T') // docker exec does not accept it
       expect(result.args).toContain('-w')
       expect(result.args).toContain('/app')
       expect(result.args).toContain('my-container')
