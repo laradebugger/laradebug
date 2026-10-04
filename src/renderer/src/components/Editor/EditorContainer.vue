@@ -49,6 +49,7 @@ import { formatPhpCode } from '../../utils/phpFormatter'
 import NoticeBar from '../UI/NoticeBar.vue'
 import { notify } from '../../stores/noticeStore'
 import { usePalette } from '../../composables/usePalette'
+import BaseModal from '../UI/BaseModal.vue'
 
 const emit = defineEmits<{
   (e: 'openFileSearch'): void
@@ -1210,8 +1211,7 @@ defineExpose({
                     <WandSparkles v-else class="w-3.5 h-3.5" />
                   </button>
                   <button
-                    class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
-                    class="theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+                    class="w-6 h-6 flex items-center justify-center rounded transition-colors relative theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
                     @click="palette.open({ group: 'history' })"
                     title="View run history"
                   >
@@ -1410,54 +1410,45 @@ defineExpose({
     />
 
     <!-- Remote Confirmation Dialog -->
-    <Teleport to="body">
-      <Transition name="fade">
-        <div
-          v-if="showRemoteConfirmDialog"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
-          @click.self="cancelRemoteSwitch"
-        >
-          <div
-            class="theme-bg-secondary border border-orange-500/30 rounded-lg shadow-2xl w-full max-w-sm overflow-hidden"
-          >
-            <div class="px-4 py-3 border-b border-orange-500/20 bg-orange-500/5">
-              <div class="flex items-center gap-2">
-                <Globe class="w-4 h-4 text-orange-400" />
-                <span class="text-sm font-medium text-orange-400">Switch to Remote</span>
-              </div>
-            </div>
-            <div class="p-4">
-              <p class="text-sm theme-text-primary">
-                You're about to run commands on
-                <span class="font-semibold text-orange-400">
-                  {{ pendingRemoteConfig?.label || 'Remote' }}
-                </span>
-                <span class="theme-text-muted">
-                  ({{ pendingRemoteConfig?.user }}@{{ pendingRemoteConfig?.host }})
-                </span>
-              </p>
-              <p class="text-xs theme-text-muted mt-2">
-                Commands will execute against the remote server's data.
-              </p>
-            </div>
-            <div class="flex justify-end gap-2 px-4 py-3 border-t theme-border">
-              <button
-                class="px-4 py-1.5 text-sm theme-text-secondary hover:theme-text-primary hover:theme-bg-hover rounded transition-colors"
-                @click="cancelRemoteSwitch"
-              >
-                Cancel
-              </button>
-              <button
-                class="px-4 py-1.5 text-sm font-medium rounded bg-orange-500 hover:bg-orange-600 text-white transition-colors"
-                @click="confirmRemoteSwitch"
-              >
-                Continue
-              </button>
-            </div>
-          </div>
+    <BaseModal
+      :open="showRemoteConfirmDialog"
+      title="Switch to remote"
+      size="sm"
+      initial-focus="[data-test='cancel']"
+      @close="cancelRemoteSwitch"
+      @confirm="confirmRemoteSwitch"
+    >
+      <div class="flex items-start gap-3 p-4">
+        <Globe class="mt-0.5 h-4 w-4 flex-none text-[var(--warning-color)]" />
+        <div>
+          <p class="text-sm theme-text-primary">
+            You're about to run commands on
+            <span class="font-semibold">{{ pendingRemoteConfig?.label || 'Remote' }}</span>
+            <span class="theme-text-muted">
+              ({{ pendingRemoteConfig?.user }}@{{ pendingRemoteConfig?.host }})
+            </span>
+          </p>
+          <p class="text-xs theme-text-muted mt-2">
+            Commands will execute against the remote server's data.
+          </p>
         </div>
-      </Transition>
-    </Teleport>
+      </div>
+      <template #footer>
+        <button
+          data-test="cancel"
+          class="px-3 py-1 text-xs rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover transition-colors"
+          @click="cancelRemoteSwitch"
+        >
+          Cancel
+        </button>
+        <button
+          class="px-3 py-1 text-xs rounded font-medium bg-[var(--warning-color)] text-black transition-colors"
+          @click="confirmRemoteSwitch"
+        >
+          Continue
+        </button>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
