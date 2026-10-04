@@ -2,6 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useTheme } from '../../composables/useTheme'
+import BaseModal from '../UI/BaseModal.vue'
 import {
   AlertTriangle,
   AlertCircle,
@@ -289,25 +290,16 @@ async function completeOnboarding() {
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div v-if="show" class="fixed inset-0 z-[100] flex items-center justify-center">
-        <!-- Backdrop -->
-        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" />
-
-        <!-- Modal -->
-        <div
-          class="relative w-full max-w-lg mx-4 theme-bg-primary rounded-xl shadow-2xl border theme-border overflow-hidden"
-        >
-          <!-- Skip link -->
-          <button
-            v-if="currentStep < totalSteps"
-            @click="skipOnboarding"
-            class="absolute top-4 right-4 text-xs theme-text-muted hover:theme-text-secondary transition-colors"
-          >
-            Skip
-          </button>
-
+  <BaseModal :open="show" title="Welcome" size="md" :closable="false">
+    <template #header>
+      <button
+        v-if="currentStep < totalSteps"
+        @click="skipOnboarding"
+        class="ml-auto text-[11px] theme-text-muted hover:theme-text-secondary transition-colors"
+      >
+        Skip
+      </button>
+    </template>
           <!-- Progress dots -->
           <div class="flex justify-center gap-2 pt-6">
             <div
@@ -923,37 +915,10 @@ async function completeOnboarding() {
               </div>
             </Transition>
           </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+  </BaseModal>
 </template>
 
 <style scoped>
-/* Modal transition */
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.modal-enter-active > div:last-child,
-.modal-leave-active > div:last-child {
-  transition:
-    transform 0.3s ease,
-    opacity 0.3s ease;
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from > div:last-child,
-.modal-leave-to > div:last-child {
-  transform: scale(0.95) translateY(10px);
-  opacity: 0;
-}
-
 /* Step transition */
 .step-enter-active,
 .step-leave-active {

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, type Component } from 'vue'
+import BaseModal from '../UI/BaseModal.vue'
 import {
-  X,
   Check,
   AlertCircle,
   Loader2,
-  SlidersHorizontal,
   Laptop,
   Sailboat,
   Layers,
@@ -280,27 +279,13 @@ function handleClose() {
   emit('close')
 }
 
-function handleBackdropClick(e: MouseEvent) {
-  if (e.target === e.currentTarget) {
-    handleClose()
-  }
-}
-
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    handleClose()
-  }
-}
-
 // Watch for modal open
 watch(
   () => props.show,
   (isOpen) => {
     if (isOpen) {
       loadSettings()
-      window.addEventListener('keydown', handleKeydown)
     } else {
-      window.removeEventListener('keydown', handleKeydown)
       testResult.value = null
     }
   }
@@ -317,30 +302,7 @@ watch([localPhpSelection, customLocalPhpPath], () => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div
-        v-if="show"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
-        @click="handleBackdropClick"
-      >
-        <div
-          class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-md overflow-hidden"
-        >
-          <!-- Header -->
-          <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
-            <div class="flex items-center gap-2">
-              <SlidersHorizontal class="w-4 h-4" />
-              <span class="text-sm font-medium theme-text-primary">Execution Environment</span>
-            </div>
-            <button
-              class="p-1.5 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
-              @click="handleClose"
-            >
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-
+  <BaseModal :open="show" title="Execution environment" size="md" @close="handleClose">
           <!-- Content -->
           <div class="p-4 space-y-4 max-h-[60vh] overflow-y-auto">
             <!-- Loading State -->
@@ -526,10 +488,8 @@ watch([localPhpSelection, customLocalPhpPath], () => {
             </template>
           </div>
 
-          <!-- Footer -->
-          <div
-            class="flex items-center justify-between px-4 py-3 border-t theme-border theme-bg-primary"
-          >
+    <template #footer>
+      <div class="flex flex-1 items-center justify-between py-1.5">
             <button
               type="button"
               class="flex items-center gap-2 px-3 py-1.5 text-sm theme-bg-tertiary border theme-border rounded hover:theme-bg-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -564,31 +524,7 @@ watch([localPhpSelection, customLocalPhpPath], () => {
                 <span v-else>Save</span>
               </button>
             </div>
-          </div>
-        </div>
       </div>
-    </Transition>
-  </Teleport>
+    </template>
+  </BaseModal>
 </template>
-
-<style scoped>
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity 0.15s ease;
-}
-
-.modal-enter-active > div,
-.modal-leave-active > div {
-  transition: transform 0.15s ease;
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from > div,
-.modal-leave-to > div {
-  transform: scale(0.95);
-}
-</style>

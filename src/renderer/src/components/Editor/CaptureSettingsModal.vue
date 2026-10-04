@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { X, Database, Globe, Bug, ScrollText } from 'lucide-vue-next'
+import { Database, Globe, Bug, ScrollText } from 'lucide-vue-next'
+import BaseModal from '../UI/BaseModal.vue'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useHttpStore } from '../../stores/httpStore'
@@ -45,27 +46,7 @@ function handleTogglePail() {
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div v-if="show" class="fixed inset-0 z-50 flex items-center justify-center">
-        <!-- Backdrop -->
-        <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="emit('close')"></div>
-
-        <!-- Modal -->
-        <div
-          class="relative w-full max-w-md m-4 theme-bg-secondary rounded-lg shadow-xl border theme-border"
-        >
-          <!-- Header -->
-          <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
-            <h2 class="text-sm font-semibold theme-text-primary">Capture Settings</h2>
-            <button
-              class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-              @click="emit('close')"
-            >
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-
+  <BaseModal :open="show" title="Capture" size="md" @close="emit('close')">
           <!-- Content -->
           <div class="p-4 space-y-4">
             <p class="text-xs theme-text-muted">
@@ -172,25 +153,5 @@ function handleTogglePail() {
               </div>
             </div>
           </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+  </BaseModal>
 </template>
-
-<style scoped>
-.modal-enter-active,
-.modal-leave-active {
-  transition: all 0.2s ease;
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from .relative,
-.modal-leave-to .relative {
-  transform: scale(0.95);
-}
-</style>

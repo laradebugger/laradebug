@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed, nextTick } from 'vue'
 import {
-  X,
   Check,
   AlertCircle,
   Loader2,
@@ -13,6 +12,7 @@ import {
   Trash2
 } from 'lucide-vue-next'
 import { useProjectStore } from '../../stores/projectStore'
+import BaseModal from '../UI/BaseModal.vue'
 import type {
   Project,
   SshSettings,
@@ -282,19 +282,13 @@ function handleClose() {
   emit('close')
 }
 
-function handleBackdropClick(e: MouseEvent) {
-  if (e.target === e.currentTarget) {
-    handleClose()
-  }
-}
-
+// In the edit view, Escape goes back to the list; the overlay registry sees
+// the handled key (preventDefault) and leaves the dialog open. The next
+// Escape, in the list view, closes it.
 function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    if (view.value === 'edit') {
-      backToList()
-    } else {
-      handleClose()
-    }
+  if (e.key === 'Escape' && view.value === 'edit') {
+    e.preventDefault()
+    backToList()
   }
 }
 
@@ -302,52 +296,24 @@ function handleKeydown(e: KeyboardEvent) {
 watch(
   () => props.show,
   (isOpen) => {
-    if (isOpen) {
-      onOpen()
-      window.addEventListener('keydown', handleKeydown)
-    } else {
-      window.removeEventListener('keydown', handleKeydown)
-    }
+    if (isOpen) onOpen()
   }
 )
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div
-        v-if="show"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
-        @click="handleBackdropClick"
+  <BaseModal :open="show" title="Remote servers" size="md" @close="handleClose">
+    <template #header>
+      <button
+        v-if="view === 'edit'"
+        class="flex items-center gap-1 text-[11px] theme-text-muted hover:theme-text-primary"
+        @click="backToList"
       >
-        <div
-          class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-md overflow-hidden"
-        >
-          <!-- Header -->
-          <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
-            <div class="flex items-center gap-2">
-              <button
-                v-if="view === 'edit'"
-                class="p-1 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
-                @click="backToList"
-              >
-                <ArrowLeft class="w-4 h-4" />
-              </button>
-              <Terminal v-else class="w-4 h-4 theme-text-muted" />
-              <span class="text-sm font-medium theme-text-primary">
-                <template v-if="view === 'list'">Remote Servers</template>
-                <template v-else-if="editingId">Edit Server</template>
-                <template v-else>Add Server</template>
-              </span>
-            </div>
-            <button
-              class="p-1.5 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
-              @click="handleClose"
-            >
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-
+        <ArrowLeft class="w-3.5 h-3.5" />
+        {{ editingId ? 'Edit server' : 'Add server' }}
+      </button>
+    </template>
+    <div @keydown="handleKeydown">
           <!-- ==================== LIST VIEW ==================== -->
           <template v-if="view === 'list'">
             <div class="p-4 space-y-3 max-h-[60vh] overflow-y-auto">
@@ -652,30 +618,6 @@ watch(
               </div>
             </div>
           </template>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+    </div>
+  </BaseModal>
 </template>
-
-<style scoped>
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity 0.15s ease;
-}
-
-.modal-enter-active > div,
-.modal-leave-active > div {
-  transition: transform 0.15s ease;
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from > div,
-.modal-leave-to > div {
-  transform: scale(0.95);
-}
-</style>

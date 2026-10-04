@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { X, Copy, Check, Terminal } from 'lucide-vue-next'
+import { Copy, Check } from 'lucide-vue-next'
+import BaseModal from '../UI/BaseModal.vue'
 import { ref } from 'vue'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 
@@ -28,36 +29,12 @@ async function copyLaradumpsCommand() {
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div
-        v-if="debuggerStore.showInstallModal"
-        class="fixed inset-0 z-50 flex items-center justify-center"
-      >
-        <!-- Backdrop -->
-        <div
-          class="absolute inset-0 bg-black/60 backdrop-blur-sm"
-          @click="debuggerStore.closeInstallModal"
-        ></div>
-
-        <!-- Modal -->
-        <div
-          class="relative w-full max-w-lg m-4 theme-bg-secondary rounded-lg shadow-xl border theme-border"
-        >
-          <!-- Header -->
-          <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
-            <div class="flex items-center gap-2">
-              <Terminal class="w-4 h-4 text-amber-400" />
-              <h2 class="text-sm font-semibold theme-text-primary">Debug Packages Not Installed</h2>
-            </div>
-            <button
-              class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-              @click="debuggerStore.closeInstallModal"
-            >
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-
+  <BaseModal
+    :open="debuggerStore.showInstallModal"
+    title="Debug packages not installed"
+    size="md"
+    @close="debuggerStore.closeInstallModal()"
+  >
           <!-- Content -->
           <div class="p-4 space-y-4">
             <p class="text-sm theme-text-secondary">
@@ -117,34 +94,14 @@ async function copyLaradumpsCommand() {
             </div>
           </div>
 
-          <!-- Footer -->
-          <div class="flex justify-end px-4 py-3 border-t theme-border">
-            <button
-              class="px-4 py-1.5 text-sm font-medium rounded bg-amber-500 text-black hover:bg-amber-400 transition-colors"
-              @click="debuggerStore.closeInstallModal"
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+    <template #footer>
+      <button
+        class="px-3 py-1 text-xs rounded font-medium theme-accent-bg transition-colors"
+        style="color: var(--accent-text)"
+        @click="debuggerStore.closeInstallModal()"
+      >
+        Got it
+      </button>
+    </template>
+  </BaseModal>
 </template>
-
-<style scoped>
-.modal-enter-active,
-.modal-leave-active {
-  transition: all 0.2s ease;
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from .relative,
-.modal-leave-to .relative {
-  transform: scale(0.95);
-}
-</style>

@@ -11,6 +11,7 @@ import {
   ExternalLink
 } from 'lucide-vue-next'
 import { useSettingsStore } from '../../stores/settingsStore'
+import BaseModal from '../UI/BaseModal.vue'
 import type { ProtectedFolder, FolderAccessStatus } from '@shared/types'
 
 defineProps<{
@@ -115,14 +116,7 @@ async function close(): Promise<void> {
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="fade">
-      <div v-if="show" class="fixed inset-0 z-[100] flex items-center justify-center">
-        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" @click="close" />
-
-        <div
-          class="relative w-full max-w-xl mx-4 theme-bg-primary rounded-xl shadow-2xl border theme-border overflow-hidden"
-        >
+  <BaseModal :open="show" title="Claude Code permissions" size="md" @close="close()">
           <div class="p-8">
             <div class="flex items-start gap-3 mb-4">
               <div
@@ -217,24 +211,10 @@ async function close(): Promise<void> {
               pre-flight them.
             </div>
 
-            <div class="flex justify-end gap-2">
-              <button class="btn btn-secondary" @click="close">Skip for now</button>
-              <button class="btn btn-primary" @click="close">Done</button>
-            </div>
           </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+    <template #footer>
+      <button class="btn btn-secondary" @click="close">Skip for now</button>
+      <button class="btn btn-primary" @click="close">Done</button>
+    </template>
+  </BaseModal>
 </template>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.15s ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>

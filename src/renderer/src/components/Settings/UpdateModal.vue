@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed } from 'vue'
-import { X, Download, RotateCcw, Loader2 } from 'lucide-vue-next'
+import { Download, RotateCcw, Loader2 } from 'lucide-vue-next'
+import BaseModal from '../UI/BaseModal.vue'
 import { Marked } from 'marked'
 import appIcon from '../../assets/icon.png'
 import { sanitizeHtml } from '../../utils/safeHtml'
@@ -78,44 +79,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div
-        v-if="show"
-        class="fixed inset-0 z-50 flex items-center justify-center"
-      >
-        <!-- Backdrop -->
-        <div
-          class="absolute inset-0 bg-black/60 backdrop-blur-sm"
-          @click="dismiss"
-        ></div>
-
-        <!-- Modal -->
-        <div
-          class="relative w-full max-w-md m-4 theme-bg-secondary rounded-xl shadow-2xl border theme-border overflow-hidden"
-        >
-          <!-- Header with gradient -->
-          <div class="relative py-5 px-6 bg-gradient-to-br from-amber-500/20 to-orange-500/10">
-            <button
-              class="absolute top-1/2 -translate-y-1/2 right-4 w-8 h-8 flex items-center justify-center rounded-lg theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-              @click="dismiss"
-            >
-              <X class="w-5 h-5" />
-            </button>
-
-            <div class="flex items-center gap-3">
-  <img
-                :src="appIcon"
-                alt="Laradebug"
-                class="w-12 h-12 rounded-xl shadow-lg"
-              />
-              <div>
-                <h2 class="text-lg font-semibold theme-text-primary">Update Available</h2>
-                <p class="text-sm theme-text-secondary">A new version of Laradebug is ready</p>
-              </div>
-            </div>
-          </div>
-
+  <BaseModal :open="show" title="Update available" size="md" @close="dismiss()">
+    <template #header>
+      <span class="flex items-center gap-2 text-[11px] theme-text-muted">
+        <img :src="appIcon" alt="" class="h-4 w-4 rounded" />
+        A new version of Laradebug is ready
+      </span>
+    </template>
           <!-- Content -->
           <div class="p-6">
             <!-- Version info -->
@@ -169,101 +139,32 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Footer -->
-          <div class="px-6 py-4 border-t theme-border flex items-center justify-between">
-            <button
-              @click="dismiss"
-              class="px-4 py-2 text-sm theme-text-secondary hover:theme-text-primary hover:theme-bg-hover rounded-lg transition-colors"
-            >
-              Later
-            </button>
-
-            <div class="flex items-center gap-2">
-              <!-- Download button -->
-              <button
-                v-if="!isDownloading && !isDownloaded"
-                @click="downloadUpdate"
-                class="flex items-center gap-2 px-5 py-2 text-sm font-medium bg-gradient-to-r from-amber-400 to-orange-500 text-black rounded-lg hover:from-amber-300 hover:to-orange-400 transition-all shadow-md"
-              >
-                <Download class="w-4 h-4" />
-                Download Now
-              </button>
-
-              <!-- Install button -->
-              <button
-                v-if="isDownloaded"
-                @click="installUpdate"
-                class="flex items-center gap-2 px-5 py-2 text-sm font-medium bg-green-500 text-white rounded-lg hover:bg-green-400 transition-colors shadow-md"
-              >
-                <RotateCcw class="w-4 h-4" />
-                Restart & Update
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+    <template #footer>
+      <button
+        @click="dismiss"
+        class="mr-auto px-3 py-1 text-xs theme-text-secondary hover:theme-text-primary hover:theme-bg-hover rounded transition-colors"
+      >
+        Later
+      </button>
+      <!-- Download button -->
+      <button
+        v-if="!isDownloading && !isDownloaded"
+        @click="downloadUpdate"
+        class="flex items-center gap-1.5 px-3 py-1 text-xs font-medium theme-accent-bg rounded transition-colors"
+        style="color: var(--accent-text)"
+      >
+        <Download class="w-3.5 h-3.5" />
+        Download now
+      </button>
+      <!-- Install button -->
+      <button
+        v-if="isDownloaded"
+        @click="installUpdate"
+        class="flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded bg-[var(--success-color)] text-white transition-colors"
+      >
+        <RotateCcw class="w-3.5 h-3.5" />
+        Restart and update
+      </button>
+    </template>
+  </BaseModal>
 </template>
-
-<style scoped>
-.modal-enter-active,
-.modal-leave-active {
-  transition: all 0.3s ease;
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from .relative,
-.modal-leave-to .relative {
-  transform: scale(0.95) translateY(10px);
-}
-
-/* Changelog markdown styling */
-.changelog :deep(h1),
-.changelog :deep(h2),
-.changelog :deep(h3) {
-  font-weight: 600;
-  color: var(--text-primary);
-  margin: 0.75rem 0 0.35rem;
-  font-size: 0.875rem;
-}
-.changelog :deep(h1:first-child),
-.changelog :deep(h2:first-child),
-.changelog :deep(h3:first-child) {
-  margin-top: 0;
-}
-.changelog :deep(p) {
-  margin: 0.35rem 0;
-}
-.changelog :deep(ul),
-.changelog :deep(ol) {
-  margin: 0.35rem 0;
-  padding-left: 1.25rem;
-  list-style: disc;
-}
-.changelog :deep(ol) {
-  list-style: decimal;
-}
-.changelog :deep(li) {
-  margin: 0.15rem 0;
-}
-.changelog :deep(a) {
-  color: var(--accent-color);
-  text-decoration: underline;
-}
-.changelog :deep(code) {
-  font-family: ui-monospace, monospace;
-  font-size: 0.8em;
-  padding: 0.1em 0.3em;
-  border-radius: 0.25rem;
-  background: var(--bg-primary);
-}
-.changelog :deep(strong) {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-</style>
