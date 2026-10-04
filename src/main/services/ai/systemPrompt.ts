@@ -1,4 +1,4 @@
-import type { AIContext, AIProvider } from '../../../shared/types'
+import type { AIProvider } from '../../../shared/types'
 
 const API_TOOLS = `## Available Tools
 You have access to tools to interact with the Laravel project:
@@ -22,12 +22,11 @@ You can read, search and edit files in the project with your built-in tools, run
 - Any claude.ai connectors (Gmail, Calendar, Drive and the like) are not part of this project: do not use them and do not mention them.
 `
 
-/** The system prompt for a chat turn: role, the user's base prompt, tools, and what is on screen. */
-export function buildSystemPrompt(
-  context: AIContext | undefined,
-  provider: AIProvider,
-  basePrompt: string
-): string {
+/**
+ * The system prompt for a chat turn: role, the user's base prompt, tools, and how to point at what
+ * the user sees. Static — what is on screen travels inside each user message as a context block.
+ */
+export function buildSystemPrompt(provider: AIProvider, basePrompt: string): string {
   let systemContent = `You are an expert Laravel development assistant integrated into Laradebug, a desktop application for running Laravel Tinker commands with enhanced debugging capabilities.
 
 ## Your Role
@@ -39,7 +38,7 @@ export function buildSystemPrompt(
 ${basePrompt}
 
 ## Response Guidelines
-1. **Code suggestions for Tinker**: Wrap PHP code in \`\`\`php code blocks. The user can click "Apply to Editor" to use it in Tinker.
+1. **Code suggestions for Tinker**: Wrap PHP code in \`\`\`php code blocks. The user can Insert it into the editor or Run it in Tinker.
 2. **File modifications**: When suggesting changes to a project file, use the format \`\`\`php:path/to/file.php to specify the target file. For example:
    \`\`\`php:app/Models/User.php
    // The full updated file content
@@ -59,68 +58,13 @@ ${basePrompt}
 - Testing API endpoints and analyzing responses
 
 ${provider === 'claude-code' ? CLAUDE_CODE_TOOLS : API_TOOLS}
+
+## What the user sees
+Each user message starts with a <context> block: their editor code, the runs since their last message (the latest in full), and anything they attached — a result, a query, a request, a file. Read it before answering.
+
+## Pointing at what the user sees
+When you refer to something on the user's screen, write it exactly as \`[query 1]\`, \`[request 1]\`, \`[#2]\` (a numbered result), \`[line 5]\` or \`[file app/Models/User.php]\`; the app turns these into links. Numbers count from 1 within the user's last run.
 `
-
-  if (context) {
-    systemContent += '\n## Current Context\n'
-
-    if (context.projectPath) {
-      systemContent += `**Project**: ${context.projectPath}\n\n`
-    }
-
-    if (context.code) {
-      systemContent += `### Editor Code (what user is working on)\n\`\`\`php\n${context.code}\n\`\`\`\n\n`
-    }
-
-    if (context.output) {
-      systemContent += `### Last Execution Output\n\`\`\`\n${context.output.slice(0, 2000)}${context.output.length > 2000 ? '\n...(truncated)' : ''}\n\`\`\`\n\n`
-    }
-
-    if (context.sqlQueries?.length) {
-      const recentQueries = context.sqlQueries.slice(-10)
-      systemContent += `### Recent SQL Queries (${context.sqlQueries.length} total, showing last ${recentQueries.length})\n`
-      for (const q of recentQueries) {
-        systemContent += `- \`${q.query.slice(0, 200)}${q.query.length > 200 ? '...' : ''}\` (${q.time}ms)\n`
-      }
-      systemContent += '\n'
-    }
-
-    if (context.httpRequests?.length) {
-      const recentRequests = context.httpRequests.slice(-5)
-      systemContent += `### Recent HTTP Requests (${context.httpRequests.length} total)\n`
-      for (const r of recentRequests) {
-        systemContent += `- ${r.method} ${r.url} → ${r.statusCode} (${r.duration || 'N/A'}ms)\n`
-      }
-      systemContent += '\n'
-    }
-
-    if (context.debuggerEvents?.length) {
-      const recentEvents = context.debuggerEvents.slice(-5)
-      systemContent += `### Debug Events (Ray/dump output)\n`
-      for (const e of recentEvents) {
-        const content = typeof e.content === 'string' ? e.content : JSON.stringify(e.content)
-        systemContent += `- [${e.type}] ${content.slice(0, 150)}${content.length > 150 ? '...' : ''}\n`
-      }
-      systemContent += '\n'
-    }
-
-    if (context.logs?.length) {
-      const recentLogs = context.logs.slice(-5)
-      systemContent += `### Laravel Logs\n`
-      for (const l of recentLogs) {
-        systemContent += `- [${l.level.toUpperCase()}] ${l.message.slice(0, 150)}${l.message.length > 150 ? '...' : ''}\n`
-      }
-      systemContent += '\n'
-    }
-
-    if (context.openFiles?.length) {
-      systemContent += `### Open Files\n`
-      for (const f of context.openFiles.slice(0, 5)) {
-        systemContent += `- ${f.name} (${f.language})\n`
-      }
-      systemContent += '\n'
-    }
-  }
 
   return systemContent
 }

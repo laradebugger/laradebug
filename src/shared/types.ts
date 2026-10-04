@@ -680,8 +680,6 @@ export const AI_AUTOCOMPLETE_MODEL_DEFAULTS: Record<AIProvider, string> = {
   'claude-code': ''
 }
 
-export type AIContextType = 'code' | 'output' | 'sql' | 'http' | 'debugger' | 'logs' | 'file'
-
 export interface AIMessage {
   id: string
   role: 'user' | 'assistant' | 'system'
@@ -857,22 +855,6 @@ export interface AIConversation {
   messages: AIMessage[]
   createdAt: string
   updatedAt: string
-}
-
-export interface AIContext {
-  code?: string
-  output?: string
-  sqlQueries?: SQLQuery[]
-  httpRequests?: HttpRequest[]
-  debuggerEvents?: DebuggerEvent[]
-  logs?: PailLogEntry[]
-  openFiles?: Array<{
-    path: string
-    name: string
-    language: string
-    content: string
-  }>
-  projectPath?: string
 }
 
 // ============ Git Status Types ============

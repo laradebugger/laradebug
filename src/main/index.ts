@@ -40,7 +40,6 @@ import { isAppUrl, isSafeExternalUrl } from './utils/navigation'
 import type {
   AppSettings,
   AIMessage,
-  AIContext,
   ToolAnswer,
   ExecutionResult,
   QueryOptions,
@@ -1211,8 +1210,8 @@ ipcMain.handle('window:confirmCloseResult', (_event, discard: boolean) => {
 // AI Service
 ipcMain.handle(
   'ai:sendMessage',
-  async (_event, conversationId: string, messages: AIMessage[], context?: AIContext) => {
-    await aiService.streamMessage(conversationId, messages, context)
+  async (_event, conversationId: string, messages: AIMessage[], projectPath?: string) => {
+    await aiService.streamMessage(conversationId, messages, projectPath)
   }
 )
 

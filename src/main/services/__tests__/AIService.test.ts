@@ -85,7 +85,7 @@ describe('AIService', () => {
     })
     const service = new AIService()
 
-    await service.streamMessage('c1', user, { projectPath: '/proj' })
+    await service.streamMessage('c1', user, '/proj')
 
     expect(streamVercel).toHaveBeenCalledTimes(1)
     const [run, , provider, projectPath] = vi.mocked(streamVercel).mock.calls[0]
@@ -131,9 +131,9 @@ describe('AIService', () => {
         await new Promise<void>((resolve) => run.signal.addEventListener('abort', () => resolve()))
       })
 
-    const first = service.streamMessage('c1', user, { projectPath: '/proj' })
+    const first = service.streamMessage('c1', user, '/proj')
     await vi.waitFor(() => expect(signals.length).toBe(1))
-    const second = service.streamMessage('c1', user, { projectPath: '/proj' })
+    const second = service.streamMessage('c1', user, '/proj')
     await vi.waitFor(() => expect(signals.length).toBe(2))
     finishFirst()
     await first
@@ -168,7 +168,7 @@ describe('AIService', () => {
         description: ''
       })
     })
-    const pending = service.streamMessage('c1', user, { projectPath: '/proj' })
+    const pending = service.streamMessage('c1', user, '/proj')
     await vi.waitFor(() => expect(seen.length).toBe(1))
 
     service.cancelStream('c1')

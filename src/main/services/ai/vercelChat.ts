@@ -4,15 +4,16 @@ import type { ChatRun } from './events'
 import { createProjectTools, describeToolResult } from './projectTools'
 import { describeAIError } from './errors'
 import { buildSystemPrompt } from './systemPrompt'
+import { renderUserMessage } from './attachments'
 import { logger } from '../LoggerService'
 
 export const MAX_STEPS = 10
 
-/** The conversation as the SDK wants it: a system message, then user/assistant text. */
+/** The conversation as the SDK wants it: a system message, then user/assistant text; every user turn carries its context block. */
 export function toModelMessages(messages: AIMessage[], system: string): ModelMessage[] {
   const out: ModelMessage[] = [{ role: 'system', content: system }]
   for (const m of messages) {
-    if (m.role === 'user') out.push({ role: 'user', content: m.content })
+    if (m.role === 'user') out.push({ role: 'user', content: renderUserMessage(m) })
     else if (m.role === 'assistant' && m.content)
       out.push({ role: 'assistant', content: m.content })
   }
@@ -27,7 +28,7 @@ export async function streamVercel(
   projectPath: string | undefined
 ): Promise<void> {
   const { conversationId, messageId, emit } = run
-  const system = buildSystemPrompt(run.context, provider, run.settings.basePrompt || '')
+  const system = buildSystemPrompt(provider, run.settings.basePrompt || '')
   // Many Ollama models reject tool definitions
   const tools =
     projectPath && provider !== 'ollama' ? createProjectTools(run, projectPath) : undefined

@@ -260,4 +260,37 @@ describe('streamVercel', () => {
     await streamVercel(h.run, h.model, 'anthropic', undefined)
     expect(h.model.doStreamCalls[0].tools ?? []).toEqual([])
   })
+
+  it('sends the context block inside the user message and keeps the system prompt static', async () => {
+    const model = new MockModel([textStep('ok')])
+    const chunks: AIStreamChunk[] = []
+    const requests = new ToolRequests()
+    const run: ChatRun = {
+      conversationId: 'c1',
+      messageId: 'm1',
+      settings,
+      signal: new AbortController().signal,
+      requests,
+      messages: [
+        {
+          id: 'u1',
+          role: 'user',
+          content: 'why?',
+          timestamp: '',
+          attachments: [{ kind: 'code', text: '$a = 1;', lines: 1, hash: 'h' }]
+        }
+      ],
+      emit: { streamChunk: (c) => chunks.push(c), toolActivity: () => {}, streamError: () => {} }
+    }
+    await streamVercel(run, model, 'anthropic', undefined)
+    const prompt = model.doStreamCalls[0].prompt
+    const system = prompt.find((p) => p.role === 'system')!
+    expect(String(system.content)).not.toContain('Current Context')
+    expect(String(system.content)).toContain('[query 1]')
+    const user = prompt.find((p) => p.role === 'user')!
+    const text = (user.content as Array<{ type: string; text?: string }>)
+      .map((c) => c.text ?? '')
+      .join('')
+    expect(text).toMatch(/^<context>[\s\S]*```php\n\$a = 1;\n```[\s\S]*<\/context>\n\nwhy\?$/)
+  })
 })

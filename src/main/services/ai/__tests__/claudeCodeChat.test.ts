@@ -491,4 +491,21 @@ describe('describeClaudeTool', () => {
     )
     expect(describeClaudeTool('Task', {}, '/proj')).toBe('Use Task')
   })
+
+  it('renders a user message with its attachments as a context block and keeps the system prompt static', async () => {
+    const h = harness([init, ok])
+    h.run.messages = [
+      {
+        id: '1',
+        role: 'user',
+        content: 'why?',
+        timestamp: '',
+        attachments: [{ kind: 'code', text: '$a = 1;', lines: 1, hash: 'h' }]
+      }
+    ]
+    await h.startWith({ projectPath: '/proj' })
+    expect(h.prompt()).toMatch(/^<context>[\s\S]*\$a = 1;[\s\S]*<\/context>\n\nwhy\?$/)
+    expect(h.options().systemPrompt).not.toContain('Current Context')
+    expect(h.options().systemPrompt).toContain('[query 1]')
+  })
 })

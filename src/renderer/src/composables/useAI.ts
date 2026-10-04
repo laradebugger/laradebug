@@ -1,24 +1,18 @@
 import { ref, computed, toRaw } from 'vue'
 import { useAIStore } from '../stores/aiStore'
 import { useSessionStore, errorResult } from '../stores/sessionStore'
-import { useDebuggerStore } from '../stores/debuggerStore'
 import { useHttpStore } from '../stores/httpStore'
-import { usePailStore } from '../stores/pailStore'
-import { useFileStore } from '../stores/fileStore'
 import { useProjectStore } from '../stores/projectStore'
 import { notify } from '../stores/noticeStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { useClaudeCodePermissionsModal } from './useClaudeCodePermissionsModal'
-import type { AIContext, AIAttachment, ExecutionResult, ToolAnswer } from '@shared/types'
+import type { AIAttachment, ExecutionResult, ToolAnswer } from '@shared/types'
 
 export function useAI() {
   const aiStore = useAIStore()
   const sessionStore = useSessionStore()
-  const debuggerStore = useDebuggerStore()
   const httpStore = useHttpStore()
-  const pailStore = usePailStore()
-  const fileStore = useFileStore()
   const projectStore = useProjectStore()
   const settingsStore = useSettingsStore()
   const historyStore = useHistoryStore()
@@ -54,30 +48,6 @@ export function useAI() {
         return false
     }
   })
-
-  /**
-   * Gather context from all stores to send to AI
-   */
-  function gatherContext(): AIContext {
-    const activeProjectId = projectStore.activeProject?.id
-    const session = activeProjectId ? sessionStore.getSession(activeProjectId) : null
-
-    return {
-      code: session?.code,
-      output: session?.output,
-      sqlQueries: session?.sqlQueries,
-      httpRequests: httpStore.requests,
-      debuggerEvents: debuggerStore.events,
-      logs: pailStore.logs,
-      openFiles: fileStore.openFiles.map((f) => ({
-        path: f.path,
-        name: f.name,
-        language: f.language,
-        content: f.content
-      })),
-      projectPath: projectStore.activeProject?.path
-    }
-  }
 
   /**
    * Send a message to the AI
@@ -127,12 +97,14 @@ export function useAI() {
 
   /** Send the conversation as it stands to the main process. */
   async function dispatch(): Promise<void> {
-    const context = gatherContext()
     try {
       // Reactive objects cannot cross IPC
       const plainMessages = JSON.parse(JSON.stringify(toRaw(aiStore.messages)))
-      const plainContext = JSON.parse(JSON.stringify(context))
-      await window.electronAPI.aiSendMessage(aiStore.conversationId!, plainMessages, plainContext)
+      await window.electronAPI.aiSendMessage(
+        aiStore.conversationId!,
+        plainMessages,
+        projectStore.activeProject?.path
+      )
     } catch (error) {
       aiStore.setError({
         kind: 'unknown',

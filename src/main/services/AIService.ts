@@ -13,7 +13,6 @@ import { resolveClaudeBinary, checkClaudeCodeStatus, openClaudeLogin } from './a
 import type { ChatEmitter } from './ai/events'
 import type {
   AIMessage,
-  AIContext,
   AISettings,
   AIProvider,
   AIModelInfo,
@@ -100,7 +99,7 @@ export class AIService extends EventEmitter {
   async streamMessage(
     conversationId: string,
     messages: AIMessage[],
-    context?: AIContext
+    projectPath?: string
   ): Promise<void> {
     const settings = settingsService.get('ai') as AISettings
     const provider = settings.provider
@@ -112,7 +111,7 @@ export class AIService extends EventEmitter {
       conversationId,
       messageId,
       messages,
-      context,
+      projectPath,
       settings,
       signal: controller.signal,
       emit,
@@ -147,7 +146,7 @@ export class AIService extends EventEmitter {
         // Stop pressed during the status check: nothing to start
         if (controller.signal.aborted) return
         await streamClaudeCode(run, {
-          projectPath: context?.projectPath,
+          projectPath,
           sessionId,
           claudePath,
           onSession: (id) => this.claudeCodeSessions.set(conversationId, id)
@@ -169,7 +168,7 @@ export class AIService extends EventEmitter {
         })
         return
       }
-      await streamVercel(run, model, provider, context?.projectPath)
+      await streamVercel(run, model, provider, projectPath)
     } catch (error) {
       const info = describeAIError(error, provider)
       if (info.kind !== 'cancelled') {

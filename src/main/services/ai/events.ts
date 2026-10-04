@@ -1,5 +1,4 @@
 import type {
-  AIContext,
   AIMessage,
   AISettings,
   AIStreamChunk,
@@ -19,7 +18,7 @@ export interface ChatRun {
   conversationId: string
   messageId: string
   messages: AIMessage[]
-  context?: AIContext
+  projectPath?: string
   settings: AISettings
   signal: AbortSignal
   emit: ChatEmitter

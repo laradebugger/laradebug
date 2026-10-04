@@ -11,6 +11,7 @@ import {
   EXECUTE_TINKER_DESCRIPTION
 } from './projectTools'
 import { buildSystemPrompt } from './systemPrompt'
+import { renderUserMessage } from './attachments'
 import { logger } from '../LoggerService'
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
@@ -173,10 +174,15 @@ export async function streamClaudeCode(
   const lastUser = [...run.messages].reverse().find((m) => m.role === 'user')
   if (!lastUser) return
   const history = run.messages.filter((m) => m.role !== 'system')
+  // Each user turn carries its context block, so a resumed session's model remembers earlier runs
   const prompt =
     sessionId || history.length <= 1
-      ? lastUser.content
-      : history.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`).join('\n\n')
+      ? renderUserMessage(lastUser)
+      : history
+          .map((m) =>
+            m.role === 'user' ? `User: ${renderUserMessage(m)}` : `Assistant: ${m.content}`
+          )
+          .join('\n\n')
 
   const abortController = new AbortController()
   run.signal.addEventListener('abort', () => abortController.abort(), { once: true })
@@ -210,7 +216,7 @@ export async function streamClaudeCode(
 
   const options: Options = {
     systemPrompt:
-      buildSystemPrompt(run.context, 'claude-code', run.settings.basePrompt || '') +
+      buildSystemPrompt('claude-code', run.settings.basePrompt || '') +
       (projectPath ? await projectInstructions(projectPath) : ''),
     model: run.settings.model || 'opus',
     includePartialMessages: true,
