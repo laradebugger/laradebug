@@ -35,7 +35,8 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const valueOf = (result: ExecutionResult, i = 0): any => {
     const block = result.blocks[i]
-    if (block.kind !== 'expression') throw new Error(`block ${i} is ${block.kind}, not an expression`)
+    if (block.kind !== 'expression')
+      throw new Error(`block ${i} is ${block.kind}, not an expression`)
     return block.value
   }
 
@@ -423,7 +424,11 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
       expect(node.casts).toMatchObject({ email_verified_at: 'datetime', password: 'hashed' })
       expect(node.dirty).toEqual([{ name: 'name', original: { t: 'string', v: 'Ada', len: 3 } }])
       expect(node.relations).toEqual([
-        { name: 'subjects', loaded: true, v: expect.objectContaining({ t: 'collection', count: 0 }) }
+        {
+          name: 'subjects',
+          loaded: true,
+          v: expect.objectContaining({ t: 'collection', count: 0 })
+        }
       ])
     }, 60000)
 
@@ -433,6 +438,22 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
       expect(node.relations).toEqual([{ name: 'subjects', loaded: false }])
       const verified = node.attributes.find((a: { n: string }) => a.n === 'email_verified_at')
       expect(verified.v.t).toBe('date')
+    }, 30000)
+
+    it('lists relations declared on a parent class but none of the framework helpers', async () => {
+      const result = await run(
+        'abstract class LdBase extends Illuminate\\Database\\Eloquent\\Model {\n' +
+          '  public function owner(): Illuminate\\Database\\Eloquent\\Relations\\BelongsTo { return $this->belongsTo(App\\Models\\User::class, "user_id"); }\n' +
+          '}\n' +
+          'class LdChild extends LdBase {\n' +
+          '  protected $table = "users";\n' +
+          '  public function peers(): Illuminate\\Database\\Eloquent\\Relations\\HasMany { return $this->hasMany(App\\Models\\User::class, "user_id"); }\n' +
+          '}\n' +
+          'new LdChild();'
+      )
+      const node = valueOf(result)
+      expect(node.t).toBe('model')
+      expect(node.relations.map((r: { name: string }) => r.name)).toEqual(['owner', 'peers'])
     }, 30000)
 
     it('captures a collection of models with the model class and the real count', async () => {
@@ -462,8 +483,9 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
         'Illuminate\\Support\\Facades\\Schema::table("users", fn ($t) => $t->unsignedBigInteger("user_id")->nullable());'
       )
       await run('App\\Models\\User::factory()->create(["name" => "Rel"]);')
-      const id = (await run('App\\Models\\User::where("name", "Rel")->value("id");'))
-        .blocks[0] as { text: string }
+      const id = (await run('App\\Models\\User::where("name", "Rel")->value("id");')).blocks[0] as {
+        text: string
+      }
       const node = await service.loadRelation(laravel!, {
         class: 'App\\Models\\User',
         key: Number(id.text),
@@ -485,11 +507,17 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
           relation: 'delete'
         })
       ).rejects.toThrow(/not a relation/)
-      expect((await run('App\\Models\\User::where("name", "Rel")->exists();')).blocks[0]).toMatchObject({
+      expect(
+        (await run('App\\Models\\User::where("name", "Rel")->exists();')).blocks[0]
+      ).toMatchObject({
         text: 'true'
       })
       await expect(
-        service.loadRelation(laravel!, { class: 'Illuminate\\Support\\Str', key: 1, relation: 'subjects' })
+        service.loadRelation(laravel!, {
+          class: 'Illuminate\\Support\\Str',
+          key: 1,
+          relation: 'subjects'
+        })
       ).rejects.toThrow(/not a model/)
     }, 60000)
 

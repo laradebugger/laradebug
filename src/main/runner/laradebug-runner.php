@@ -806,7 +806,8 @@ if (!class_exists('LaradebugRunner', false)) {
             $names = [];
             $class = new \ReflectionClass($model);
             foreach ($class->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
-                if ($method->class !== $class->getName() || $method->isStatic() || $method->getNumberOfRequiredParameters() > 0) {
+                // Relations declared on the project's own base models count; Eloquent's helpers (morphTo…) do not
+                if (strpos($method->class, 'Illuminate\\') === 0 || $method->isStatic() || $method->getNumberOfRequiredParameters() > 0) {
                     continue;
                 }
                 $type = $method->getReturnType();
