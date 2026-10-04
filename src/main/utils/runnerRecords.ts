@@ -1,8 +1,4 @@
-import type {
-  HttpRequest,
-  NormalizedException,
-  ValueNode
-} from '../../shared/types'
+import type { HttpRequest, NormalizedException, ValueNode, RunOrigin } from '../../shared/types'
 
 /** Separates a runner record from the program's own output. See laradebug-runner.php. */
 export const RECORD_SEPARATOR = '\x1E'
@@ -19,9 +15,17 @@ export type RunnerRecord =
       line: number
       file: string
       isUser: boolean
+      origin: RunOrigin | null
     }
   | ({ type: 'exception' } & NormalizedException)
-  | { type: 'query'; query: string; bindings: unknown[]; time: number; connection: string }
+  | {
+      type: 'query'
+      query: string
+      bindings: unknown[]
+      time: number
+      connection: string
+      origin: RunOrigin | null
+    }
   | { type: 'request'; request: HttpRequest }
   | { type: 'result'; data: unknown }
   | { type: 'notice'; message: string }

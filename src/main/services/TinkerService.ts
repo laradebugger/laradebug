@@ -139,7 +139,8 @@ export function outcomeToResult(outcome: RunOutcome): ExecutionResult {
           level: record.level,
           message: record.message,
           line: record.isUser ? record.line : null,
-          file: record.file
+          file: record.file,
+          ...(record.origin ? { origin: record.origin } : {})
         })
         break
       case 'block':
@@ -157,12 +158,16 @@ export function outcomeToResult(outcome: RunOutcome): ExecutionResult {
           query: record.query,
           bindings: record.bindings,
           time: record.time,
-          connection: record.connection
+          connection: record.connection,
+          ...(record.origin ? { origin: record.origin } : {})
         })
         break
-      case 'request':
-        httpRequests.push(record.request)
+      case 'request': {
+        // The runner sends origin: null before the first marker; the type says absent
+        const { origin, ...rest } = record.request
+        httpRequests.push(origin ? record.request : rest)
         break
+      }
       case 'exception': {
         const { type: _type, ...rest } = record
         exception = rest

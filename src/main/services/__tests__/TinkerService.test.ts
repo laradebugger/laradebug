@@ -630,12 +630,91 @@ describe('outcomeToResult', () => {
         { kind: 'record', record: { type: 'start', parser: 'v5', mode: 'all' } },
         {
           kind: 'record',
-          record: { type: 'block', index: 1, label: '1 + 1', line: 1, dump: '2', value: { t: 'int', v: 2 } }
+          record: {
+            type: 'block',
+            index: 1,
+            label: '1 + 1',
+            line: 1,
+            dump: '2',
+            value: { t: 'int', v: 2 }
+          }
         },
         { kind: 'record', record: { type: 'end', reason: 'ok' } }
       ]
     })
-    expect(result.blocks[0]).toMatchObject({ kind: 'expression', text: '2', value: { t: 'int', v: 2 } })
+    expect(result.blocks[0]).toMatchObject({
+      kind: 'expression',
+      text: '2',
+      value: { t: 'int', v: 2 }
+    })
+  })
+
+  it('copies origin onto queries, requests and warnings and tolerates its absence', async () => {
+    const { outcomeToResult } = await import('../TinkerService')
+    const request = {
+      id: 'http_1',
+      timestamp: 't',
+      method: 'GET' as const,
+      url: 'http://x',
+      requestHeaders: {},
+      requestBody: null,
+      statusCode: 200,
+      responseHeaders: {},
+      responseBody: null,
+      duration: 1,
+      error: null
+    }
+    const result = outcomeToResult({
+      end: 'exited',
+      exitCode: 0,
+      stderr: '',
+      executionTime: 5,
+      items: [
+        {
+          kind: 'record',
+          record: {
+            type: 'query',
+            query: 'select 1',
+            bindings: [],
+            time: 1,
+            connection: 'sqlite',
+            origin: { line: 3, block: 2 }
+          }
+        },
+        {
+          kind: 'record',
+          record: {
+            type: 'query',
+            query: 'select 2',
+            bindings: [],
+            time: 1,
+            connection: 'sqlite',
+            origin: null
+          }
+        },
+        {
+          kind: 'record',
+          record: { type: 'request', request: { ...request, origin: { line: 4, block: null } } }
+        },
+        {
+          kind: 'record',
+          record: {
+            type: 'warning',
+            level: 'Warning',
+            message: 'm',
+            line: 3,
+            file: 'f',
+            isUser: true,
+            origin: { line: 3, block: 2 }
+          }
+        },
+        { kind: 'record', record: { type: 'end', reason: 'ok' } }
+      ]
+    })
+    expect(result.sqlQueries[0].origin).toEqual({ line: 3, block: 2 })
+    expect(result.sqlQueries[1]).not.toHaveProperty('origin')
+    expect(result.httpRequests[0].origin).toEqual({ line: 4, block: null })
+    expect(result.blocks[0]).toMatchObject({ kind: 'warning', origin: { line: 3, block: 2 } })
   })
 })
 
@@ -678,7 +757,11 @@ describe('TinkerService.loadRelation', () => {
     expect(node).toMatchObject({ t: 'collection' })
     // the user-code slot holds our script as base64; the script holds the payload as base64
     const source = run.mock.calls[0][0].source
-    const codeB64 = source.trim().split('\n').pop()!.match(/main\('([^']*)'/)![1]
+    const codeB64 = source
+      .trim()
+      .split('\n')
+      .pop()!
+      .match(/main\('([^']*)'/)![1]
     const code = Buffer.from(codeB64, 'base64').toString('utf8')
     expect(code).not.toContain('App\\Models')
     const payload = Buffer.from(

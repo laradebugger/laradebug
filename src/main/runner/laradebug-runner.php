@@ -34,6 +34,8 @@ if (!class_exists('LaradebugRunner', false)) {
         public static $requestStart = [];
         /** @var array<string, array[]> Guzzle transfer timings by "METHOD url", oldest first */
         public static $timings = [];
+        /** @var array|null the top-level statement running now: ['line' => int, 'block' => int|null] */
+        public static $origin = null;
         /** @var \Symfony\Component\VarDumper\Dumper\CliDumper|null */
         private static $dumper = null;
         /** @var \Symfony\Component\VarDumper\Cloner\VarCloner|null */
@@ -85,6 +87,12 @@ if (!class_exists('LaradebugRunner', false)) {
             eval($__ld_code);
         }
 
+        /** Called before every top-level statement that can run code, so captures know where they came from. */
+        public static function at($line, $block)
+        {
+            self::$origin = ['line' => (int) $line, 'block' => $block === null ? null : (int) $block];
+        }
+
         /**
          * Warnings, notices and deprecations become their own records instead of
          * text from psysh; the errors psysh would turn into exceptions still are.
@@ -104,7 +112,8 @@ if (!class_exists('LaradebugRunner', false)) {
                 'message' => $message,
                 'line' => $frame['line'],
                 'file' => $frame['file'],
-                'isUser' => $frame['isUser']
+                'isUser' => $frame['isUser'],
+                'origin' => self::$origin
             ]);
             return true;
         }
@@ -252,32 +261,37 @@ if (!class_exists('LaradebugRunner', false)) {
             $edits = [];
             $index = 0;
             foreach ($topLevel as $statement) {
+                $expr = null;
                 if ($statement instanceof \PhpParser\Node\Stmt\Return_ && $statement->expr !== null) {
                     // `return $x;` shows $x in every mode, and still ends the run
                     $expr = $statement->expr;
-                } elseif ($statement instanceof \PhpParser\Node\Stmt\Expression && !$explicit) {
+                } elseif ($statement instanceof \PhpParser\Node\Stmt\Expression && !$explicit && !self::isOutputExpression($statement->expr)) {
                     $expr = $statement->expr;
-                    if (self::isOutputExpression($expr)) {
-                        continue;
+                }
+                $block = null;
+                if ($expr !== null) {
+                    $index++;
+                    $block = $index;
+                    $start = $expr->getStartFilePos();
+                    $end = $expr->getEndFilePos();
+                    $text = substr($source, $start, $end - $start + 1);
+                    $label = preg_replace('/\s+/', ' ', trim($text));
+                    if (mb_strlen($label) > self::LABEL_LENGTH) {
+                        $label = mb_substr($label, 0, self::LABEL_LENGTH) . '…';
                     }
-                } else {
-                    continue;
+                    // rank 1: applied before the marker at an equal offset, so the marker ends up first
+                    $edits[] = [$start, '\\LaradebugRunner::show(' . $index . ', ' . var_export($label, true) . ', ' . $expr->getStartLine() . ', ', 1];
+                    $edits[] = [$end + 1, ')', 1];
                 }
-                $index++;
-                $start = $expr->getStartFilePos();
-                $end = $expr->getEndFilePos();
-                $text = substr($source, $start, $end - $start + 1);
-                $label = preg_replace('/\s+/', ' ', trim($text));
-                if (mb_strlen($label) > self::LABEL_LENGTH) {
-                    $label = mb_substr($label, 0, self::LABEL_LENGTH) . '…';
+                if (self::runsCode($statement)) {
+                    // The marker shares the statement's line, so nothing moves
+                    $edits[] = [$statement->getStartFilePos(), '\\LaradebugRunner::at(' . $statement->getStartLine() . ', ' . ($block === null ? 'null' : $block) . '); ', 2];
                 }
-                $edits[] = [$start, '\\LaradebugRunner::show(' . $index . ', ' . var_export($label, true) . ', ' . $expr->getStartLine() . ', '];
-                $edits[] = [$end + 1, ')'];
             }
 
-            // Apply from the end so earlier offsets stay valid
+            // Apply from the end so earlier offsets stay valid; at one offset the lower rank goes in first and ends up last
             usort($edits, function ($a, $b) {
-                return $b[0] <=> $a[0];
+                return $b[0] <=> $a[0] ?: $a[2] <=> $b[2];
             });
             foreach ($edits as $edit) {
                 $source = substr($source, 0, $edit[0]) . $edit[1] . substr($source, $edit[0]);
@@ -308,6 +322,27 @@ if (!class_exists('LaradebugRunner', false)) {
         }
 
         /** Statements the user wrote at the top level, looking inside a namespace declaration. */
+        /** Statements that execute something; declarations, imports and directives get no marker. */
+        private static function runsCode($statement)
+        {
+            return $statement instanceof \PhpParser\Node\Stmt\Expression
+                || $statement instanceof \PhpParser\Node\Stmt\Echo_
+                || $statement instanceof \PhpParser\Node\Stmt\Return_
+                || $statement instanceof \PhpParser\Node\Stmt\If_
+                || $statement instanceof \PhpParser\Node\Stmt\For_
+                || $statement instanceof \PhpParser\Node\Stmt\Foreach_
+                || $statement instanceof \PhpParser\Node\Stmt\While_
+                || $statement instanceof \PhpParser\Node\Stmt\Do_
+                || $statement instanceof \PhpParser\Node\Stmt\Switch_
+                || $statement instanceof \PhpParser\Node\Stmt\TryCatch
+                || $statement instanceof \PhpParser\Node\Stmt\Throw_
+                || $statement instanceof \PhpParser\Node\Stmt\Unset_
+                || $statement instanceof \PhpParser\Node\Stmt\Global_
+                || $statement instanceof \PhpParser\Node\Stmt\Static_
+                || $statement instanceof \PhpParser\Node\Stmt\InlineHTML
+                || $statement instanceof \PhpParser\Node\Stmt\Block;
+        }
+
         private static function topLevelStatements(array $statements)
         {
             $result = [];
@@ -374,7 +409,8 @@ if (!class_exists('LaradebugRunner', false)) {
                         'query' => $event->sql,
                         'bindings' => array_map([self::class, 'scalar'], array_values($event->bindings)),
                         'time' => $event->time,
-                        'connection' => $event->connectionName
+                        'connection' => $event->connectionName,
+                        'origin' => self::$origin
                     ]);
                 });
             }
@@ -455,7 +491,8 @@ if (!class_exists('LaradebugRunner', false)) {
                         'responseBody' => null,
                         'duration' => null,
                         'error' => null,
-                        'timing' => null
+                        'timing' => null,
+                        'origin' => self::$origin
                     ];
                     $record['requestBody'] = self::cutBody($event->request->body(), $record, 'requestBodySize');
                     self::$requests[$id] = $record;

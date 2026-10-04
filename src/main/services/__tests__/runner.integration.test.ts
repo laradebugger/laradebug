@@ -227,6 +227,52 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
     }, 30000)
   })
 
+  describe('trail', () => {
+    it('stamps queries with the statement that ran them, numbered when it is a result', async () => {
+      await run('Illuminate\\Support\\Facades\\Artisan::call("migrate", ["--force" => true]);')
+      const result = await run(
+        'App\\Models\\User::first();\nforeach ([1, 2] as $i) { App\\Models\\User::find($i); }\n1;'
+      )
+      expect(result.status).toBe('ok')
+      expect(result.sqlQueries.map((q) => q.origin)).toEqual([
+        { line: 1, block: 1 },
+        { line: 2, block: null },
+        { line: 2, block: null }
+      ])
+    }, 60000)
+
+    it("a multi-line statement's queries carry its first line", async () => {
+      const result = await run('App\\Models\\User::query()\n  ->where("id", ">", 0)\n  ->get();')
+      expect(result.sqlQueries[0].origin).toEqual({ line: 1, block: 1 })
+    }, 30000)
+
+    it('stamps a warning with the statement it happened in', async () => {
+      const result = await run('$arr = [];\n$v = $arr["missing"];\n$v;')
+      const warning = result.blocks.find((b) => b.kind === 'warning')
+      expect(warning && 'origin' in warning ? warning.origin : null).toEqual({ line: 2, block: 2 })
+    }, 30000)
+
+    it('gives every origin a null block in printed mode', async () => {
+      const result = await run('echo "x";\nApp\\Models\\User::first();')
+      expect(result.resultMode).toBe('explicit')
+      expect(result.sqlQueries[0].origin).toEqual({ line: 2, block: null })
+    }, 30000)
+
+    it('puts no marker before declare, namespace or a declaration', async () => {
+      const result = await run(
+        'declare(strict_types=1);\nnamespace App\\Scratch;\nfunction ld_f() { return \\App\\Models\\User::first(); }\nld_f();'
+      )
+      expect(result.status).toBe('ok')
+      expect(result.blocks.filter((b) => b.kind === 'expression')).toHaveLength(1)
+      expect(result.sqlQueries[0].origin).toEqual({ line: 4, block: 1 })
+    }, 30000)
+
+    it('numbers a return statement', async () => {
+      const result = await run('return App\\Models\\User::first();')
+      expect(result.sqlQueries[0].origin).toEqual({ line: 1, block: 1 })
+    }, 30000)
+  })
+
   describe('result modes', () => {
     const runWith = (code: string, resultMode: 'auto' | 'all' | 'explicit') =>
       service.execute(sessionId, code, { interceptSql: false, resultMode })
@@ -583,6 +629,15 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
       port = (server.address() as { port: number }).port
     })
     afterAll(() => server.close())
+
+    it('stamps a request with the statement that sent it', async () => {
+      const result = await service.execute(
+        sessionId,
+        `1;\nIlluminate\\Support\\Facades\\Http::get("http://127.0.0.1:${port}/ok");`,
+        { interceptSql: false, interceptHttp: true }
+      )
+      expect(result.httpRequests[0].origin).toEqual({ line: 2, block: 2 })
+    }, 30000)
 
     it('records a timing breakdown for a completed request', async () => {
       const result = await service.execute(

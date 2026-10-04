@@ -17,7 +17,15 @@ export type ValueNode =
   | { t: 'float'; v: number | 'NAN' | 'INF' | '-INF' }
   | { t: 'string'; v: string; len: number; cut?: true } // len = original length in bytes
   | { t: 'array'; items: ValueEntry[]; count: number; list: boolean; cut?: true; budget?: true }
-  | { t: 'object'; class: string; id: number; props: ValueProp[]; count: number; cut?: true; budget?: true }
+  | {
+      t: 'object'
+      class: string
+      id: number
+      props: ValueProp[]
+      count: number
+      cut?: true
+      budget?: true
+    }
   | {
       t: 'model'
       class: string
@@ -117,6 +125,14 @@ export interface RelationLoadInput {
   relation: string
 }
 
+// ============ Trail ============
+
+/** The top-level statement a query, request or warning ran in: its first line, and its ledger number when it is a shown expression. */
+export interface RunOrigin {
+  line: number
+  block: number | null
+}
+
 // ============ SQL Types ============
 
 export interface SQLQuery {
@@ -124,6 +140,7 @@ export interface SQLQuery {
   bindings: unknown[]
   time: number
   connection?: string
+  origin?: RunOrigin
 }
 
 // ============ HTTP Types ============
@@ -143,6 +160,7 @@ export interface HttpRequest {
   timing?: RequestTiming | null
   requestBodySize?: number // present when the body was cut (bytes)
   responseBodySize?: number
+  origin?: RunOrigin
 }
 
 // ============ Exception Types ============
@@ -175,9 +193,23 @@ export type ResultMode = 'auto' | 'all' | 'explicit'
 
 // One entry in the output panel: an expression's result, text the code printed, or a PHP warning
 export type RunBlock =
-  | { kind: 'expression'; index: number; label: string; line: number; text: string; value?: ValueNode }
+  | {
+      kind: 'expression'
+      index: number
+      label: string
+      line: number
+      text: string
+      value?: ValueNode
+    }
   | { kind: 'output'; text: string }
-  | { kind: 'warning'; level: string; message: string; line: number | null; file: string | null }
+  | {
+      kind: 'warning'
+      level: string
+      message: string
+      line: number | null
+      file: string | null
+      origin?: RunOrigin
+    }
 
 export interface ExecutionResult {
   status: RunStatus
@@ -497,7 +529,6 @@ export interface ModalInstance {
   title: string
   index?: number // For SQL queries to show "#1", "#2" etc.
 }
-
 
 // ============ File Browser Types ============
 
