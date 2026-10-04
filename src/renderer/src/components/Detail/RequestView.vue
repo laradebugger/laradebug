@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { Copy, Play } from 'lucide-vue-next'
+import { Copy, Play, Search } from 'lucide-vue-next'
 import type { HttpRequest, ValueNode } from '@shared/types'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
@@ -10,6 +10,7 @@ import { notify } from '../../stores/noticeStore'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
 import { buildCurl, buildReplayCode } from '../../utils/replay'
 import { formatBytes, fromJson } from '../../utils/valueTree'
+import { escapeHtml } from '../../utils/highlight'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { DEFAULT_VALUE_CAPTURE } from '@shared/types'
 import ValueTree from './ValueTree.vue'
@@ -59,6 +60,30 @@ const prettyBody = computed(() =>
     ? (props.request.responseBody ?? '')
     : JSON.stringify(parsedBody.value, null, 2)
 )
+// Find in body: while a query is typed the body shows as text with the matches marked
+const find = ref('')
+const findText = computed(() =>
+  bodyView.value === 'raw' ? (props.request.responseBody ?? '') : prettyBody.value
+)
+const matchCount = computed(() => {
+  const q = find.value.trim().toLowerCase()
+  if (!q) return 0
+  return findText.value.toLowerCase().split(q).length - 1
+})
+const foundHtml = computed(() => {
+  const q = find.value.trim()
+  const text = findText.value
+  if (!q) return escapeHtml(text)
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
+  const matches = text.match(re) ?? []
+  return text
+    .split(re)
+    .map(
+      (part, i) =>
+        (i === 0 ? '' : `<mark>${escapeHtml(matches[i - 1] ?? q)}</mark>`) + escapeHtml(part)
+    )
+    .join('')
+})
 const bodySize = computed(
   () => props.request.responseBodySize ?? props.request.responseBody?.length ?? 0
 )
@@ -215,7 +240,22 @@ async function replay(): Promise<void> {
         >
           <span>Response · {{ contentType }}</span>
           <span v-if="cutNote">{{ cutNote }}</span>
-          <span class="ml-auto flex gap-2 normal-case tracking-normal">
+          <label
+            class="ml-auto flex h-5 items-center gap-1.5 rounded border theme-border px-1.5 normal-case tracking-normal theme-bg-primary"
+          >
+            <Search class="h-3 w-3 flex-none" />
+            <input
+              v-model="find"
+              data-test="find-in-body"
+              type="text"
+              placeholder="Find in body…"
+              class="w-28 bg-transparent text-[11px] theme-text-primary placeholder:theme-text-muted focus:outline-none"
+            />
+            <span v-if="find.trim()" data-test="find-count" class="text-[10px] theme-text-muted">{{
+              matchCount === 0 ? 'no match' : `${matchCount} match${matchCount === 1 ? '' : 'es'}`
+            }}</span>
+          </label>
+          <span class="flex gap-2 normal-case tracking-normal">
             <button
               v-for="v in ['tree', 'raw', 'pretty'] as const"
               :key="v"
@@ -238,7 +278,12 @@ async function replay(): Promise<void> {
               <span class="theme-text-muted">{{ k }}</span> {{ shown(String(k), v) }}
             </div>
           </details>
-          <ValueTree v-if="bodyView === 'tree' && bodyTree" :node="bodyTree" :open="true" />
+          <pre
+            v-if="find.trim()"
+            class="m-0 whitespace-pre-wrap break-all theme-text-primary"
+            v-html="foundHtml"
+          ></pre>
+          <ValueTree v-else-if="bodyView === 'tree' && bodyTree" :node="bodyTree" :open="true" />
           <pre v-else class="m-0 whitespace-pre-wrap break-all theme-text-primary">{{
             bodyView === 'pretty' ? prettyBody : (request.responseBody ?? '')
           }}</pre>

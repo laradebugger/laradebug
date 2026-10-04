@@ -59,6 +59,16 @@ describe('RequestView', () => {
     expect(plain.get('[data-test="query-params"]').text()).toContain('none')
   })
 
+  it('finds text in the body: marks the matches in the pretty view and counts them', async () => {
+    const w = mount(RequestView, { props: { request: request() } })
+    await w.get('[data-test="find-in-body"]').setValue('hi')
+    expect(w.get('[data-test="find-count"]').text()).toBe('1 match')
+    expect(w.findAll('mark')).toHaveLength(1)
+    expect(w.get('mark').text()).toBe('hi')
+    await w.get('[data-test="find-in-body"]').setValue('zzz')
+    expect(w.get('[data-test="find-count"]').text()).toBe('no match')
+  })
+
   it('unwraps array-valued headers, as Laravel reports them', () => {
     const w = mount(RequestView, {
       props: {
