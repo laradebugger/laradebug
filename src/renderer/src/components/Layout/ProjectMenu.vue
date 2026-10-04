@@ -27,6 +27,18 @@ const envClass = (env?: string) => ENV_COLOR[env ?? 'staging'] ?? ENV_COLOR.stag
 const ROW =
   'flex h-7 w-full items-center gap-2 rounded px-2.5 text-left hover:theme-bg-hover hover:theme-text-primary'
 
+// ↑↓ walk the rows; ↵ is the button's own click
+function onKeydown(e: KeyboardEvent): void {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  const rows = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('button')]
+  const i = rows.indexOf(document.activeElement as HTMLElement)
+  const next = rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]
+  if (next) {
+    e.preventDefault()
+    next.focus()
+  }
+}
+
 function choose(id: string): void {
   targets.select(id)
   if (!targets.pendingConfig.value) emit('close')
@@ -60,7 +72,7 @@ function activate(id: string): void {
 
 <template>
   <BaseModal :open="open" title="Project" size="xs" :anchor-el="anchorEl" @close="emit('close')">
-    <div class="p-1.5 text-xs" role="menu">
+    <div class="p-1.5 text-xs" role="menu" @keydown="onKeydown">
       <template v-if="project">
         <div class="px-2.5 pb-1 pt-1 text-[10px] uppercase tracking-[.1em] theme-text-muted">
           Run on

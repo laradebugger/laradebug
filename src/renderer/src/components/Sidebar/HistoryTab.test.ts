@@ -46,7 +46,8 @@ describe('HistoryTab', () => {
           line: 'RuntimeException · no build step'
         }
       }),
-      e('d', '2026-10-03T18:40:00')
+      e('d', '2026-10-03T18:40:00'),
+      e('e', '2026-10-03T18:30:00', { codeCut: true })
     ]
   })
   afterEach(() => vi.useRealTimers())
@@ -55,7 +56,7 @@ describe('HistoryTab', () => {
     const w = mount(HistoryTab)
     expect(w.findAll('[data-test="day"]').map((d) => d.text())).toEqual(['Today', 'Yesterday'])
     const rows = w.findAll('[data-test="run"]')
-    expect(rows).toHaveLength(4)
+    expect(rows).toHaveLength(5)
     expect(rows[0].text()).toContain('$user = User::first();')
     expect(rows[0].text()).toContain('5 results · 2 queries · 142 ms')
     expect(rows[0].text()).toContain('2 min')
@@ -63,6 +64,7 @@ describe('HistoryTab', () => {
     expect(rows[2].get('[data-test="run-line"]').text()).toBe('RuntimeException · no build step')
     expect(rows[3].text()).toContain('18:40')
     expect(rows[3].find('[data-test="run-line"]').exists()).toBe(false) // saved before summaries existed
+    expect(rows[4].get('[data-test="run-line"]').text()).toBe('code cut at 20 KB')
   })
 
   it('loads a run on click and on Enter, and filters', async () => {
@@ -73,5 +75,11 @@ describe('HistoryTab', () => {
     expect(w.emitted('load')?.[1]).toEqual(['$user = User::first();\n$count'])
     await w.get('[data-test="filter"]').setValue('build')
     expect(w.findAll('[data-test="run"]')).toHaveLength(1)
+  })
+
+  it('offers Clear history next to the filter', async () => {
+    const w = mount(HistoryTab)
+    await w.get('[data-test="clear-history"]').trigger('click')
+    expect(w.emitted('clear')).toHaveLength(1)
   })
 })

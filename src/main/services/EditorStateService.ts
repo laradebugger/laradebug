@@ -18,6 +18,7 @@ export class EditorStateService {
   private store: Store<StoreSchema>
   private maxHistoryEntries = 100 // the History tab lists them; the palette showed 5
   private maxHistoryOutput = 2000 // characters of output kept per entry
+  private maxHistoryCode = 20000 // characters of code kept per entry; the store is one JSON file written on every run
 
   constructor() {
     this.store = new Store<StoreSchema>({
@@ -78,6 +79,8 @@ export class EditorStateService {
     const newEntry: RunHistoryEntry = {
       ...entry,
       output: entry.output.slice(0, this.maxHistoryOutput),
+      code: entry.code.slice(0, this.maxHistoryCode),
+      ...(entry.code.length > this.maxHistoryCode ? { codeCut: true as const } : {}),
       id: crypto.randomUUID(),
       timestamp: new Date().toISOString()
     }

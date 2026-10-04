@@ -74,4 +74,26 @@ describe('EditorStateService run history', () => {
     expect(history[0].code).toBe('100;')
     expect(history[0].output).toHaveLength(2000)
   })
+
+  it('bounds the stored code to 20,000 characters and marks the entry as cut', () => {
+    const service = new EditorStateService()
+    service.addRunHistoryEntry('p', {
+      runId: 'big',
+      source: { kind: 'user' },
+      code: 'x'.repeat(30000),
+      output: '',
+      outputFormat: 'plain'
+    })
+    service.addRunHistoryEntry('p', {
+      runId: 'small',
+      source: { kind: 'user' },
+      code: '1;',
+      output: '',
+      outputFormat: 'plain'
+    })
+    const [small, big] = service.getRunHistory('p')
+    expect(big.code).toHaveLength(20000)
+    expect(big.codeCut).toBe(true)
+    expect(small.codeCut).toBeUndefined()
+  })
 })

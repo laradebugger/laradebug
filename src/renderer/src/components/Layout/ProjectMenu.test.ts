@@ -64,4 +64,14 @@ describe('ProjectMenu', () => {
     expect(showInFinder).toHaveBeenCalledWith('/a')
     expect(w.emitted('close')).toBeTruthy()
   })
+
+  it('moves between rows with the arrow keys', async () => {
+    setup([staging])
+    const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] button')]
+    rows[0].focus()
+    rows[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(document.activeElement).toBe(rows[1])
+    rows[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    expect(document.activeElement).toBe(rows[0])
+  })
 })

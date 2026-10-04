@@ -8,7 +8,7 @@ import { useAutocomplete } from '@renderer/composables/useAutocomplete'
 import { createPhpCompletionProvider } from './completionProvider'
 import { createAIInlineCompletionProvider } from './aiCompletionProvider'
 import { monacoThemes } from '@renderer/themes'
-import { addEditorCommands } from '@renderer/utils/editorKeybindings'
+import { addEditorCommands, scratchEditorCommands } from '@renderer/utils/editorKeybindings'
 
 const props = withDefaults(
   defineProps<{
@@ -29,6 +29,7 @@ const emit = defineEmits<{
   (e: 'focusOutput'): void
   (e: 'focusEditor'): void
   (e: 'showShortcuts'): void
+  (e: 'commandPalette'): void
   (e: 'clearOutput'): void
   (e: 'clearAllPanels'): void
   (e: 'autoLayout'): void
@@ -432,31 +433,23 @@ function handleEditorMount(editor: any, monaco: any) {
   editorRef.value = editor
   monacoRef.value = monaco
 
-  const { KeyMod, KeyCode } = monaco
-
   // Scoped to this editor: Monaco would otherwise share them with every editor on the page
-  addEditorCommands(editor, [
-    // Cmd+Enter - execute
-    [KeyMod.CtrlCmd | KeyCode.Enter, () => emit('execute')],
-    // Cmd+S - save
-    [KeyMod.CtrlCmd | KeyCode.KeyS, () => emit('save')],
-    // Cmd+E (Monaco's "Find with Selection") - restore previous file
-    [KeyMod.CtrlCmd | KeyCode.KeyE, () => emit('focusEditor')],
-    // Cmd+T - focus output panel
-    [KeyMod.CtrlCmd | KeyCode.KeyT, () => emit('focusOutput')],
-    // Cmd+I - show keyboard shortcuts
-    [KeyMod.CtrlCmd | KeyCode.KeyI, () => emit('showShortcuts')],
-    // Cmd+K - clear output
-    [KeyMod.CtrlCmd | KeyCode.KeyK, () => emit('clearOutput')],
-    // Cmd+Shift+K - clear all panels
-    [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyK, () => emit('clearAllPanels')],
-    // Cmd+Shift+F (Monaco's default: format document) - open project file search
-    [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyF, () => emit('openFileSearch')],
-    // Cmd+Shift+A - auto layout panels
-    [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyA, () => emit('autoLayout')],
-    // Cmd+/ - toggle line comment (uses Monaco's built-in action)
-    [KeyMod.CtrlCmd | KeyCode.Slash, () => editor.getAction('editor.action.commentLine')?.run()]
-  ])
+  addEditorCommands(
+    editor,
+    scratchEditorCommands(monaco, {
+      execute: () => emit('execute'),
+      save: () => emit('save'),
+      focusEditor: () => emit('focusEditor'),
+      focusOutput: () => emit('focusOutput'),
+      showShortcuts: () => emit('showShortcuts'),
+      commandPalette: () => emit('commandPalette'),
+      clearOutput: () => emit('clearOutput'),
+      clearAllPanels: () => emit('clearAllPanels'),
+      openFileSearch: () => emit('openFileSearch'),
+      autoLayout: () => emit('autoLayout'),
+      commentLine: () => editor.getAction('editor.action.commentLine')?.run()
+    })
+  )
 
   // Log model information for debugging
   const model = editor.getModel()

@@ -3,7 +3,12 @@ import type { PaletteProvider, PaletteItem } from '../composables/usePalette'
 import { useHistoryStore } from '../stores/historyStore'
 
 function firstLine(code: string): string {
-  return code.split('\n').find((l) => l.trim() !== '')?.trim() ?? '(empty)'
+  return (
+    code
+      .split('\n')
+      .find((l) => l.trim() !== '')
+      ?.trim() ?? '(empty)'
+  )
 }
 
 function relative(iso: string): string {
@@ -39,8 +44,9 @@ export function historyProvider(
           hint: e.executionTime !== undefined ? `${Math.round(e.executionTime)} ms` : undefined,
           icon: Clock
         }))
-      // The only way to delete run history (which can hold pasted secrets)
-      if (!q && entries.length > 0) rows.push({ id: CLEAR, title: 'Clear history…', icon: Trash2 })
+      // Deleting run history (which can hold pasted secrets) comes first, so the row limit never hides it
+      if (!q && entries.length > 0)
+        rows.unshift({ id: CLEAR, title: 'Clear history…', icon: Trash2 })
       return rows
     },
     select(item) {

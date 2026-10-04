@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { ExecutionResult } from '@shared/types'
+import type { ExecutionResult, RunHistoryEntry } from '@shared/types'
 import {
   contextDelta,
   hashCode,
@@ -172,6 +172,44 @@ describe('attachments', () => {
     expect(a.runs).toHaveLength(1)
     expect(a.runs[0]).toMatchObject({ code: 'User::all();', status: 'ok', summary: 'Collection …' })
     expect(chipLabel(a)).toBe('Earlier runs · 1')
+  })
+
+  it('reads the status and the line from the summary when the entry has one, and keeps 20 at most', () => {
+    const entry = (i: number, extra: Partial<RunHistoryEntry> = {}): RunHistoryEntry => ({
+      id: `h${i}`,
+      runId: `r${i}`,
+      source: { kind: 'user' },
+      code: `${i};`,
+      output: '#1 fine\nmore',
+      outputFormat: 'plain',
+      timestamp: '2026-10-04T10:00:00Z',
+      ...extra
+    })
+    const failed = entry(0, {
+      output: '#1 fine',
+      summary: {
+        status: 'error',
+        results: 1,
+        queries: 0,
+        requests: 0,
+        warnings: 0,
+        ms: 9,
+        line: 'TypeError · x is not a function'
+      }
+    })
+    const ok = entry(1, {
+      summary: { status: 'ok', results: 2, queries: 1, requests: 0, warnings: 0, ms: 18 }
+    })
+    const a = earlierRunsAttachment(
+      [failed, ok, ...Array.from({ length: 40 }, (_, i) => entry(i + 2))],
+      []
+    )
+    expect(a.kind).toBe('earlierRuns')
+    if (a.kind !== 'earlierRuns') return
+    expect(a.runs[0]).toMatchObject({ status: 'error', summary: 'TypeError · x is not a function' })
+    expect(a.runs[1]).toMatchObject({ status: 'ok', summary: '2 results · 1 query · 18 ms' })
+    expect(a.runs).toHaveLength(20)
+    expect(chipLabel(a)).toBe('Earlier runs · 20')
   })
 })
 

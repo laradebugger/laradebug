@@ -114,6 +114,19 @@ const historyToday = computed(() => {
   return historyStore.entries.filter((e) => new Date(e.timestamp).toDateString() === today).length
 })
 
+// Deleting every saved run of the project, from the History tab or the palette, after a confirm
+async function clearHistory(): Promise<void> {
+  const project = projectStore.activeProject
+  if (!project) return
+  const ok = await confirm.ask({
+    title: 'Clear run history?',
+    message: `Every saved run for ${project.name} is deleted. This cannot be undone.`,
+    confirmLabel: 'Clear',
+    destructive: true
+  })
+  if (ok) await historyStore.clearHistory(project.id)
+}
+
 // A past run back into the editor, from the History tab or the palette
 function loadHistory(code: string): void {
   if (projectStore.activeProject) sessionStore.updateCode(projectStore.activeProject.id, code)
@@ -214,17 +227,7 @@ onMounted(async () => {
       snippetsListRef.value?.openEditSnippetModal(snippet)
     },
     loadHistory,
-    clearHistory: async () => {
-      const project = projectStore.activeProject
-      if (!project) return
-      const ok = await confirm.ask({
-        title: 'Clear run history?',
-        message: `Every saved run for ${project.name} is deleted. This cannot be undone.`,
-        confirmLabel: 'Clear',
-        destructive: true
-      })
-      if (ok) await historyStore.clearHistory(project.id)
-    },
+    clearHistory,
     clearOutput: () => editorContainerRef.value?.clearOutput(),
     clearAllPanels: () => editorContainerRef.value?.clearAllPanels(),
     autoLayout: () => editorContainerRef.value?.autoLayout(),
@@ -362,7 +365,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
             ref="snippetsListRef"
             @insert="handleSnippetInsert"
           />
-          <HistoryTab v-else @load="loadHistory" />
+          <HistoryTab v-else @load="loadHistory" @clear="clearHistory" />
         </div>
       </aside>
 
@@ -387,6 +390,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
           v-else
           ref="editorContainerRef"
           @open-file-search="palette.open({ group: 'files' })"
+          @open-command-palette="palette.open({})"
         />
       </main>
     </div>

@@ -61,7 +61,7 @@ describe('palette providers', () => {
     expect(useModalStack().modalStack.value[0]).toMatchObject({ type: 'detail', panelType: 'http' })
   })
 
-  it('history: offers Clear history as its last row and runs it on select', () => {
+  it('history: offers Clear history as its first row (never cut off by the row limit) and runs it on select', () => {
     const history = useHistoryStore()
     history.entries.push({
       id: 'h1',
@@ -77,8 +77,9 @@ describe('palette providers', () => {
       '',
       new AbortController().signal
     ) as PaletteItem[]
-    expect(items.at(-1)).toMatchObject({ title: 'Clear history…' })
-    historyProvider(vi.fn(), clear).select(items.at(-1)!, { alt: false, meta: false })
+    expect(items[0]).toMatchObject({ title: 'Clear history…' })
+    expect(items[1]).toMatchObject({ title: 'User::count()' })
+    historyProvider(vi.fn(), clear).select(items[0], { alt: false, meta: false })
     expect(clear).toHaveBeenCalled()
     expect(historyProvider(vi.fn(), clear).search('zzz', new AbortController().signal)).toEqual([])
   })

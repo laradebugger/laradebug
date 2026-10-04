@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { PanelLeft, PanelsLeftBottom, Settings } from 'lucide-vue-next'
 import { useProjectStore } from '../../stores/projectStore'
@@ -34,9 +34,29 @@ const BADGE: Record<string, string> = {
   testing: 'text-blue-400',
   development: 'text-emerald-400'
 }
+// A local project whose .env says production is flagged as such: the one cheap warning before a destructive run
+const projectEnv = ref<string | null>(null)
+watch(
+  () => project.value?.path ?? null,
+  async (path) => {
+    projectEnv.value = null
+    if (!path) return
+    try {
+      const result = await window.electronAPI.getProjectEnv(path)
+      if (project.value?.path === path) projectEnv.value = result.env
+    } catch {
+      projectEnv.value = null
+    }
+  },
+  { immediate: true }
+)
 const badge = computed(() => {
   const c = targets.activeSshConfig.value
-  if (!c) return { text: 'local', cls: BADGE.local }
+  if (!c) {
+    return projectEnv.value === 'production'
+      ? { text: 'production', cls: BADGE.production }
+      : { text: 'local', cls: BADGE.local }
+  }
   return { text: c.label || c.host, cls: BADGE[c.environment ?? 'staging'] ?? BADGE.staging }
 })
 </script>

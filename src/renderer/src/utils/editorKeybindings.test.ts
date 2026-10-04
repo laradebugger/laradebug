@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { addEditorCommands } from './editorKeybindings'
+import { addEditorCommands, scratchEditorCommands } from './editorKeybindings'
 
 function fakeEditor() {
   return {
@@ -44,5 +44,61 @@ describe('addEditorCommands', () => {
     addEditorCommands(second, [[1, vi.fn()]])
 
     expect(first.addCommand.mock.calls[0][2]).not.toBe(second.addCommand.mock.calls[0][2])
+  })
+})
+
+describe('scratchEditorCommands', () => {
+  // Monaco's modifier and key codes, as the editor passes them in
+  const keys = {
+    KeyMod: { CtrlCmd: 2048, Shift: 1024, Alt: 512, WinCtrl: 256 },
+    KeyCode: {
+      Enter: 3,
+      KeyS: 49,
+      KeyE: 35,
+      KeyT: 50,
+      KeyI: 39,
+      KeyK: 41,
+      KeyL: 42,
+      KeyF: 36,
+      KeyA: 31,
+      Slash: 90
+    }
+  }
+  const actions = {
+    execute: vi.fn(),
+    save: vi.fn(),
+    focusEditor: vi.fn(),
+    focusOutput: vi.fn(),
+    showShortcuts: vi.fn(),
+    commandPalette: vi.fn(),
+    clearOutput: vi.fn(),
+    clearAllPanels: vi.fn(),
+    openFileSearch: vi.fn(),
+    autoLayout: vi.fn(),
+    commentLine: vi.fn()
+  }
+  const handlerFor = (binding: number) =>
+    scratchEditorCommands(keys, actions).find(([k]) => k === binding)?.[1]
+
+  it('gives ⌘K to the command palette and the clears to ⌃L / ⌃⇧L, never ⌘K to Clear', () => {
+    const { KeyMod, KeyCode } = keys
+    handlerFor(KeyMod.CtrlCmd | KeyCode.KeyK)!()
+    expect(actions.commandPalette).toHaveBeenCalled()
+    expect(actions.clearOutput).not.toHaveBeenCalled()
+    handlerFor(KeyMod.WinCtrl | KeyCode.KeyL)!()
+    expect(actions.clearOutput).toHaveBeenCalledTimes(1)
+    handlerFor(KeyMod.WinCtrl | KeyMod.Shift | KeyCode.KeyL)!()
+    expect(actions.clearAllPanels).toHaveBeenCalledTimes(1)
+    expect(handlerFor(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyK)).toBeUndefined()
+  })
+
+  it('keeps the other bindings', () => {
+    const { KeyMod, KeyCode } = keys
+    handlerFor(KeyMod.CtrlCmd | KeyCode.Enter)!()
+    expect(actions.execute).toHaveBeenCalled()
+    handlerFor(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyF)!()
+    expect(actions.openFileSearch).toHaveBeenCalled()
+    handlerFor(KeyMod.CtrlCmd | KeyCode.Slash)!()
+    expect(actions.commentLine).toHaveBeenCalled()
   })
 })

@@ -498,6 +498,7 @@ export interface RunHistoryEntry {
   timestamp: string
   executionTime?: number
   summary?: RunSummary
+  codeCut?: true // the stored code is the first 20,000 characters of what ran
 }
 
 // ============ Save File Types ============

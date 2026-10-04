@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Search } from 'lucide-vue-next'
+import { Search, Trash2 } from 'lucide-vue-next'
 import type { RunHistoryEntry } from '@shared/types'
 import { useHistoryStore } from '../../stores/historyStore'
 import { groupByDay, summaryLine, timeLabel } from '../../utils/history'
 
 // Every run of this project, newest first, each with what it came to; one click puts it back in the editor
-const emit = defineEmits<{ load: [code: string] }>()
+const emit = defineEmits<{ load: [code: string]; clear: [] }>()
 const store = useHistoryStore()
 const filter = ref('')
 
@@ -15,8 +15,15 @@ const firstLine = (code: string) =>
     .split('\n')
     .find((l) => l.trim())
     ?.trim() ?? '(empty)'
-const line = (e: RunHistoryEntry) =>
-  e.summary ? (e.summary.status === 'error' ? e.summary.line : summaryLine(e.summary)) : null
+const line = (e: RunHistoryEntry) => {
+  const base = e.summary
+    ? e.summary.status === 'error'
+      ? e.summary.line
+      : summaryLine(e.summary)
+    : null
+  if (!e.codeCut) return base
+  return base ? `${base} · code cut at 20 KB` : 'code cut at 20 KB'
+}
 const visible = computed(() => {
   const q = filter.value.trim().toLowerCase()
   return store.entries.filter(
@@ -41,9 +48,9 @@ function onKeydown(e: KeyboardEvent, code: string): void {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <div class="flex-none border-b theme-border p-2">
+    <div class="flex flex-none items-center gap-1 border-b theme-border p-2">
       <label
-        class="flex h-6 items-center gap-1.5 rounded border theme-border px-2 text-[11px] theme-bg-primary theme-text-muted focus-within:border-[var(--accent-color)]"
+        class="flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded border theme-border px-2 text-[11px] theme-bg-primary theme-text-muted focus-within:border-[var(--accent-color)]"
       >
         <Search class="h-3 w-3 flex-none" />
         <input
@@ -54,6 +61,16 @@ function onKeydown(e: KeyboardEvent, code: string): void {
           class="min-w-0 flex-1 bg-transparent theme-text-primary placeholder:theme-text-muted focus:outline-none"
         />
       </label>
+      <button
+        data-test="clear-history"
+        type="button"
+        class="grid h-6 w-6 flex-none place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+        title="Clear history…"
+        :disabled="store.entries.length === 0"
+        @click="emit('clear')"
+      >
+        <Trash2 class="h-3.5 w-3.5" />
+      </button>
     </div>
     <div data-test="runs" class="min-h-0 flex-1 overflow-y-auto py-1">
       <p v-if="store.entries.length === 0" class="px-3 py-4 text-[11px] theme-text-muted">

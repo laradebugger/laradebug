@@ -10,6 +10,7 @@ import type {
 } from '@shared/types'
 import { chipsFor } from '../utils/ledger'
 import { toJson } from '../utils/valueTree'
+import { summaryLine } from '../utils/history'
 
 /**
  * What the composer attaches: the chips, their labels, and the delta — the code and
@@ -110,7 +111,13 @@ export function dumpAttachment(event: DebuggerEvent): AIAttachment {
   return { kind: 'dump', event: { ...event, content: content.slice(0, DUMP_BYTES) } }
 }
 
-/** History entries as one line each; runs the delta already carries are left out */
+const EARLIER_RUNS = 20
+
+/**
+ * History entries as one line each, the newest 20; runs the delta already carries are left out.
+ * An entry's summary says what it came to; entries saved before summaries existed are read from
+ * the first line of their output.
+ */
 export function earlierRunsAttachment(
   entries: RunHistoryEntry[],
   excludeRunIds: string[]
@@ -120,12 +127,19 @@ export function earlierRunsAttachment(
     kind: 'earlierRuns',
     runs: entries
       .filter((e) => !skip.has(e.runId))
+      .slice(0, EARLIER_RUNS)
       .map((e) => ({
         code: e.code,
-        status: /^(Parse error|PHP exited|Run failed|[A-Z][A-Za-z\\]+Exception)/.test(e.output)
-          ? 'error'
-          : 'ok',
-        summary: (e.output.split('\n')[0] ?? '').slice(0, 120),
+        status: e.summary
+          ? e.summary.status
+          : /^(Parse error|PHP exited|Run failed|[A-Z][A-Za-z\\]+Exception)/.test(e.output)
+            ? 'error'
+            : 'ok',
+        summary: e.summary
+          ? e.summary.status === 'error'
+            ? (e.summary.line ?? 'failed')
+            : summaryLine(e.summary)
+          : (e.output.split('\n')[0] ?? '').slice(0, 120),
         at: e.timestamp
       }))
   }

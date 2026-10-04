@@ -1,15 +1,20 @@
-import { describe, it, expect } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, it, expect, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import TopBar from './TopBar.vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useUIStore } from '../../stores/uiStore'
 
-function setup(project: boolean, target = 'local') {
+const getProjectEnv = vi.fn()
+function setup(project: boolean, target = 'local', env = 'local') {
   document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
   setActivePinia(createPinia())
-  window.electronAPI = new Proxy({}, { get: () => () => () => {} }) as never
+  getProjectEnv.mockReset().mockResolvedValue({ env })
+  window.electronAPI = new Proxy(
+    { getProjectEnv },
+    { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => () => {}) }
+  ) as never
   const projects = useProjectStore()
   if (project) {
     projects.projects = [
@@ -43,6 +48,14 @@ describe('TopBar', () => {
     const badge = w.get('[data-test="target-badge"]')
     expect(badge.text()).toBe('api')
     expect(badge.classes().join(' ')).toContain('red')
+  })
+  it('flags a local project whose .env says production, in red', async () => {
+    const w = setup(true, 'local', 'production')
+    await flushPromises()
+    const badge = w.get('[data-test="target-badge"]')
+    expect(badge.text()).toBe('production')
+    expect(badge.classes().join(' ')).toContain('red')
+    expect(getProjectEnv).toHaveBeenCalledWith('/Users/r/Sites/laravel')
   })
   it('says Open a project when none is open, and shows the expander only when collapsed', async () => {
     const w = setup(false)

@@ -40,6 +40,7 @@ import { notify } from '../../stores/noticeStore'
 
 const emit = defineEmits<{
   (e: 'openFileSearch'): void
+  (e: 'openCommandPalette'): void
 }>()
 
 const projectStore = useProjectStore()
@@ -789,6 +790,7 @@ defineExpose({
                 @open-file-search="emit('openFileSearch')"
                 @focus-output="previousFileId = fileStore.activeFileId; handleBackToTinker(); mosaicRef?.focusOutput()"
                 @show-shortcuts="showInfo = true"
+                @command-palette="emit('openCommandPalette')"
                 @clear-output="handleClearOutput"
                 @clear-all-panels="handleClearAllPanels"
                 @auto-layout="autoLayout"
@@ -805,6 +807,7 @@ defineExpose({
                 @focus-output="mosaicRef?.focusOutput()"
                 @focus-editor="previousFileId && fileStore.setActiveFile(previousFileId)"
                 @show-shortcuts="showInfo = true"
+                @command-palette="emit('openCommandPalette')"
                 @clear-output="handleClearOutput"
                 @clear-all-panels="handleClearAllPanels"
                 @auto-layout="autoLayout"
