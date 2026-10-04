@@ -523,6 +523,11 @@ function cycleDrawerTab(delta: 1 | -1) {
 async function handleCloseTab() {
   if (drawerHasFocus()) {
     if (databaseStore.activeTabId) await databaseStore.closeTab(databaseStore.activeTabId)
+    // The closed tab's content held the focus: keep it in the drawer for the next ⌘W
+    await nextTick()
+    if (document.activeElement === document.body) {
+      document.querySelector<HTMLElement>('[data-test="database-panel"]')?.focus()
+    }
     return
   }
   if (fileStore.activeFileId) {

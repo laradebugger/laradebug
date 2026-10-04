@@ -24,10 +24,19 @@ watch(
   }
 )
 
+// Closing a tab removes the element that had focus; focus stays in the drawer, not on body
+async function close(id: string) {
+  await databaseStore.closeTab(id)
+  await nextTick()
+  if (document.activeElement && document.activeElement !== document.body) return
+  const panel = rowRef.value?.closest<HTMLElement>('[data-test="database-panel"]') ?? rowRef.value
+  panel?.focus()
+}
+
 function onMiddleClick(event: MouseEvent, id: string) {
   if (event.button === 1) {
     event.preventDefault()
-    void databaseStore.closeTab(id)
+    void close(id)
   }
 }
 
@@ -40,7 +49,7 @@ const menuItems = computed<ContextMenuItem[]>(() => {
   const tab = menu.value?.tab
   if (!tab) return []
   const items: ContextMenuItem[] = [
-    { label: 'Close', icon: X, action: () => void databaseStore.closeTab(tab.id) },
+    { label: 'Close', icon: X, action: () => void close(tab.id) },
     { label: 'Close others', action: () => void databaseStore.closeOtherTabs(tab.id) }
   ]
   if (tab.kind === 'table') {
@@ -65,7 +74,8 @@ function newSql() {
   <div
     ref="rowRef"
     role="tablist"
-    class="flex h-[30px] flex-none items-stretch overflow-x-auto border-b theme-border theme-bg-secondary text-xs [scrollbar-width:none]"
+    tabindex="-1"
+    class="flex h-[30px] flex-none outline-none items-stretch overflow-x-auto border-b theme-border theme-bg-secondary text-xs [scrollbar-width:none]"
   >
     <button
       v-for="tab in databaseStore.tabs"
@@ -106,7 +116,7 @@ function newSql() {
         aria-label="Close tab"
         class="-mr-1 grid h-4 w-4 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
         :class="tab.id === databaseStore.activeTabId ? '' : 'opacity-0 group-hover:opacity-100'"
-        @click.stop="databaseStore.closeTab(tab.id)"
+        @click.stop="close(tab.id)"
       >
         <X class="h-3 w-3" />
       </span>

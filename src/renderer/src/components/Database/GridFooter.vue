@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { ChevronLeft, ChevronRight, ChevronDown, Check } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import BaseModal from '../UI/BaseModal.vue'
@@ -24,6 +24,22 @@ function pick(size: number) {
   sizeOpen.value = false
   databaseStore.setLimit(size)
 }
+// The page number is typed into; a number past the end lands on the last page
+const pageInput = ref(String(databaseStore.currentPage))
+watch(
+  () => databaseStore.currentPage,
+  (p) => (pageInput.value = String(p))
+)
+function goToTypedPage() {
+  const n = parseInt(pageInput.value, 10)
+  if (Number.isNaN(n)) {
+    pageInput.value = String(databaseStore.currentPage)
+    return
+  }
+  const page = Math.min(Math.max(1, n), Math.max(1, databaseStore.totalPages))
+  pageInput.value = String(page)
+  databaseStore.setPage(page)
+}
 </script>
 
 <template>
@@ -41,7 +57,17 @@ function pick(size: number) {
       >
         <ChevronLeft class="h-3.5 w-3.5" />
       </button>
-      <span class="theme-text-primary">{{ databaseStore.currentPage }}</span>
+      <input
+        v-model="pageInput"
+        data-test="page-input"
+        type="number"
+        min="1"
+        :max="Math.max(1, databaseStore.totalPages)"
+        aria-label="Page"
+        class="input-bare w-10 rounded px-1 text-center theme-text-primary [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        @keydown.enter.prevent="goToTypedPage"
+        @change="goToTypedPage"
+      />
       <span>/ {{ n(Math.max(1, databaseStore.totalPages)) }}</span>
       <button
         data-test="next-page"

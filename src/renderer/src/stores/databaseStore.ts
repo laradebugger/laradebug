@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { notify, useNoticeStore } from './noticeStore'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, toRaw } from 'vue'
 import type {
   TableInfo,
   ColumnInfo,
@@ -15,8 +15,10 @@ import type {
   DatabaseLayout,
   DatabaseTabSnapshot
 } from '@shared/types'
-import { DEFAULT_DATABASE_LAYOUT } from '@shared/types'
+import { DEFAULT_DATABASE_LAYOUT, isDatabaseLayout } from '@shared/types'
 import { useConfirm } from '../composables/useConfirm'
+import { useProjectStore } from './projectStore'
+import { useSessionStore } from './sessionStore'
 import {
   newTableTab,
   newSqlTab,
@@ -280,7 +282,7 @@ export const useDatabaseStore = defineStore('database', () => {
       console.warn('Database layout not read; using the defaults:', err)
     }
     if (layoutProjectId !== projectId) return
-    applyLayout(stored ?? DEFAULT_DATABASE_LAYOUT)
+    applyLayout(isDatabaseLayout(stored) ? stored : DEFAULT_DATABASE_LAYOUT)
     if (tableTab.value) void ensureLoaded(tableTab.value)
   }
 
@@ -298,17 +300,45 @@ export const useDatabaseStore = defineStore('database', () => {
       defaultConnectionName.value = null
       error.value = null
       clearTransient()
-      // The tabs come back from the layout; their data is stale for the new target
+      // The tabs come back from the layout; their data and edits belong to the old target. A load
+      // in flight writes nowhere (its token moved), and the active tab loads again.
       for (const t of tabs.value) {
         if (t.kind === 'table') {
+          t.token++
+          t.loading = false
           t.loaded = false
+          t.columns = []
+          t.foreignKeys = new Map()
           t.rows = []
           t.totalRows = 0
+          t.pendingUpdates = new Map()
+          t.pendingInserts = new Map()
+          t.pendingDeletes = new Set()
+          t.selectedRowKeys = []
         }
       }
       if (tableTab.value) void ensureLoaded(tableTab.value)
     }
   }
+
+  // C1: the path and the target follow the active project here, panel or no panel, so a tab
+  // never loads against the previous project's database
+  const projectStore = useProjectStore()
+  const sessionStore = useSessionStore()
+  watch(
+    () => {
+      const project = projectStore.activeProject
+      const target = sessionStore.activeSession?.executionTarget
+      const ssh =
+        target && target !== 'local' ? project?.sshConfigs?.find((c) => c.id === target) : null
+      return { id: project?.id ?? null, path: project?.path ?? null, ssh: ssh ? toRaw(ssh) : null }
+    },
+    ({ id, path, ssh }) => {
+      setProjectPath(path, ssh)
+      if (id && id !== layoutProjectId) void switchProject(id)
+    },
+    { immediate: true, deep: true }
+  )
   function clearTransient() {
     jumpedToRowKey.value = null
     editingCell.value = null
@@ -373,11 +403,22 @@ export const useDatabaseStore = defineStore('database', () => {
     }
   }
 
-  /** Another connection is another schema: the tabs go */
+  /** Another connection is another schema: the table tabs go (asking when one is dirty); SQL tabs stay */
   async function switchConnection(conn: AvailableConnection | null) {
+    const edits = tabs.value.reduce((n, t) => n + editCount(t), 0)
+    if (edits > 0) {
+      const confirmed = await useConfirm().ask({
+        title: 'Pending changes',
+        message: `Discard ${edits} ${edits === 1 ? 'edit' : 'edits'} and switch the connection?`,
+        confirmLabel: 'Discard and switch',
+        destructive: true
+      })
+      if (!confirmed) return
+    }
     selectedConnection.value = conn
-    tabs.value = []
-    activeTabId.value = null
+    tabs.value = tabs.value.filter((t) => t.kind === 'sql')
+    if (!tabs.value.some((t) => t.id === activeTabId.value))
+      activeTabId.value = tabs.value[0]?.id ?? null
     clearTransient()
     scheduleSave()
     await loadConnectionInfo()
@@ -397,8 +438,13 @@ export const useDatabaseStore = defineStore('database', () => {
 
   /** Loads a table tab that has nothing yet; a failure stays on the tab as empty rows and a notice */
   async function ensureLoaded(tab: TableTab) {
+    if (tab.loaded || tab.loading) return
+    await loadTab(tab)
+  }
+  /** Loads the tab (meta when missing, then the page); the notice's Retry loads again */
+  async function loadTab(tab: TableTab) {
     const ctx = connectionContext.value
-    if (!ctx || tab.loaded || tab.loading) return
+    if (!ctx) return
     try {
       await loadTableTab(ctx, tab)
     } catch (err) {
@@ -407,7 +453,7 @@ export const useDatabaseStore = defineStore('database', () => {
           kind: 'error',
           scope: 'database',
           message: `${tab.table}: ${describe(err, 'could not load')}`,
-          action: { label: 'Retry', run: () => void ensureLoaded(tab) }
+          action: { label: 'Retry', run: () => void loadTab(tab) }
         })
       }
     }
@@ -500,6 +546,7 @@ export const useDatabaseStore = defineStore('database', () => {
     const ctx = connectionContext.value
     const tab = tableTab.value
     if (!ctx || !tab) return Promise.resolve()
+    error.value = null
     return loadPage(ctx, tab).catch((err) => {
       error.value = describe(err, 'Failed to load data')
     })
@@ -569,7 +616,9 @@ export const useDatabaseStore = defineStore('database', () => {
 
   // ============ SQL ============
   function setRawSql(sql: string) {
-    if (sqlTab.value) sqlTab.value.sql = sql
+    if (!sqlTab.value || sqlTab.value.sql === sql) return
+    sqlTab.value.sql = sql
+    scheduleSave()
   }
   async function executeRawSql() {
     const ctx = connectionContext.value
@@ -605,8 +654,16 @@ export const useDatabaseStore = defineStore('database', () => {
     }
     const ctx = connectionContext.value
     if (!ctx) return
+    error.value = null
     const target = tab
-    const load = target.loading ? waitFor(target) : loadTableTab(ctx, target)
+    // With the columns known a page load in flight is superseded by the filtered one (its token
+    // moves); a meta load in flight is waited for, then the filtered page is asked for
+    const load =
+      target.columns.length > 0
+        ? loadPage(ctx, target)
+        : target.loading
+          ? waitFor(target).then(() => loadPage(ctx, target))
+          : loadTableTab(ctx, target)
     void load
       .then(() => {
         if (target.rows.length > 0 && tableTab.value === target) {
@@ -888,12 +945,12 @@ export const useDatabaseStore = defineStore('database', () => {
     inspectorRowKey.value = allKeys[nextIdx]
   }
 
-  function notifyCommitFailed(message: string) {
+  function notifyCommitFailed(message: string, tab: TableTab) {
     notify({
       kind: 'error',
       scope: 'database',
       message: `Commit failed: ${message}`,
-      action: { label: 'Retry', run: () => commitChanges() }
+      action: { label: 'Retry', run: () => commitChanges(tab) }
     })
   }
 
@@ -909,23 +966,31 @@ export const useDatabaseStore = defineStore('database', () => {
     commitError.value = null
   }
 
-  async function commitChanges() {
+  /** Commits a tab's pending edits — the active one, or the one a Retry was issued for */
+  async function commitChanges(target: TableTab | null = tableTab.value) {
     const ctx = connectionContext.value
-    const tab = tableTab.value
-    if (!ctx || !tab || editCount(tab) === 0) return
+    const tab = target
+    if (!ctx || !tab || !tabs.value.includes(tab) || editCount(tab) === 0) return
     commitError.value = null
     const outcome = await commitTab(ctx, tab)
     if (!outcome.ok) {
       commitError.value = outcome.message
-      notifyCommitFailed(outcome.message)
+      notifyCommitFailed(outcome.message, tab)
       return
     }
     if (tableTab.value === tab) clearSelection()
-    notify({
-      kind: 'success',
-      scope: 'database',
-      message: `${outcome.count} change${outcome.count === 1 ? '' : 's'} committed`
-    })
+    const committed = `${outcome.count} change${outcome.count === 1 ? '' : 's'} committed`
+    if (outcome.reloadFailed) {
+      // One notice per scope: the reload failure rides with the commit, never as a failed commit
+      notify({
+        kind: 'error',
+        scope: 'database',
+        message: `${committed}, but ${tab.table} could not be reloaded: ${outcome.reloadFailed}`,
+        action: { label: 'Reload', run: () => void loadTab(tab) }
+      })
+      return
+    }
+    notify({ kind: 'success', scope: 'database', message: committed })
   }
 
   return {

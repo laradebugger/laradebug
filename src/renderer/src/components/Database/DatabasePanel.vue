@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { ref, watch, onUnmounted, toRaw } from 'vue'
+import { ref, watch, onUnmounted } from 'vue'
 import { X, RefreshCw, ChevronDown, Maximize2, Minimize2 } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
-import { useProjectStore } from '../../stores/projectStore'
-import { useSessionStore } from '../../stores/sessionStore'
 import ConnectionChip from './ConnectionChip.vue'
 import TablesColumn from './TablesColumn.vue'
 import TabsRow from './TabsRow.vue'
@@ -21,32 +19,22 @@ const emit = defineEmits<{
 }>()
 
 const databaseStore = useDatabaseStore()
-const projectStore = useProjectStore()
-const sessionStore = useSessionStore()
 
 const bodyRef = ref<HTMLDivElement | null>(null)
 const tablesColumn = ref<InstanceType<typeof TablesColumn> | null>(null)
 const isResizing = ref(false)
 
-// Initialize when project, execution target, or SSH configs change
+// The store follows the project and target itself; the panel loads the connection and the
+// tables while it is open, and again when they change
 watch(
-  [
-    () => projectStore.activeProject?.path,
-    () => sessionStore.activeSession?.executionTarget,
-    () => projectStore.activeProject?.sshConfigs
-  ],
-  async ([path, target, sshConfigs]) => {
-    if (path) {
-      const sshConfig =
-        target && target !== 'local' ? sshConfigs?.find((c) => c.id === target) : null
-      const sshForDb = sshConfig ? toRaw(sshConfig) : null
-      databaseStore.setProjectPath(path, sshForDb)
-      await databaseStore.loadConnectionInfo()
-      await databaseStore.loadTables()
-      await databaseStore.loadAvailableConnections()
-    }
+  () => databaseStore.connectionContext,
+  async (ctx) => {
+    if (!ctx) return
+    await databaseStore.loadConnectionInfo()
+    await databaseStore.loadTables()
+    await databaseStore.loadAvailableConnections()
   },
-  { immediate: true, deep: true }
+  { immediate: true }
 )
 
 function handleClose() {

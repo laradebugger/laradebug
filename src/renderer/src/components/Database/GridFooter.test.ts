@@ -39,4 +39,17 @@ describe('GridFooter', () => {
     expect(setLimit).toHaveBeenCalledWith(100)
     w.unmount()
   })
+
+  it('I10: the page number is an input — a typed page is set on Enter and clamped', async () => {
+    const s = useDatabaseStore()
+    const w = mount(GridFooter)
+    const input = w.get('[data-test="page-input"]')
+    expect((input.element as HTMLInputElement).value).toBe('3')
+    await input.setValue('12')
+    await input.trigger('keydown.enter')
+    expect(s.currentPage).toBe(12)
+    await input.setValue('999')
+    await input.trigger('change')
+    expect(s.currentPage).toBe(26) // the last page of 1,284 rows at 50
+  })
 })

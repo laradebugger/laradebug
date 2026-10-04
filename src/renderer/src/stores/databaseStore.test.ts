@@ -3,6 +3,8 @@ import { setActivePinia, createPinia } from 'pinia'
 import { useDatabaseStore } from './databaseStore'
 import { useProjectStore } from './projectStore'
 import { useNoticeStore } from './noticeStore'
+import { useSessionStore } from './sessionStore'
+import { nextTick } from 'vue'
 
 const confirm = vi.hoisted(() => ({ answer: true }))
 vi.mock('../composables/useConfirm', () => ({
@@ -238,5 +240,220 @@ describe('databaseStore tabs', () => {
     expect(s.height).toBe(45)
     s.closePanel()
     expect(s.isOpen).toBe(false)
+  })
+})
+
+describe('databaseStore review fixes', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    confirm.answer = true
+    useProjectStore().activeProjectId = 'p1'
+    api()
+    useDatabaseStore().setProjectPath('/p')
+  })
+
+  it('C1: a load in flight for the old project writes nothing after the path changes', async () => {
+    let release!: (r: unknown) => void
+    const a = api({
+      databaseGetColumns: vi.fn((path: string) =>
+        path === '/a' ? new Promise((r) => (release = r)) : Promise.resolve(columns)
+      )
+    })
+    const s = useDatabaseStore()
+    s.setProjectPath('/a')
+    const opening = s.openTable('users')
+    await flush()
+    s.setProjectPath('/b')
+    release(columns)
+    await opening
+    await flush()
+    // A's columns led to no page for A; the tab holds B's page only
+    expect(a.databaseGetData).toHaveBeenCalled()
+    expect(a.databaseGetData.mock.calls.every((c) => (c as unknown[])[0] === '/b')).toBe(true)
+    expect(s.rows).toEqual([{ id: 1, name: 'users' }])
+  })
+
+  it('C1: the store follows the active project and its target itself, panel or no panel', async () => {
+    const projects = useProjectStore()
+    projects.projects = [
+      { id: 'p1', name: 'A', path: '/a' },
+      { id: 'p2', name: 'B', path: '/b', sshConfigs: [{ id: 'ssh1', host: 'h' }] }
+    ] as never
+    const session = useSessionStore()
+    session.setActiveProject('p2')
+    projects.activeProjectId = 'p2'
+    await nextTick()
+    const s = useDatabaseStore()
+    expect(s.projectPath).toBe('/b')
+    session.setExecutionTarget('p2', 'ssh1' as never)
+    await nextTick()
+    expect(s.connectionContext?.ssh).toMatchObject({ id: 'ssh1' })
+  })
+
+  it('I8: a target change discards pending edits and marks the tabs stale', async () => {
+    const s = useDatabaseStore()
+    await s.openTable('users')
+    s.pendingDeletes.add('{"id":1}')
+    s.pendingDeletes = new Set(s.pendingDeletes)
+    s.setProjectPath('/p', { id: 'ssh1', host: 'h' } as never)
+    expect(s.pendingChangeCount).toBe(0)
+    expect(s.tableTab?.loaded).toBe(false)
+  })
+
+  it('I1: Retry after a page failure loads the page again, and a table whose columns are empty is not loaded', async () => {
+    const a = api({
+      databaseGetColumns: vi.fn(async () => []),
+      databaseGetData: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('no such table: gone'))
+        .mockResolvedValueOnce(page([{ id: 1, name: 'back' }]))
+    })
+    const s = useDatabaseStore()
+    s.setProjectPath('/p')
+    await s.openTable('gone')
+    expect(s.tableTab?.loaded).toBe(false)
+    const notice = useNoticeStore().notices.find((n) => n.scope === 'database')!
+    expect(notice.message).toContain('gone')
+    await notice.action!.run()
+    await flush()
+    expect(a.databaseGetData).toHaveBeenCalledTimes(2)
+    expect(s.rows).toEqual([{ id: 1, name: 'back' }])
+  })
+
+  it('I2: the commit notice retries the tab that failed, not the active one', async () => {
+    const a = api({
+      databaseCommitChanges: vi
+        .fn()
+        .mockResolvedValueOnce({ success: false, errors: ['locked'] })
+        .mockResolvedValueOnce({ success: true, errors: [] })
+    })
+    const s = useDatabaseStore()
+    s.setProjectPath('/p')
+    await s.openTable('users')
+    s.pendingDeletes.add('{"id":1}')
+    s.pendingDeletes = new Set(s.pendingDeletes)
+    await s.commitChanges()
+    const retry = useNoticeStore().notices.find((n) => /Commit failed/.test(n.message))!
+    await s.openTable('sites')
+    s.pendingDeletes.add('{"id":2}')
+    s.pendingDeletes = new Set(s.pendingDeletes)
+    await retry.action!.run()
+    expect((a.databaseCommitChanges.mock.calls[1] as unknown[])[1]).toMatchObject({
+      table: 'users'
+    })
+    expect(s.pendingChangeCount).toBe(1) // sites keeps its edit
+  })
+
+  it('I3: a committed change whose reload fails is reported as committed', async () => {
+    api({
+      databaseGetData: vi
+        .fn()
+        .mockResolvedValueOnce(page([{ id: 1, name: 'a' }]))
+        .mockRejectedValueOnce(new Error('gone away'))
+    })
+    const s = useDatabaseStore()
+    s.setProjectPath('/p')
+    await s.openTable('users')
+    s.pendingDeletes.add('{"id":1}')
+    s.pendingDeletes = new Set(s.pendingDeletes)
+    await s.commitChanges()
+    const messages = useNoticeStore().notices.map((n) => n.message)
+    expect(messages.some((m) => /1 change committed/.test(m))).toBe(true)
+    expect(messages.some((m) => /Commit failed/.test(m))).toBe(false)
+    expect(s.pendingChangeCount).toBe(0)
+  })
+
+  it('I4: the same load error twice gives a notice twice', async () => {
+    api({
+      databaseGetData: vi
+        .fn()
+        .mockResolvedValueOnce(page([{ id: 1, name: 'a' }]))
+        .mockRejectedValue(new Error('boom'))
+    })
+    const s = useDatabaseStore()
+    s.setProjectPath('/p')
+    await s.openTable('users')
+    await s.applyFilters()
+    const notices = useNoticeStore()
+    expect(notices.notices.filter((n) => n.id === 'database-error')).toHaveLength(1)
+    notices.dismiss('database-error')
+    await s.applyFilters()
+    expect(notices.notices.filter((n) => n.id === 'database-error')).toHaveLength(1)
+  })
+
+  it('I5: following a key into a tab whose page is still loading issues a filtered load', async () => {
+    let release!: (r: unknown) => void
+    const a = api({
+      databaseGetData: vi.fn((_p: string, table: string) =>
+        table === 'sites' && !release
+          ? new Promise((r) => (release = r))
+          : Promise.resolve(page([{ id: 5, name: table }]))
+      )
+    })
+    const s = useDatabaseStore()
+    s.setProjectPath('/p')
+    const sitesOpening = s.openTable('sites') // its page hangs
+    await flush()
+    await s.openTable('users')
+    s.navigateToRecord('sites', 5)
+    release(page([{ id: 1, name: 'unfiltered' }]))
+    await sitesOpening
+    await flush()
+    const sitesLoads = a.databaseGetData.mock.calls.filter((c) => (c as unknown[])[1] === 'sites')
+    const last = sitesLoads.at(-1) as unknown[]
+    expect((last[2] as { filters?: unknown }).filters).toEqual([
+      { column: 'id', operator: '=', value: '5' }
+    ])
+    expect(s.selectedTable).toBe('sites')
+    expect(s.rows).toEqual([{ id: 5, name: 'sites' }])
+  })
+
+  it('I6: typing SQL schedules a save', async () => {
+    vi.useFakeTimers()
+    try {
+      const a = api()
+      const s = useDatabaseStore()
+      s.setProjectPath('/p')
+      await s.switchProject('p1')
+      s.openSql('')
+      await vi.advanceTimersByTimeAsync(400)
+      a.saveDatabaseLayout.mockClear()
+      s.setRawSql('select 1')
+      await vi.advanceTimersByTimeAsync(400)
+      expect(a.saveDatabaseLayout).toHaveBeenCalledTimes(1)
+      expect(
+        ((a.saveDatabaseLayout.mock.calls[0] as unknown[])[1] as { tabs: unknown[] }).tabs
+      ).toEqual([{ kind: 'sql', sql: 'select 1' }])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('I7: switching connection asks when a tab is dirty and keeps the SQL tabs', async () => {
+    const s = useDatabaseStore()
+    await s.openTable('users')
+    s.pendingDeletes.add('{"id":1}')
+    s.pendingDeletes = new Set(s.pendingDeletes)
+    s.openSql('select 2')
+    confirm.answer = false
+    await s.switchConnection({
+      name: 'other',
+      driver: 'mysql',
+      database: 'o',
+      connection: 'other',
+      isLaravelConnection: true
+    })
+    expect(s.tabs).toHaveLength(2)
+    expect(s.selectedConnection).toBeNull()
+    confirm.answer = true
+    await s.switchConnection({
+      name: 'other',
+      driver: 'mysql',
+      database: 'o',
+      connection: 'other',
+      isLaravelConnection: true
+    })
+    expect(s.tabs.map((t) => t.kind)).toEqual(['sql'])
+    expect(s.selectedConnection?.name).toBe('other')
   })
 })

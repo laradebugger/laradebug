@@ -52,4 +52,17 @@ describe('TabsRow', () => {
     expect(s.activeTab?.kind).toBe('sql')
     w.unmount()
   })
+
+  it('I9: closing a tab with × leaves focus inside the drawer, not on body', async () => {
+    document.body.innerHTML =
+      '<div id="app"><div data-test="database-panel" tabindex="-1"><div id="row"></div></div></div><div id="overlays"></div>'
+    const w = mount(TabsRow, { attachTo: '#row' }) // the real closeTab: the tab's × goes away
+    const close = w.findAll('[data-test="db-tab"]')[1].get('[data-test="close-tab"]')
+    ;(close.element as HTMLElement).focus()
+    await close.trigger('click')
+    await nextTick()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement?.closest('[data-test="database-panel"]')).not.toBeNull()
+    w.unmount()
+  })
 })
