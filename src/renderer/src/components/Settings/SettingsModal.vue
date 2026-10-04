@@ -31,7 +31,8 @@ import {
   AI_MODEL_OPTIONS,
   AI_PROVIDER_OPTIONS,
   AI_AUTOCOMPLETE_MODEL_DEFAULTS,
-  EXTERNAL_EDITOR_OPTIONS
+  EXTERNAL_EDITOR_OPTIONS,
+  DEFAULT_VALUE_CAPTURE
 } from '@shared/types'
 import type {
   AISettings,
@@ -131,6 +132,7 @@ const defaultForm = {
   debuggerGracePeriod: 5000,
   defaultTimeout: 30000,
   resultMode: 'auto' as ResultMode,
+  valueCapture: { ...DEFAULT_VALUE_CAPTURE },
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,
@@ -471,7 +473,8 @@ function syncFormWithSettings() {
     featureFlags: {
       ...defaultForm.featureFlags,
       ...settings.featureFlags
-    }
+    },
+    valueCapture: { ...DEFAULT_VALUE_CAPTURE, ...(settings.valueCapture || {}) }
   }
   // Reset connection test when syncing
   connectionTestResult.value = null
@@ -822,6 +825,55 @@ function formatTimeout(ms: number): string {
             <span>0s</span>
             <span>30s</span>
           </div>
+        </div>
+
+        <!-- Captured values -->
+        <div class="border-t theme-border pt-4 mt-4">
+          <h3 class="text-sm font-medium theme-text-primary">Captured values</h3>
+          <p class="text-xs theme-text-muted mt-0.5">
+            How much of each result the runner keeps for the output and detail views. Anything beyond is cut and the detail says so.
+          </p>
+        </div>
+        <div class="flex items-center justify-between py-2">
+          <div>
+            <label class="text-sm theme-text-primary">Items per level</label>
+            <p class="text-xs theme-text-muted mt-0.5">Array entries, collection items and object properties (10–5000)</p>
+          </div>
+          <input
+            v-model.number="form.valueCapture.maxItems"
+            type="number"
+            min="10"
+            max="5000"
+            step="10"
+            class="w-24 px-2 py-1 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary text-right focus:border-[var(--accent-color)] focus:outline-none"
+          />
+        </div>
+        <div class="flex items-center justify-between py-2">
+          <div>
+            <label class="text-sm theme-text-primary">String length</label>
+            <p class="text-xs theme-text-muted mt-0.5">Kilobytes kept per string (1–1000)</p>
+          </div>
+          <input
+            :value="Math.round(form.valueCapture.maxString / 1000)"
+            type="number"
+            min="1"
+            max="1000"
+            class="w-24 px-2 py-1 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary text-right focus:border-[var(--accent-color)] focus:outline-none"
+            @input="form.valueCapture.maxString = Number(($event.target as HTMLInputElement).value) * 1000"
+          />
+        </div>
+        <div class="flex items-center justify-between py-2">
+          <div>
+            <label class="text-sm theme-text-primary">Depth</label>
+            <p class="text-xs theme-text-muted mt-0.5">Nesting kept before a value is folded (2–20)</p>
+          </div>
+          <input
+            v-model.number="form.valueCapture.maxDepth"
+            type="number"
+            min="2"
+            max="20"
+            class="w-24 px-2 py-1 text-sm theme-bg-tertiary border theme-border rounded theme-text-primary text-right focus:border-[var(--accent-color)] focus:outline-none"
+          />
         </div>
 
         <!-- Experimental Features -->
