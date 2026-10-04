@@ -484,6 +484,7 @@ export interface OutputData {
   content: string
   format: OutputFormat
   expressionIndex?: number
+  value?: ValueNode // the captured tree, when the block has one
 }
 
 export interface ModalInstance {
