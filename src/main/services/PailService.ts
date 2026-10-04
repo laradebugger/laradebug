@@ -4,6 +4,7 @@ import { logger } from './LoggerService'
 import { resolvePhpPath } from '../utils/phpResolver'
 import { buildSshArgs } from '../utils/tinkerCommand'
 import { validateSshSettings } from '../utils/validateDockerSettings'
+import { isBoxFooter, isBoxHeader, parsePailBox, parseLevel } from '../utils/pailParser'
 import type { SshSettings } from '../../shared/types'
 
 export interface PailLogEntry {
@@ -106,7 +107,8 @@ export class PailService extends EventEmitter {
           // Use -tt on SSH to force PTY allocation. This makes the remote side
           // think it has a terminal, so stdout is line-buffered (not fully buffered).
           // Without this, pail output sits in a pipe buffer and never arrives.
-          const pailCmd = `TERM=dumb NO_COLOR=1 FORCE_COLOR=0 ${phpPath} artisan pail --timeout=0`
+          // -vv: pail truncates messages otherwise, and the context only comes with it
+          const pailCmd = `TERM=dumb NO_COLOR=1 FORCE_COLOR=0 ${phpPath} artisan pail -vv --timeout=0`
           const remoteCmd = `cd ${remotePath} && ${pailCmd}`
 
           const args = buildSshArgs(sshSettings)
@@ -124,7 +126,7 @@ export class PailService extends EventEmitter {
           })
         } else {
           // Local: spawn pail directly
-          proc = spawn(resolvePhpPath(), ['artisan', 'pail', '--timeout=0'], {
+          proc = spawn(resolvePhpPath(), ['artisan', 'pail', '-vv', '--timeout=0'], {
             cwd: projectPath,
             stdio: ['pipe', 'pipe', 'pipe'],
             env: {
@@ -316,20 +318,20 @@ export class PailService extends EventEmitter {
       return null
     }
 
-    // Check if this is the start of a boxed log entry: ┌ 20:35:55 INFO ─────
-    const headerMatch = line.match(/^┌\s*([\d:]+)\s+(\w+)\s*─+/)
-    if (headerMatch) {
-      // Start collecting lines for this box
+    // The start of a box: ┌ 20:35:55 INFO ─── (or, verbose, ┌ 2026-10-04 20:35:55 INFO ───)
+    if (isBoxHeader(line)) {
       this.lineBuffers.set(projectPath, [line])
       return null
     }
 
-    // Check if this is the end of a boxed entry: └─────── artisan tinker ┘
-    if (line.match(/^└─+.*┘\s*$/)) {
+    // The end of a box: └─── artisan tinker ┘ (verbose: no ┘, the context after a •)
+    if (lineBuffer.length > 0 && isBoxFooter(line)) {
       lineBuffer.push(line)
-      const entry = this.parseBoxedOutput(lineBuffer)
+      const parsed = parsePailBox(lineBuffer)
       this.lineBuffers.set(projectPath, [])
-      return entry
+      if (!parsed) return null
+      const { source: _source, ...entry } = parsed
+      return { id: `pail_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`, ...entry }
     }
 
     // If we're currently collecting a box, add this line
@@ -367,55 +369,6 @@ export class PailService extends EventEmitter {
     return false
   }
 
-  /**
-   * Parse a complete boxed output from Laravel Pail
-   * Format:
-   * ┌ 20:35:55 INFO ───────────────────────────────────────────────────────────────┐
-   * │ hello info                                                                   │
-   * └────────────────────────────────────────────────────────────────── artisan tinker ┘
-   */
-  private parseBoxedOutput(lines: string[]): PailLogEntry | null {
-    if (lines.length < 2) {
-      return null
-    }
-
-    const id = `pail_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-
-    // Parse header line: ┌ 20:35:55 INFO ─────
-    const headerMatch = lines[0].match(/^┌\s*([\d:]+)\s+(\w+)\s*─+/)
-    if (!headerMatch) {
-      return null
-    }
-
-    const [, timeStr, levelStr] = headerMatch
-    const level = this.parseLevel(levelStr)
-
-    // Build timestamp from time string (use today's date)
-    const today = new Date()
-    const [hours, minutes, seconds] = timeStr.split(':').map(Number)
-    today.setHours(hours, minutes, seconds, 0)
-    const timestamp = today.toISOString()
-
-    // Extract message from content lines (between header and footer)
-    const messageLines: string[] = []
-    for (let i = 1; i < lines.length - 1; i++) {
-      const contentLine = lines[i]
-      // Remove box characters │ from start and end
-      const content = contentLine
-        .replace(/^│\s*/, '')
-        .replace(/\s*│\s*$/, '')
-        .trim()
-      if (content) {
-        messageLines.push(content)
-      }
-    }
-
-    const message = messageLines.join('\n')
-    const raw = lines.join('\n')
-
-    return { id, timestamp, level, message, raw }
-  }
-
   private parsePailOutput(line: string): PailLogEntry | null {
     // Pail outputs logs in various formats depending on Laravel version
     // Common format: [2024-01-01 12:00:00] local.INFO: Message {"context": "data"}
@@ -428,7 +381,7 @@ export class PailService extends EventEmitter {
     const laravelMatch = line.match(/^\[?([\d-]+\s+[\d:]+)\]?\s+\w+\.(\w+):\s+(.*)$/i)
     if (laravelMatch) {
       const [, , levelStr, rest] = laravelMatch
-      const level = this.parseLevel(levelStr)
+      const level = parseLevel(levelStr)
 
       // Try to extract JSON context
       const jsonMatch = rest.match(/^(.*?)\s+(\{.*\}|\[.*\])$/)
@@ -449,7 +402,7 @@ export class PailService extends EventEmitter {
     const simpleMatch = line.match(/^[\d-]+\s+[\d:]+\s+(\w+)\s+(.*)$/i)
     if (simpleMatch) {
       const [, levelStr, message] = simpleMatch
-      const level = this.parseLevel(levelStr)
+      const level = parseLevel(levelStr)
       return { id, timestamp, level, message: message.trim(), raw: line }
     }
 
@@ -464,33 +417,5 @@ export class PailService extends EventEmitter {
     }
 
     return null
-  }
-
-  private parseLevel(levelStr: string): PailLogEntry['level'] {
-    const level = levelStr.toLowerCase()
-    switch (level) {
-      case 'debug':
-        return 'debug'
-      case 'info':
-        return 'info'
-      case 'notice':
-        return 'notice'
-      case 'warning':
-      case 'warn':
-        return 'warning'
-      case 'error':
-      case 'err':
-        return 'error'
-      case 'critical':
-      case 'crit':
-        return 'critical'
-      case 'alert':
-        return 'alert'
-      case 'emergency':
-      case 'emerg':
-        return 'emergency'
-      default:
-        return 'info'
-    }
   }
 }

@@ -137,6 +137,13 @@ function getLevelBgColor(level: PailLogEntry['level']): string {
   }
 }
 
+// The context as the boards show it after the message: `id: 1 · user: …`
+function contextLine(context: Record<string, unknown>): string {
+  return Object.entries(context)
+    .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
+    .join(' · ')
+}
+
 function formatTimestamp(timestamp: string): string {
   const date = new Date(timestamp)
   return date.toLocaleTimeString('en-US', {
@@ -271,7 +278,15 @@ function openDetailModal(log: PailLogEntry) {
             >
               {{ log.level }}
             </span>
-            <span class="min-w-0 flex-1 truncate theme-text-secondary">{{ log.message }}</span>
+            <span class="min-w-0 flex-1 truncate theme-text-secondary"
+              >{{ log.message
+              }}<span
+                v-if="log.context && Object.keys(log.context).length"
+                data-test="log-context"
+                class="ml-2 theme-text-muted"
+                >{{ contextLine(log.context) }}</span
+              ></span
+            >
           </div>
           <div class="mt-[3px] text-[10px] tabular-nums theme-text-muted">
             {{ formatTimestamp(log.timestamp) }}

@@ -39,4 +39,22 @@ describe('LogsPanel', () => {
     useMosaicStore().setCollapsed('p1', 'logs', true)
     expect(mount(LogsPanel).text()).toContain('WARNING Undefined array key "missing"')
   })
+
+  it('shows a row as the level, the message with its context, and the time underneath', () => {
+    const store = usePailStore()
+    store.addLog({
+      id: '1',
+      timestamp: '2026-10-04T18:56:10.000Z',
+      level: 'info',
+      message: 'checked',
+      context: { id: '1', user: "array ( 'name' => 'Sally', )" },
+      raw: ''
+    })
+    const row = mount(LogsPanel).get('[data-test="log-row"]')
+    expect(row.text()).toContain('info') // uppercased by CSS
+    expect(row.text()).toContain('checked')
+    expect(row.get('[data-test="log-context"]').text()).toBe(
+      "id: 1 · user: array ( 'name' => 'Sally', )"
+    )
+  })
 })

@@ -177,11 +177,8 @@ export function useTinker() {
             pailStore.setRunning(false)
           })
         }
-        if (sshSettings) {
-          setTimeout(stopPail, 1500)
-        } else {
-          stopPail()
-        }
+        // A moment for tail to hand pail the last lines the run wrote
+        setTimeout(stopPail, sshSettings ? 1500 : 300)
       }
       // Close SSH tunnel if we opened one (delay slightly so pail drain completes)
       if (sshSettings && tunnelOpened) {
