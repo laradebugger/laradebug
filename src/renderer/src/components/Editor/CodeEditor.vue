@@ -10,15 +10,20 @@ import { createAIInlineCompletionProvider } from './aiCompletionProvider'
 import { monacoThemes } from '@renderer/themes'
 import { addEditorCommands, scratchEditorCommands } from '@renderer/utils/editorKeybindings'
 import { runLineDecorations, type RunMarker } from '@renderer/utils/runMarkers'
+import { hoverLineDecorations, statementAt } from '@renderer/utils/hoverTrace'
+import { useMosaicStore } from '@renderer/stores/mosaicStore'
 
 const props = withDefaults(
   defineProps<{
     modelValue: string
     disabled?: boolean
     language?: string
+    /** The lines the last run reported something on; a mouse line resolves to one of them */
+    originLines?: number[]
   }>(),
   {
-    language: 'php'
+    language: 'php',
+    originLines: () => []
   }
 )
 
@@ -38,6 +43,7 @@ const emit = defineEmits<{
 
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
+const mosaicStore = useMosaicStore()
 const { settings } = storeToRefs(settingsStore)
 const projectPath = computed(() => projectStore.activeProject?.path)
 const {
@@ -452,6 +458,10 @@ function handleEditorMount(editor: any, monaco: any) {
     })
   )
 
+  // The hover trail from the code: the statement under the mouse lights its result, queries and requests
+  editor.onMouseMove((e: any) => hoverStatementAt(e.target?.position?.lineNumber ?? null))
+  editor.onMouseLeave(() => hoverStatementAt(null))
+
   // Log model information for debugging
   const model = editor.getModel()
   console.log('[CodeEditor] Model URI:', model?.uri?.toString())
@@ -471,8 +481,11 @@ function handleEditorMount(editor: any, monaco: any) {
 function handleChange(value: string | undefined) {
   const newValue = value || ''
   localValue.value = newValue
-  // The markers of the last run no longer apply once the code changes
+  // The markers and the hover trail of the last run no longer apply once the code changes
   setRunMarkers([])
+  hoverStale = true
+  hoverStatementAt(null)
+  hoverDecorations?.clear()
   emit('update:modelValue', newValue)
 }
 
@@ -563,6 +576,41 @@ function setRunMarkers(markers: RunMarker[]): void {
         endColumn: model.getLineMaxColumn(marker.line)
       }))
   )
+}
+
+// The hover trail, both ways. A hovered result, query or request tints the line of the statement it
+// came from; the statement under the mouse sets the same hover (by line) for the panels to light.
+// Neither scrolls, selects or focuses — only a click on a chip does (revealLine). Stale after an edit
+// until the next run moves the lines.
+let hoverDecorations: { clear(): void } | null = null
+let ownHover: number | null = null
+let hoverStale = false
+watch(
+  () => props.originLines,
+  () => (hoverStale = false)
+)
+watch(
+  () => mosaicStore.hover,
+  (hover) => {
+    hoverDecorations?.clear()
+    hoverDecorations = null
+    const editor = editorRef.value
+    const model = editor?.getModel()
+    if (!editor || !model || !hover || hover.line === ownHover || hoverStale) return
+    hoverDecorations = editor.createDecorationsCollection(
+      hoverLineDecorations(hover.line, model.getLineCount())
+    )
+  }
+)
+function hoverStatementAt(mouseLine: number | null): void {
+  const model = editorRef.value?.getModel()
+  let statement: number | null = null
+  if (model && mouseLine !== null && !hoverStale && model.getLineContent(mouseLine).trim()) {
+    statement = statementAt(mouseLine, props.originLines)
+  }
+  if (statement === ownHover) return
+  ownHover = statement
+  mosaicStore.setHover(statement === null ? null : { line: statement, block: null })
 }
 
 // Shows one line and selects it — the trail's `line N` chips land here

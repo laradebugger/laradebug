@@ -6,6 +6,7 @@ import { useModalStack } from '../../composables/useModalStack'
 import { usePalette } from '../../composables/usePalette'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useMosaicStore } from '../../stores/mosaicStore'
+import { originMatches } from '../../utils/hoverTrace'
 import { useProjectStore } from '../../stores/projectStore'
 import { shapeOf, formatMs } from '../../utils/ledger'
 import MosaicPanel from './MosaicPanel.vue'
@@ -41,7 +42,7 @@ function toggleRow(i: number) {
 
 // Which rows a trace or a hover points at
 const matches = (o: RunOrigin | undefined, line: number, block: number | null) =>
-  !!o && (block !== null ? o.block === block : o.block === null && o.line === line)
+  originMatches(o, { line, block })
 const flashed = ref<Set<number>>(new Set())
 function isHit(q: SQLQuery): boolean {
   const h = mosaic.hover

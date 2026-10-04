@@ -5,6 +5,7 @@ import { useSessionStore } from '../../stores/sessionStore'
 import { useFileStore } from '../../stores/fileStore'
 import { useTinker } from '../../composables/useTinker'
 import CodeEditor, { type RunMarker } from './CodeEditor.vue'
+import { originLines } from '@renderer/utils/hoverTrace'
 import Mosaic from '../Mosaic/Mosaic.vue'
 import DebuggerInstallModal from './DebuggerInstallModal.vue'
 import CaptureSettingsModal from './CaptureSettingsModal.vue'
@@ -251,6 +252,10 @@ function autoLayout() {
 }
 
 const activeSession = computed(() => sessionStore.activeSession)
+// The lines the last run reported on, for the editor's hover trail (none while editing a file)
+const hoverOriginLines = computed(() =>
+  isFileEditMode.value ? [] : originLines(activeSession.value?.result ?? null)
+)
 
 // Optimize layout when AI panel is toggled
 watch(showAIAssistant, () => {
@@ -801,6 +806,7 @@ defineExpose({
                 ref="codeEditorRef"
                 key="tinker-editor"
                 :model-value="activeSession.code"
+                :origin-lines="hoverOriginLines"
                 @update:model-value="handleCodeChange"
                 @execute="handleExecute"
                 @open-file-search="emit('openFileSearch')"

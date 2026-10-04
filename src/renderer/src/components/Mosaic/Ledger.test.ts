@@ -164,6 +164,15 @@ describe('Ledger', () => {
     expect(row2.find('[data-test="body"]').exists()).toBe(true)
   })
 
+  it('lights the row of a hovered line — the editor hovers by line', async () => {
+    const w = mount(Ledger, { props: { result, format: 'php' } })
+    await w.vm.$nextTick()
+    useMosaicStore().setHover({ line: 1, block: null })
+    await w.vm.$nextTick()
+    expect(w.get('[data-test="row-1"]').classes()).toContain('ledger-hit')
+    expect(w.get('[data-test="row-2"]').classes()).not.toContain('ledger-hit')
+  })
+
   it('computes chips once per result, not again on every hover', async () => {
     chipsSpy.calls = 0
     const w = mount(Ledger, { props: { result, format: 'php' } })

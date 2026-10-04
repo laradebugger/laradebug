@@ -110,7 +110,13 @@ function openDetail(block: ViewBlock) {
 
 // A row is lit while its chips are hovered elsewhere, or for a moment after a trace lands on it
 const flash = ref<number | null>(null)
-const hitRow = computed(() => mosaic.hover?.block ?? flash.value ?? null)
+const hitRow = computed(() => {
+  const h = mosaic.hover
+  if (h?.block != null) return h.block
+  // A hover by line (from the editor): the shown result that starts on it
+  if (h) return blocks.value.find((b) => b.index !== null && b.line === h.line)?.index ?? null
+  return flash.value ?? null
+})
 let flashTimer: ReturnType<typeof setTimeout> | null = null
 // Immediate, because the panel may have been collapsed (this component unmounted) when the trace was issued;
 // each trace is followed once (module-level, so a remount does not replay it), and never when it is old

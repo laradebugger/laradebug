@@ -71,6 +71,13 @@ describe('QueriesPanel', () => {
     expect(w.findAll('[data-test="query-row"]')[1].classes()).toContain('trace-hit')
   })
 
+  it('lights the rows of a hovered line whatever their block — the editor hovers by line', async () => {
+    const w = mount(QueriesPanel, { props: { queries } })
+    useMosaicStore().setHover({ line: 3, block: null })
+    await w.vm.$nextTick()
+    expect(w.findAll('[data-test="query-row"]')[0].classes()).toContain('trace-hit')
+  })
+
   it('is off with a switch when SQL capture is off', async () => {
     const w = mount(QueriesPanel, { props: { queries, off: true } })
     expect(w.text()).toContain('not captured this run')

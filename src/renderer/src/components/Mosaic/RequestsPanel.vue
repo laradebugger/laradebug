@@ -6,6 +6,7 @@ import { useHttpStore, type HttpRequest } from '../../stores/httpStore'
 import { useModalStack } from '../../composables/useModalStack'
 import { usePalette } from '../../composables/usePalette'
 import { useMosaicStore } from '../../stores/mosaicStore'
+import { originMatches } from '../../utils/hoverTrace'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { sniffBodyFormat } from '../../utils/bodySniffer'
@@ -55,7 +56,7 @@ const traceOrigin = (r: HttpRequest): RunOrigin | undefined =>
 
 // Which rows a trace or a hover points at
 const matches = (o: RunOrigin | undefined, line: number, block: number | null) =>
-  !!o && (block !== null ? o.block === block : o.block === null && o.line === line)
+  originMatches(o, { line, block })
 const flashed = ref<Set<string>>(new Set())
 function isHit(r: HttpRequest): boolean {
   const h = mosaic.hover
