@@ -70,4 +70,11 @@ describe('QueriesPanel', () => {
     await w.vm.$nextTick()
     expect(w.findAll('[data-test="query-row"]')[1].classes()).toContain('trace-hit')
   })
+
+  it('is off with a switch when SQL capture is off', async () => {
+    const w = mount(QueriesPanel, { props: { queries, off: true } })
+    expect(w.text()).toContain('not captured this run')
+    await w.get('[data-test="capture-switch"]').trigger('change')
+    expect(w.emitted('toggleCapture')).toHaveLength(1)
+  })
 })

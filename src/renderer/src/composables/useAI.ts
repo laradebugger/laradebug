@@ -302,10 +302,10 @@ export function useAI() {
     try {
       const result = await window.electronAPI.executeCode(session.sessionId!, code, {
         interceptHttp: httpStore.isEnabled,
-        interceptSql: session.showSqlPanel,
+        interceptSql: session.captureSql,
         resultMode: settingsStore.resultMode
       })
-      if (session.showSqlPanel && result.sqlQueries) {
+      if (session.captureSql && result.sqlQueries) {
         sessionStore.updateSqlQueries(projectId, result.sqlQueries)
       }
       if (result.httpRequests?.length) httpStore.addRequests(result.httpRequests)

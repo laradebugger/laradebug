@@ -5,9 +5,7 @@ import { useSessionStore } from '../../stores/sessionStore'
 import { useFileStore } from '../../stores/fileStore'
 import { useTinker } from '../../composables/useTinker'
 import CodeEditor, { type RunMarker } from './CodeEditor.vue'
-import OutputPanel from './OutputPanel.vue'
-import DataPanel from './DataPanel.vue'
-import EventsPanel from './EventsPanel.vue'
+import Mosaic from '../Mosaic/Mosaic.vue'
 import DebuggerInstallModal from './DebuggerInstallModal.vue'
 import CaptureSettingsModal from './CaptureSettingsModal.vue'
 import InfoModal from '../UI/InfoModal.vue'
@@ -44,6 +42,7 @@ import { useHttpStore } from '../../stores/httpStore'
 import { useHistoryStore } from '../../stores/historyStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useDatabaseStore } from '../../stores/databaseStore'
+import { useMosaicStore } from '../../stores/mosaicStore'
 import { useAI } from '../../composables/useAI'
 import { formatPhpCode } from '../../utils/phpFormatter'
 import NoticeBar from '../UI/NoticeBar.vue'
@@ -236,15 +235,11 @@ const envDotClass = computed(() => {
 })
 
 // Resizable split pane - all values in percentages
-// Default: Code 40%, Output 30%, Data 15%, Events 15%
+// Default: Code 40%, the mosaic takes the rest
 const codeWidth = ref(40)
 const aiPanelWidth = ref(25)
-const dataPanelWidth = ref(15)
-const eventsPanelWidth = ref(15)
 const isResizing = ref(false)
 const isResizingAI = ref(false)
-const isResizingData = ref(false)
-const isResizingEvents = ref(false)
 const isResizingDatabase = ref(false)
 const databasePanelHeight = ref(30) // percentage
 const containerRef = ref<HTMLDivElement | null>(null)
@@ -258,54 +253,6 @@ const getMinPanelWidth = () => {
   return 10
 }
 let MIN_PANEL_WIDTH = getMinPanelWidth()
-
-// Computed panel visibility - show when they have data or were previously shown
-const showData = computed(() => {
-  const hasSqlData = (activeSession.value?.sqlQueries?.length ?? 0) > 0
-  const hasHttpData = httpStore.requestCount > 0
-  return hasSqlData || hasHttpData || hasShownData.value
-})
-
-const showEvents = computed(() => {
-  return debuggerStore.eventCount > 0 || pailStore.logCount > 0 || hasShownEvents.value
-})
-
-// Track first-time visibility for accordion animation
-const hasShownData = ref(false)
-const hasShownEvents = ref(false)
-
-// Computed delays for accordion effect (staggered entrance)
-const ACCORDION_DELAY = 450
-
-const dataDelayMs = computed(() => {
-  if (hasShownData.value) return 0
-  return 0 // Data panel is always first
-})
-
-const eventsDelayMs = computed(() => {
-  if (hasShownEvents.value) return 0
-  if (showData.value && !hasShownData.value) return ACCORDION_DELAY
-  return 0
-})
-
-// JavaScript transition hooks for accordion effect
-function onBeforeEnterData(el: Element) {
-  const htmlEl = el as HTMLElement
-  htmlEl.style.transitionDelay = `${dataDelayMs.value}ms`
-}
-function onAfterEnterData(el: Element) {
-  const htmlEl = el as HTMLElement
-  htmlEl.style.transitionDelay = '0ms'
-}
-
-function onBeforeEnterEvents(el: Element) {
-  const htmlEl = el as HTMLElement
-  htmlEl.style.transitionDelay = `${eventsDelayMs.value}ms`
-}
-function onAfterEnterEvents(el: Element) {
-  const htmlEl = el as HTMLElement
-  htmlEl.style.transitionDelay = '0ms'
-}
 
 // Check if there's any data to clear
 const hasDataToClear = computed(() => {
@@ -321,7 +268,7 @@ const hasDataToClear = computed(() => {
 // Count enabled capture options
 const enabledCaptureCount = computed(() => {
   let count = 0
-  if (activeSession.value?.showSqlPanel) count++
+  if (activeSession.value?.captureSql) count++
   if (httpStore.isEnabled) count++
   if (debuggerStore.isListening) count++
   if (pailStore.isEnabled) count++
@@ -341,11 +288,7 @@ function onResize(e: MouseEvent) {
 
   const rect = containerRef.value.getBoundingClientRect()
   const newPosition = ((e.clientX - rect.left) / rect.width) * 100
-  const maxCodeWidth =
-    100 -
-    MIN_PANEL_WIDTH -
-    (showData.value ? dataPanelWidth.value : 0) -
-    (showEvents.value ? eventsPanelWidth.value : 0)
+  const maxCodeWidth = 100 - MIN_PANEL_WIDTH
   codeWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxCodeWidth, newPosition))
 }
 
@@ -371,12 +314,7 @@ function onResizeAI(e: MouseEvent) {
   const newWidth = posFromLeft - codeWidth.value
 
   // Calculate max based on remaining space
-  const maxFromLayout =
-    100 -
-    codeWidth.value -
-    MIN_PANEL_WIDTH -
-    (showData.value ? dataPanelWidth.value : 0) -
-    (showEvents.value ? eventsPanelWidth.value : 0)
+  const maxFromLayout = 100 - codeWidth.value - MIN_PANEL_WIDTH
 
   // Also cap at pixel-based max (550px for >1920px screens, 400px otherwise)
   const maxAIPanelPx = window.innerWidth > 1920 ? 550 : 400
@@ -393,54 +331,6 @@ function stopResizeAI() {
 }
 
 // Output ↔ Data resize
-function startResizeData(e: MouseEvent) {
-  isResizingData.value = true
-  document.addEventListener('mousemove', onResizeData)
-  document.addEventListener('mouseup', stopResizeData)
-  e.preventDefault()
-}
-
-function onResizeData(e: MouseEvent) {
-  if (!isResizingData.value || !containerRef.value) return
-
-  const rect = containerRef.value.getBoundingClientRect()
-  const eventsWidth = showEvents.value ? eventsPanelWidth.value : 0
-  const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
-  const newWidth = posFromRight - eventsWidth
-  const maxDataWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - eventsWidth
-  dataPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxDataWidth, newWidth))
-}
-
-function stopResizeData() {
-  isResizingData.value = false
-  document.removeEventListener('mousemove', onResizeData)
-  document.removeEventListener('mouseup', stopResizeData)
-}
-
-// Data ↔ Events resize
-function startResizeEvents(e: MouseEvent) {
-  isResizingEvents.value = true
-  document.addEventListener('mousemove', onResizeEvents)
-  document.addEventListener('mouseup', stopResizeEvents)
-  e.preventDefault()
-}
-
-function onResizeEvents(e: MouseEvent) {
-  if (!isResizingEvents.value || !containerRef.value) return
-
-  const rect = containerRef.value.getBoundingClientRect()
-  const posFromRight = ((rect.right - e.clientX) / rect.width) * 100
-  const dataWidth = showData.value ? dataPanelWidth.value : 0
-  const maxEventsWidth = 100 - codeWidth.value - MIN_PANEL_WIDTH - dataWidth
-  eventsPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(maxEventsWidth, posFromRight))
-}
-
-function stopResizeEvents() {
-  isResizingEvents.value = false
-  document.removeEventListener('mousemove', onResizeEvents)
-  document.removeEventListener('mouseup', stopResizeEvents)
-}
-
 // Database panel vertical resize (height)
 function startResizeDatabase(e: MouseEvent) {
   isResizingDatabase.value = true
@@ -482,56 +372,22 @@ function optimizePanels() {
   const maxAIPanelPx = screenWidth > 1920 ? 550 : 400
   const maxAIPanelPercent = (maxAIPanelPx / containerWidth) * 100
 
-  // Other panels stay at 400px max
-  const maxPanelPx = 400
-  const maxPanelPercent = (maxPanelPx / containerWidth) * 100
-
   // Cap side panels at their max widths, enforce min widths
   if (showAIAssistant.value) {
     aiPanelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(aiPanelWidth.value, maxAIPanelPercent))
   }
-  if (showData.value) {
-    dataPanelWidth.value = Math.max(
-      MIN_PANEL_WIDTH,
-      Math.min(dataPanelWidth.value, maxPanelPercent)
-    )
-  }
-  if (showEvents.value) {
-    eventsPanelWidth.value = Math.max(
-      MIN_PANEL_WIDTH,
-      Math.min(eventsPanelWidth.value, maxPanelPercent)
-    )
-  }
 
   // Calculate remaining space
   const aiWidth = showAIAssistant.value ? aiPanelWidth.value : 0
-  const dataWidth = showData.value ? dataPanelWidth.value : 0
-  const eventsWidth = showEvents.value ? eventsPanelWidth.value : 0
-  const remaining = 100 - aiWidth - dataWidth - eventsWidth
+  const remaining = 100 - aiWidth
 
-  // 60% code, 40% output (output is flex-1 so automatic)
+  // 60% code, 40% mosaic (the mosaic is flex-1 so automatic)
   codeWidth.value = remaining * 0.6
+  // The mosaic goes back to its defaults: every panel open, equal weights, 60 % Output
+  if (projectStore.activeProject) mosaicStore.reset(projectStore.activeProject.id)
 }
 
 const activeSession = computed(() => sessionStore.activeSession)
-
-// Watch panels to track when they've been shown (for accordion animation)
-// and optimize layout when panels open/close
-watch(showData, (visible) => {
-  if (visible && !hasShownData.value) {
-    hasShownData.value = true
-  }
-  // Optimize layout when panel visibility changes
-  nextTick(() => optimizePanels())
-})
-
-watch(showEvents, (visible) => {
-  if (visible && !hasShownEvents.value) {
-    hasShownEvents.value = true
-  }
-  // Optimize layout when panel visibility changes
-  nextTick(() => optimizePanels())
-})
 
 // Optimize layout when AI panel is toggled
 watch(showAIAssistant, () => {
@@ -554,9 +410,6 @@ watch(
       httpStore.clearRequests()
       debuggerStore.clearEvents()
       pailStore.clearLogs()
-      // Reset accordion animation tracking
-      hasShownData.value = false
-      hasShownEvents.value = false
 
       // Set active project (creates session if needed)
       sessionStore.setActiveProject(project.id)
@@ -660,9 +513,6 @@ function handleClearAllPanels() {
   httpStore.clearRequests()
   debuggerStore.clearEvents()
   pailStore.clearLogs()
-  // Reset accordion animation tracking so panels close
-  hasShownData.value = false
-  hasShownEvents.value = false
 }
 
 // Legacy function for Clear button - clears all
@@ -682,21 +532,6 @@ async function handleTogglePail() {
   await togglePail()
 }
 
-function handleCloseDataPanel() {
-  // Clear all data so the panel actually closes
-  if (projectStore.activeProject) {
-    sessionStore.clearSqlQueries(projectStore.activeProject.id)
-  }
-  httpStore.clearRequests()
-  hasShownData.value = false
-}
-
-function handleCloseEventsPanel() {
-  // Clear all data so the panel actually closes
-  debuggerStore.clearEvents()
-  pailStore.clearLogs()
-  hasShownEvents.value = false
-}
 
 function insertCode(code: string) {
   if (projectStore.activeProject && activeSession.value) {
@@ -742,7 +577,16 @@ let unsubscribeAutoLayout: (() => void) | null = null
 
 // Refs for focus management
 const codeEditorRef = ref<InstanceType<typeof CodeEditor> | null>(null)
-const outputPanelRef = ref<InstanceType<typeof OutputPanel> | null>(null)
+const mosaicRef = ref<InstanceType<typeof Mosaic> | null>(null)
+const mosaicStore = useMosaicStore()
+
+// `line N` chips and warning rows land in the editor
+watch(
+  () => mosaicStore.trace,
+  (trace) => {
+    if (trace?.target.kind === 'line') codeEditorRef.value?.revealLine(trace.target.line)
+  }
+)
 
 // Mark the lines the last run failed or warned on; the editor clears them on the next edit
 watch(
@@ -847,7 +691,7 @@ onMounted(() => {
       previousFileId.value = fileStore.activeFileId
       handleBackToTinker()
     }
-    outputPanelRef.value?.focus()
+    mosaicRef.value?.focusOutput()
   })
   unsubscribeClearOutput = window.electronAPI.onMenuClearOutput(() => {
     handleClearOutput()
@@ -1090,7 +934,7 @@ defineExpose({
       class="flex-1 flex flex-col overflow-hidden relative"
       :class="{
         'select-none':
-          isResizing || isResizingAI || isResizingData || isResizingEvents || isResizingDatabase
+          isResizing || isResizingAI || isResizingDatabase
       }"
     >
       <!-- Horizontal Panels (Editor + Output + Data + Events) -->
@@ -1248,7 +1092,7 @@ defineExpose({
                 @update:model-value="handleFileContentChange"
                 @save="handleFileSave"
                 @open-file-search="emit('openFileSearch')"
-                @focus-output="previousFileId = fileStore.activeFileId; handleBackToTinker(); outputPanelRef?.focus()"
+                @focus-output="previousFileId = fileStore.activeFileId; handleBackToTinker(); mosaicRef?.focusOutput()"
                 @show-shortcuts="showInfo = true"
                 @clear-output="handleClearOutput"
                 @clear-all-panels="handleClearAllPanels"
@@ -1263,7 +1107,7 @@ defineExpose({
                 @update:model-value="handleCodeChange"
                 @execute="handleExecute"
                 @open-file-search="emit('openFileSearch')"
-                @focus-output="outputPanelRef?.focus()"
+                @focus-output="mosaicRef?.focusOutput()"
                 @focus-editor="previousFileId && fileStore.setActiveFile(previousFileId)"
                 @show-shortcuts="showInfo = true"
                 @clear-output="handleClearOutput"
@@ -1298,68 +1142,18 @@ defineExpose({
           </div>
         </template>
 
-        <!-- Output Pane -->
+        <!-- The mosaic: Output and the capture panels -->
         <div class="h-full overflow-hidden flex-1 min-w-0">
-          <OutputPanel
-            ref="outputPanelRef"
+          <Mosaic
+            ref="mosaicRef"
             :result="activeSession?.result ?? null"
             :is-executing="activeSession?.isExecuting ?? false"
             :started-at="activeSession?.startedAt ?? null"
             @cancel="handleCancel"
+            @toggle-debugger="handleToggleDebugger"
+            @toggle-pail="handleTogglePail"
           />
         </div>
-
-        <!-- Data Panel (SQL + HTTP) -->
-        <Transition name="slide" @before-enter="onBeforeEnterData" @after-enter="onAfterEnterData">
-          <template v-if="showData">
-            <!-- Data Panel Resize Handle -->
-            <div
-              class="w-1 theme-border-bg hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
-              @mousedown="startResizeData"
-            >
-              <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
-            </div>
-          </template>
-        </Transition>
-        <Transition name="slide" @before-enter="onBeforeEnterData" @after-enter="onAfterEnterData">
-          <div
-            v-if="showData"
-            class="h-full overflow-hidden flex-shrink-0"
-            :style="{ width: `${dataPanelWidth}%` }"
-          >
-            <DataPanel :queries="activeSession?.sqlQueries || []" @close="handleCloseDataPanel" />
-          </div>
-        </Transition>
-
-        <!-- Events Panel (Debugger + Pail) -->
-        <Transition
-          name="slide"
-          @before-enter="onBeforeEnterEvents"
-          @after-enter="onAfterEnterEvents"
-        >
-          <template v-if="showEvents">
-            <!-- Events Panel Resize Handle -->
-            <div
-              class="w-1 theme-border-bg hover:bg-emerald-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
-              @mousedown="startResizeEvents"
-            >
-              <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-emerald-400/20"></div>
-            </div>
-          </template>
-        </Transition>
-        <Transition
-          name="slide"
-          @before-enter="onBeforeEnterEvents"
-          @after-enter="onAfterEnterEvents"
-        >
-          <div
-            v-if="showEvents"
-            class="h-full overflow-hidden flex-shrink-0"
-            :style="{ width: `${eventsPanelWidth}%` }"
-          >
-            <EventsPanel @close="handleCloseEventsPanel" />
-          </div>
-        </Transition>
       </div>
 
       <!-- Database Panel Resize Handle -->

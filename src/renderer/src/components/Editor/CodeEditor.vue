@@ -572,7 +572,21 @@ function setRunMarkers(markers: RunMarker[]): void {
   )
 }
 
-defineExpose({ focus, setRunMarkers })
+// Shows one line and selects it — the trail's `line N` chips land here
+function revealLine(line: number): void {
+  const editor = editorRef.value
+  if (!editor) return
+  editor.revealLineInCenter(line)
+  editor.setSelection({
+    startLineNumber: line,
+    startColumn: 1,
+    endLineNumber: line + 1,
+    endColumn: 1
+  })
+  editor.focus()
+}
+
+defineExpose({ focus, setRunMarkers, revealLine })
 </script>
 
 <template>

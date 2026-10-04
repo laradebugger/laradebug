@@ -40,7 +40,7 @@ export interface Session {
   startedAt: number | null // Date.now() when the current run began
   result: ExecutionResult | null // the last run; `output` mirrors its plain text
   sqlQueries: SQLQuery[]
-  showSqlPanel: boolean
+  captureSql: boolean // whether runs capture their SQL (the runner's interceptSql)
   currentExecution: ExecutionContext | null // Current/last execution context
   executionTarget: ExecutionTarget // 'local' or SSH config id
 }
@@ -62,7 +62,7 @@ export const useSessionStore = defineStore('session', () => {
         startedAt: null,
         result: null,
         sqlQueries: [],
-        showSqlPanel: true, // Default to enabled
+        captureSql: true,
         currentExecution: null,
         executionTarget: 'local'
       })
@@ -157,10 +157,10 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
-  // Toggle SQL panel visibility
-  function toggleSqlPanel(projectId: string): void {
+  // Switch SQL capture for the next runs
+  function toggleCaptureSql(projectId: string): void {
     const session = getOrCreateSession(projectId)
-    session.showSqlPanel = !session.showSqlPanel
+    session.captureSql = !session.captureSql
   }
 
   // Set execution target (local or remote SSH)
@@ -169,10 +169,9 @@ export const useSessionStore = defineStore('session', () => {
     session.executionTarget = target
   }
 
-  // Set SQL panel visibility
-  function setSqlPanelVisible(projectId: string, visible: boolean): void {
+  function setCaptureSql(projectId: string, on: boolean): void {
     const session = getOrCreateSession(projectId)
-    session.showSqlPanel = visible
+    session.captureSql = on
   }
 
   // Clear session (stop Tinker, reset state)
@@ -191,7 +190,7 @@ export const useSessionStore = defineStore('session', () => {
       session.startedAt = null
       session.result = null
       session.sqlQueries = []
-      session.showSqlPanel = true
+      session.captureSql = true
       session.currentExecution = null
       session.executionTarget = 'local'
     }
@@ -225,8 +224,8 @@ export const useSessionStore = defineStore('session', () => {
     getCurrentExecution,
     updateSqlQueries,
     clearSqlQueries,
-    toggleSqlPanel,
-    setSqlPanelVisible,
+    toggleCaptureSql,
+    setCaptureSql,
     setExecutionTarget,
     clearSession,
     removeSession

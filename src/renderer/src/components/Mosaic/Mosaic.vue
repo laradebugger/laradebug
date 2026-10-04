@@ -169,7 +169,12 @@ defineExpose({ focusOutput })
           @mousedown="startStackDrag(STACK_PANEL_IDS[i - 1], id, $event)"
         ></div>
         <div :data-test="`cell-${id}`" class="flex min-h-0 flex-col" :style="cellStyle(id)">
-          <QueriesPanel v-if="id === 'queries'" :queries="queries" />
+          <QueriesPanel
+            v-if="id === 'queries'"
+            :queries="queries"
+            :off="!(sessionStore.activeSession?.captureSql ?? true)"
+            @toggle-capture="sessionStore.toggleCaptureSql(projectId)"
+          />
           <RequestsPanel v-else-if="id === 'requests'" />
           <LogsPanel v-else-if="id === 'logs'" @toggle-capture="emit('togglePail')" />
           <DumpsPanel v-else @toggle-capture="emit('toggleDebugger')" />

@@ -129,7 +129,7 @@ export function useTinker() {
         latestSession.code,
         {
           interceptHttp: httpStore.isEnabled,
-          interceptSql: latestSession.showSqlPanel,
+          interceptSql: latestSession.captureSql,
           resultMode: settingsStore.resultMode,
           executionId,
           sshSettings,
@@ -138,7 +138,7 @@ export function useTinker() {
       )
 
       // Update SQL queries only if SQL listening is enabled
-      if (currentSession.showSqlPanel) {
+      if (currentSession.captureSql) {
         sessionStore.updateSqlQueries(projectId, result.sqlQueries || [])
       }
 

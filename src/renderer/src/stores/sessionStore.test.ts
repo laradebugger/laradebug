@@ -61,4 +61,13 @@ describe('sessionStore results', () => {
     expect(result.blocks).toEqual([])
     expect(result.output).toBe('spawn php ENOENT')
   })
+
+  it('captures SQL by default and toggles it', () => {
+    const store = useSessionStore()
+    expect(store.getOrCreateSession('p1').captureSql).toBe(true)
+    store.toggleCaptureSql('p1')
+    expect(store.getOrCreateSession('p1').captureSql).toBe(false)
+    store.setCaptureSql('p1', true)
+    expect(store.getOrCreateSession('p1').captureSql).toBe(true)
+  })
 })
