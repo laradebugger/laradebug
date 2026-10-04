@@ -24,7 +24,7 @@ import {
   Database
 } from 'lucide-vue-next'
 import type { UpdateStatus } from '../../../../preload/index'
-import Modal from '../UI/Modal.vue'
+import BaseModal from '../UI/BaseModal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useProjectStore } from '../../stores/projectStore'
 import {
@@ -699,15 +699,15 @@ function formatTimeout(ms: number): string {
 </script>
 
 <template>
-  <Modal title="Preferences" :show="settingsStore.showModal" @close="handleClose">
+  <BaseModal title="Preferences" :open="settingsStore.showModal" size="md" @close="handleClose">
     <!-- Tabs -->
-    <template #tabs>
-      <div class="flex gap-1 px-4 pb-3 border-b theme-border">
+    <template #header>
+      <div class="flex gap-1">
         <button
           v-for="tab in tabs"
           :key="tab.id"
           @click="activeTab = tab.id"
-          class="flex items-center gap-2 px-3 py-1.5 text-sm rounded transition-colors"
+          class="flex items-center gap-1.5 px-2 py-0.5 text-xs rounded transition-colors"
           :class="
             activeTab === tab.id
               ? 'theme-accent-bg'
@@ -715,13 +715,13 @@ function formatTimeout(ms: number): string {
           "
           :style="activeTab === tab.id ? { color: 'var(--accent-text)' } : {}"
         >
-          <component :is="tab.icon" class="w-4 h-4" />
+          <component :is="tab.icon" class="w-3.5 h-3.5" />
           {{ tab.label }}
         </button>
       </div>
     </template>
 
-    <div class="space-y-4">
+    <div class="p-4 space-y-4">
       <!-- Debugger Tab -->
       <div v-if="activeTab === 'debugger'" class="space-y-4">
         <!-- Auto-start toggle -->
@@ -1908,7 +1908,7 @@ function formatTimeout(ms: number): string {
     </div>
 
     <template #footer>
-      <div class="flex items-center justify-between">
+      <div class="flex flex-1 items-center justify-between py-1.5">
         <button
           @click="handleReset"
           class="flex items-center gap-1.5 px-3 py-1.5 text-sm theme-text-secondary hover:theme-text-primary hover:theme-bg-hover rounded transition-colors"
@@ -1934,5 +1934,5 @@ function formatTimeout(ms: number): string {
         </div>
       </div>
     </template>
-  </Modal>
+  </BaseModal>
 </template>

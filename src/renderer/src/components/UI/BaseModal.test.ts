@@ -70,6 +70,17 @@ describe('BaseModal', () => {
     w.unmount()
   })
 
+  it('focuses the first body control, not the × button', async () => {
+    const w = mount(BaseModal, {
+      props: { open: true, title: 'T' },
+      slots: { default: '<input id="name" />' }
+    })
+    await nextTick()
+    await nextTick()
+    expect(document.activeElement?.id).toBe('name')
+    w.unmount()
+  })
+
   it('focuses initialFocus and unregisters when closed', async () => {
     const w = mount(BaseModal, {
       props: { open: true, title: 'T', initialFocus: '#go' },

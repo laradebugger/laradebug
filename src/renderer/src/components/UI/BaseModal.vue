@@ -118,6 +118,7 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 aria-label="Close"
+                data-focus-skip
                 class="flex h-6 w-6 items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
                 @click="requestClose"
               >

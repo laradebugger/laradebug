@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, watch, nextTick } from 'vue'
+import { ref, watch } from 'vue'
 import type { SnippetFolder } from '../../types'
-import Modal from '../UI/Modal.vue'
+import BaseModal from '../UI/BaseModal.vue'
 
 const props = defineProps<{
   show: boolean
@@ -14,17 +14,12 @@ const emit = defineEmits<{
 }>()
 
 const name = ref('')
-const inputRef = ref<HTMLInputElement | null>(null)
 
-// Reset form and focus input when modal opens
+// Reset the form when the dialog opens; BaseModal focuses the first control
 watch(
   () => props.show,
-  async (show) => {
-    if (show) {
-      name.value = props.folder?.name ?? ''
-      await nextTick()
-      inputRef.value?.focus()
-    }
+  (show) => {
+    if (show) name.value = props.folder?.name ?? ''
   }
 )
 
@@ -44,12 +39,17 @@ function handleKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <Modal :show="show" :title="folder ? 'Rename Folder' : 'New Folder'" @close="emit('close')">
-    <div class="space-y-4">
+  <BaseModal
+    :open="show"
+    :title="folder ? 'Rename folder' : 'New folder'"
+    size="sm"
+    @close="emit('close')"
+    @confirm="handleSave"
+  >
+    <div class="p-4 space-y-4">
       <div>
         <label class="block text-xs font-medium theme-text-secondary mb-1.5">Folder Name</label>
         <input
-          ref="inputRef"
           v-model="name"
           type="text"
           placeholder="My Folder"
@@ -77,5 +77,5 @@ function handleKeydown(event: KeyboardEvent): void {
         </button>
       </div>
     </template>
-  </Modal>
+  </BaseModal>
 </template>

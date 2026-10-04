@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, watch, nextTick } from 'vue'
+import { ref, watch } from 'vue'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
-import Modal from '../UI/Modal.vue'
+import BaseModal from '../UI/BaseModal.vue'
 import type { Snippet, SnippetFolder } from '../../types'
 import { FolderClosed } from 'lucide-vue-next'
 
@@ -20,12 +20,11 @@ const emit = defineEmits<{
 const title = ref('')
 const code = ref('')
 const folderId = ref<string | null>(null)
-const titleInputRef = ref<HTMLInputElement | null>(null)
 
-// Reset form and focus input when modal opens
+// Reset the form when the dialog opens; BaseModal focuses the title field
 watch(
   () => props.show,
-  async (show) => {
+  (show) => {
     if (show) {
       if (props.snippet) {
         title.value = props.snippet.title
@@ -36,8 +35,6 @@ watch(
         code.value = ''
         folderId.value = props.initialFolderId ?? null
       }
-      await nextTick()
-      titleInputRef.value?.focus()
     }
   }
 )
@@ -80,13 +77,17 @@ function handleSave() {
 </script>
 
 <template>
-  <Modal :show="show" :title="snippet?.id ? 'Edit Snippet' : 'New Snippet'" @close="emit('close')">
-    <div class="space-y-4">
+  <BaseModal
+    :open="show"
+    :title="snippet?.id ? 'Edit snippet' : 'New snippet'"
+    size="md"
+    @close="emit('close')"
+  >
+    <div class="p-4 space-y-4">
       <!-- Title -->
       <div>
         <label class="block text-xs font-medium theme-text-secondary mb-1.5">Title</label>
         <input
-          ref="titleInputRef"
           v-model="title"
           type="text"
           placeholder="My snippet"
@@ -160,5 +161,5 @@ function handleSave() {
         </button>
       </div>
     </template>
-  </Modal>
+  </BaseModal>
 </template>

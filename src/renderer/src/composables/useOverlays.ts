@@ -49,11 +49,19 @@ function ensureListener(): void {
   listening = true
 }
 
+function firstFocusable(el: HTMLElement): HTMLElement | null {
+  // A dialog's × button is focusable but never where typing should start
+  for (const candidate of el.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+    if (!candidate.hasAttribute('data-focus-skip')) return candidate
+  }
+  return null
+}
+
 export function focusInto(el: HTMLElement, selector?: string): void {
   const target =
     (selector && el.querySelector<HTMLElement>(selector)) ||
     el.querySelector<HTMLElement>('[autofocus]') ||
-    el.querySelector<HTMLElement>(FOCUSABLE)
+    firstFocusable(el)
   if (target) {
     target.focus()
     return

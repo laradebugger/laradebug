@@ -123,4 +123,12 @@ describe('focusInto', () => {
     expect(document.activeElement).toBe(el)
     expect(el.getAttribute('tabindex')).toBe('-1')
   })
+
+  it('skips controls marked data-focus-skip, such as a close button', () => {
+    const el = document.createElement('div')
+    el.innerHTML = '<button data-focus-skip>×</button><input id="name" />'
+    document.body.appendChild(el)
+    focusInto(el)
+    expect(document.activeElement?.id).toBe('name')
+  })
 })
