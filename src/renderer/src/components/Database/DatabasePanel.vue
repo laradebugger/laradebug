@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted, toRaw } from 'vue'
-import { X, Database, RefreshCw } from 'lucide-vue-next'
+import { X, RefreshCw, ChevronDown, Maximize2, Minimize2 } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
-import { useSettingsStore } from '../../stores/settingsStore'
+import ConnectionChip from './ConnectionChip.vue'
 import DatabaseSidebar from './DatabaseSidebar.vue'
 import DatabaseToolbar from './DatabaseToolbar.vue'
 import DatabaseGrid from './DatabaseGrid.vue'
 import DatabasePagination from './DatabasePagination.vue'
 import RowInspectorModal from './RowInspectorModal.vue'
 import NoticeBar from '../UI/NoticeBar.vue'
-import type { AvailableConnection } from '@shared/types'
 
+// The drawer: a 34 px header (the connection chip, refresh, collapse, expand, close), then the
+// tables column beside the tabs and the active tab's content. View and sizes live in the store.
 const emit = defineEmits<{
   close: []
 }>()
@@ -20,40 +21,29 @@ const emit = defineEmits<{
 const databaseStore = useDatabaseStore()
 const projectStore = useProjectStore()
 const sessionStore = useSessionStore()
-const settingsStore = useSettingsStore()
 
-// Sidebar resize state
-const sidebarWidth = ref(192) // 12rem = 192px (w-48)
+const bodyRef = ref<HTMLDivElement | null>(null)
 const isResizing = ref(false)
-const MIN_SIDEBAR_WIDTH = 120
-const MAX_SIDEBAR_WIDTH = 400
 
 // Initialize when project, execution target, or SSH configs change
 watch(
-  [() => projectStore.activeProject?.path, () => sessionStore.activeSession?.executionTarget, () => projectStore.activeProject?.sshConfigs],
+  [
+    () => projectStore.activeProject?.path,
+    () => sessionStore.activeSession?.executionTarget,
+    () => projectStore.activeProject?.sshConfigs
+  ],
   async ([path, target, sshConfigs]) => {
     if (path) {
-      const sshConfig = target && target !== 'local' ? sshConfigs?.find((c) => c.id === target) : null
+      const sshConfig =
+        target && target !== 'local' ? sshConfigs?.find((c) => c.id === target) : null
       const sshForDb = sshConfig ? toRaw(sshConfig) : null
       databaseStore.setProjectPath(path, sshForDb)
       await databaseStore.loadConnectionInfo()
       await databaseStore.loadTables()
-      if (settingsStore.settings.featureFlags?.databaseConnectionSwitcher) {
-        await databaseStore.loadAvailableConnections()
-      }
+      await databaseStore.loadAvailableConnections()
     }
   },
   { immediate: true, deep: true }
-)
-
-// React to feature flag toggle while panel is open
-watch(
-  () => settingsStore.settings.featureFlags?.databaseConnectionSwitcher,
-  async (enabled) => {
-    if (enabled && databaseStore.availableConnections.length === 0 && projectStore.activeProject?.path) {
-      await databaseStore.loadAvailableConnections()
-    }
-  }
 )
 
 function handleClose() {
@@ -61,18 +51,7 @@ function handleClose() {
   emit('close')
 }
 
-async function handleRefresh() {
-  await databaseStore.refresh()
-}
-
-function handleConnectionChange(event: Event) {
-  const target = event.target as HTMLSelectElement
-  const connName = target.value
-  const conn = databaseStore.availableConnections.find((c: AvailableConnection) => c.name === connName) ?? null
-  databaseStore.switchConnection(conn)
-}
-
-// Resize handlers
+// The tables column's width: dragged, clamped and remembered by the store
 function startResize(e: MouseEvent) {
   e.preventDefault()
   isResizing.value = true
@@ -83,15 +62,8 @@ function startResize(e: MouseEvent) {
 }
 
 function onResize(e: MouseEvent) {
-  if (!isResizing.value) return
-
-  const container = document.querySelector('.database-panel-content')
-  if (!container) return
-
-  const containerRect = container.getBoundingClientRect()
-  const newWidth = e.clientX - containerRect.left
-
-  sidebarWidth.value = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, newWidth))
+  if (!isResizing.value || !bodyRef.value) return
+  databaseStore.setColumnWidth(e.clientX - bodyRef.value.getBoundingClientRect().left)
 }
 
 function stopResize() {
@@ -103,108 +75,92 @@ function stopResize() {
 }
 
 onUnmounted(() => {
-  document.removeEventListener('mousemove', onResize)
-  document.removeEventListener('mouseup', stopResize)
+  stopResize()
 })
 </script>
 
 <template>
-  <div class="flex flex-col h-full theme-bg-primary overflow-hidden">
-    <!-- Header -->
+  <div class="flex h-full flex-col overflow-hidden theme-bg-primary">
     <div
-      class="flex items-center justify-between px-3 py-1.5 theme-bg-secondary border-b theme-border flex-shrink-0"
+      data-test="database-header"
+      class="flex h-[var(--panel-header)] flex-none items-center gap-2.5 border-b theme-border px-3 theme-bg-secondary"
     >
-      <div class="flex items-center gap-2">
-        <Database class="w-4 h-4 theme-text-muted" />
-        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Database</span>
-        <!-- Connection switcher dropdown (when feature flag enabled) -->
-        <select
-          v-if="settingsStore.settings.featureFlags?.databaseConnectionSwitcher && databaseStore.availableConnections.length > 0"
-          :value="databaseStore.selectedConnection?.name || databaseStore.defaultConnectionName"
-          @change="handleConnectionChange"
-          class="text-xs theme-bg-tertiary border theme-border rounded px-2 py-0.5 theme-text-primary focus:border-[var(--accent-color)] focus:outline-none cursor-pointer max-w-[250px]"
-        >
-          <optgroup
-            v-for="group in (() => {
-              const laravel = databaseStore.availableConnections.filter((c: AvailableConnection) => c.isLaravelConnection)
-              const discovered = databaseStore.availableConnections.filter((c: AvailableConnection) => !c.isLaravelConnection)
-              return [
-                { label: 'Connections', items: laravel },
-                ...(discovered.length > 0 ? [{ label: 'Discovered', items: discovered }] : [])
-              ]
-            })()"
-            :key="group.label"
-            :label="group.label"
-          >
-            <option
-              v-for="conn in group.items"
-              :key="conn.name"
-              :value="conn.name"
-            >
-              {{ conn.database || conn.name }} ({{ conn.driver }})
-            </option>
-          </optgroup>
-        </select>
-        <!-- Static connection info (default) -->
-        <span v-else-if="databaseStore.connectionInfo" class="text-xs theme-text-muted">
-          {{ databaseStore.connectionInfo.database }}
-          <span class="opacity-60">({{ databaseStore.connectionInfo.driver }})</span>
-        </span>
-      </div>
-      <div class="flex items-center gap-1">
+      <span class="text-[10px] font-medium uppercase tracking-[.1em] theme-text-muted"
+        >Database</span
+      >
+      <ConnectionChip />
+      <span class="ml-auto flex items-center gap-0.5">
         <button
-          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+          type="button"
+          class="grid h-6 w-6 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-40"
           title="Refresh"
           :disabled="databaseStore.isLoadingData || databaseStore.isLoadingTables"
-          @click="handleRefresh"
+          @click="databaseStore.refresh()"
         >
           <RefreshCw
-            class="w-3.5 h-3.5"
+            class="h-3.5 w-3.5"
             :class="{
               'animate-spin': databaseStore.isLoadingData || databaseStore.isLoadingTables
             }"
           />
         </button>
+        <span class="mx-1 h-3.5 w-px theme-border-bg" />
         <button
-          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+          data-test="collapse"
+          type="button"
+          class="grid h-6 w-6 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          :title="databaseStore.view === 'collapsed' ? 'Show' : 'Collapse'"
+          @click="databaseStore.toggleCollapsed()"
+        >
+          <ChevronDown
+            class="h-3.5 w-3.5 transition-transform"
+            :class="{ '-rotate-180': databaseStore.view === 'collapsed' }"
+          />
+        </button>
+        <button
+          data-test="expand"
+          type="button"
+          class="grid h-6 w-6 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          :title="databaseStore.view === 'expanded' ? 'Restore' : 'Expand'"
+          @click="databaseStore.toggleExpanded()"
+        >
+          <Minimize2 v-if="databaseStore.view === 'expanded'" class="h-3.5 w-3.5" />
+          <Maximize2 v-else class="h-3.5 w-3.5" />
+        </button>
+        <button
+          data-test="close"
+          type="button"
+          class="grid h-6 w-6 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
           title="Close"
           @click="handleClose"
         >
-          <X class="w-3.5 h-3.5" />
+          <X class="h-3.5 w-3.5" />
         </button>
-      </div>
+      </span>
     </div>
     <NoticeBar scope="database" />
 
-    <!-- Content -->
-    <div class="database-panel-content flex flex-1 overflow-hidden">
-      <!-- Sidebar (tables list) -->
+    <div
+      v-if="databaseStore.view !== 'collapsed'"
+      ref="bodyRef"
+      data-test="database-body"
+      class="flex min-h-0 flex-1"
+    >
       <DatabaseSidebar
-        class="border-r theme-border flex-shrink-0"
-        :style="{ width: sidebarWidth + 'px' }"
+        class="flex-none border-r theme-border"
+        :style="{ width: databaseStore.columnWidth + 'px' }"
       />
-
-      <!-- Resize handle -->
       <div
-        class="w-1 flex-shrink-0 cursor-col-resize hover:bg-purple-500/50 transition-colors"
-        :class="{ 'bg-purple-500/50': isResizing }"
+        class="w-1 flex-none cursor-col-resize transition-colors hover:bg-[var(--accent-color)]/50"
+        :class="{ 'bg-[var(--accent-color)]/50': isResizing }"
         @mousedown="startResize"
       />
-
-      <!-- Main content (data grid) -->
-      <div class="flex-1 flex flex-col overflow-hidden">
-        <!-- Toolbar -->
+      <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
         <DatabaseToolbar />
-
-        <!-- Data grid -->
         <DatabaseGrid class="flex-1" />
-
-        <!-- Pagination -->
         <DatabasePagination v-if="databaseStore.totalRows > 0" />
       </div>
     </div>
-
-    <!-- Row Inspector Modal -->
     <RowInspectorModal />
   </div>
 </template>

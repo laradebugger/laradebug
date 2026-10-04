@@ -110,7 +110,17 @@ const aiPanelWidth = ref(25)
 const isResizing = ref(false)
 const isResizingAI = ref(false)
 const isResizingDatabase = ref(false)
-const databasePanelHeight = ref(30) // percentage
+// The drawer's share of the column: the header only when collapsed, everything when expanded
+const drawerHeight = computed(() => {
+  switch (databaseStore.view) {
+    case 'collapsed':
+      return 0
+    case 'expanded':
+      return 100
+    default:
+      return databaseStore.height
+  }
+})
 const containerRef = ref<HTMLDivElement | null>(null)
 
 // Minimum panel width: 400px on screens > 1920px, 10% otherwise
@@ -202,12 +212,7 @@ function onResizeDatabase(e: MouseEvent) {
 
   const rect = containerRef.value.getBoundingClientRect()
   const posFromTop = ((e.clientY - rect.top) / rect.height) * 100
-  const editorMinHeight = 30
-  const dbMinHeight = 15
-  databasePanelHeight.value = Math.max(
-    dbMinHeight,
-    Math.min(100 - editorMinHeight, 100 - posFromTop)
-  )
+  databaseStore.setHeight(100 - posFromTop)
 }
 
 function stopResizeDatabase() {
@@ -634,7 +639,14 @@ defineExpose({
       <!-- Horizontal Panels (Editor + Output + Data + Events) -->
       <div
         class="flex overflow-hidden"
-        :style="{ height: databaseStore.isOpen ? `${100 - databasePanelHeight}%` : '100%' }"
+        :style="{
+          height:
+            databaseStore.view === 'collapsed'
+              ? 'calc(100% - var(--panel-header))'
+              : databaseStore.isOpen
+                ? `${100 - drawerHeight}%`
+                : '100%'
+        }"
       >
         <!-- Code Editor Pane -->
         <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${codeWidth}%` }">
@@ -862,7 +874,7 @@ defineExpose({
 
       <!-- Database Panel Resize Handle -->
       <div
-        v-if="databaseStore.isOpen"
+        v-if="databaseStore.view === 'open'"
         class="h-1 theme-border-bg hover:bg-purple-400 cursor-row-resize flex-shrink-0 transition-colors relative group"
         @mousedown="startResizeDatabase"
       >
@@ -874,7 +886,10 @@ defineExpose({
         <div
           v-if="databaseStore.isOpen"
           class="overflow-hidden flex-shrink-0"
-          :style="{ height: `${databasePanelHeight}%` }"
+          :style="{
+            height:
+              databaseStore.view === 'collapsed' ? 'var(--panel-header)' : `${drawerHeight}%`
+          }"
         >
           <DatabasePanel @close="databaseStore.closePanel()" />
         </div>
