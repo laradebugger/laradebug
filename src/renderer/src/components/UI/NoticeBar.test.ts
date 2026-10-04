@@ -1,0 +1,34 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
+import NoticeBar from './NoticeBar.vue'
+import { useNoticeStore, notify } from '../../stores/noticeStore'
+
+describe('NoticeBar', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('claims its scope, renders the notice as a live region and runs the action', async () => {
+    const w = mount(NoticeBar, { props: { scope: 'database' } })
+    const s = useNoticeStore()
+    expect(s.mountedScopes.has('database')).toBe(true)
+    const run = vi.fn()
+    notify({
+      kind: 'error',
+      message: 'Commit failed',
+      scope: 'database',
+      action: { label: 'Retry', run }
+    })
+    await w.vm.$nextTick()
+    expect(w.get('[role="alert"]').text()).toContain('Commit failed')
+    await w.get('[data-test="action"]').trigger('click')
+    expect(run).toHaveBeenCalled()
+    expect(s.notices).toHaveLength(0)
+    notify({ kind: 'success', message: 'Done', scope: 'database' })
+    await w.vm.$nextTick()
+    expect(w.get('[role="status"]').attributes('aria-live')).toBe('polite')
+    await w.get('[aria-label="Dismiss"]').trigger('click')
+    expect(s.notices).toHaveLength(0)
+    w.unmount()
+    expect(s.mountedScopes.has('database')).toBe(false)
+  })
+})
