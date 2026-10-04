@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { watch, onUnmounted } from 'vue'
-import { X, AlertTriangle, Settings, RefreshCw, PowerOff } from 'lucide-vue-next'
+import { AlertTriangle, Settings, RefreshCw, PowerOff } from 'lucide-vue-next'
+import BaseModal from './BaseModal.vue'
 
-const props = defineProps<{
+defineProps<{
   show: boolean
   port: number
 }>()
@@ -14,65 +14,16 @@ const emit = defineEmits<{
   disableAutoStart: []
 }>()
 
-function handleBackdropClick(e: MouseEvent) {
-  if (e.target === e.currentTarget) {
-    emit('close')
-  }
-}
-
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    emit('close')
-  }
-}
-
-// Add/remove keyboard listener when modal opens/closes
-watch(
-  () => props.show,
-  (isOpen) => {
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeydown)
-    } else {
-      window.removeEventListener('keydown', handleKeydown)
-    }
-  }
-)
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeydown)
-})
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div
-        v-if="show"
-        class="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] p-4 bg-black/70 backdrop-blur-sm"
-        @click="handleBackdropClick"
-      >
-        <div
-          class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-md overflow-hidden"
-        >
-          <!-- Header -->
-          <div class="flex items-center justify-between px-5 py-4 border-b theme-border">
-            <div class="flex items-center gap-3">
-              <div class="p-2 rounded-full bg-yellow-500/20">
-                <AlertTriangle class="w-5 h-5 text-yellow-500" />
-              </div>
-              <div>
-                <h2 class="text-base font-semibold theme-text-primary">Port Conflict</h2>
-                <p class="text-xs theme-text-muted mt-0.5">Ray/Laradump Server</p>
-              </div>
-            </div>
-            <button
-              class="p-1.5 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
-              @click="emit('close')"
-            >
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-
+  <BaseModal :open="show" title="Port conflict" size="sm" @close="emit('close')">
+    <template #header>
+      <span class="flex items-center gap-1.5 text-[11px] theme-text-muted">
+        <AlertTriangle class="h-3.5 w-3.5 text-[var(--warning-color)]" />
+        Ray / LaraDumps server
+      </span>
+    </template>
           <!-- Content -->
           <div class="px-5 py-4">
             <p class="text-sm theme-text-secondary mb-4">
@@ -121,36 +72,10 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Footer -->
-          <div class="px-5 py-3 border-t theme-border theme-bg-primary">
-            <p class="text-xs theme-text-muted text-center">
-              Common culprits: Ray app, another Laradebug instance, or a PHP dev server
-            </p>
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+    <template #footer>
+      <p class="flex-1 text-xs theme-text-muted text-center">
+        Common culprits: Ray app, another Laradebug instance, or a PHP dev server
+      </p>
+    </template>
+  </BaseModal>
 </template>
-
-<style scoped>
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity 0.15s ease;
-}
-
-.modal-enter-active > div,
-.modal-leave-active > div {
-  transition: transform 0.15s ease;
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from > div,
-.modal-leave-to > div {
-  transform: translateY(-10px);
-}
-</style>

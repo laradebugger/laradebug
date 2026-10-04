@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted } from 'vue'
-import { X, ExternalLink, Loader2, Download, RotateCcw, Check } from 'lucide-vue-next'
+import { ExternalLink, Loader2, Download, RotateCcw, Check } from 'lucide-vue-next'
+import BaseModal from './BaseModal.vue'
 import type { UpdateStatus } from '../../../../preload/index'
 
 const props = defineProps<{
@@ -30,18 +31,6 @@ async function loadAppInfo() {
     nodeVersion.value = info.nodeVersion
   } catch (e) {
     console.error('Failed to load app info:', e)
-  }
-}
-
-function handleBackdropClick(e: MouseEvent) {
-  if (e.target === e.currentTarget) {
-    emit('close')
-  }
-}
-
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    emit('close')
   }
 }
 
@@ -76,12 +65,11 @@ function installUpdate() {
   window.electronAPI.updateInstall()
 }
 
-// Add/remove keyboard listener when modal opens/closes and load app info
+// Load app info and follow update status while open
 watch(
   () => props.show,
   async (isOpen) => {
     if (isOpen) {
-      window.addEventListener('keydown', handleKeydown)
       loadAppInfo()
       // Get current update status and listen for changes
       updateStatus.value = await window.electronAPI.updateGetStatus()
@@ -92,7 +80,6 @@ watch(
         }
       })
     } else {
-      window.removeEventListener('keydown', handleKeydown)
       cleanupUpdateListener?.()
       cleanupUpdateListener = null
       showUpToDate.value = false
@@ -102,33 +89,13 @@ watch(
 )
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeydown)
   cleanupUpdateListener?.()
   if (upToDateTimer) clearTimeout(upToDateTimer)
 })
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div
-        v-if="show"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
-        @click="handleBackdropClick"
-      >
-        <div
-          class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-sm overflow-hidden"
-        >
-          <!-- Header with close button -->
-          <div class="flex justify-end px-3 pt-3">
-            <button
-              class="p-1.5 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
-              @click="emit('close')"
-            >
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-
+  <BaseModal :open="show" title="About" size="sm" @close="emit('close')">
           <!-- App Info -->
           <div class="px-6 pb-6 text-center">
             <!-- App Icon -->
@@ -253,36 +220,10 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Footer -->
-          <div class="px-6 py-3 border-t theme-border theme-bg-primary">
-            <p class="text-[10px] theme-text-muted text-center">
-              Made with <span class="text-red-400">♥</span> for Laravel developers
-            </p>
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+    <template #footer>
+      <p class="flex-1 text-[10px] theme-text-muted text-center">
+        Made with <span class="text-[var(--error-color)]">♥</span> for Laravel developers
+      </p>
+    </template>
+  </BaseModal>
 </template>
-
-<style scoped>
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity 0.15s ease;
-}
-
-.modal-enter-active > div,
-.modal-leave-active > div {
-  transition: transform 0.15s ease;
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from > div,
-.modal-leave-to > div {
-  transform: scale(0.95);
-}
-</style>

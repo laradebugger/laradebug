@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, watch, nextTick } from 'vue'
-import { X, AlertTriangle, FilePlus, FolderPlus } from 'lucide-vue-next'
+import { ref, watch, computed } from 'vue'
+import { AlertTriangle, FilePlus, FolderPlus } from 'lucide-vue-next'
+import BaseModal from './BaseModal.vue'
 
 export type FileActionType = 'delete' | 'newFile' | 'newFolder'
 
@@ -19,19 +20,16 @@ const emit = defineEmits<{
 }>()
 
 const inputValue = ref('')
-const inputRef = ref<HTMLInputElement | null>(null)
 
-// Reset and focus input when modal opens
+const title = computed(() =>
+  props.type === 'delete' ? 'Move to Trash' : props.type === 'newFile' ? 'New file' : 'New folder'
+)
+
+// Reset when the dialog opens; BaseModal focuses the input (or Cancel for a delete)
 watch(
   () => props.show,
-  async (show) => {
-    if (show) {
-      inputValue.value = ''
-      if (props.type === 'newFile' || props.type === 'newFolder') {
-        await nextTick()
-        inputRef.value?.focus()
-      }
-    }
+  (show) => {
+    if (show) inputValue.value = ''
   }
 )
 
@@ -43,105 +41,70 @@ function handleConfirm() {
     emit('confirm')
   }
 }
-
-function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Enter') {
-    handleConfirm()
-  } else if (event.key === 'Escape') {
-    emit('close')
-  }
-}
-
-function handleBackdropClick(event: MouseEvent) {
-  if (event.target === event.currentTarget) {
-    emit('close')
-  }
-}
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      v-if="show"
-      class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 backdrop-blur-sm"
-      @click="handleBackdropClick"
-      @keydown="handleKeydown"
-    >
-      <div class="w-[400px] rounded-lg shadow-2xl theme-bg-primary border theme-border" @click.stop>
-        <!-- Header -->
-        <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
-          <div class="flex items-center gap-2">
-            <AlertTriangle v-if="type === 'delete'" class="w-4 h-4 text-red-400" />
-            <FilePlus v-else-if="type === 'newFile'" class="w-4 h-4 text-blue-400" />
-            <FolderPlus v-else class="w-4 h-4 text-yellow-400" />
-            <span class="text-sm font-medium theme-text-primary">
-              {{
-                type === 'delete'
-                  ? 'Move to Trash'
-                  : type === 'newFile'
-                    ? 'New File'
-                    : 'New Folder'
-              }}
-            </span>
-          </div>
-          <button @click="emit('close')" class="p-1 rounded hover:theme-bg-hover transition-colors">
-            <X class="w-4 h-4 theme-text-muted" />
-          </button>
-        </div>
-
-        <!-- Content -->
-        <div class="p-4">
-          <!-- Delete confirmation -->
-          <template v-if="type === 'delete'">
-            <p class="text-sm theme-text-primary mb-2">
-              Move this {{ isDirectory ? 'folder' : 'file' }} to the Trash?
-            </p>
-            <p
-              class="text-sm font-medium theme-text-primary bg-red-500/10 px-3 py-2 rounded border border-red-500/20"
-            >
-              {{ targetName }}
-            </p>
-            <p v-if="isDirectory" class="text-xs text-red-400 mt-2">
-              Everything inside the folder goes to the Trash with it.
-            </p>
-          </template>
-
-          <!-- New file/folder input -->
-          <template v-else>
-            <label class="block text-sm theme-text-muted mb-2">
-              {{ type === 'newFile' ? 'File name' : 'Folder name' }}
-            </label>
-            <input
-              ref="inputRef"
-              v-model="inputValue"
-              type="text"
-              class="w-full px-3 py-2 text-sm rounded theme-bg-secondary theme-border border focus:outline-none focus:border-purple-500 theme-text-primary"
-              :placeholder="type === 'newFile' ? 'example.php' : 'folder-name'"
-            />
-          </template>
-        </div>
-
-        <!-- Footer -->
-        <div class="flex justify-end gap-2 px-4 py-3 border-t theme-border">
-          <button
-            @click="emit('close')"
-            class="px-3 py-1.5 text-sm rounded theme-bg-secondary hover:theme-bg-hover theme-text-primary transition-colors"
+  <BaseModal
+    :open="show"
+    :title="title"
+    size="sm"
+    :initial-focus="type === 'delete' ? '[data-test=\'cancel\']' : 'input'"
+    @close="emit('close')"
+    @confirm="handleConfirm"
+  >
+    <div class="p-4">
+      <!-- Delete confirmation -->
+      <div v-if="type === 'delete'" class="flex items-start gap-3">
+        <AlertTriangle class="mt-0.5 h-4 w-4 flex-none text-[var(--error-color)]" />
+        <div class="min-w-0 flex-1">
+          <p class="text-sm theme-text-primary mb-2">
+            Move this {{ isDirectory ? 'folder' : 'file' }} to the Trash?
+          </p>
+          <p
+            class="text-sm font-medium theme-text-primary bg-[var(--error-color)]/10 px-3 py-2 rounded border border-[var(--error-color)]/20 break-all"
           >
-            Cancel
-          </button>
-          <button
-            @click="handleConfirm"
-            :class="[
-              'px-3 py-1.5 text-sm rounded font-medium transition-colors',
-              type === 'delete'
-                ? 'bg-red-500 hover:bg-red-600 text-white'
-                : 'bg-purple-500 hover:bg-purple-600 text-white'
-            ]"
-          >
-            {{ type === 'delete' ? 'Move to Trash' : 'Create' }}
-          </button>
+            {{ targetName }}
+          </p>
+          <p v-if="isDirectory" class="text-xs text-[var(--error-color)] mt-2">
+            Everything inside the folder goes to the Trash with it.
+          </p>
+        </div>
+      </div>
+
+      <!-- New file/folder input -->
+      <div v-else class="flex items-start gap-3">
+        <FilePlus v-if="type === 'newFile'" class="mt-0.5 h-4 w-4 flex-none theme-text-muted" />
+        <FolderPlus v-else class="mt-0.5 h-4 w-4 flex-none theme-text-muted" />
+        <div class="min-w-0 flex-1">
+          <label class="block text-sm theme-text-muted mb-2">
+            {{ type === 'newFile' ? 'File name' : 'Folder name' }}
+          </label>
+          <input
+            v-model="inputValue"
+            type="text"
+            class="w-full px-3 py-2 text-sm rounded theme-bg-primary theme-border border focus:outline-none focus:border-[var(--accent-color)] theme-text-primary"
+            :placeholder="type === 'newFile' ? 'example.php' : 'folder-name'"
+            @keydown.enter.prevent="handleConfirm"
+          />
         </div>
       </div>
     </div>
-  </Teleport>
+    <template #footer>
+      <button
+        data-test="cancel"
+        class="px-3 py-1 text-xs rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover transition-colors"
+        @click="emit('close')"
+      >
+        Cancel
+      </button>
+      <button
+        class="px-3 py-1 text-xs rounded font-medium transition-colors"
+        :class="type === 'delete' ? 'bg-[var(--error-color)] text-white' : 'theme-accent-bg'"
+        :style="type === 'delete' ? {} : { color: 'var(--accent-text)' }"
+        @click="handleConfirm"
+      >
+        {{ type === 'delete' ? 'Move to Trash' : 'Create' }}
+      </button>
+    </template>
+  </BaseModal>
 </template>
