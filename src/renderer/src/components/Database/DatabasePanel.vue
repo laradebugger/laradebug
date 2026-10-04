@@ -9,7 +9,7 @@ import TablesColumn from './TablesColumn.vue'
 import TabsRow from './TabsRow.vue'
 import DatabaseToolbar from './DatabaseToolbar.vue'
 import DatabaseGrid from './DatabaseGrid.vue'
-import DatabasePagination from './DatabasePagination.vue'
+import GridFooter from './GridFooter.vue'
 import RowInspectorModal from './RowInspectorModal.vue'
 import NoticeBar from '../UI/NoticeBar.vue'
 
@@ -163,7 +163,7 @@ onUnmounted(() => {
         <template v-if="databaseStore.activeTab">
           <DatabaseToolbar />
           <DatabaseGrid class="flex-1" />
-          <DatabasePagination v-if="databaseStore.totalRows > 0" />
+          <GridFooter v-if="databaseStore.activeTab.kind === 'table'" />
         </template>
         <div v-else class="flex flex-1 flex-col items-center justify-center gap-1 theme-text-muted">
           <p class="text-sm">Pick a table on the left</p>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { ChevronUp, ChevronDown, RefreshCw, ArrowUpRight, Maximize2 } from 'lucide-vue-next'
+import { ChevronUp, ChevronDown, RefreshCw } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import CellEditor from './CellEditor.vue'
 import JsonEditorModal from './JsonEditorModal.vue'
@@ -117,6 +117,17 @@ function handleJsonApply(value: string) {
 
 function isForeignKey(columnName: string): boolean {
   return databaseStore.foreignKeys.has(columnName)
+}
+
+// The referenced row's label, when the page's labels have landed
+function fkLabel(rowKey: string, column: string): string | undefined {
+  const v = databaseStore.getCellDisplayValue(rowKey, column)
+  if (v === null || v === undefined) return undefined
+  return databaseStore.tableTab?.fkLabels[column]?.[String(v)]
+}
+
+function isRowEdited(rowKey: string): boolean {
+  return databaseStore.pendingUpdates.has(rowKey)
 }
 
 function isJumpedTo(rowKey: string): boolean {
@@ -261,15 +272,6 @@ function handleKeydown(event: KeyboardEvent) {
       <RefreshCw class="w-5 h-5 animate-spin" />
     </div>
 
-    <!-- No table selected -->
-    <div
-      v-else-if="!databaseStore.selectedTable && !databaseStore.rawSqlMode"
-      class="h-full flex flex-col items-center justify-center theme-text-muted p-8"
-    >
-      <p class="text-sm">Select a table to view data</p>
-      <p class="text-xs opacity-60 mt-1">Or use raw SQL mode to run queries</p>
-    </div>
-
     <!-- No results -->
     <div
       v-else-if="databaseStore.rows.length === 0 && databaseStore.pendingInserts.size === 0"
@@ -282,15 +284,19 @@ function handleKeydown(event: KeyboardEvent) {
     <table v-else class="w-full text-xs border-collapse">
       <thead class="sticky top-0 z-10">
         <tr class="theme-bg-secondary">
+          <th v-if="databaseStore.tableTab" class="w-9 border-b theme-border" />
           <th
             v-for="col in databaseStore.columns"
             :key="col.name"
             class="px-3 py-2 text-left font-medium theme-text-muted border-b theme-border cursor-pointer hover:theme-bg-hover"
+            :title="col.type"
             @click="handleSort(col.name)"
           >
-            <div class="flex items-center gap-1">
+            <div class="flex items-center gap-1.5">
               <span>{{ col.name }}</span>
-              <span class="text-[9px] opacity-50">({{ col.type }})</span>
+              <span v-if="isForeignKey(col.name)" class="font-normal theme-text-muted"
+                >→ {{ databaseStore.foreignKeys.get(col.name)?.referencedTable }}</span
+              >
               <template v-if="databaseStore.orderBy === col.name">
                 <ChevronUp
                   v-if="databaseStore.orderDir === 'asc'"
@@ -310,33 +316,40 @@ function handleKeydown(event: KeyboardEvent) {
           class="group/row border-b theme-border cursor-pointer transition-colors"
           :class="{
             'row-deleted': isRowDeleted(getRowKey(row)),
+            'row-edited': isRowEdited(getRowKey(row)) && !isRowDeleted(getRowKey(row)),
             'row-jumped-to': isJumpedTo(getRowKey(row)),
             'row-selected': isRowSelected(getRowKey(row)) && !isRowDeleted(getRowKey(row)) && !isJumpedTo(getRowKey(row)),
             'hover:theme-bg-hover': !isRowSelected(getRowKey(row)) && !isRowDeleted(getRowKey(row)) && !isJumpedTo(getRowKey(row))
           }"
           @click="handleRowClick(getRowKey(row), $event)"
         >
+          <!-- The marker: ✕ marked for deletion, ● edited, else the inspector on hover -->
           <td
-            v-for="(col, colIdx) in databaseStore.columns"
+            v-if="databaseStore.tableTab"
+            data-test="row-marker"
+            class="w-9 px-0 text-center font-mono text-[11px]"
+            @dblclick.stop
+          >
+            <span v-if="isRowDeleted(getRowKey(row))" class="text-[var(--error-color)]">✕</span>
+            <span v-else-if="isRowEdited(getRowKey(row))" class="theme-accent">●</span>
+            <button
+              v-else
+              type="button"
+              class="theme-text-muted opacity-0 group-hover/row:opacity-100 hover:theme-text-primary"
+              title="Inspect row (Enter)"
+              @click="handleInspectClick($event, getRowKey(row))"
+            >
+              ▸
+            </button>
+          </td>
+          <td
+            v-for="col in databaseStore.columns"
             :key="col.name"
             class="px-3 py-1.5 max-w-[300px] relative"
-            :class="{
-              'cell-edited': hasCellEdit(getRowKey(row), col.name),
-              'line-through opacity-40': isRowDeleted(getRowKey(row))
-            }"
+            :class="{ 'cell-edited': hasCellEdit(getRowKey(row), col.name) }"
             :title="formatCellValue(getRowKey(row), col.name)"
             @dblclick.stop="handleCellDblClick(getRowKey(row), col.name)"
           >
-            <!-- Inspector trigger (first column only, on row hover) -->
-            <button
-              v-if="colIdx === 0 && !isEditingCell(getRowKey(row), col.name)"
-              class="inspect-btn opacity-0 group-hover/row:opacity-100 absolute left-1.5 top-1/2 -translate-y-1/2 z-10 w-5 h-5 flex items-center justify-center rounded bg-zinc-800/90 border theme-border hover:bg-purple-600/70 transition-all"
-              :title="'Inspect row (Enter)'"
-              @click="handleInspectClick($event, getRowKey(row))"
-              @dblclick.stop
-            >
-              <Maximize2 class="w-3 h-3 text-zinc-300" />
-            </button>
             <!-- Editing mode -->
             <CellEditor
               v-if="isEditingCell(getRowKey(row), col.name)"
@@ -351,11 +364,27 @@ function handleKeydown(event: KeyboardEvent) {
               @set-null="handleSetNull()"
               @open-json-modal="handleOpenJsonModal()"
             />
-            <!-- Display mode -->
+            <!-- Display mode: a foreign key as `id · label` that follows the key on click -->
             <div
-              v-else
-              class="flex items-center gap-1 group/fk"
+              v-else-if="isForeignKey(col.name) && !isCellNull(getRowKey(row), col.name)"
+              data-test="fk-cell"
+              class="flex items-center gap-1"
             >
+              <button
+                type="button"
+                class="truncate theme-accent hover:underline"
+                :title="`Go to ${databaseStore.foreignKeys.get(col.name)?.referencedTable}`"
+                @click="handleFkClick($event, getRowKey(row), col.name)"
+                @dblclick.stop
+              >
+                {{ formatCellValue(getRowKey(row), col.name)
+                }}<template v-if="fkLabel(getRowKey(row), col.name)"
+                  ><span class="theme-text-muted"> · </span
+                  >{{ fkLabel(getRowKey(row), col.name) }}</template
+                >
+              </button>
+            </div>
+            <div v-else class="flex items-center gap-1">
               <span
                 class="truncate"
                 :class="{
@@ -365,15 +394,6 @@ function handleKeydown(event: KeyboardEvent) {
               >
                 {{ formatCellValue(getRowKey(row), col.name) }}
               </span>
-              <button
-                v-if="isForeignKey(col.name) && !isCellNull(getRowKey(row), col.name)"
-                class="fk-arrow opacity-0 group-hover/fk:opacity-100 flex-shrink-0 p-0.5 rounded hover:bg-blue-500/20 transition-all"
-                :title="`Go to ${databaseStore.foreignKeys.get(col.name)?.referencedTable} record`"
-                @click="handleFkClick($event, getRowKey(row), col.name)"
-                @dblclick.stop
-              >
-                <ArrowUpRight class="w-3 h-3 text-blue-400" />
-              </button>
             </div>
           </td>
         </tr>
@@ -391,6 +411,13 @@ function handleKeydown(event: KeyboardEvent) {
             })
           "
         >
+          <td
+            v-if="databaseStore.tableTab"
+            data-test="row-marker"
+            class="w-9 text-center font-mono text-[11px] text-[var(--success-color)]"
+          >
+            +
+          </td>
           <td
             v-for="col in databaseStore.columns"
             :key="col.name"
@@ -442,25 +469,31 @@ table {
   font-family: 'Geist Mono', ui-monospace, monospace;
 }
 
-/* Row state colors */
+/* Row states as on the board: the marker column says what, the row shows it quietly */
 .row-selected {
-  background: rgba(251, 191, 36, 0.15); /* amber-400 at 15% */
-  border-left: 2px solid var(--accent-color, #fbbf24);
+  background: color-mix(in srgb, var(--accent-color) 15%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent-color);
+}
+
+.row-edited {
+  background: color-mix(in srgb, var(--accent-color) 4%, transparent);
 }
 
 .row-deleted {
-  background: rgba(239, 68, 68, 0.18); /* red-500 at 18% */
-  border-left: 2px solid rgb(239, 68, 68);
+  color: var(--text-muted);
+  text-decoration: line-through;
+  box-shadow: inset 2px 0 0 var(--error-color);
 }
 
 .row-inserted {
-  background: rgba(34, 197, 94, 0.15); /* green-500 at 15% */
-  border-left: 2px solid rgb(34, 197, 94);
+  background: color-mix(in srgb, var(--success-color) 8%, transparent);
+  box-shadow: inset 2px 0 0 var(--success-color);
 }
 
-/* Edited cell indicator */
+/* An edited cell: tinted, with a hairline in the accent */
 .cell-edited {
-  border-left: 2px solid rgb(96, 165, 250); /* blue-400 */
+  background: color-mix(in srgb, var(--accent-color) 18%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent-color);
 }
 
 /* Jumped-to row highlight (FK navigation) */
@@ -474,11 +507,6 @@ table {
   0% { background: rgba(59, 130, 246, 0.25); }
   70% { background: rgba(59, 130, 246, 0.18); }
   100% { background: transparent; border-left-color: transparent; }
-}
-
-/* FK navigation arrow */
-.fk-arrow {
-  cursor: pointer;
 }
 
 </style>
