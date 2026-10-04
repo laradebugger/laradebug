@@ -235,8 +235,8 @@ const envDotClass = computed(() => {
 })
 
 // Resizable split pane - all values in percentages
-// Default: Code 40%, the mosaic takes the rest
-const codeWidth = ref(40)
+// Default: Code 45%, the mosaic takes the rest (it holds Output and the four capture panels)
+const codeWidth = ref(45)
 const aiPanelWidth = ref(25)
 const isResizing = ref(false)
 const isResizingAI = ref(false)
@@ -381,8 +381,8 @@ function optimizePanels() {
   const aiWidth = showAIAssistant.value ? aiPanelWidth.value : 0
   const remaining = 100 - aiWidth
 
-  // 60% code, 40% mosaic (the mosaic is flex-1 so automatic)
-  codeWidth.value = remaining * 0.6
+  // 45% code, 55% mosaic (the mosaic is flex-1 so automatic): two columns from 1440 px up
+  codeWidth.value = remaining * 0.45
   // The mosaic goes back to its defaults: every panel open, equal weights, 60 % Output
   if (projectStore.activeProject) mosaicStore.reset(projectStore.activeProject.id)
 }

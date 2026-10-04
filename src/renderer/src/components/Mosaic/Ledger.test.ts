@@ -121,4 +121,18 @@ describe('Ledger', () => {
     await row2.get('[data-test="row-format"]').trigger('click')
     expect(row2.get('[data-test="body"]').text()).toContain('Collection {#1')
   })
+
+  it('honours a trace issued just before it mounted (the panel was collapsed)', async () => {
+    useMosaicStore().follow({ kind: 'block', index: 2 })
+    const w = mount(Ledger, { props: { result, format: 'php' } })
+    ;(w.vm as unknown as Exposed).toggleAll()
+    await w.vm.$nextTick()
+    // toggleAll closed everything after mount; the mount-time trace must have opened row 2 first
+    const fresh = mount(Ledger, { props: { result, format: 'php' } })
+    await fresh.vm.$nextTick()
+    await fresh.vm.$nextTick()
+    const row2 = fresh.get('[data-test="row-2"]')
+    expect(row2.classes()).toContain('ledger-hit')
+    expect(row2.find('[data-test="body"]').exists()).toBe(true)
+  })
 })

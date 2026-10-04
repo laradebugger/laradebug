@@ -57,7 +57,7 @@ function expand() {
       class="flex h-7 flex-none items-center gap-2 border-b theme-border px-3 theme-bg-primary"
     >
       <span
-        class="text-[10px] font-medium uppercase tracking-[.1em]"
+        class="flex-none text-[10px] font-medium uppercase tracking-[.1em]"
         :class="[
           state === 'off' ? 'line-through theme-text-muted decoration-[var(--border-color)]' : '',
           state === 'empty' ? 'theme-text-muted' : 'theme-text-secondary'
@@ -70,7 +70,9 @@ function expand() {
         :class="state === 'empty' ? 'theme-text-muted' : 'theme-text-secondary'"
         >{{ count }}</span
       >
-      <span v-if="state === 'open'" class="font-mono text-[11px] theme-text-muted"
+      <span
+        v-if="state === 'open'"
+        class="flex-none whitespace-nowrap font-mono text-[11px] theme-text-muted"
         ><slot name="extra"
       /></span>
 
@@ -84,7 +86,7 @@ function expand() {
         emptyHint
       }}</span>
 
-      <span class="ml-auto flex items-center gap-1">
+      <span class="ml-auto flex flex-none items-center gap-1">
         <template v-if="state === 'open'">
           <slot name="tools" />
           <button

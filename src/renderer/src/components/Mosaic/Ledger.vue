@@ -85,10 +85,14 @@ function isHit(block: ViewBlock): boolean {
   )
 }
 let flashTimer: ReturnType<typeof setTimeout> | null = null
+// Immediate, because the panel may have been collapsed (this component unmounted) when the trace was issued;
+// a trace older than that is not followed on mount
+const TRACE_FRESH_MS = 2000
 watch(
   () => mosaic.trace,
   async (trace) => {
     if (!trace || trace.target.kind !== 'block') return
+    if (Date.now() - trace.at > TRACE_FRESH_MS) return
     const index = trace.target.index
     openRows.add(index)
     flash.value = index
@@ -96,7 +100,8 @@ watch(
     flashTimer = setTimeout(() => (flash.value = null), 1200)
     await nextTick()
     rootRef.value?.querySelector(`[data-test="row-${index}"]`)?.scrollIntoView({ block: 'nearest' })
-  }
+  },
+  { immediate: true }
 )
 
 function focus() {
