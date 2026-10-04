@@ -38,6 +38,7 @@ export interface AppThemeColors {
   accent: string
   accentHover: string
   accentText: string
+  logo: string // the LD mark: white in dark, the brand red in light
 
   // Status
   success: string

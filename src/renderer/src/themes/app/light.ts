@@ -25,6 +25,7 @@ export const lightTheme: AppThemeColors = {
   accent: amber[600],
   accentHover: amber[500],
   accentText: '#ffffff',
+  logo: '#FF4A12',
 
   // Status
   success: status.success.light,

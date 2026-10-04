@@ -15,4 +15,10 @@ describe('status tokens', () => {
     useTheme().applyTheme('dark')
     expect(document.documentElement.style.getPropertyValue('--info-color')).toBe('#60a5fa')
   })
+  it('has a logo colour: white in dark, the brand red in light, applied as --logo-color', () => {
+    expect(appThemes.dark.logo).toBe('#fafafa')
+    expect(appThemes.light.logo).toBe('#FF4A12')
+    useTheme().applyTheme('light')
+    expect(document.documentElement.style.getPropertyValue('--logo-color')).toBe('#FF4A12')
+  })
 })

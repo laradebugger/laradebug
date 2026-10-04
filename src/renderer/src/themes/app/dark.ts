@@ -25,6 +25,7 @@ export const darkTheme: AppThemeColors = {
   accent: amber[400],
   accentHover: amber[300],
   accentText: zinc[900],
+  logo: zinc[50],
 
   // Status
   success: status.success.dark,

@@ -38,6 +38,7 @@ export function useTheme() {
     root.style.setProperty('--accent-color', theme.accent)
     root.style.setProperty('--accent-hover', theme.accentHover)
     root.style.setProperty('--accent-text', theme.accentText)
+    root.style.setProperty('--logo-color', theme.logo)
 
     // Apply status CSS variables
     root.style.setProperty('--success-color', theme.success)

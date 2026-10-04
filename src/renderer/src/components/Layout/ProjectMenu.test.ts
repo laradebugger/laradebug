@@ -1,0 +1,67 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
+import ProjectMenu from './ProjectMenu.vue'
+import { useProjectStore } from '../../stores/projectStore'
+import { useSessionStore } from '../../stores/sessionStore'
+import { usePalette } from '../../composables/usePalette'
+
+const showInFinder = vi.fn()
+function setup(sshConfigs: unknown[] = []) {
+  document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
+  setActivePinia(createPinia())
+  usePalette().close()
+  window.electronAPI = new Proxy(
+    { showInFinder },
+    { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => () => {}) }
+  ) as never
+  const projects = useProjectStore()
+  projects.projects = [{ id: 'p1', name: 'Laravel', path: '/a', sshConfigs }] as never
+  projects.activeProjectId = 'p1'
+  useSessionStore().setActiveProject('p1')
+  const anchor = document.createElement('button')
+  document.body.appendChild(anchor)
+  return mount(ProjectMenu, { props: { open: true, anchorEl: anchor } })
+}
+const staging = {
+  id: 'r1',
+  label: 'deployer.rtw.dev',
+  host: 'h',
+  user: 'u',
+  environment: 'staging'
+}
+const row = (i: number) => document.querySelectorAll('[data-test="target"]')[i] as HTMLElement
+const click = (sel: string) => (document.querySelector(sel) as HTMLElement).click()
+
+describe('ProjectMenu', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('lists Local and the remotes with the current one checked', () => {
+    setup([staging])
+    const rows = document.querySelectorAll('[data-test="target"]')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].getAttribute('aria-checked')).toBe('true')
+    expect(rows[1].textContent).toContain('deployer.rtw.dev')
+    expect(rows[1].textContent?.toLowerCase()).toContain('stag')
+  })
+
+  it('asks before the first switch to a remote, then switches', async () => {
+    const w = setup([staging])
+    row(1).click()
+    await w.vm.$nextTick()
+    expect(useSessionStore().activeSession?.executionTarget).toBe('local')
+    click('[data-test="confirm-remote"]')
+    await w.vm.$nextTick()
+    expect(useSessionStore().activeSession?.executionTarget).toBe('r1')
+    expect(w.emitted('close')).toBeTruthy()
+  })
+
+  it('opens the projects palette and the Finder', async () => {
+    const w = setup()
+    click('[data-test="switch-project"]')
+    expect(usePalette().state.value.group).toBe('projects')
+    click('[data-test="open-finder"]')
+    expect(showInFinder).toHaveBeenCalledWith('/a')
+    expect(w.emitted('close')).toBeTruthy()
+  })
+})
