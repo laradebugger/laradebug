@@ -26,6 +26,7 @@ import { useProjectStore } from '../../stores/projectStore'
 import ToolRequestCard from './ToolRequestCard.vue'
 import AIErrorCard from './AIErrorCard.vue'
 import Composer from '../Assistant/Composer.vue'
+import { pickSmallerModel } from '../../assistant/models'
 import StatusLine from '../Assistant/StatusLine.vue'
 import { useClaudeCodePermissionsModal } from '../../composables/useClaudeCodePermissionsModal'
 import ClaudeCodePermissionsModal from '../Onboarding/ClaudeCodePermissionsModal.vue'
@@ -310,15 +311,18 @@ const providerLabel = computed(() => PROVIDER_LABELS[settingsStore.settings.ai.p
 // A rate limit's "smaller model": the first listed model that looks like one, else the picker
 async function switchToSmallerModel() {
   const ai = settingsStore.settings.ai
-  const result = await window.electronAPI.aiGetModels(ai.provider)
-  const smaller = result.models.find((m) =>
-    /haiku|mini|flash/i.test(`${m.id} ${m.displayName ?? ''}`)
-  )
+  let smaller: string | null = null
+  try {
+    const result = await window.electronAPI.aiGetModels(ai.provider)
+    smaller = pickSmallerModel(result.models, ai.model)
+  } catch {
+    smaller = null
+  }
   if (!smaller) {
     composerRef.value?.openModelPicker()
     return
   }
-  await settingsStore.updateSettings({ ai: { ...ai, model: smaller.id } })
+  await settingsStore.updateSettings({ ai: { ...ai, model: smaller } })
   await retry()
 }
 

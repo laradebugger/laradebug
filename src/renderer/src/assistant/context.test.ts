@@ -174,3 +174,22 @@ describe('attachments', () => {
     expect(chipLabel(a)).toBe('Earlier runs · 1')
   })
 })
+
+describe('runLine', () => {
+  it('uses only the first line of an exception message', () => {
+    const r = run('r1', {
+      status: 'error',
+      exception: {
+        class: 'RuntimeException',
+        message: 'first line\nsecond line',
+        file: 'f',
+        line: 1,
+        trace: []
+      } as never
+    })
+    const [chip] = contextDelta(seenNothing, { code: '', runs: [r, run('r2')] }, 'latest')
+    expect((chip.attachment as { runs: { line: string }[] }).runs[0].line).toBe(
+      'error · first line'
+    )
+  })
+})

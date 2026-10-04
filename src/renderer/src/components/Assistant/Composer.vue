@@ -50,8 +50,19 @@ function pick(action: SlashAction) {
     ai.newConversation()
     return
   }
-  void ai.sendMessage(action.description, action.prompt)
+  // While a turn runs the action waits like any other message; two turns at once would interleave
+  ai.sendOrQueue(action.description, action.prompt)
 }
+// An error or Stop hands a queued message back
+watch(
+  () => store.restoredText,
+  (restored) => {
+    if (restored !== null) {
+      text.value = store.takeRestoredText() ?? ''
+      nextTick(focus)
+    }
+  }
+)
 function onKeydown(e: KeyboardEvent) {
   if (slashOpen.value) {
     if (e.key === 'ArrowDown') {
@@ -103,7 +114,7 @@ defineExpose({ focus, openModelPicker: () => pickerRef.value?.open() })
       data-test="composer-queued"
       class="mx-3 mt-2 flex items-center gap-2 rounded px-2 py-1 text-xs theme-bg-tertiary theme-text-muted"
     >
-      <span class="min-w-0 truncate">{{ store.queued }}</span>
+      <span class="min-w-0 truncate">{{ store.queued.text }}</span>
       <span class="ml-auto flex-none">queued</span>
       <button
         type="button"

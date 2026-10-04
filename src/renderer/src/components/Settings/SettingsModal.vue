@@ -26,6 +26,7 @@ import {
 import type { UpdateStatus } from '../../../../preload/index'
 import BaseModal from '../UI/BaseModal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { modelAfterProviderSwitch } from '../../assistant/models'
 import { useProjectStore } from '../../stores/projectStore'
 import {
   AI_MODEL_OPTIONS,
@@ -486,6 +487,9 @@ function resetBasePrompt() {
 }
 
 // Fetch models dynamically from the current provider
+// Set by the provider watch; the next Claude Code fetch replaces a model the new provider does not list
+let providerSwitched = false
+
 async function fetchModels(provider?: AIProvider, forceRefresh = false) {
   const p = provider || form.value.ai.provider
   isLoadingModels.value = true
@@ -512,9 +516,19 @@ async function fetchModels(provider?: AIProvider, forceRefresh = false) {
         providerModels.value = result.models
         modelsFetchedFromApi.value = result.available
         if (result.error) modelFetchError.value = result.error
+        // A model carried over from another provider is replaced by the first listed one;
+        // a model the list no longer has (but was not just switched to) is flagged, not replaced
+        if (result.models.length > 0 && !result.models.some((m) => m.id === form.value.ai.model)) {
+          if (providerSwitched) {
+            form.value.ai.model = modelAfterProviderSwitch(result.models, form.value.ai.model)
+          } else {
+            modelIsDeprecated.value = true
+          }
+        }
       } catch (error) {
         modelFetchError.value = error instanceof Error ? error.message : 'Could not list models'
       }
+      providerSwitched = false
     }
     isLoadingModels.value = false
     return
@@ -600,12 +614,14 @@ const hasApiKey = computed(() => {
 // Reset model when provider changes
 watch(
   () => form.value.ai.provider,
-  (newProvider) => {
+  (newProvider, oldProvider) => {
     // Reset connection test result when provider changes
     connectionTestResult.value = null
-    // A model the picker chose must survive a visit here; only an empty one gets a default
+    // A model the picker chose must survive a visit here; a model carried over from another
+    // provider is replaced once the new provider's list is in (see fetchModels)
+    providerSwitched = oldProvider !== undefined && oldProvider !== newProvider
     if (newProvider === 'claude-code' && !form.value.ai.model) {
-      form.value.ai.model = 'opus'
+      form.value.ai.model = 'sonnet'
     }
     // Fetch models for the new provider
     fetchModels(newProvider)

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useProjectStore } from './projectStore'
 import type {
   AIAttachment,
   AIErrorInfo,
@@ -42,9 +43,11 @@ export const useAIStore = defineStore('ai', () => {
   const sticky = ref<AttachmentChip[]>([]) // file, request, log, dump: until ×
   const dismissed = ref<string[]>([]) // automatic chip ids × for this message
   const runsChoice = ref<RunsChoice>('latest')
-  const queued = ref<string | null>(null) // one follow-up typed while a turn runs
+  const queued = ref<{ text: string; prompt?: string } | null>(null) // one follow-up typed while a turn runs
+  const restoredText = ref<string | null>(null) // a queued message handed back to the textarea after an error or Stop
+  const sentSticky = ref<Record<string, string>>({}) // chip id → content hash the model already has
   // The store cannot call useAI, so the composable hands it one sender for the queue
-  let queueSender: ((text: string) => void) | null = null
+  let queueSender: ((text: string, prompt?: string) => void) | null = null
 
   const hasMessages = computed(() => messages.value.length > 0)
   const lastMessage = computed(() => messages.value[messages.value.length - 1] ?? null)
@@ -69,6 +72,8 @@ export const useAIStore = defineStore('ai', () => {
     dismissed.value = []
     runsChoice.value = 'latest'
     queued.value = null
+    restoredText.value = null
+    sentSticky.value = {}
     return conversationId.value
   }
 
@@ -172,9 +177,17 @@ export const useAIStore = defineStore('ai', () => {
   // A follow-up typed during the turn goes out now that the turn ended cleanly
   function flushQueue(): void {
     if (queued.value && !error.value && queueSender) {
-      const text = queued.value
+      const { text, prompt } = queued.value
       queued.value = null
-      queueSender(text)
+      queueSender(text, prompt)
+    }
+  }
+
+  // An error or Stop hands a queued message back to the textarea rather than sending it after the next turn
+  function restoreQueued(): void {
+    if (queued.value) {
+      restoredText.value = queued.value.text
+      queued.value = null
     }
   }
 
@@ -190,6 +203,10 @@ export const useAIStore = defineStore('ai', () => {
   function removeChip(id: string): void {
     focused.value = focused.value.filter((c) => c.id !== id)
     sticky.value = sticky.value.filter((c) => c.id !== id)
+    delete sentSticky.value[id]
+  }
+  function markStickySent(id: string, hash: string): void {
+    sentSticky.value[id] = hash
   }
   function dismissAutomatic(id: string): void {
     if (!dismissed.value.includes(id)) dismissed.value.push(id)
@@ -209,10 +226,15 @@ export const useAIStore = defineStore('ai', () => {
     dismissed.value = []
     runsChoice.value = 'latest'
   }
-  function setQueued(text: string | null): void {
-    queued.value = text
+  function setQueued(item: { text: string; prompt?: string } | null): void {
+    queued.value = item
   }
-  function setQueueSender(fn: (text: string) => void): void {
+  function takeRestoredText(): string | null {
+    const text = restoredText.value
+    restoredText.value = null
+    return text
+  }
+  function setQueueSender(fn: (text: string, prompt?: string) => void): void {
     queueSender = fn
   }
 
@@ -223,6 +245,7 @@ export const useAIStore = defineStore('ai', () => {
     streamingMessageId.value = null
     streamingActivity.value = []
     toolRequests.value = []
+    restoreQueued()
   }
 
   function setError(info: AIErrorInfo): void {
@@ -230,6 +253,7 @@ export const useAIStore = defineStore('ai', () => {
     isWaiting.value = false
     isStreaming.value = false
     toolRequests.value = []
+    restoreQueued()
   }
 
   function clearError(): void {
@@ -278,7 +302,21 @@ export const useAIStore = defineStore('ai', () => {
   let unsubscribe: Array<() => void> | null = null
   function ensureListeners(): void {
     if (unsubscribe) return
+    // Another project is another conversation: its chips, seen runs and queue mean nothing here
+    const projectStore = useProjectStore()
+    const stopProjectWatch = watch(
+      () => projectStore.activeProjectId,
+      (id, old) => {
+        if (old === undefined || id === old) return
+        const previous = conversationId.value
+        newConversation()
+        if (previous) {
+          window.electronAPI.aiClearConversation(previous).catch(() => {})
+        }
+      }
+    )
     unsubscribe = [
+      stopProjectWatch,
       window.electronAPI.onAIStreamChunk((chunk: AIStreamChunk) => {
         if (chunk.conversationId !== conversationId.value) return
         if (!isStreaming.value && !chunk.done) startStreaming(chunk.messageId)
@@ -318,6 +356,8 @@ export const useAIStore = defineStore('ai', () => {
     dismissed,
     runsChoice,
     queued,
+    restoredText,
+    sentSticky,
     hasMessages,
     lastMessage,
     lastUserMessage,
@@ -331,6 +371,8 @@ export const useAIStore = defineStore('ai', () => {
     markSeen,
     afterTurn,
     setQueued,
+    takeRestoredText,
+    markStickySent,
     setQueueSender,
     addUserMessage,
     startStreaming,

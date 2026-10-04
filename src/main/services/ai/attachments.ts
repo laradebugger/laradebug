@@ -11,15 +11,39 @@ import { summarizeRun } from './runSummary'
  * What the model reads for a user message: its attachments as one <context> block, then the
  * question. Every user message keeps its block in the thread, so earlier runs stay known.
  */
-const fence = (lang: string, body: string) => `\`\`\`${lang}\n${body}\n\`\`\``
+const BODY_BYTES = 8192 // request/response bodies, dump text
+const LINE_BYTES = 1024 // a log line, a warning
+const QUERY_LIST = 20
+
+/**
+ * Project data is never trusted to stay inside its box: the fence is longer than any run of
+ * backticks in the body, and a literal close tag is neutralised so nothing in a file, a response
+ * or a dump can end the <context> block and pose as the user's question.
+ */
+function safe(text: string): string {
+  return text.replace(/<\/context>/gi, '<\\/context>')
+}
+function fence(lang: string, body: string): string {
+  const longest = Math.max(2, ...(body.match(/`+/g) ?? []).map((run) => run.length))
+  const ticks = '`'.repeat(longest + 1)
+  return `${ticks}${lang}\n${safe(body)}\n${ticks}`
+}
+function cut(text: string, limit: number, what: string): string {
+  return text.length > limit ? `${text.slice(0, limit)}\n… cut at ${what}` : text
+}
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const queries = (n: number) => (n === 1 ? '1 query' : `${n} queries`)
 const bindings = (q: SQLQuery) =>
   q.bindings.length ? ` (bindings: ${JSON.stringify(q.bindings)})` : ''
-const queryList = (qs: SQLQuery[]) =>
-  qs
-    .map((q, i) => `${i + 1}. ${q.time} ms  ${q.query.replace(/\s+/g, ' ').trim()}${bindings(q)}`)
-    .join('\n')
+function queryList(qs: SQLQuery[]): string {
+  const lines = qs
+    .slice(0, QUERY_LIST)
+    .map(
+      (q, i) => `${i + 1}. ${q.time} ms  ${safe(q.query.replace(/\s+/g, ' ').trim())}${bindings(q)}`
+    )
+  if (qs.length > QUERY_LIST) lines.push(`… ${qs.length - QUERY_LIST} more`)
+  return lines.join('\n')
+}
 
 /** Mirrors utils/valueTree.summary for the kinds a header needs; main cannot import the renderer */
 function valueSummary(v: ValueNode): string {
@@ -66,15 +90,15 @@ function section(a: AIAttachment): string {
       return a.runs
         .map((r) =>
           r.full && r.result
-            ? `${runHeader(r.runId, r.result, r.line)}\n${summarizeRun(r.result)}`
-            : runHeader(r.runId, undefined, r.line)
+            ? `${runHeader(r.runId, r.result, r.line)}\n${safe(summarizeRun(r.result))}`
+            : runHeader(r.runId, undefined, safe(r.line))
         )
         .join('\n\n')
     case 'result': {
       const b = a.block
       const label = b.kind === 'expression' ? b.label : ''
       const value = b.kind === 'expression' && b.value ? ` → ${valueSummary(b.value)}` : ''
-      const parts = [`## Result #${a.index} — \`${label}\`${value}`]
+      const parts = [`## Result #${a.index} — \`${safe(label)}\`${value}`]
       if (a.queries.length) {
         parts.push(`${queries(a.queries.length)} · ${a.chips.queryMs} ms:\n${queryList(a.queries)}`)
       }
@@ -101,33 +125,45 @@ function section(a: AIAttachment): string {
     }
     case 'request': {
       const r = a.request
+      if (a.unchanged) {
+        return `## Request ${r.method} ${r.url} → ${r.statusCode ?? r.error ?? '—'} — unchanged since earlier in this conversation`
+      }
       const parts = [
         `## Request ${r.method} ${r.url} → ${r.statusCode ?? r.error ?? '—'} (${r.duration ?? '?'} ms)`
       ]
-      if (r.requestBody) parts.push(`request body:\n${fence('', r.requestBody)}`)
-      if (r.responseBody) parts.push(`response body:\n${fence('', r.responseBody)}`)
+      if (r.requestBody) {
+        parts.push(`request body:\n${fence('', cut(r.requestBody, BODY_BYTES, '8 KB'))}`)
+      }
+      if (r.responseBody) {
+        parts.push(`response body:\n${fence('', cut(r.responseBody, BODY_BYTES, '8 KB'))}`)
+      }
       return parts.join('\n')
     }
     case 'warning':
       return a.block.kind === 'warning'
-        ? `## Warning on line ${a.block.line ?? '?'}\n${a.block.message}`
+        ? `## Warning on line ${a.block.line ?? '?'}\n${safe(cut(a.block.message, LINE_BYTES, '1 KB'))}`
         : ''
     case 'log':
-      return `## Log [${a.entry.level.toUpperCase()} ${a.entry.timestamp}] ${a.entry.message}`
-    case 'dump':
-      return `## Dump (${a.event.type})\n${
+      return `## Log [${a.entry.level.toUpperCase()} ${a.entry.timestamp}] ${safe(cut(a.entry.message, LINE_BYTES, '1 KB'))}`
+    case 'dump': {
+      if (a.unchanged)
+        return `## Dump (${a.event.type}) — unchanged since earlier in this conversation`
+      const content =
         typeof a.event.content === 'string' ? a.event.content : JSON.stringify(a.event.content)
-      }`
+      return `## Dump (${a.event.type})\n${fence('', cut(content, BODY_BYTES, '8 KB'))}`
+    }
     case 'earlierRuns':
       return `## Earlier runs\n${a.runs
         .map(
           (r) =>
-            `- ${r.status} · \`${r.code.replace(/\s+/g, ' ').trim().slice(0, 80)}\` → ${r.summary}`
+            `- ${r.status} · \`${safe(r.code.replace(/\s+/g, ' ').trim().slice(0, 80))}\` → ${safe(r.summary)}`
         )
         .join('\n')}`
     case 'file': {
       const size =
         a.lines < a.totalLines ? `${a.lines} of ${a.totalLines} lines` : plural(a.lines, 'line')
+      if (a.unchanged)
+        return `## File ${a.path} (${size}) — unchanged since earlier in this conversation`
       return `## File ${a.path} (${size})\n${fence('php', a.content)}`
     }
   }

@@ -20,6 +20,7 @@ import type {
 import {
   boundedJson,
   contextDelta,
+  hashCode,
   dumpAttachment,
   earlierRunsAttachment,
   fileAttachment,
@@ -40,7 +41,7 @@ export function useAI() {
   // The store keeps the IPC listeners for the app's lifetime; several components call useAI()
   aiStore.ensureListeners()
   // The queued follow-up is sent by the store when a turn ends; every caller sends the same way
-  aiStore.setQueueSender((text) => void sendMessage(text))
+  aiStore.setQueueSender((text, prompt) => void sendMessage(text, prompt))
 
   const session = computed(() =>
     projectStore.activeProject ? sessionStore.getSession(projectStore.activeProject.id) : null
@@ -86,8 +87,11 @@ export function useAI() {
   }
 
   /** Sticky files are read again so edits are current; a file that is gone leaves the chips with a notice */
+  // What freshen() decided the model now has; recorded once the message is on its way
+  let sent: [string, string][] = []
   async function freshen(current: AttachmentChip[]): Promise<AIAttachment[]> {
     const out: AIAttachment[] = []
+    sent = []
     for (const chip of current) {
       const a = chip.attachment
       if (a.kind === 'file') {
@@ -103,11 +107,30 @@ export function useAI() {
           })
           continue
         }
-        out.push(fileAttachment(a.path, read.content))
+        const fresh = fileAttachment(a.path, read.content)
+        const hash = hashCode(read.content)
+        if (aiStore.sentSticky[chip.id] === hash && fresh.kind === 'file') {
+          out.push({ ...fresh, content: '', unchanged: true })
+        } else {
+          out.push(fresh)
+          sent.push([chip.id, hash])
+        }
       } else if (a.kind === 'result') {
         out.push({ ...a, json: boundedJson(a.block) })
+      } else if ((a.kind === 'request' || a.kind === 'dump') && aiStore.sentSticky[chip.id]) {
+        // The model already has the body; a line is enough to keep it in mind
+        out.push(
+          a.kind === 'request'
+            ? {
+                ...a,
+                request: { ...a.request, requestBody: null, responseBody: null },
+                unchanged: true
+              }
+            : { ...a, event: { ...a.event, content: '' }, unchanged: true }
+        )
       } else {
         out.push(a)
+        if (chip.sticky) sent.push([chip.id, 'sent'])
       }
     }
     return out
@@ -180,26 +203,42 @@ export function useAI() {
     // A first message mints the conversation; the chips attached before it stay
     aiStore.ensureConversation()
 
+    const conversationId = aiStore.ensureConversation()
     const attachments = await freshen(chips.value)
     aiStore.addUserMessage(content, attachments, prompt)
     loginCommand.value = null
-    const sent = await dispatch()
-    if (sent) {
-      // The model has now seen this code and these runs; the next message carries only what is new
-      const code = attachments.find((a) => a.kind === 'code')
-      const runs = attachments.find((a) => a.kind === 'runs')
-      aiStore.markSeen(
-        code?.kind === 'code' ? code.hash : null,
-        runs?.kind === 'runs' ? runs.runs.map((r) => r.runId) : []
-      )
-      aiStore.afterTurn()
+    // The model sees this code and these runs with this message, so the next one carries only what
+    // is new — marked now, not when the turn ends: ai:sendMessage resolves only when the whole
+    // turn is over, and a queued follow-up or a /new in between must not read stale chips
+    const before = {
+      seen: { ...aiStore.seen, runIds: [...aiStore.seen.runIds] },
+      focused: [...aiStore.focused],
+      dismissed: [...aiStore.dismissed],
+      runsChoice: aiStore.runsChoice
+    }
+    const code = attachments.find((a) => a.kind === 'code')
+    const runs = attachments.find((a) => a.kind === 'runs')
+    aiStore.markSeen(
+      code?.kind === 'code' ? code.hash : null,
+      runs?.kind === 'runs' ? runs.runs.map((r) => r.runId) : []
+    )
+    aiStore.afterTurn()
+    for (const [id, hash] of sent) aiStore.markStickySent(id, hash)
+    const dispatched = await dispatch()
+    // The IPC itself failed (not the model): nothing was seen; a /new meanwhile owns the new state
+    if (!dispatched && aiStore.conversationId === conversationId) {
+      aiStore.seen = before.seen
+      aiStore.focused = before.focused
+      aiStore.dismissed = before.dismissed
+      aiStore.runsChoice = before.runsChoice
     }
   }
 
-  /** While a turn runs, one follow-up waits; it goes when the turn ends cleanly */
-  function sendOrQueue(text: string): void {
-    if (aiStore.isWaiting || aiStore.isStreaming) aiStore.setQueued(text)
-    else void sendMessage(text)
+  /** While a turn runs, one follow-up (a question or a slash action) waits; it goes when the turn ends cleanly */
+  function sendOrQueue(text: string, prompt?: string): void {
+    if (aiStore.isWaiting || aiStore.isStreaming)
+      aiStore.setQueued({ text, ...(prompt ? { prompt } : {}) })
+    else void sendMessage(text, prompt)
   }
 
   /** Send the conversation as it stands to the main process; false when it could not be sent. */
@@ -395,6 +434,8 @@ export function useAI() {
       // The ledger shows it as the assistant's run, with the code it ran one click away
       result.source = { kind: 'assistant', code, model: settingsStore.settings.ai.model }
       sessionStore.setResult(projectId, result)
+      // The model gets this result as the tool's answer; the next message need not carry it again
+      aiStore.markSeen(null, [result.runId])
       if (result.status === 'ok') {
         historyStore.addEntry(projectId, {
           runId: result.runId,
@@ -408,7 +449,9 @@ export function useAI() {
       await finishRun(requestId, result)
     } catch (error) {
       const result = errorResult(error instanceof Error ? error.message : 'Execution failed')
+      result.source = { kind: 'assistant', code, model: settingsStore.settings.ai.model }
       sessionStore.setResult(projectId, result)
+      aiStore.markSeen(null, [result.runId])
       await finishRun(requestId, result)
     } finally {
       sessionStore.setExecuting(projectId, false)

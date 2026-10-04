@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAIStore } from './aiStore'
+import { useProjectStore } from './projectStore'
 import type {
   AIStreamChunk,
   AIStreamErrorEvent,
@@ -16,7 +17,11 @@ const listeners: {
   withdrawn?: Handler<{ id: string; conversationId: string; reason: string }>
   activity?: Handler<ToolActivityEvent>
 } = {}
+const cleared: string[] = []
 const api = {
+  aiClearConversation: vi.fn(async (id: string) => {
+    cleared.push(id)
+  }),
   onAIStreamChunk: vi.fn((cb: Handler<AIStreamChunk>) => {
     listeners.chunk = cb
     return () => {}
@@ -239,5 +244,33 @@ describe('aiStore', () => {
     expect(store.seen).toEqual({ codeHash: 'h2', runIds: ['r1', 'r2'] })
     store.newConversation()
     expect(store.seen).toEqual({ codeHash: null, runIds: [] })
+  })
+
+  it('starts a new conversation when the project changes, dropping chips, seen and the queue', async () => {
+    const store = useAIStore()
+    const projects = useProjectStore()
+    projects.projects = [
+      { id: 'p1', name: 'A', path: '/a' },
+      { id: 'p2', name: 'B', path: '/b' }
+    ] as never
+    projects.activeProjectId = 'p1'
+    store.ensureListeners()
+    const first = store.ensureConversation()
+    store.addSticky({
+      kind: 'file',
+      path: 'app/Models/User.php',
+      content: '',
+      lines: 0,
+      totalLines: 0
+    })
+    store.markSeen('h', ['r1'])
+    store.setQueued({ text: 'later' })
+    projects.activeProjectId = 'p2'
+    await new Promise((r) => setTimeout(r, 0))
+    expect(store.conversationId).not.toBe(first)
+    expect(store.sticky).toEqual([])
+    expect(store.seen).toEqual({ codeHash: null, runIds: [] })
+    expect(store.queued).toBeNull()
+    expect(cleared).toContain(first)
   })
 })

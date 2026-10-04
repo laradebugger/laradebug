@@ -16,6 +16,11 @@ const api = {
   onAIToolActivity: vi.fn(() => () => {}),
   aiResolveToolResult: vi.fn(async () => {}),
   aiAnswerToolRequest: vi.fn(async () => {}),
+  addRunHistory: vi.fn(async (_p: string, e: Record<string, unknown>) => ({
+    id: 'h',
+    timestamp: 't',
+    ...e
+  })),
   startSession: vi.fn(async () => 'sess-1'),
   executeCode: vi.fn(async () => ({
     status: 'ok',
@@ -127,6 +132,24 @@ describe('useAI send pipeline', () => {
   const send = {
     aiSendMessage: vi.fn(async () => {}),
     readFile: vi.fn(),
+    startSession: vi.fn(async () => 'sess-1'),
+    executeCode: vi.fn(async () => ({
+      runId: 'run_assistant',
+      source: { kind: 'user' },
+      status: 'ok',
+      resultMode: 'all',
+      blocks: [],
+      exception: null,
+      parseError: null,
+      notices: [],
+      sqlQueries: [],
+      httpRequests: [],
+      stderr: '',
+      exitCode: 0,
+      executionTime: 5,
+      output: ''
+    })),
+    aiResolveToolResult: vi.fn(async () => {}),
     platform: 'linux'
   }
   const listener = () => () => {}
@@ -207,7 +230,7 @@ describe('useAI send pipeline', () => {
     await ai.sendMessage('first')
     store.startStreaming('m1')
     ai.sendOrQueue('second')
-    expect(store.queued).toBe('second')
+    expect(store.queued).toEqual({ text: 'second' })
     expect(send.aiSendMessage).toHaveBeenCalledTimes(1)
     store.finishStreaming()
     await new Promise((r) => setTimeout(r, 0))
@@ -224,6 +247,113 @@ describe('useAI send pipeline', () => {
     store.setError({ kind: 'network', message: 'x', provider: 'anthropic' })
     await new Promise((r) => setTimeout(r, 0))
     expect(send.aiSendMessage).toHaveBeenCalledTimes(1)
-    expect(store.queued).toBe('second')
+    expect(store.queued).toBeNull()
+    expect(store.restoredText).toBe('second')
+  })
+
+  it('marks the delta seen at send, not when the turn ends, so a queued follow-up carries only what is new', async () => {
+    // ai:sendMessage resolves when the whole turn is over; the composer must not wait for that
+    let endTurn!: () => void
+    send.aiSendMessage.mockImplementationOnce(() => new Promise<void>((r) => (endTurn = r)))
+    const ai = useAI()
+    const store = useAIStore()
+    const pending = ai.sendMessage('first')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(ai.chips.value).toEqual([])
+    expect(store.seen.runIds).toHaveLength(1)
+    store.startStreaming('m1')
+    ai.sendOrQueue('second')
+    store.finishStreaming()
+    endTurn()
+    await pending
+    await new Promise((r) => setTimeout(r, 0))
+    const second = send.aiSendMessage.mock.calls[1] as unknown as [
+      string,
+      { attachments: { kind: string }[] }[]
+    ]
+    expect(second[1][second[1].length - 1].attachments).toEqual([])
+  })
+
+  it('undoes the seen marks when the send itself fails', async () => {
+    send.aiSendMessage.mockRejectedValueOnce(new Error('ipc down'))
+    const ai = useAI()
+    await ai.sendMessage('first')
+    expect(useAIStore().error?.message).toBe('ipc down')
+    expect(ai.chips.value.map((c) => c.id)).toEqual(['code', 'runs'])
+  })
+
+  it('does not mark a new conversation seen when a turn of the old one ends after /new', async () => {
+    let endTurn!: () => void
+    send.aiSendMessage.mockImplementationOnce(() => new Promise<void>((r) => (endTurn = r)))
+    const ai = useAI()
+    const store = useAIStore()
+    const pending = ai.sendMessage('first')
+    await new Promise((r) => setTimeout(r, 0))
+    ai.newConversation()
+    endTurn()
+    await pending
+    expect(store.seen).toEqual({ codeHash: null, runIds: [] })
+    expect(ai.chips.value.map((c) => c.id)).toEqual(['code', 'runs'])
+  })
+
+  it('queues a slash action while a turn runs instead of starting a second one', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    await ai.sendMessage('first')
+    store.startStreaming('m1')
+    ai.sendOrQueue('What this code does', 'Explain it')
+    expect(send.aiSendMessage).toHaveBeenCalledTimes(1)
+    expect(store.queued).toEqual({ text: 'What this code does', prompt: 'Explain it' })
+    store.finishStreaming()
+    await new Promise((r) => setTimeout(r, 0))
+    const second = send.aiSendMessage.mock.calls[1] as unknown as [
+      string,
+      { content: string; prompt?: string }[]
+    ]
+    expect(second[1][second[1].length - 1]).toMatchObject({
+      content: 'What this code does',
+      prompt: 'Explain it'
+    })
+  })
+
+  it('marks an assistant-approved run as seen so it is not re-sent with the next message', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    await ai.sendMessage('first')
+    store.startStreaming('m1')
+    store.addToolRequest({
+      id: 'run-9',
+      conversationId: store.conversationId!,
+      kind: 'run',
+      toolName: 'execute_tinker',
+      input: { code: '1 + 1' },
+      canAlwaysAllow: false,
+      description: 'Run PHP in Tinker',
+      projectPath: '/sites/shop'
+    })
+    await ai.approveRun('run-9')
+    store.finishStreaming()
+    expect(ai.chips.value.filter((c) => c.id === 'runs')).toEqual([])
+  })
+
+  it('sends a sticky file in full once, then as "unchanged" until it changes', async () => {
+    const ai = useAI()
+    send.readFile.mockResolvedValue(read('v1'))
+    await ai.attachFile('/sites/shop/app/A.php')
+    await ai.sendMessage('a')
+    await ai.sendMessage('b')
+    send.readFile.mockResolvedValue(read('v2'))
+    await ai.sendMessage('c')
+    const fileOf = (call: number) => {
+      const [, messages] = send.aiSendMessage.mock.calls[call] as unknown as [
+        string,
+        { attachments: { kind: string; content?: string; unchanged?: true }[] }[]
+      ]
+      return messages[messages.length - 1].attachments.find((x) => x.kind === 'file')
+    }
+    expect(fileOf(0)).toMatchObject({ content: 'v1' })
+    expect(fileOf(1)).toMatchObject({ unchanged: true, content: '' })
+    expect(fileOf(2)).toMatchObject({ content: 'v2' })
+    expect(fileOf(2)?.unchanged).toBeUndefined()
   })
 })

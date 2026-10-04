@@ -718,11 +718,19 @@ export type AIAttachment =
       json?: string // the bounded value, filled by the renderer at send time
     }
   | { kind: 'query'; runId: string; index: number; query: SQLQuery }
-  | { kind: 'request'; request: HttpRequest }
+  // sticky attachments already sent in this conversation go again as one line (`unchanged`) until they change
+  | { kind: 'request'; request: HttpRequest; unchanged?: true }
   | { kind: 'warning'; runId: string; block: RunBlock }
-  | { kind: 'file'; path: string; content: string; lines: number; totalLines: number }
+  | {
+      kind: 'file'
+      path: string
+      content: string
+      lines: number
+      totalLines: number
+      unchanged?: true
+    }
   | { kind: 'log'; entry: PailLogEntry }
-  | { kind: 'dump'; event: DebuggerEvent }
+  | { kind: 'dump'; event: DebuggerEvent; unchanged?: true }
   | {
       kind: 'earlierRuns'
       runs: { code: string; status: 'ok' | 'error'; summary: string; at: string }[]

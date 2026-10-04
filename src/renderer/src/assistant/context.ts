@@ -42,7 +42,7 @@ const results = (r: ExecutionResult) => r.blocks.filter((b) => b.kind === 'expre
 /** One line for a run that is not sent in full */
 function runLine(r: ExecutionResult): string {
   if (r.status !== 'ok') {
-    const err = r.exception?.message ?? r.parseError?.message ?? r.stderr.split('\n')[0] ?? ''
+    const err = (r.exception?.message ?? r.parseError?.message ?? r.stderr).split('\n')[0] ?? ''
     return `${r.status} · ${err}`.trimEnd()
   }
   return `ok · ${plural(results(r), 'result')} · ${queries(r.sqlQueries.length)}`

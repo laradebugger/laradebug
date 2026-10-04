@@ -66,7 +66,7 @@ describe('Composer', () => {
     )
     await w.get('[data-test="composer-input"]').setValue('later')
     await w.get('[data-test="composer-input"]').trigger('keydown', { key: 'Enter' })
-    expect(store.queued).toBe('later')
+    expect(store.queued).toEqual({ text: 'later' })
     expect(w.get('[data-test="composer-queued"]').text()).toContain('later')
   })
 
@@ -96,5 +96,22 @@ describe('Composer', () => {
     store.startStreaming('m1')
     await input.trigger('keydown', { key: 'Escape' })
     expect(store.isStreaming).toBe(false)
+  })
+
+  it('hands a queued message back to the textarea when the turn fails', async () => {
+    const store = useAIStore()
+    const w = mount(Composer, { attachTo: '#app' })
+    store.startStreaming('m1')
+    await w.get('[data-test="composer-input"]').setValue('later')
+    await w.get('[data-test="composer-input"]').trigger('keydown', { key: 'Enter' })
+    expect(store.queued).toEqual({ text: 'later' })
+    store.setError({ kind: 'network', message: 'x', provider: 'anthropic' })
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(store.queued).toBeNull()
+    expect((w.get('[data-test="composer-input"]').element as HTMLTextAreaElement).value).toBe(
+      'later'
+    )
+    expect(w.find('[data-test="composer-queued"]').exists()).toBe(false)
   })
 })
