@@ -627,13 +627,102 @@ if (!class_exists('LaradebugRunner', false)) {
 
         private static function modelNode($model, $id, $depth, array $limits)
         {
-            // Filled in by the model capture; until then a model is a plain object
-            return ['t' => 'object', 'class' => get_class($model), 'id' => $id, 'props' => [], 'count' => 0];
+            $attributes = [];
+            $casts = $model->getCasts();
+            $i = 0;
+            foreach ($model->getAttributes() as $name => $rawValue) {
+                if ($i++ >= $limits['items']) {
+                    break;
+                }
+                try {
+                    $v = $model->getAttribute($name);
+                } catch (\Throwable $e) {
+                    $v = $rawValue;
+                }
+                $attributes[] = ['n' => $name, 'vis' => 'public', 'v' => self::node($v, $depth + 1, $limits)];
+            }
+            $dirty = [];
+            foreach (array_keys($model->getDirty()) as $name) {
+                $dirty[] = ['name' => $name, 'original' => self::node($model->getOriginal($name), $depth + 1, $limits)];
+            }
+            $relations = [];
+            foreach ($model->getRelations() as $name => $related) {
+                $relations[$name] = ['name' => $name, 'loaded' => true, 'v' => self::node($related, $depth + 1, $limits)];
+            }
+            foreach (self::declaredRelations($model) as $name) {
+                if (!isset($relations[$name])) {
+                    $relations[$name] = ['name' => $name, 'loaded' => false];
+                }
+            }
+            $keyName = $model->getKeyName();
+            $castNames = [];
+            foreach ($casts as $attribute => $cast) {
+                $castNames[$attribute] = is_string($cast) ? $cast : (is_object($cast) ? get_class($cast) : json_encode($cast));
+            }
+            return [
+                't' => 'model',
+                'class' => get_class($model),
+                'id' => $id,
+                'table' => $model->getTable(),
+                'key' => $keyName ? ['name' => $keyName, 'value' => self::scalar($model->getKey())] : null,
+                'exists' => (bool) $model->exists,
+                'attributes' => $attributes,
+                'casts' => (object) $castNames,
+                'dirty' => $dirty,
+                'relations' => array_values($relations)
+            ];
+        }
+
+        /**
+         * Relation methods the model class itself declares with a Relation return
+         * type and no required parameters. Never called: calling would query.
+         */
+        private static function declaredRelations($model)
+        {
+            $names = [];
+            $class = new \ReflectionClass($model);
+            foreach ($class->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+                if ($method->class !== $class->getName() || $method->isStatic() || $method->getNumberOfRequiredParameters() > 0) {
+                    continue;
+                }
+                $type = $method->getReturnType();
+                if (!$type instanceof \ReflectionNamedType || $type->isBuiltin()) {
+                    continue;
+                }
+                if (is_a($type->getName(), \Illuminate\Database\Eloquent\Relations\Relation::class, true)) {
+                    $names[] = $method->getName();
+                }
+            }
+            sort($names);
+            return $names;
         }
 
         private static function collectionNode($collection, $id, $depth, array $limits)
         {
-            return ['t' => 'object', 'class' => get_class($collection), 'id' => $id, 'props' => [], 'count' => 0];
+            $count = $collection->count();
+            $items = [];
+            $i = 0;
+            $modelClass = null;
+            $allModels = $count > 0;
+            foreach ($collection as $k => $v) {
+                if ($i++ >= $limits['items']) {
+                    break;
+                }
+                if ($v instanceof \Illuminate\Database\Eloquent\Model) {
+                    $modelClass = $modelClass ?? get_class($v);
+                    if (get_class($v) !== $modelClass) {
+                        $allModels = false;
+                    }
+                } else {
+                    $allModels = false;
+                }
+                $items[] = ['k' => $k, 'v' => self::node($v, $depth + 1, $limits)];
+            }
+            $node = ['t' => 'collection', 'class' => get_class($collection), 'id' => $id, 'items' => $items, 'count' => $count, 'model' => $allModels ? $modelClass : null];
+            if ($count > $limits['items']) {
+                $node['cut'] = true;
+            }
+            return $node;
         }
 
         // ---- exceptions -------------------------------------------------------

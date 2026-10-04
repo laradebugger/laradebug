@@ -402,6 +402,59 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
       expect(block.text.split('\n').length).toBeLessThan(260)
     }, 30000)
 
+    it('captures a model with attributes, casts, dirty values and relations', async () => {
+      await run('Illuminate\\Support\\Facades\\Artisan::call("migrate", ["--force" => true]);')
+      const result = await run(
+        '$u = App\\Models\\User::factory()->create(["name" => "Ada"]);\n' +
+          '$u->name = "Ada L";\n' +
+          '$u->setRelation("subjects", new Illuminate\\Database\\Eloquent\\Collection());\n' +
+          '$u;'
+      )
+      const node = valueOf(result, 3)
+      expect(node).toMatchObject({
+        t: 'model',
+        class: 'App\\Models\\User',
+        table: 'users',
+        key: { name: 'id', value: 1 },
+        exists: true
+      })
+      const name = node.attributes.find((a: { n: string }) => a.n === 'name')
+      expect(name.v).toEqual({ t: 'string', v: 'Ada L', len: 5 })
+      expect(node.casts).toMatchObject({ email_verified_at: 'datetime', password: 'hashed' })
+      expect(node.dirty).toEqual([{ name: 'name', original: { t: 'string', v: 'Ada', len: 3 } }])
+      expect(node.relations).toEqual([
+        { name: 'subjects', loaded: true, v: expect.objectContaining({ t: 'collection', count: 0 }) }
+      ])
+    }, 60000)
+
+    it('lists a declared relation as not loaded and casts a date attribute', async () => {
+      const result = await run('App\\Models\\User::first();')
+      const node = valueOf(result)
+      expect(node.relations).toEqual([{ name: 'subjects', loaded: false }])
+      const verified = node.attributes.find((a: { n: string }) => a.n === 'email_verified_at')
+      expect(verified.v.t).toBe('date')
+    }, 30000)
+
+    it('captures a collection of models with the model class and the real count', async () => {
+      await run('App\\Models\\User::factory()->count(3)->create();')
+      const result = await run('App\\Models\\User::all();')
+      const node = valueOf(result)
+      expect(node).toMatchObject({ t: 'collection', model: 'App\\Models\\User', count: 4 })
+      expect(node.items[0].v.t).toBe('model')
+    }, 60000)
+
+    it('keeps the raw value when a cast fails', async () => {
+      const result = await run(
+        '$m = new class extends Illuminate\\Database\\Eloquent\\Model { protected $table = "users"; protected $casts = ["payload" => "array"]; };\n' +
+          '$m->setRawAttributes(["payload" => "{not json"]);\n' +
+          '$m;'
+      )
+      const node = valueOf(result, 2)
+      expect(node.t).toBe('model')
+      const payload = node.attributes.find((a: { n: string }) => a.n === 'payload')
+      expect(['string', 'null']).toContain(payload.v.t)
+    }, 30000)
+
     it('still returns a block when inspecting a value throws', async () => {
       const result = await run(
         '$o = new class { public function __debugInfo() { throw new RuntimeException("no"); } }; $o;'
