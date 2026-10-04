@@ -1,6 +1,15 @@
 import { describe, it, expect } from 'vitest'
 import type { ValueNode } from '@shared/types'
-import { defaultView, toRows, toJson, summary, boundNote, isRowList } from './valueTree'
+import {
+  defaultView,
+  toRows,
+  toJson,
+  summary,
+  boundNote,
+  isRowList,
+  autoJson,
+  fromJson
+} from './valueTree'
 
 const str = (v: string): ValueNode => ({ t: 'string', v, len: v.length })
 const int = (v: number): ValueNode => ({ t: 'int', v })
@@ -115,5 +124,21 @@ describe('valueTree', () => {
       'string cut at 10 KB of 2.1 MB'
     )
     expect(boundNote(list([int(1)]), limits)).toBeNull()
+  })
+
+  it('offers JSON by default only for arrays and collections, never for objects or models', () => {
+    expect(autoJson(list([int(1)]))).toBe(true)
+    expect(autoJson({ t: 'collection', class: 'C', id: 1, items: [], count: 0, model: null })).toBe(true)
+    expect(autoJson(model(1, 'a'))).toBe(false)
+    expect(autoJson({ t: 'object', class: 'Foo', id: 9, count: 0, props: [] })).toBe(false)
+    expect(autoJson(str('x'))).toBe(false)
+  })
+
+  it('turns parsed JSON into a bounded tree', () => {
+    const node = fromJson({ a: [1, 2, 3], b: { c: null } }, 2)
+    expect(node).toMatchObject({ t: 'array', list: false, count: 2 })
+    const a = (node as Extract<ValueNode, { t: 'array' }>).items[0].v
+    expect(a).toMatchObject({ t: 'array', list: true, count: 3, cut: true })
+    expect((a as Extract<ValueNode, { t: 'array' }>).items).toHaveLength(2)
   })
 })

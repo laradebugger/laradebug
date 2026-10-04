@@ -79,7 +79,9 @@ export function summary(node: ValueNode): string {
     case 'resource':
       return `resource (${node.kind})`
     case 'depth':
-      return node.class ? `${shortClass(node.class)} (deeper than the limit)` : 'deeper than the limit'
+      return node.class
+        ? `${shortClass(node.class)} (deeper than the limit)`
+        : 'deeper than the limit'
     case 'ref':
       return `↩ #${node.id}`
   }
@@ -180,6 +182,38 @@ export function toJson(node: ValueNode): unknown {
   }
 }
 
+/** JSON is the default inline view only for data that json_encode renders faithfully. */
+export function autoJson(node: ValueNode): boolean {
+  return node.t === 'array' || node.t === 'collection'
+}
+
+/** Parsed JSON (a response body) as a tree, bounded like a captured value. */
+export function fromJson(v: unknown, maxItems: number): ValueNode {
+  if (v === null) return { t: 'null' }
+  if (typeof v === 'boolean') return { t: 'bool', v }
+  if (typeof v === 'number') return Number.isInteger(v) ? { t: 'int', v } : { t: 'float', v }
+  if (typeof v === 'string') return { t: 'string', v, len: v.length }
+  if (Array.isArray(v)) {
+    const node: ValueNode = {
+      t: 'array',
+      list: true,
+      count: v.length,
+      items: v.slice(0, maxItems).map((x, k) => ({ k, v: fromJson(x, maxItems) }))
+    }
+    if (v.length > maxItems) node.cut = true
+    return node
+  }
+  const entries = Object.entries(v as Record<string, unknown>)
+  const node: ValueNode = {
+    t: 'array',
+    list: false,
+    count: entries.length,
+    items: entries.slice(0, maxItems).map(([k, x]) => ({ k, v: fromJson(x, maxItems) }))
+  }
+  if (entries.length > maxItems) node.cut = true
+  return node
+}
+
 /** The bound that cut the top-level node, for the detail footer. */
 export function boundNote(node: ValueNode, limits: ValueCaptureSettings): string | null {
   if ((node.t === 'array' || node.t === 'collection' || node.t === 'object') && node.cut) {
@@ -189,6 +223,9 @@ export function boundNote(node: ValueNode, limits: ValueCaptureSettings): string
   }
   if (node.t === 'string' && node.cut) {
     return `string cut at ${formatBytes(limits.maxString)} of ${formatBytes(node.len)}`
+  }
+  if ('budget' in node && node.budget) {
+    return `tree folded past ${(limits.maxItems * 50).toLocaleString('en-US')} values`
   }
   return null
 }

@@ -16,8 +16,8 @@ export type ValueNode =
   | { t: 'int'; v: number }
   | { t: 'float'; v: number | 'NAN' | 'INF' | '-INF' }
   | { t: 'string'; v: string; len: number; cut?: true } // len = original length in bytes
-  | { t: 'array'; items: ValueEntry[]; count: number; list: boolean; cut?: true }
-  | { t: 'object'; class: string; id: number; props: ValueProp[]; count: number; cut?: true }
+  | { t: 'array'; items: ValueEntry[]; count: number; list: boolean; cut?: true; budget?: true }
+  | { t: 'object'; class: string; id: number; props: ValueProp[]; count: number; cut?: true; budget?: true }
   | {
       t: 'model'
       class: string
@@ -29,6 +29,7 @@ export type ValueNode =
       casts: Record<string, string>
       dirty: { name: string; original: ValueNode }[]
       relations: RelationInfo[]
+      budget?: true // the whole-tree node budget ran out somewhere below
     }
   | {
       t: 'collection'
@@ -38,6 +39,7 @@ export type ValueNode =
       count: number
       model: string | null
       cut?: true
+      budget?: true
     }
   | { t: 'closure'; sig: string; file: string | null; line: number | null }
   | { t: 'enum'; class: string; case: string; value: string | number | null }

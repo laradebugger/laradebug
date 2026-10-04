@@ -9,7 +9,9 @@ import { useConfirm } from '../../composables/useConfirm'
 import { notify } from '../../stores/noticeStore'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
 import { buildCurl, buildReplayCode } from '../../utils/replay'
-import { formatBytes } from '../../utils/valueTree'
+import { formatBytes, fromJson } from '../../utils/valueTree'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { DEFAULT_VALUE_CAPTURE } from '@shared/types'
 import ValueTree from './ValueTree.vue'
 
 // One captured outgoing request: what was sent, timing, the response body, replay
@@ -18,6 +20,7 @@ const projectStore = useProjectStore()
 const sessionStore = useSessionStore()
 const tinker = useTinker()
 const confirm = useConfirm()
+const settingsStore = useSettingsStore()
 
 type BodyView = 'tree' | 'raw' | 'pretty'
 const bodyView = ref<BodyView>('tree')
@@ -36,8 +39,11 @@ function shown(name: string, value: unknown): string {
 const parsedBody = computed(() =>
   props.request.responseBody ? tryParseDataOnly(props.request.responseBody) : null
 )
+const maxItems = computed(
+  () => (settingsStore.settings.valueCapture ?? DEFAULT_VALUE_CAPTURE).maxItems
+)
 const bodyTree = computed<ValueNode | null>(() =>
-  parsedBody.value === null ? null : fromJson(parsedBody.value)
+  parsedBody.value === null ? null : fromJson(parsedBody.value, maxItems.value)
 )
 const prettyBody = computed(() =>
   parsedBody.value === null
@@ -52,6 +58,17 @@ const cutNote = computed(() =>
     ? `first ${formatBytes(props.request.responseBody?.length ?? 0)} of ${formatBytes(props.request.responseBodySize)}`
     : null
 )
+// A request body over 1 MB arrived cut: replaying or copying it would send the wrong payload
+const requestCut = computed(() =>
+  props.request.requestBodySize
+    ? `first ${formatBytes(props.request.requestBody?.length ?? 0)} of ${formatBytes(props.request.requestBodySize)}`
+    : null
+)
+const cannotResend = computed(() =>
+  requestCut.value
+    ? `The request body was cut (${requestCut.value}); the full request cannot be rebuilt`
+    : ''
+)
 const contentType = computed(() => {
   const raw =
     props.request.responseHeaders['content-type'] ?? props.request.responseHeaders['Content-Type']
@@ -65,24 +82,6 @@ watch(
   },
   { immediate: true }
 )
-
-// A JSON body as a ValueNode so the tree component can render it
-function fromJson(v: unknown): ValueNode {
-  if (v === null) return { t: 'null' }
-  if (typeof v === 'boolean') return { t: 'bool', v }
-  if (typeof v === 'number') return Number.isInteger(v) ? { t: 'int', v } : { t: 'float', v }
-  if (typeof v === 'string') return { t: 'string', v, len: v.length }
-  if (Array.isArray(v)) {
-    return { t: 'array', list: true, count: v.length, items: v.map((x, k) => ({ k, v: fromJson(x) })) }
-  }
-  const entries = Object.entries(v as Record<string, unknown>)
-  return {
-    t: 'array',
-    list: false,
-    count: entries.length,
-    items: entries.map(([k, x]) => ({ k, v: fromJson(x) }))
-  }
-}
 
 const timing = computed(() => {
   const t = props.request.timing
@@ -156,6 +155,7 @@ async function replay(): Promise<void> {
         <h3 class="mb-1 mt-3 text-[10px] font-medium uppercase tracking-[.08em] theme-text-muted">
           Body
         </h3>
+        <div v-if="requestCut" class="mb-1 text-[var(--warning-color)]">{{ requestCut }}</div>
         <pre
           v-if="request.requestBody"
           class="m-0 whitespace-pre-wrap break-all theme-text-secondary"
@@ -199,6 +199,14 @@ async function replay(): Promise<void> {
           </span>
         </div>
         <div class="min-h-0 flex-1 overflow-auto p-3 font-mono text-xs">
+          <details class="mb-3" :open="Object.keys(request.responseHeaders).length <= 8">
+            <summary class="cursor-pointer text-[10px] uppercase tracking-[.08em] theme-text-muted">
+              Headers ({{ Object.keys(request.responseHeaders).length }})
+            </summary>
+            <div v-for="(v, k) in request.responseHeaders" :key="k" class="leading-[22px]">
+              <span class="theme-text-muted">{{ k }}</span> {{ shown(String(k), v) }}
+            </div>
+          </details>
           <ValueTree v-if="bodyView === 'tree' && bodyTree" :node="bodyTree" :open="true" />
           <pre v-else class="m-0 whitespace-pre-wrap break-all theme-text-primary">{{
             bodyView === 'pretty' ? prettyBody : (request.responseBody ?? '')
@@ -216,15 +224,20 @@ async function replay(): Promise<void> {
         Copy body
       </button>
       <button
+        data-test="copy-curl"
         type="button"
-        class="rounded border theme-border px-2 py-1 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+        class="rounded border theme-border px-2 py-1 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary disabled:opacity-40"
+        :disabled="!!requestCut"
+        :title="cannotResend"
         @click="copy(buildCurl(request))"
       >
         Copy as cURL
       </button>
       <button
         type="button"
-        class="rounded border theme-border px-2 py-1 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+        class="rounded border theme-border px-2 py-1 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary disabled:opacity-40"
+        :disabled="!!requestCut"
+        :title="cannotResend"
         @click="copy(buildReplayCode(request))"
       >
         Copy as Http::…
@@ -232,8 +245,10 @@ async function replay(): Promise<void> {
       <button
         data-test="replay"
         type="button"
-        class="ml-auto flex items-center gap-1 rounded theme-accent-bg px-2.5 py-1 font-medium"
+        class="ml-auto flex items-center gap-1 rounded theme-accent-bg px-2.5 py-1 font-medium disabled:opacity-40"
         :style="{ color: 'var(--accent-text)' }"
+        :disabled="!!requestCut"
+        :title="cannotResend"
         @click="replay"
       >
         <Play class="h-3 w-3" />

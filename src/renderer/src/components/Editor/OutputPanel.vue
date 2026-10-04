@@ -21,7 +21,7 @@ import type { OutputFormat } from '../../types'
 import type { ExecutionResult, ResultMode } from '@shared/types'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
 import { viewBlocks, headline, type ViewBlock } from '../../utils/resultView'
-import { toJson } from '../../utils/valueTree'
+import { toJson, autoJson } from '../../utils/valueTree'
 import NoticeBar from '../UI/NoticeBar.vue'
 
 const { pushDetailModal } = useModalStack()
@@ -138,6 +138,9 @@ const blockViewMode = reactive(new Map<number, 'json' | 'php'>())
 
 function canAutoJson(index: number, rawFormat: OutputFormat | undefined, output: string): boolean {
   if (rawFormat === 'json') return true
+  // Objects and models keep the dump by default: their JSON drops class, visibility and relations
+  const block = blocks.value.find((b) => b.kind === 'expression' && b.index === index)
+  if (block?.value) return autoJson(block.value)
   return getParsed(index, output) !== null
 }
 

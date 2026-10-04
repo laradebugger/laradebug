@@ -77,4 +77,34 @@ describe('RequestView', () => {
     await flushPromises()
     expect(session.getSession('p1')?.code).toContain("send('GET', 'https://api.test/posts/1')")
   })
+
+  it('shows the response headers', () => {
+    const w = mount(RequestView, {
+      props: { request: request({ responseHeaders: { 'content-type': 'application/json', 'x-request-id': 'abc' } }) }
+    })
+    expect(w.text()).toContain('x-request-id')
+    expect(w.text()).toContain('abc')
+  })
+
+  it('refuses to replay or copy a request whose body was cut, and says so', () => {
+    const w = mount(RequestView, {
+      props: {
+        request: request({
+          method: 'POST',
+          requestBody: 'x'.repeat(100),
+          requestBodySize: 3 * 1024 * 1024
+        })
+      }
+    })
+    expect(w.text()).toContain('first 100 B of 3.0 MB')
+    expect(w.get('[data-test="replay"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-test="copy-curl"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('bounds the response body tree by the capture limits', () => {
+    const big = JSON.stringify(Array.from({ length: 500 }, (_, i) => i))
+    const w = mount(RequestView, { props: { request: request({ responseBody: big }) } })
+    expect(w.findAll('[data-test="toggle"]').length).toBeLessThan(5)
+    expect(w.text()).toContain('200 of 500')
+  })
 })

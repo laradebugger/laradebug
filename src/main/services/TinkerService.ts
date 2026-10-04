@@ -296,8 +296,17 @@ export class TinkerService extends EventEmitter {
       JSON.stringify({ class: input.class, key: input.key, relation: input.relation }),
       'utf8'
     ).toString('base64')
+    // getRelationValue() would call any public method, so the method is checked the way
+    // the capture lists relations: public, not static, no required parameters, returns a Relation
     const code = [
       `$p = json_decode(base64_decode('${payload}'), true);`,
+      "if (!is_subclass_of($p['class'], \\Illuminate\\Database\\Eloquent\\Model::class)) { throw new \\RuntimeException($p['class'] . ' is not a model'); }",
+      "$method = method_exists($p['class'], $p['relation']) ? new \\ReflectionMethod($p['class'], $p['relation']) : null;",
+      '$type = $method ? $method->getReturnType() : null;',
+      '$isRelation = $method && $method->isPublic() && !$method->isStatic() && $method->getNumberOfRequiredParameters() === 0',
+      '  && $type instanceof \\ReflectionNamedType && !$type->isBuiltin()',
+      '  && is_a($type->getName(), \\Illuminate\\Database\\Eloquent\\Relations\\Relation::class, true);',
+      "if (!$isRelation) { throw new \\RuntimeException($p['relation'] . ' is not a relation of ' . $p['class']); }",
       "$model = $p['class']::query()->whereKey($p['key'])->first();",
       "return $model ? \\LaradebugRunner::capture($model->getRelationValue($p['relation'])) : null;"
     ].join('\n')

@@ -477,7 +477,57 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
           relation: 'subjects'
         })
       ).toBeNull()
+      // a public method that is not a relation is refused before it runs
+      await expect(
+        service.loadRelation(laravel!, {
+          class: 'App\\Models\\User',
+          key: Number(id.text),
+          relation: 'delete'
+        })
+      ).rejects.toThrow(/not a relation/)
+      expect((await run('App\\Models\\User::where("name", "Rel")->exists();')).blocks[0]).toMatchObject({
+        text: 'true'
+      })
+      await expect(
+        service.loadRelation(laravel!, { class: 'Illuminate\\Support\\Str', key: 1, relation: 'subjects' })
+      ).rejects.toThrow(/not a model/)
     }, 60000)
+
+    it('folds the tree past a total node budget and says so on the root', async () => {
+      // 300 × 300 × 3 nodes: each container is under maxItems, the whole tree is not
+      const result = await run(
+        'collect(range(1, 300))->map(fn ($i) => collect(range(1, 300))->map(fn ($j) => ["a" => $j, "b" => $j, "c" => $j]));'
+      )
+      const node = valueOf(result)
+      expect(node.budget).toBe(true)
+      const bytes = Buffer.byteLength(JSON.stringify(node), 'utf8')
+      expect(bytes).toBeLessThan(1_500_000)
+    }, 60000)
+
+    it('marks only cycles as ref, not repeated enums, dates or objects', async () => {
+      const result = await run(
+        'enum St: string { case A = "a"; }\n' +
+          '$d = new DateTime("2026-01-01T00:00:00+00:00"); $o = new stdClass; $o->x = 1;\n' +
+          '[St::A, St::A, $d, $d, $o, $o];'
+      )
+      // three assignment statements come first; the array is the fourth block
+      const items = valueOf(result, 3).items.map((e: { v: { t: string } }) => e.v.t)
+      expect(items).toEqual(['enum', 'enum', 'date', 'date', 'object', 'object'])
+    }, 30000)
+
+    it('keeps the raw attribute and the dirty names when a cast throws', async () => {
+      const result = await run(
+        '$m = new class extends Illuminate\\Database\\Eloquent\\Model { protected $table = "users"; protected $casts = ["meta" => "encrypted:array"]; };\n' +
+          '$m->setRawAttributes(["id" => 1, "meta" => "garbage"], true);\n' +
+          '$m->setRawAttributes(["id" => 1, "meta" => "garbage2"]);\n' +
+          '$m;'
+      )
+      const node = valueOf(result, 3)
+      expect(node.t).toBe('model')
+      const meta = node.attributes.find((a: { n: string }) => a.n === 'meta')
+      expect(meta.v).toEqual({ t: 'string', v: 'garbage2', len: 8 })
+      expect(node.dirty.map((d: { name: string }) => d.name)).toEqual(['meta'])
+    }, 30000)
 
     it('still returns a block when inspecting a value throws', async () => {
       const result = await run(
@@ -499,7 +549,7 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
           return
         }
         res.writeHead(200, { 'content-type': 'application/json' })
-        res.end('{"ok":true}')
+        res.end(JSON.stringify({ ok: true, xtest: req.headers['x-test'] ?? null }))
       })
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
       port = (server.address() as { port: number }).port
@@ -522,6 +572,19 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
         download: expect.any(Number)
       })
       expect(result.httpRequests[0].duration).toBeGreaterThanOrEqual(timing.wait)
+    }, 30000)
+
+    it("keeps the project's own global options and still records timing", async () => {
+      const result = await service.execute(
+        sessionId,
+        `Illuminate\\Support\\Facades\\Http::globalOptions(["headers" => ["X-Test" => "kept"]]);\n` +
+          `\\LaradebugRunner::installHttpCapture();\n` +
+          `Illuminate\\Support\\Facades\\Http::get("http://127.0.0.1:${port}/ok")->json();`,
+        { interceptSql: false, interceptHttp: true }
+      )
+      const request = result.httpRequests[0]
+      expect(JSON.parse(request.responseBody!).xtest).toBe('kept')
+      expect(request.timing).not.toBeNull()
     }, 30000)
 
     it('keeps the first 64 KB of a body over 1 MB and records its size', async () => {

@@ -379,33 +379,67 @@ if (!class_exists('LaradebugRunner', false)) {
                 });
             }
             if (!empty(self::$options['captureHttp'])) {
-                // Guzzle reports its transfer stats before Laravel's ResponseReceived fires
-                $factory = \Illuminate\Support\Facades\Http::getFacadeRoot();
-                if (method_exists($factory, 'globalOptions')) {
-                    $factory->globalOptions(['on_stats' => function ($stats) {
-                        $h = $stats->getHandlerStats();
-                        if (!isset($h['total_time'])) {
-                            return;
+                self::installHttpCapture();
+            }
+        }
+
+        /** @var bool the request/response listeners are registered once per process */
+        private static $httpListenersInstalled = false;
+
+        /**
+         * Timing through Guzzle's on_stats, merged into the project's own global
+         * options (and chained after its own on_stats) so a provider's timeout,
+         * proxy or verify settings keep working under capture. Public so a run
+         * that replaces the global options can put the capture back.
+         */
+        public static function installHttpCapture()
+        {
+            $factory = \Illuminate\Support\Facades\Http::getFacadeRoot();
+            if (method_exists($factory, 'globalOptions')) {
+                $existing = \Closure::bind(function () {
+                    return $this->globalOptions ?? [];
+                }, $factory, get_class($factory))();
+                $record = function ($stats) {
+                    $h = $stats->getHandlerStats();
+                    if (!isset($h['total_time'])) {
+                        return;
+                    }
+                    $ms = function ($seconds) {
+                        return (int) round(max(0, $seconds) * 1000);
+                    };
+                    $dns = $h['namelookup_time'] ?? 0;
+                    $connect = $h['connect_time'] ?? 0;
+                    $app = $h['appconnect_time'] ?? 0;
+                    $pre = $h['pretransfer_time'] ?? 0;
+                    $start = $h['starttransfer_time'] ?? 0;
+                    $request = $stats->getRequest();
+                    $key = strtoupper($request->getMethod()) . ' ' . (string) $request->getUri();
+                    self::$timings[$key][] = [
+                        'dns' => $ms($dns),
+                        'connect' => $ms($connect - $dns),
+                        'tls' => $app > 0 ? $ms($app - $connect) : 0,
+                        'wait' => $ms($start - $pre),
+                        'download' => $ms($h['total_time'] - $start)
+                    ];
+                };
+                // Laravel calls value() on the stored options, so a closure keeps a closure-valued original working
+                $factory->globalOptions(function () use ($existing, $record) {
+                    $base = $existing instanceof \Closure ? $existing() : (is_array($existing) ? $existing : []);
+                    $theirs = $base['on_stats'] ?? null;
+                    $base['on_stats'] = function ($stats) use ($theirs, $record) {
+                        $record($stats);
+                        if (is_callable($theirs)) {
+                            $theirs($stats);
                         }
-                        $ms = function ($seconds) {
-                            return (int) round(max(0, $seconds) * 1000);
-                        };
-                        $dns = $h['namelookup_time'] ?? 0;
-                        $connect = $h['connect_time'] ?? 0;
-                        $app = $h['appconnect_time'] ?? 0;
-                        $pre = $h['pretransfer_time'] ?? 0;
-                        $start = $h['starttransfer_time'] ?? 0;
-                        $request = $stats->getRequest();
-                        $key = strtoupper($request->getMethod()) . ' ' . (string) $request->getUri();
-                        self::$timings[$key][] = [
-                            'dns' => $ms($dns),
-                            'connect' => $ms($connect - $dns),
-                            'tls' => $app > 0 ? $ms($app - $connect) : 0,
-                            'wait' => $ms($start - $pre),
-                            'download' => $ms($h['total_time'] - $start)
-                        ];
-                    }]);
-                }
+                    };
+                    return $base;
+                });
+            }
+            if (self::$httpListenersInstalled) {
+                return;
+            }
+            self::$httpListenersInstalled = true;
+            {
                 \Illuminate\Support\Facades\Event::listen(\Illuminate\Http\Client\Events\RequestSending::class, function ($event) {
                     $id = spl_object_id($event->request);
                     self::$requestStart[$id] = microtime(true);
@@ -504,8 +538,12 @@ if (!class_exists('LaradebugRunner', false)) {
         const DEFAULT_MAX_STRING = 10000;
         const DEFAULT_MAX_DEPTH = 8;
 
-        /** @var array<int, true> objects already in the tree being built */
+        /** @var array<int, true> objects on the path from the root to the node being built (cycles) */
         private static $seen = [];
+        /** @var int nodes still allowed in the tree being built; every container is bounded, the whole tree too */
+        private static $budget = 0;
+        /** @var bool the budget ran out somewhere in this tree */
+        private static $overBudget = false;
 
         /**
          * A value as a bounded JSON tree (see ValueNode in shared/types.ts).
@@ -513,9 +551,16 @@ if (!class_exists('LaradebugRunner', false)) {
          */
         public static function capture($value)
         {
+            $limits = self::valueLimits();
             self::$seen = [];
+            self::$budget = $limits['items'] * 50;
+            self::$overBudget = false;
             try {
-                return self::node($value, 0, self::valueLimits());
+                $root = self::node($value, 0, $limits);
+                if (self::$overBudget && is_array($root)) {
+                    $root['budget'] = true;
+                }
+                return $root;
             } finally {
                 self::$seen = [];
             }
@@ -533,6 +578,12 @@ if (!class_exists('LaradebugRunner', false)) {
 
         private static function node($value, $depth, array $limits)
         {
+            if (self::$budget-- <= 0) {
+                self::$overBudget = true;
+                if (is_array($value) || is_object($value)) {
+                    return ['t' => 'depth', 'class' => is_object($value) ? get_class($value) : null];
+                }
+            }
             if ($value === null) {
                 return ['t' => 'null'];
             }
@@ -571,11 +622,14 @@ if (!class_exists('LaradebugRunner', false)) {
                 if ($depth >= $limits['depth']) {
                     return ['t' => 'depth', 'class' => get_class($value)];
                 }
+                // only ancestors count: a value shared by siblings is captured again, a cycle is a ref
                 self::$seen[$id] = true;
                 try {
                     return self::objectNode($value, $id, $depth, $limits);
                 } catch (\Throwable $e) {
                     return ['t' => 'object', 'class' => get_class($value), 'id' => $id, 'props' => [], 'count' => 0];
+                } finally {
+                    unset(self::$seen[$id]);
                 }
             }
             // closed resources and anything new
@@ -690,8 +744,13 @@ if (!class_exists('LaradebugRunner', false)) {
                 $attributes[] = ['n' => $name, 'vis' => 'public', 'v' => self::node($v, $depth + 1, $limits)];
             }
             $dirty = [];
-            foreach (array_keys($model->getDirty()) as $name) {
-                $dirty[] = ['name' => $name, 'original' => self::node($model->getOriginal($name), $depth + 1, $limits)];
+            foreach (self::dirtyNames($model) as $name) {
+                try {
+                    $original = $model->getOriginal($name);
+                } catch (\Throwable $e) {
+                    $original = $model->getRawOriginal($name);
+                }
+                $dirty[] = ['name' => $name, 'original' => self::node($original, $depth + 1, $limits)];
             }
             $relations = [];
             foreach ($model->getRelations() as $name => $related) {
@@ -719,6 +778,23 @@ if (!class_exists('LaradebugRunner', false)) {
                 'dirty' => $dirty,
                 'relations' => array_values($relations)
             ];
+        }
+
+        /** getDirty() casts to compare; a cast that throws falls back to comparing raw values. */
+        private static function dirtyNames($model)
+        {
+            try {
+                return array_keys($model->getDirty());
+            } catch (\Throwable $e) {
+                $names = [];
+                $original = $model->getRawOriginal();
+                foreach ($model->getAttributes() as $name => $value) {
+                    if (!array_key_exists($name, $original) || $original[$name] !== $value) {
+                        $names[] = $name;
+                    }
+                }
+                return $names;
+            }
         }
 
         /**
