@@ -106,22 +106,18 @@ export function highlightDump(output: string): string {
 export function highlightJson(output: string): string {
   let result = escapeHtml(output)
 
-  // Highlight keys
-  result = result.replace(
-    /(&quot;[^&]*&quot;)(\s*:)/g,
-    '<span class="text-amber-400">$1</span><span class="text-zinc-500">$2</span>'
-  )
-
-  // Highlight string values
+  // Values first — a key's span would otherwise sit between the colon and its value
   result = result.replace(/:\s*(&quot;[^&]*&quot;)/g, ': <span class="text-emerald-400">$1</span>')
-
-  // Highlight numbers
-  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-orange-400">$1</span>')
-
-  // Highlight booleans and null
+  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-amber-400">$1</span>')
   result = result.replace(/:\s*(true|false|null)\b/gi, ': <span class="text-red-400">$1</span>')
 
-  // Highlight brackets
+  // Then the keys: a string followed by a colon
+  result = result.replace(
+    /(&quot;[^&]*&quot;)(\s*:)/g,
+    '<span class="text-orange-400">$1</span><span class="text-zinc-500">$2</span>'
+  )
+
+  // Brackets
   result = result.replace(/([\[\]{}])/g, '<span class="text-zinc-500">$1</span>')
 
   return result

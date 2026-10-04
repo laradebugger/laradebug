@@ -57,6 +57,52 @@ describe('RequestsPanel', () => {
     expect(row.get('[data-test="request-url"]').text()).toBe('api.example.com/users/1')
   })
 
+  it('opens a request to the board view: the request line, headers left, the body right with JSON · Raw · Copy', async () => {
+    useHttpStore().clearRequests()
+    useHttpStore().addRequests([
+      {
+        ...request('j'),
+        requestHeaders: { Accept: 'application/json' },
+        responseHeaders: { 'Content-Type': 'application/json; charset=utf-8' },
+        responseBody: '{"id": 1, "name": "Leanne"}',
+        responseBodySize: 1228
+      } as never
+    ])
+    const w = mount(RequestsPanel)
+    await w.get('[data-test="request-row"] > div').trigger('click')
+    const open = w.get('[data-test="request-open"]')
+    const line = open.get('[data-test="open-line"]').text().replace(/\s+/g, ' ')
+    expect(line).toContain('200')
+    expect(line).toContain('GET')
+    expect(line).toContain('https://api.example.com/users/1')
+    expect(line).toContain('53 ms · 1.2 KB · application/json')
+    expect(open.get('[data-test="open-headers"]').text()).toContain('Request headers')
+    expect(open.get('[data-test="open-headers"]').text()).toContain('Accept: application/json')
+    expect(open.get('[data-test="open-headers"]').text()).toContain('Response headers')
+    const body = open.get('[data-test="open-body"]')
+    expect(body.get('[data-test="body-json"]').attributes('aria-pressed')).toBe('true')
+    expect(body.html()).toContain('text-orange-400') // a key
+    expect(body.text()).toContain('"name": "Leanne"')
+    await body.get('[data-test="body-raw"]').trigger('click')
+    expect(body.text()).toContain('{"id": 1, "name": "Leanne"}')
+  })
+
+  it('shows a non-JSON body as raw, with no JSON tab', async () => {
+    useHttpStore().clearRequests()
+    useHttpStore().addRequests([
+      {
+        ...request('t'),
+        responseHeaders: { 'Content-Type': 'text/plain' },
+        responseBody: 'hello'
+      } as never
+    ])
+    const w = mount(RequestsPanel)
+    await w.get('[data-test="request-row"] > div').trigger('click')
+    const body = w.get('[data-test="open-body"]')
+    expect(body.find('[data-test="body-json"]').exists()).toBe(false)
+    expect(body.text()).toContain('hello')
+  })
+
   it('marks the traced row', async () => {
     const w = mount(RequestsPanel)
     useMosaicStore().follow({ kind: 'requests', line: 9, block: 3 })

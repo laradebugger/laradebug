@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { Trash2, ChevronRight, ChevronDown, Search, Maximize2 } from 'lucide-vue-next'
 import type { RunOrigin } from '@shared/types'
 import { useHttpStore, type HttpRequest } from '../../stores/httpStore'
@@ -9,6 +9,7 @@ import { useMosaicStore } from '../../stores/mosaicStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { sniffBodyFormat } from '../../utils/bodySniffer'
+import { notify } from '../../stores/noticeStore'
 import MosaicPanel from './MosaicPanel.vue'
 import TraceChip from './TraceChip.vue'
 
@@ -100,6 +101,46 @@ function getMethodColor(method: string): string {
   }
 }
 
+// The opened request's body: JSON (pretty, coloured) when it parses, else raw; per request
+const bodyViews = ref<Map<string, 'json' | 'raw'>>(new Map())
+function bodyIsJson(request: HttpRequest): boolean {
+  if (!request.responseBody) return false
+  const type = getContentType(request.responseHeaders)
+  if (type.includes('application/json') || type.includes('+json')) return true
+  return sniffBodyFormat(request.responseBody) === 'json'
+}
+function bodyView(request: HttpRequest): 'json' | 'raw' {
+  if (!bodyIsJson(request)) return 'raw'
+  return bodyViews.value.get(request.id) ?? 'json'
+}
+function setBodyView(id: string, view: 'json' | 'raw'): void {
+  bodyViews.value.set(id, view)
+  bodyViews.value = new Map(bodyViews.value)
+}
+async function copyBody(request: HttpRequest): Promise<void> {
+  await navigator.clipboard.writeText(request.responseBody ?? '')
+  notify({ kind: 'success', scope: 'requests', message: 'Response body copied' })
+}
+function headerLines(headers: Record<string, string | string[]>): [string, string][] {
+  return Object.entries(headers ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : v])
+}
+function contentTypeShort(request: HttpRequest): string {
+  return getContentType(request.responseHeaders).split(';')[0].trim()
+}
+
+// Headers beside the body when the panel is wide enough, stacked otherwise
+const listRef = ref<HTMLDivElement | null>(null)
+const wide = ref(true)
+let widthObserver: ResizeObserver | null = null
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !listRef.value) return
+  widthObserver = new ResizeObserver((entries) => {
+    wide.value = entries[0].contentRect.width >= 560
+  })
+  widthObserver.observe(listRef.value)
+})
+onUnmounted(() => widthObserver?.disconnect())
+
 function responseSize(request: HttpRequest): string {
   const n = request.responseBodySize ?? request.responseBody?.length ?? 0
   if (n < 1024) return `${n} B`
@@ -140,16 +181,6 @@ function getHost(url: string): string {
   }
 }
 
-function formatHeaders(headers: Record<string, string | string[]>): string {
-  if (!headers || Object.keys(headers).length === 0) return 'No headers'
-  return Object.entries(headers)
-    .map(([key, value]) => {
-      const val = Array.isArray(value) ? value.join(', ') : value
-      return `${key}: ${val}`
-    })
-    .join('\n')
-}
-
 // Get content type from headers (handles both string and array values)
 function getContentType(headers: Record<string, string | string[]>): string {
   if (!headers) return ''
@@ -172,22 +203,18 @@ function escapeHtml(str: string): string {
 function highlightJson(str: string): string {
   let result = escapeHtml(str)
 
-  // Highlight keys
-  result = result.replace(
-    /(&quot;[^&]*&quot;)(\s*:)/g,
-    '<span class="text-amber-400">$1</span><span class="text-zinc-500">$2</span>'
-  )
-
-  // Highlight string values
+  // Values first — a key's span would otherwise sit between the colon and its value
   result = result.replace(/:\s*(&quot;[^&]*&quot;)/g, ': <span class="text-emerald-400">$1</span>')
-
-  // Highlight numbers
-  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-orange-400">$1</span>')
-
-  // Highlight booleans and null
+  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-amber-400">$1</span>')
   result = result.replace(/:\s*(true|false|null)\b/gi, ': <span class="text-red-400">$1</span>')
 
-  // Highlight brackets
+  // Then the keys: a string followed by a colon
+  result = result.replace(
+    /(&quot;[^&]*&quot;)(\s*:)/g,
+    '<span class="text-orange-400">$1</span><span class="text-zinc-500">$2</span>'
+  )
+
+  // Brackets
   result = result.replace(/([\[\]{}])/g, '<span class="text-zinc-500">$1</span>')
 
   return result
@@ -368,7 +395,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
     </template>
 
     <div ref="rootRef">
-      <div>
+      <div ref="listRef">
         <div
           v-for="request in requests"
           :key="request.id"
@@ -424,79 +451,156 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
             </div>
           </div>
 
-          <!-- Expanded Details -->
-          <div v-if="isExpanded(request.id)" class="px-3 pb-3 space-y-2">
-            <!-- Full URL -->
-            <div>
-              <div class="text-[10px] theme-text-muted uppercase font-medium mb-1">URL</div>
+          <!-- Opened, as on the board: the request line, headers on the left, the body on the right -->
+          <div
+            v-if="isExpanded(request.id)"
+            data-test="request-open"
+            class="border-t theme-border font-mono text-[11px] leading-[18px]"
+          >
+            <div
+              data-test="open-line"
+              class="flex items-center gap-3 border-b theme-border px-3 py-2"
+            >
+              <span
+                v-if="request.statusCode !== null"
+                class="flex-none"
+                :class="getStatusColor(request.statusCode)"
+                >{{ request.statusCode }}</span
+              >
+              <span v-else-if="request.error" class="flex-none text-red-400">Error</span>
+              <span class="flex-none font-medium" :class="getMethodColor(request.method)">{{
+                request.method
+              }}</span>
+              <span class="min-w-0 truncate theme-text-primary" :title="request.url">{{
+                request.url
+              }}</span>
+              <span class="ml-auto flex-none theme-text-muted"
+                >{{ formatDuration(request.duration) }} · {{ responseSize(request)
+                }}<template v-if="contentTypeShort(request)">
+                  · {{ contentTypeShort(request) }}</template
+                ></span
+              >
+            </div>
+            <div class="grid" :class="wide ? 'grid-cols-[300px_minmax(0,1fr)]' : 'grid-cols-1'">
               <div
-                class="text-xs theme-text-primary font-mono break-all theme-bg-tertiary/50 px-2 py-1.5 rounded"
+                data-test="open-headers"
+                class="min-w-0 px-3 py-2.5 theme-text-muted"
+                :class="wide ? 'border-r theme-border' : 'border-b theme-border'"
               >
-                {{ request.url }}
-              </div>
-            </div>
-
-            <!-- Request Headers -->
-            <div>
-              <div class="text-[10px] theme-text-muted uppercase font-medium mb-1">
-                Request Headers
-              </div>
-              <pre
-                class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap"
-                >{{ formatHeaders(request.requestHeaders) }}</pre
-              >
-            </div>
-
-            <!-- Request Body -->
-            <div v-if="request.requestBody">
-              <div class="flex items-center gap-2 mb-1">
-                <span class="text-[10px] theme-text-muted uppercase font-medium">Request Body</span>
-                <span
-                  v-if="getBodyLabel(request.requestHeaders, request.requestBody)"
-                  class="px-1.5 py-0.5 text-[9px] font-medium rounded theme-bg-tertiary theme-text-secondary"
-                  >{{ getBodyLabel(request.requestHeaders, request.requestBody) }}</span
+                <div
+                  class="mb-1.5 font-sans text-[10px] uppercase tracking-[.1em] theme-text-muted"
                 >
-              </div>
-              <pre
-                class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-48 whitespace-pre-wrap"
-                v-html="formatRequestBody(request)"
-              ></pre>
-            </div>
-
-            <!-- Response Headers -->
-            <div v-if="request.statusCode !== null">
-              <div class="text-[10px] theme-text-muted uppercase font-medium mb-1">
-                Response Headers
-              </div>
-              <pre
-                class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-32 whitespace-pre-wrap"
-                >{{ formatHeaders(request.responseHeaders) }}</pre
-              >
-            </div>
-
-            <!-- Response Body -->
-            <div v-if="request.responseBody">
-              <div class="flex items-center gap-2 mb-1">
-                <span class="text-[10px] theme-text-muted uppercase font-medium"
-                  >Response Body</span
+                  Request headers
+                </div>
+                <div v-if="!headerLines(request.requestHeaders).length" class="opacity-60">
+                  none
+                </div>
+                <div
+                  v-for="[k, v] in headerLines(request.requestHeaders)"
+                  :key="k"
+                  class="truncate"
                 >
-                <span
-                  v-if="getBodyLabel(request.responseHeaders, request.responseBody)"
-                  class="px-1.5 py-0.5 text-[9px] font-medium rounded theme-bg-tertiary theme-text-secondary"
-                  >{{ getBodyLabel(request.responseHeaders, request.responseBody) }}</span
-                >
+                  {{ k }}: <span class="theme-text-secondary">{{ v }}</span>
+                </div>
+                <template v-if="request.requestBody">
+                  <div
+                    class="mb-1.5 mt-3.5 flex items-center gap-2 font-sans text-[10px] uppercase tracking-[.1em] theme-text-muted"
+                  >
+                    Request body
+                    <span
+                      v-if="getBodyLabel(request.requestHeaders, request.requestBody)"
+                      class="normal-case tracking-normal theme-text-secondary"
+                      >{{ getBodyLabel(request.requestHeaders, request.requestBody) }}</span
+                    >
+                  </div>
+                  <pre
+                    class="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words theme-text-secondary"
+                    v-html="formatRequestBody(request)"
+                  ></pre>
+                </template>
+                <template v-if="request.statusCode !== null">
+                  <div
+                    class="mb-1.5 mt-3.5 font-sans text-[10px] uppercase tracking-[.1em] theme-text-muted"
+                  >
+                    Response headers
+                  </div>
+                  <div v-if="!headerLines(request.responseHeaders).length" class="opacity-60">
+                    none
+                  </div>
+                  <div
+                    v-for="[k, v] in headerLines(request.responseHeaders)"
+                    :key="k"
+                    class="truncate"
+                  >
+                    {{ k }}: <span class="theme-text-secondary">{{ v }}</span>
+                  </div>
+                </template>
               </div>
-              <pre
-                class="text-xs theme-text-primary font-mono theme-bg-tertiary/50 px-2 py-1.5 rounded overflow-auto max-h-64 whitespace-pre-wrap"
-                v-html="formatResponseBody(request)"
-              ></pre>
-            </div>
-
-            <!-- Error -->
-            <div v-if="request.error">
-              <div class="text-[10px] text-red-400 uppercase font-medium mb-1">Error</div>
-              <div class="text-xs text-red-400 font-mono bg-red-500/10 px-2 py-1.5 rounded">
-                {{ request.error }}
+              <div data-test="open-body" class="min-w-0 px-3 py-2.5">
+                <div
+                  class="mb-1.5 flex items-center gap-3 font-sans text-[10px] uppercase tracking-[.1em] theme-text-muted"
+                >
+                  Response body
+                  <span
+                    class="ml-auto flex items-center gap-2.5 normal-case tracking-normal"
+                    style="font-size: 11px"
+                  >
+                    <button
+                      v-if="bodyIsJson(request)"
+                      data-test="body-json"
+                      type="button"
+                      :aria-pressed="bodyView(request) === 'json'"
+                      :class="
+                        bodyView(request) === 'json'
+                          ? 'theme-text-primary'
+                          : 'hover:theme-text-primary'
+                      "
+                      @click.stop="setBodyView(request.id, 'json')"
+                    >
+                      JSON
+                    </button>
+                    <button
+                      v-if="request.responseBody"
+                      data-test="body-raw"
+                      type="button"
+                      :aria-pressed="bodyView(request) === 'raw'"
+                      :class="
+                        bodyView(request) === 'raw'
+                          ? 'theme-text-primary'
+                          : 'hover:theme-text-primary'
+                      "
+                      @click.stop="setBodyView(request.id, 'raw')"
+                    >
+                      Raw
+                    </button>
+                    <button
+                      v-if="request.responseBody"
+                      data-test="body-copy"
+                      type="button"
+                      class="hover:theme-text-primary"
+                      @click.stop="copyBody(request)"
+                    >
+                      Copy
+                    </button>
+                  </span>
+                </div>
+                <pre
+                  v-if="request.responseBody && bodyView(request) === 'json'"
+                  class="m-0 whitespace-pre-wrap break-words theme-text-secondary"
+                  v-html="formatResponseBody(request)"
+                ></pre>
+                <pre
+                  v-else-if="request.responseBody"
+                  class="m-0 whitespace-pre-wrap break-words theme-text-secondary"
+                  >{{ request.responseBody }}</pre
+                >
+                <div v-else-if="!request.error" class="theme-text-muted opacity-60">none</div>
+                <div
+                  v-if="request.error"
+                  class="mt-2 rounded bg-red-500/10 px-2 py-1.5 text-red-400"
+                >
+                  {{ request.error }}
+                </div>
               </div>
             </div>
           </div>
