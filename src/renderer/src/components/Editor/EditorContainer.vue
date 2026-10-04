@@ -9,6 +9,7 @@ import Mosaic from '../Mosaic/Mosaic.vue'
 import DebuggerInstallModal from './DebuggerInstallModal.vue'
 import CaptureSettingsModal from './CaptureSettingsModal.vue'
 import InfoModal from '../UI/InfoModal.vue'
+import { useExecutionTarget } from '../../composables/useExecutionTarget'
 import AIAssistantPanel from './AIAssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
 import DatabasePanel from '../Database/DatabasePanel.vue'
@@ -16,24 +17,13 @@ import RemoteServersModal from '../Settings/RemoteServersModal.vue'
 import {
   Play,
   Square,
-  Trash2,
-  PanelsLeftBottom,
-  History,
   Loader2,
-  Save,
-  Info,
   Settings2,
   Sparkles,
   Database,
-  ChevronDown,
-  Monitor,
-  Globe,
   WandSparkles,
-  PanelLeft,
   AlertTriangle
 } from 'lucide-vue-next'
-import { storeToRefs } from 'pinia'
-import { useUIStore } from '../../stores/uiStore'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useDebugger } from '../../composables/useDebugger'
 import { usePailStore } from '../../stores/pailStore'
@@ -47,8 +37,6 @@ import { useAI } from '../../composables/useAI'
 import { formatPhpCode } from '../../utils/phpFormatter'
 import NoticeBar from '../UI/NoticeBar.vue'
 import { notify } from '../../stores/noticeStore'
-import { usePalette } from '../../composables/usePalette'
-import BaseModal from '../UI/BaseModal.vue'
 
 const emit = defineEmits<{
   (e: 'openFileSearch'): void
@@ -61,12 +49,8 @@ const debuggerStore = useDebuggerStore()
 const pailStore = usePailStore()
 const httpStore = useHttpStore()
 const historyStore = useHistoryStore()
-const palette = usePalette()
 const settingsStore = useSettingsStore()
 const databaseStore = useDatabaseStore()
-const uiStore = useUIStore()
-const { sidebarCollapsed } = storeToRefs(uiStore)
-const { toggleSidebar } = uiStore
 const { isEnabled: isAIEnabled, isConfigured: isAIConfigured } = useAI()
 
 // Computed for file editing mode
@@ -79,70 +63,9 @@ const projectPath = computed(() => projectStore.activeProject?.path || '')
 const { execute, cancel, clearOutput } = useTinker()
 
 // Environment badge
-const projectEnv = ref<string>('unknown')
 
 // Execution target dropdown
-const showTargetDropdown = ref(false)
-const confirmedRemoteIds = ref<Set<string>>(new Set()) // per-session confirmation per config
-const showRemoteConfirmDialog = ref(false)
-const pendingRemoteTarget = ref<string | null>(null) // config id pending confirmation
-
-const hasSshConfigs = computed(() => (projectStore.activeProject?.sshConfigs?.length ?? 0) > 0)
-const executionTarget = computed(() => sessionStore.activeSession?.executionTarget ?? 'local')
-const isRemote = computed(() => executionTarget.value !== 'local')
-const activeSshConfig = computed(() =>
-  projectStore.activeProject?.sshConfigs?.find((c) => c.id === executionTarget.value)
-)
-const pendingRemoteConfig = computed(() =>
-  pendingRemoteTarget.value
-    ? projectStore.activeProject?.sshConfigs?.find((c) => c.id === pendingRemoteTarget.value)
-    : null
-)
-
-function handleTargetSelect(targetId: string) {
-  showTargetDropdown.value = false
-
-  if (targetId !== 'local' && !confirmedRemoteIds.value.has(targetId)) {
-    pendingRemoteTarget.value = targetId
-    showRemoteConfirmDialog.value = true
-    return
-  }
-
-  applyTarget(targetId)
-}
-
-function applyTarget(targetId: string) {
-  const session = sessionStore.activeSession
-  if (session) {
-    sessionStore.setExecutionTarget(session.projectId, targetId)
-  }
-}
-
-function confirmRemoteSwitch() {
-  showRemoteConfirmDialog.value = false
-  if (pendingRemoteTarget.value) {
-    confirmedRemoteIds.value.add(pendingRemoteTarget.value)
-    applyTarget(pendingRemoteTarget.value)
-    pendingRemoteTarget.value = null
-  }
-}
-
-function cancelRemoteSwitch() {
-  showRemoteConfirmDialog.value = false
-  pendingRemoteTarget.value = null
-}
-
-// Close target dropdown when clicking outside
-function handleClickOutsideDropdown(e: MouseEvent) {
-  if (showTargetDropdown.value) {
-    const target = e.target as HTMLElement
-    if (!target.closest('.target-dropdown-container')) {
-      showTargetDropdown.value = false
-    }
-  }
-}
-
-// Remote servers modal (opened from "Manage/Add remote..." in target dropdown)
+const { isRemote, activeSshConfig } = useExecutionTarget()
 const showRemoteServersModal = ref(false)
 
 // Info modal
@@ -166,13 +89,6 @@ function toggleAIAssistant() {
 // Loading overlay for project transitions
 const isLoadingProject = ref(false)
 
-async function loadProjectEnv() {
-  if (projectPath.value) {
-    const result = await window.electronAPI.getProjectEnv(projectPath.value)
-    projectEnv.value = result.env
-  }
-}
-
 async function checkDebuggerInstallation() {
   if (projectPath.value) {
     const hasDebugger = await window.electronAPI.checkDebuggerInstalled(projectPath.value)
@@ -182,57 +98,8 @@ async function checkDebuggerInstallation() {
   }
 }
 
-// Reload environment and check debugger packages when project changes
-watch(
-  projectPath,
-  () => {
-    loadProjectEnv()
-    checkDebuggerInstallation()
-  },
-  { immediate: true }
-)
-
-const envType = computed(() => {
-  if (isRemote.value) {
-    return activeSshConfig.value?.environment ?? 'staging'
-  }
-  return projectEnv.value === 'production' ? 'production' : 'local'
-})
-
-const envLabel = computed(() => {
-  if (isRemote.value) {
-    const label = activeSshConfig.value?.label || activeSshConfig.value?.host || 'Remote'
-    const env = activeSshConfig.value?.environment ?? 'staging'
-    return `${env.toUpperCase()} (${label})`
-  }
-  return (projectEnv.value ?? 'unknown').toUpperCase()
-})
-
-const envBadgeClasses = computed(() => {
-  switch (envType.value) {
-    case 'production':
-      return 'bg-red-500/20 text-red-400 border border-red-500/30'
-    case 'staging':
-      return 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
-    case 'testing':
-      return 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
-    default:
-      return 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-  }
-})
-
-const envDotClass = computed(() => {
-  switch (envType.value) {
-    case 'production':
-      return 'bg-red-400'
-    case 'staging':
-      return 'bg-orange-400'
-    case 'testing':
-      return 'bg-blue-400'
-    default:
-      return 'bg-emerald-400'
-  }
-})
+// Check the debugger packages when the project changes
+watch(projectPath, () => checkDebuggerInstallation(), { immediate: true })
 
 // Resizable split pane - all values in percentages
 // Default: Code 45%, the mosaic takes the rest (it holds Output and the four capture panels)
@@ -253,17 +120,6 @@ const getMinPanelWidth = () => {
   return 10
 }
 let MIN_PANEL_WIDTH = getMinPanelWidth()
-
-// Check if there's any data to clear
-const hasDataToClear = computed(() => {
-  return !!(
-    activeSession.value?.result ||
-    (activeSession.value?.sqlQueries?.length ?? 0) > 0 ||
-    debuggerStore.eventCount > 0 ||
-    pailStore.logCount > 0 ||
-    httpStore.requestCount > 0
-  )
-})
 
 // Count enabled capture options
 const enabledCaptureCount = computed(() => {
@@ -521,11 +377,6 @@ function handleClearAllPanels() {
   pailStore.clearLogs()
 }
 
-// Legacy function for Clear button - clears all
-function handleClear() {
-  handleClearAllPanels()
-}
-
 async function handleToggleDebugger() {
   if (!debuggerStore.isListening && !debuggerStore.isInstalled) {
     debuggerStore.openInstallModal()
@@ -674,7 +525,6 @@ function handlePrevTab() {
 }
 
 onMounted(() => {
-  document.addEventListener('click', handleClickOutsideDropdown)
   unsubscribeExecute = window.electronAPI.onMenuExecute(() => {
     handleExecute()
   })
@@ -730,7 +580,6 @@ onUnmounted(() => {
   unsubscribeClearAllPanels?.()
   unsubscribeAutoLayout?.()
   window.removeEventListener('resize', handleWindowResize)
-  document.removeEventListener('click', handleClickOutsideDropdown)
 })
 
 defineExpose({
@@ -758,185 +607,6 @@ defineExpose({
         </div>
       </div>
     </Transition>
-
-    <!-- Toolbar -->
-    <div
-      class="flex items-center justify-between px-3 py-2 theme-bg-primary border-b transition-colors"
-      :class="isRemote ? 'border-orange-500/50' : 'theme-border'"
-    >
-      <!-- Left: Environment Badge -->
-      <div class="flex items-center gap-2">
-        <button
-          v-if="sidebarCollapsed"
-          @click="toggleSidebar"
-          class="flex items-center justify-center w-6 h-6 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
-          title="Expand sidebar (⌘B)"
-        >
-          <PanelLeft class="w-4 h-4" />
-        </button>
-        <div
-          class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide"
-          :class="envBadgeClasses"
-          :title="projectPath"
-        >
-          <span
-            class="w-2 h-2 rounded-full"
-            :class="envDotClass"
-          ></span>
-          {{ envLabel }}
-        </div>
-      </div>
-
-      <!-- Center: Optimize Panels Button -->
-      <div class="flex items-center gap-2">
-        <button
-          class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
-          style="border-color: var(--border-color)"
-          @click="autoLayout"
-          title="Auto-arrange panels (⌘⇧A) — the code takes 45 %, the mosaic goes back to its defaults"
-        >
-          <PanelsLeftBottom class="w-3.5 h-3.5" />
-          Auto Layout
-        </button>
-      </div>
-
-      <!-- Right: Clear and Run buttons (Tinker mode) / Save button (File mode) -->
-      <div class="flex gap-2 flex-shrink-0">
-        <template v-if="isFileEditMode">
-          <button
-            class="btn btn-primary text-sm"
-            @click="handleFileSave"
-            :disabled="!activeOpenFile?.isDirty"
-          >
-            <Save class="w-3.5 h-3.5" />
-            {{ activeOpenFile?.isDirty ? 'Save' : 'Saved' }}
-          </button>
-        </template>
-        <template v-else>
-          <button
-            class="px-2 py-1 text-xs theme-text-muted hover:text-blue-400 transition-colors"
-            @click="showInfo = true"
-            title="App info & shortcuts"
-          >
-            <Info class="w-3.5 h-3.5" />
-          </button>
-          <button class="btn btn-danger text-sm" @click="handleClear" :disabled="!hasDataToClear">
-            <Trash2 class="w-3.5 h-3.5" />
-            Clear
-          </button>
-
-          <!-- Execution Target Dropdown -->
-          <div class="relative target-dropdown-container">
-            <button
-              class="flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-md border transition-colors"
-              :class="
-                isRemote
-                  ? 'bg-orange-500/15 text-orange-400 border-orange-500/30 hover:bg-orange-500/25'
-                  : 'theme-text-muted theme-border hover:theme-text-primary hover:theme-bg-hover'
-              "
-              @click="showTargetDropdown = !showTargetDropdown"
-            >
-              <Monitor v-if="!isRemote" class="w-3.5 h-3.5" />
-              <Globe v-else class="w-3.5 h-3.5" />
-              <span>{{ isRemote ? (activeSshConfig?.label || 'Remote') : 'Local' }}</span>
-              <ChevronDown class="w-3 h-3" />
-            </button>
-
-            <!-- Dropdown Menu -->
-            <div
-              v-if="showTargetDropdown"
-              class="absolute right-0 top-full mt-1 w-48 rounded-md border theme-border theme-bg-secondary shadow-xl z-50 overflow-hidden"
-            >
-              <!-- Local option -->
-              <button
-                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left transition-colors"
-                :class="
-                  !isRemote
-                    ? 'theme-bg-hover theme-text-primary'
-                    : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
-                "
-                @click="handleTargetSelect('local')"
-              >
-                <span
-                  class="w-2 h-2 rounded-full"
-                  :class="!isRemote ? 'bg-emerald-400' : 'bg-gray-500'"
-                ></span>
-                <Monitor class="w-3.5 h-3.5" />
-                <span>Local</span>
-              </button>
-
-              <!-- Remote options (one per SSH config) -->
-              <button
-                v-for="config in projectStore.activeProject?.sshConfigs"
-                :key="config.id"
-                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left transition-colors"
-                :class="
-                  executionTarget === config.id
-                    ? 'bg-orange-500/10 text-orange-400'
-                    : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
-                "
-                @click="handleTargetSelect(config.id)"
-              >
-                <span
-                  class="text-[9px] font-bold uppercase px-1 py-0.5 rounded"
-                  :class="{
-                    'bg-red-500/20 text-red-400': config.environment === 'production',
-                    'bg-orange-500/20 text-orange-400': config.environment === 'staging' || !config.environment,
-                    'bg-blue-500/20 text-blue-400': config.environment === 'testing',
-                    'bg-emerald-500/20 text-emerald-400': config.environment === 'development'
-                  }"
-                >
-                  {{ (config.environment || 'stag').slice(0, 4) }}
-                </span>
-                <span>{{ config.label || config.host }}</span>
-              </button>
-
-              <!-- Manage remotes (if SSH configs exist) -->
-              <button
-                v-if="hasSshConfigs"
-                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors border-t theme-border"
-                @click="showTargetDropdown = false; showRemoteServersModal = true"
-              >
-                <Settings2 class="w-3.5 h-3.5" />
-                <span>Manage remotes...</span>
-              </button>
-
-              <!-- Add remote (always shown) -->
-              <button
-                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-left theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors"
-                :class="{ 'border-t theme-border': !hasSshConfigs }"
-                @click="
-                  showTargetDropdown = false;
-                  showRemoteServersModal = true
-                "
-              >
-                <Settings2 class="w-3.5 h-3.5" />
-                <span>{{ hasSshConfigs ? 'Add remote...' : 'Configure remote...' }}</span>
-              </button>
-            </div>
-          </div>
-
-          <button
-            v-if="activeSession?.isExecuting"
-            class="btn btn-danger text-sm"
-            @click="handleCancel"
-          >
-            <Square class="w-3.5 h-3.5" />
-            Cancel
-          </button>
-          <button
-            v-else
-            class="btn text-sm"
-            :class="isRemote ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'btn-success'"
-            @click="handleExecute"
-            :disabled="!activeSession?.code.trim()"
-          >
-            <Play class="w-3.5 h-3.5" />
-            Run
-          </button>
-        </template>
-      </div>
-    </div>
 
     <!-- File Tabs (shown when files are open) -->
     <FileTabs />
@@ -1037,21 +707,18 @@ defineExpose({
                 </button>
               </div>
 
-              <!-- Right: Format + History buttons (Tinker mode) or Save button (File mode) -->
-              <div class="flex items-center gap-1.5">
+              <!-- Right: Format, then Run (Tinker mode) or Save (file mode) -->
+              <div class="flex items-center gap-1">
                 <template v-if="isFileEditMode">
                   <button
-                    class="text-xs px-2 py-1 rounded transition-colors"
-                    :class="
-                      activeOpenFile?.isDirty
-                        ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
-                        : 'theme-text-muted'
-                    "
+                    data-test="save"
+                    class="h-[22px] rounded-[5px] px-2.5 text-[11px] font-semibold theme-accent-bg disabled:opacity-40"
+                    :style="{ color: 'var(--accent-text)' }"
                     :disabled="!activeOpenFile?.isDirty"
                     @click="handleFileSave"
-                    title="Save file (Cmd+S)"
+                    title="Save file ⌘S"
                   >
-                    Save
+                    Save <span class="font-mono text-[10px] font-normal opacity-70">⌘S</span>
                   </button>
                 </template>
                 <template v-else>
@@ -1069,18 +736,28 @@ defineExpose({
                     <Loader2 v-if="isFormatting" class="w-3.5 h-3.5 animate-spin" />
                     <WandSparkles v-else class="w-3.5 h-3.5" />
                   </button>
+                  <span class="mx-1 h-3.5 w-px theme-border-bg"></span>
                   <button
-                    class="w-6 h-6 flex items-center justify-center rounded transition-colors relative theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
-                    @click="palette.open({ group: 'history' })"
-                    title="View run history"
+                    v-if="activeSession?.isExecuting"
+                    data-test="cancel"
+                    class="flex h-[22px] items-center gap-1.5 rounded-[5px] bg-red-500 px-2.5 text-[11px] font-semibold text-white hover:bg-red-600"
+                    @click="handleCancel"
+                    title="Cancel the run"
                   >
-                    <History class="w-3.5 h-3.5" />
-                    <span
-                      v-if="historyStore.entries.length > 0"
-                      class="absolute -top-1 -right-1 w-3.5 h-3.5 flex items-center justify-center text-[9px] font-bold rounded-full bg-amber-500 text-black"
-                    >
-                      {{ historyStore.entries.length }}
-                    </span>
+                    <Square class="h-2.5 w-2.5" />Cancel
+                  </button>
+                  <button
+                    v-else
+                    data-test="run"
+                    class="flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[11px] font-semibold disabled:opacity-40"
+                    :class="isRemote ? 'bg-orange-500 text-white hover:bg-orange-600' : 'theme-accent-bg'"
+                    :style="isRemote ? {} : { color: 'var(--accent-text)' }"
+                    :disabled="!activeSession?.code.trim()"
+                    @click="handleExecute"
+                    :title="isRemote ? `Run on ${activeSshConfig?.label || 'the remote'} ⌘↵` : 'Run ⌘↵'"
+                  >
+                    <Play class="h-2.5 w-2.5" />Run
+                    <span class="font-mono text-[10px] font-normal opacity-70">⌘↵</span>
                   </button>
                 </template>
               </div>
@@ -1218,45 +895,6 @@ defineExpose({
       @close="showRemoteServersModal = false"
     />
 
-    <!-- Remote Confirmation Dialog -->
-    <BaseModal
-      :open="showRemoteConfirmDialog"
-      title="Switch to remote"
-      size="sm"
-      initial-focus="[data-test='cancel']"
-      @close="cancelRemoteSwitch"
-    >
-      <div class="flex items-start gap-3 p-4">
-        <Globe class="mt-0.5 h-4 w-4 flex-none text-[var(--warning-color)]" />
-        <div>
-          <p class="text-sm theme-text-primary">
-            You're about to run commands on
-            <span class="font-semibold">{{ pendingRemoteConfig?.label || 'Remote' }}</span>
-            <span class="theme-text-muted">
-              ({{ pendingRemoteConfig?.user }}@{{ pendingRemoteConfig?.host }})
-            </span>
-          </p>
-          <p class="text-xs theme-text-muted mt-2">
-            Commands will execute against the remote server's data.
-          </p>
-        </div>
-      </div>
-      <template #footer>
-        <button
-          data-test="cancel"
-          class="px-3 py-1 text-xs rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover transition-colors"
-          @click="cancelRemoteSwitch"
-        >
-          Cancel
-        </button>
-        <button
-          class="px-3 py-1 text-xs rounded font-medium bg-[var(--warning-color)] text-black transition-colors"
-          @click="confirmRemoteSwitch"
-        >
-          Continue
-        </button>
-      </template>
-    </BaseModal>
   </div>
 </template>
 

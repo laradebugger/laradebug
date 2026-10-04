@@ -7,6 +7,7 @@ import EditorContainer from './EditorContainer.vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { useFileStore } from '../../stores/fileStore'
+import { useSessionStore } from '../../stores/sessionStore'
 
 // Every onX listener returns an unsubscribe; every other call resolves to an empty array, which reads
 // as "nothing" for the status, env and list lookups the container makes on mount
@@ -58,9 +59,23 @@ describe('EditorContainer', () => {
     window.dispatchEvent(new Event('resize'))
     await w.vm.$nextTick()
     expect(reset).not.toHaveBeenCalled()
-    const auto = w.findAll('button').find((b) => b.text().includes('Auto Layout'))!
-    await auto.trigger('click')
+    expect(w.findAll('button').find((b) => b.text().includes('Auto Layout'))).toBeUndefined()
+    ;(w.vm as unknown as { autoLayout: () => void }).autoLayout()
     expect(reset).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs from the Code header and cancels while running; no toolbar, no History button', async () => {
+    const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    useSessionStore().updateCode('p1', '1;')
+    await w.vm.$nextTick()
+    expect(w.find('[data-test="run"]').exists()).toBe(true)
+    expect(w.text()).not.toContain('Clear')
+    expect(w.find('[title="View run history"]').exists()).toBe(false)
+    useSessionStore().setExecuting('p1', true)
+    await w.vm.$nextTick()
+    expect(w.find('[data-test="run"]').exists()).toBe(false)
+    expect(w.get('[data-test="cancel"]').text()).toContain('Cancel')
   })
 
   it('leaves file-edit mode before revealing a traced line in the Tinker editor', async () => {
