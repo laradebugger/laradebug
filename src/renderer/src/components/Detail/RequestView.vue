@@ -22,10 +22,15 @@ const confirm = useConfirm()
 type BodyView = 'tree' | 'raw' | 'pretty'
 const bodyView = ref<BodyView>('tree')
 
+// Laravel reports header values as arrays; show them as one string
+function headerText(value: unknown): string {
+  return Array.isArray(value) ? value.join(', ') : String(value ?? '')
+}
+
 // Shown redacted; copy and cURL keep the real value
 const SECRET = /^(authorization|cookie|x-api-key)$/i
-function shown(name: string, value: string): string {
-  return SECRET.test(name) ? '•••••••• redacted' : value
+function shown(name: string, value: unknown): string {
+  return SECRET.test(name) ? '•••••••• redacted' : headerText(value)
 }
 
 const parsedBody = computed(() =>
@@ -47,12 +52,11 @@ const cutNote = computed(() =>
     ? `first ${formatBytes(props.request.responseBody?.length ?? 0)} of ${formatBytes(props.request.responseBodySize)}`
     : null
 )
-const contentType = computed(
-  () =>
-    props.request.responseHeaders['content-type'] ??
-    props.request.responseHeaders['Content-Type'] ??
-    'unknown type'
-)
+const contentType = computed(() => {
+  const raw =
+    props.request.responseHeaders['content-type'] ?? props.request.responseHeaders['Content-Type']
+  return raw === undefined ? 'unknown type' : headerText(raw)
+})
 
 watch(
   parsedBody,
@@ -147,7 +151,7 @@ async function replay(): Promise<void> {
           Headers
         </h3>
         <div v-for="(v, k) in request.requestHeaders" :key="k" class="leading-[22px]">
-          <span class="theme-text-muted">{{ k }}</span> {{ shown(String(k), String(v)) }}
+          <span class="theme-text-muted">{{ k }}</span> {{ shown(String(k), v) }}
         </div>
         <h3 class="mb-1 mt-3 text-[10px] font-medium uppercase tracking-[.08em] theme-text-muted">
           Body

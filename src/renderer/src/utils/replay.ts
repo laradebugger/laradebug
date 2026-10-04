@@ -16,13 +16,13 @@ function shellQuote(s: string): string {
 }
 
 function headers(request: HttpRequest): [string, string][] {
-  return Object.entries(request.requestHeaders ?? {}).filter(([k]) => !DROPPED.has(k.toLowerCase()))
+  return Object.entries(request.requestHeaders ?? {})
+    .filter(([k]) => !DROPPED.has(k.toLowerCase()))
+    .map(([k, v]) => [k, Array.isArray(v) ? (v as string[]).join(', ') : String(v)])
 }
 
 function contentType(request: HttpRequest): string {
-  const entry = Object.entries(request.requestHeaders ?? {}).find(
-    ([k]) => k.toLowerCase() === 'content-type'
-  )
+  const entry = headers(request).find(([k]) => k.toLowerCase() === 'content-type')
   return entry?.[1] ?? 'application/json'
 }
 

@@ -15,7 +15,7 @@ const props = defineProps<{ node: Model }>()
 
 const projectStore = useProjectStore()
 const databaseStore = useDatabaseStore()
-const { pushDetailModal } = useModalStack()
+const { pushDetailModal, closeAll } = useModalStack()
 const { resolveSshSettings } = useTinker()
 const loading = ref<string | null>(null)
 
@@ -53,23 +53,25 @@ async function load(relation: RelationInfo): Promise<void> {
       `${shortClass} #${keyText} · ${relation.name}`
     )
   } catch (error) {
-    notify({
-      kind: 'error',
-      scope: 'output',
-      message: `Could not load ${relation.name}: ${error instanceof Error ? error.message : String(error)}`
-    })
+    // Electron wraps a rejected handler as "Error invoking remote method '…': Error: <message>"
+    const raw = error instanceof Error ? error.message : String(error)
+    const message = raw.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '')
+    notify({ kind: 'error', scope: 'output', message: `Could not load ${relation.name}: ${message}` })
   } finally {
     loading.value = null
   }
 }
 
+// The drawer takes over: open it on the row and drop the detail stack
 function openInDatabase(): void {
   if (!props.node.key) return
+  databaseStore.openPanel()
   databaseStore.navigateToRecord(
     props.node.table,
     props.node.key.value as number | string,
     props.node.key.name
   )
+  closeAll()
 }
 </script>
 

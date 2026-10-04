@@ -41,6 +41,19 @@ describe('RequestView', () => {
     expect(w.text()).toContain('"hi"')
   })
 
+  it('unwraps array-valued headers, as Laravel reports them', () => {
+    const w = mount(RequestView, {
+      props: {
+        request: request({
+          requestHeaders: { Accept: ['application/json'] as unknown as string },
+          responseHeaders: { 'content-type': ['application/json'] as unknown as string }
+        })
+      }
+    })
+    expect(w.text()).toContain('Response · application/json')
+    expect(w.text()).not.toContain('[')
+  })
+
   it('shows only the duration without timing and notes a cut body', () => {
     const w = mount(RequestView, {
       props: {
