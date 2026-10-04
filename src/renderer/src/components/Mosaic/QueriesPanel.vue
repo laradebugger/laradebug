@@ -106,15 +106,19 @@ function openDetailModal(query: SQLQuery, index: number) {
   pushDetailModal('sql', query, `SQL Query #${index + 1}`, index)
 }
 
-// Slow query detection thresholds
-function getQuerySpeedBgClass(timeMs: number): string {
-  if (timeMs < 10) {
-    return 'bg-emerald-500/20 text-emerald-400' // Fast
-  } else if (timeMs < 100) {
-    return 'bg-amber-500/20 text-amber-400' // Medium
-  } else {
-    return 'bg-red-500/20 text-red-400' // Slow
-  }
+// The time reads purple like the rail; a slow query (100 ms and up) takes the warning colour
+const SLOW_MS = 100
+function timeClass(timeMs: number): string {
+  return timeMs >= SLOW_MS ? 'text-[var(--warning-color)]' : 'text-purple-400'
+}
+// Token colours shared by the one-line shape and the opened SQL: keywords purple, numbers amber, strings green
+const TOKEN_CLASS: Record<Token['type'], string> = {
+  keyword: 'text-purple-400',
+  string: 'text-[var(--success-color)]',
+  number: 'theme-accent',
+  placeholder: 'theme-accent font-bold',
+  identifier: 'theme-text-secondary',
+  plain: ''
 }
 
 // prettier-ignore
@@ -260,7 +264,7 @@ function tokenize(query: string): Token[] {
     :last-line="lastLine"
     @toggle-capture="emit('toggleCapture')"
   >
-    <template #extra>{{ queries.length ? `${formatMs(totalMs)} total` : '' }}</template>
+    <template #extra>{{ queries.length ? formatMs(totalMs) : '' }}</template>
     <template #tools>
       <button
         type="button"
@@ -303,12 +307,12 @@ function tokenize(query: string): Token[] {
         v-for="(query, index) in queries"
         :key="index"
         data-test="query-row"
-        class="border-b theme-border font-mono text-[11.5px] transition-colors"
+        class="query-row border-b theme-border font-mono text-[11px] transition-colors"
         :class="{ 'trace-hit': isHit(query) }"
       >
         <button
           type="button"
-          class="flex h-[22px] w-full items-center gap-2 px-3 text-left hover:theme-bg-hover"
+          class="flex w-full items-center gap-2 py-[7px] pl-2.5 pr-3 text-left hover:theme-bg-hover"
           :aria-expanded="openRows.has(index)"
           @click="toggleRow(index)"
         >
@@ -316,26 +320,26 @@ function tokenize(query: string): Token[] {
             :is="openRows.has(index) ? ChevronDown : ChevronRight"
             class="h-3 w-3 flex-none theme-text-muted"
           />
-          <span
-            data-test="query-time"
-            class="flex-none rounded px-1 text-[10px]"
-            :class="getQuerySpeedBgClass(query.time)"
-            >{{ formatMs(query.time) }}</span
-          >
+          <span data-test="query-index" class="flex-none theme-text-muted">{{ index + 1 }}</span>
+          <span data-test="query-time" class="w-12 flex-none" :class="timeClass(query.time)">{{
+            formatMs(query.time)
+          }}</span>
           <TraceChip :origin="query.origin" />
-          <span class="min-w-0 flex-1 truncate theme-text-primary">{{ shapeOf(query.query) }}</span>
+          <span class="min-w-0 flex-1 truncate theme-text-secondary"
+            ><template v-for="(token, _t) in tokenize(shapeOf(query.query))" :key="_t"
+              ><span
+                :data-test="token.type === 'keyword' ? 'sql-kw' : undefined"
+                :class="TOKEN_CLASS[token.type]"
+                >{{ token.text }}</span
+              ></template
+            ></span
+          >
         </button>
-        <div v-if="openRows.has(index)" data-test="query-open" class="px-3 pb-2 pl-[42px]">
+        <div v-if="openRows.has(index)" data-test="query-open" class="px-3 pb-2.5 pl-[34px]">
           <pre
-            class="m-0 whitespace-pre-wrap break-words leading-[18px] theme-text-primary"
+            class="m-0 whitespace-pre-wrap break-words leading-[19px] theme-text-secondary"
           ><template v-for="(token, _t) in tokenize(formatSql(query.query))" :key="_t"><span
-              :class="{
-                'text-[var(--info-color)] font-semibold': token.type === 'keyword',
-                'text-[var(--success-color)]': token.type === 'string',
-                'text-[var(--warning-color)]': token.type === 'number',
-                'theme-accent font-bold': token.type === 'placeholder',
-                'theme-text-secondary': token.type === 'identifier'
-              }"
+              :class="TOKEN_CLASS[token.type]"
             >{{ token.text }}</span></template></pre>
           <div
             class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] theme-text-muted"
@@ -363,3 +367,10 @@ function tokenize(query: string): Token[] {
     </div>
   </MosaicPanel>
 </template>
+
+<style>
+/* The rail is the panel's colour, as on the boards: purple for queries */
+.query-row {
+  box-shadow: inset 2px 0 0 #c084fc;
+}
+</style>

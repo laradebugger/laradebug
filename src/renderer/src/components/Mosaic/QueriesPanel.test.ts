@@ -39,7 +39,7 @@ describe('QueriesPanel', () => {
     expect(rows[0].text()).toContain('select * from "users" where "id" = ?')
     expect(rows[1].text()).toContain('line 7')
     expect(rows[2].find('[data-test="trace-chip"]').exists()).toBe(false)
-    expect(w.get('[data-test="panel-header"]').text()).toContain('5.84 ms total')
+    expect(w.get('[data-test="panel-header"]').text()).toContain('5.84 ms')
   })
 
   it('opens a row to the formatted SQL with bindings and connection', async () => {
@@ -78,10 +78,24 @@ describe('QueriesPanel', () => {
     expect(w.emitted('toggleCapture')).toHaveLength(1)
   })
 
-  it('sizes the timing pill to its text, with nothing reserved after it', () => {
+  it('numbers the rows, shows the time as text and colours the SQL keywords', () => {
     const w = mount(QueriesPanel, { props: { queries } })
-    const pill = w.findAll('[data-test="query-time"]')[0]
-    expect(pill.classes()).not.toContain('w-16')
-    expect(pill.element.parentElement?.classList.contains('w-16')).toBe(false)
+    const rows = w.findAll('[data-test="query-row"]')
+    expect(rows.map((r) => r.get('[data-test="query-index"]').text())).toEqual(['1', '2', '3'])
+    const time = rows[0].get('[data-test="query-time"]')
+    expect(time.text()).toBe('5.46 ms')
+    expect(time.classes().join(' ')).not.toContain('bg-')
+    expect(rows[0].findAll('[data-test="sql-kw"]').map((k) => k.text())).toEqual([
+      'select',
+      'from',
+      'where'
+    ])
+  })
+
+  it('colours a slow query time with the warning colour', () => {
+    const w = mount(QueriesPanel, {
+      props: { queries: [{ query: 'select 1', bindings: [], time: 240 }] }
+    })
+    expect(w.get('[data-test="query-time"]').classes().join(' ')).toContain('warning')
   })
 })

@@ -48,6 +48,15 @@ describe('RequestsPanel', () => {
     )
   })
 
+  it('shows a request on two lines: method, status, time, chip and size, then the url', () => {
+    const w = mount(RequestsPanel)
+    const row = w.findAll('[data-test="request-row"]')[0]
+    const line = row.get('[data-test="request-line"]')
+    expect(line.findAll('span').map((s) => s.text())).toEqual(['GET', '200', '53 ms', '2 B'])
+    expect(line.get('[data-test="trace-chip"]').text()).toBe('#3')
+    expect(row.get('[data-test="request-url"]').text()).toBe('api.example.com/users/1')
+  })
+
   it('marks the traced row', async () => {
     const w = mount(RequestsPanel)
     useMosaicStore().follow({ kind: 'requests', line: 9, block: 3 })

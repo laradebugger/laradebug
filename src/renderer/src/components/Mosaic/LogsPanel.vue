@@ -255,31 +255,27 @@ function openDetailModal(log: PailLogEntry) {
         </div>
       </div>
 
-      <div v-else class="space-y-1">
+      <div v-else>
+        <!-- Two lines, as on the boards: the level and the message, then when it happened -->
         <div
           v-for="log in filteredLogs"
           :key="log.id"
-          class="flex items-start gap-2 px-2 py-1 rounded font-mono text-xs cursor-pointer hover:ring-1 hover:ring-accent/50 transition-all"
-          :class="getLevelBgColor(log.level)"
+          data-test="log-row"
+          class="cursor-pointer border-b theme-border py-[6px] pl-2.5 pr-3 font-mono text-[11px] transition-colors hover:theme-bg-hover"
           @click="openDetailModal(log)"
         >
-          <!-- Timestamp -->
-          <span class="theme-text-muted flex-shrink-0 tabular-nums">
+          <div class="flex items-center gap-2">
+            <span
+              class="flex-shrink-0 text-[10px] font-semibold uppercase"
+              :class="getLevelColor(log.level)"
+            >
+              {{ log.level }}
+            </span>
+            <span class="min-w-0 flex-1 truncate theme-text-secondary">{{ log.message }}</span>
+          </div>
+          <div class="mt-[3px] text-[10px] tabular-nums theme-text-muted">
             {{ formatTimestamp(log.timestamp) }}
-          </span>
-
-          <!-- Level Badge -->
-          <span
-            class="px-1 py-0.5 rounded text-[10px] font-semibold uppercase flex-shrink-0"
-            :class="getLevelColor(log.level)"
-          >
-            {{ log.level }}
-          </span>
-
-          <!-- Message -->
-          <span class="theme-text-primary break-words whitespace-pre-wrap flex-1">
-            {{ log.message }}
-          </span>
+          </div>
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
-import { Trash2, ChevronRight, ChevronDown, Clock, Search, Maximize2 } from 'lucide-vue-next'
+import { Trash2, ChevronRight, ChevronDown, Search, Maximize2 } from 'lucide-vue-next'
 import type { RunOrigin } from '@shared/types'
 import { useHttpStore, type HttpRequest } from '../../stores/httpStore'
 import { useModalStack } from '../../composables/useModalStack'
@@ -83,20 +83,28 @@ watch(
   }
 )
 
+// The method as coloured text, as on the boards: GET blue, POST green, PUT/PATCH amber, DELETE red
 function getMethodColor(method: string): string {
   switch (method.toUpperCase()) {
     case 'GET':
-      return 'bg-emerald-500/20 text-emerald-400'
+      return 'text-blue-400'
     case 'POST':
-      return 'bg-blue-500/20 text-blue-400'
+      return 'text-emerald-400'
     case 'PUT':
     case 'PATCH':
-      return 'bg-amber-500/20 text-amber-400'
+      return 'text-amber-400'
     case 'DELETE':
-      return 'bg-red-500/20 text-red-400'
+      return 'text-red-400'
     default:
-      return 'bg-zinc-500/20 text-zinc-400'
+      return 'text-zinc-400'
   }
+}
+
+function responseSize(request: HttpRequest): string {
+  const n = request.responseBodySize ?? request.responseBody?.length ?? 0
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function getStatusColor(status: number | null): string {
@@ -110,8 +118,8 @@ function getStatusColor(status: number | null): string {
 
 function formatDuration(duration: number | null): string {
   if (duration === null) return '-'
-  if (duration < 1000) return `${duration}ms`
-  return `${(duration / 1000).toFixed(2)}s`
+  if (duration < 1000) return `${duration} ms`
+  return `${(duration / 1000).toFixed(2)} s`
 }
 
 function formatUrl(url: string): string {
@@ -366,63 +374,54 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
           :key="request.id"
           data-test="request-row"
           :data-request-id="request.id"
-          class="border-b theme-border transition-colors"
+          class="request-row border-b theme-border transition-colors"
           :class="{ 'trace-hit': isHit(request) }"
         >
-          <!-- Request Summary Row -->
+          <!-- Two lines, as on the boards: method · status · time · origin · size, then the url -->
           <div
-            class="flex items-center gap-3 px-3 py-2 cursor-pointer hover:theme-bg-hover transition-colors"
+            class="cursor-pointer py-2 pl-2.5 pr-3 font-mono text-[11px] transition-colors hover:theme-bg-hover"
             @click="toggleExpand(request.id)"
           >
-            <!-- Expand/Collapse Arrow -->
-            <button class="flex-shrink-0 w-4 h-4 flex items-center justify-center theme-text-muted">
-              <ChevronDown v-if="isExpanded(request.id)" class="w-3.5 h-3.5" />
-              <ChevronRight v-else class="w-3.5 h-3.5" />
-            </button>
-
-            <!-- Method Badge -->
-            <span
-              class="flex-shrink-0 px-1.5 py-0.5 text-[10px] font-bold rounded uppercase"
-              :class="getMethodColor(request.method)"
-            >
-              {{ request.method }}
-            </span>
-            <TraceChip :origin="traceOrigin(request)" />
-
-            <!-- URL -->
-            <div class="flex-1 min-w-0 flex items-center gap-2">
-              <span class="text-[11px] theme-text-muted truncate">{{ getHost(request.url) }}</span>
-              <span class="text-xs theme-text-primary truncate">{{ formatUrl(request.url) }}</span>
+            <div data-test="request-line" class="flex items-center gap-2">
+              <button
+                class="flex h-3 w-3 flex-shrink-0 items-center justify-center theme-text-muted"
+              >
+                <ChevronDown v-if="isExpanded(request.id)" class="h-3 w-3" />
+                <ChevronRight v-else class="h-3 w-3" />
+              </button>
+              <span class="flex-shrink-0 font-medium" :class="getMethodColor(request.method)">
+                {{ request.method }}
+              </span>
+              <span
+                v-if="request.statusCode !== null"
+                class="flex-shrink-0"
+                :class="getStatusColor(request.statusCode)"
+              >
+                {{ request.statusCode }}
+              </span>
+              <span v-else-if="request.error" class="flex-shrink-0 text-red-400">Error</span>
+              <span class="flex-shrink-0 theme-text-muted">{{
+                formatDuration(request.duration)
+              }}</span>
+              <TraceChip :origin="traceOrigin(request)" />
+              <span class="ml-auto flex-shrink-0 text-[10px] theme-text-muted">{{
+                responseSize(request)
+              }}</span>
+              <button
+                class="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded theme-text-muted transition-colors hover:theme-bg-tertiary hover:theme-text-primary"
+                @click="openDetailModal(request, $event)"
+                title="Open in modal"
+              >
+                <Maximize2 class="h-3 w-3" />
+              </button>
             </div>
-
-            <!-- Status Code -->
-            <span
-              v-if="request.statusCode !== null"
-              class="flex-shrink-0 text-xs font-mono font-medium"
-              :class="getStatusColor(request.statusCode)"
+            <div
+              data-test="request-url"
+              class="mt-[3px] truncate pl-5 theme-text-secondary"
+              :title="request.url"
             >
-              {{ request.statusCode }}
-            </span>
-            <span v-else-if="request.error" class="flex-shrink-0 text-xs font-medium text-red-400">
-              Error
-            </span>
-
-            <!-- Duration -->
-            <span
-              class="flex-shrink-0 flex items-center gap-1 text-[11px] theme-text-muted font-mono"
-            >
-              <Clock class="w-3 h-3" />
-              {{ formatDuration(request.duration) }}
-            </span>
-
-            <!-- Expand to Modal Button -->
-            <button
-              class="flex-shrink-0 w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-tertiary hover:theme-text-primary transition-colors"
-              @click="openDetailModal(request, $event)"
-              title="Open in modal"
-            >
-              <Maximize2 class="w-3 h-3" />
-            </button>
+              {{ getHost(request.url) }}{{ formatUrl(request.url) }}
+            </div>
           </div>
 
           <!-- Expanded Details -->
@@ -506,3 +505,10 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
     </div>
   </MosaicPanel>
 </template>
+
+<style>
+/* The rail is the panel's colour, as on the boards: blue for requests */
+.request-row {
+  box-shadow: inset 2px 0 0 #60a5fa;
+}
+</style>

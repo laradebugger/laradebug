@@ -33,7 +33,7 @@ function follow() {
     v-if="origin"
     data-test="trace-chip"
     type="button"
-    class="trace-chip rounded px-1 font-mono text-[10px] leading-4 theme-bg-tertiary theme-text-secondary hover:theme-text-primary"
+    class="trace-chip inline-flex h-[18px] flex-none items-center rounded px-1.5 font-sans text-[10px] theme-accent hover:brightness-125"
     :class="{ 'trace-hit': hit }"
     :title="origin.block !== null ? `Result #${origin.block}` : `Line ${origin.line} of the code`"
     @click.stop="follow"
@@ -45,6 +45,9 @@ function follow() {
 </template>
 
 <style>
+.trace-chip {
+  background: color-mix(in srgb, var(--accent-color) 15%, transparent);
+}
 .trace-hit {
   background: color-mix(in srgb, var(--accent-color) 25%, transparent);
   color: var(--accent-color);
