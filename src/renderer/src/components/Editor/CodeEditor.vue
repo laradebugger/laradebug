@@ -9,6 +9,7 @@ import { createPhpCompletionProvider } from './completionProvider'
 import { createAIInlineCompletionProvider } from './aiCompletionProvider'
 import { monacoThemes } from '@renderer/themes'
 import { addEditorCommands, scratchEditorCommands } from '@renderer/utils/editorKeybindings'
+import { runLineDecorations, type RunMarker } from '@renderer/utils/runMarkers'
 
 const props = withDefaults(
   defineProps<{
@@ -534,20 +535,19 @@ function focus() {
 }
 
 const MARKER_OWNER = 'laradebug-run'
+export type { RunMarker } from '@renderer/utils/runMarkers'
 
-export interface RunMarker {
-  line: number
-  message: string
-  severity: 'error' | 'warning'
-}
-
-// Squiggles on the lines a run failed or warned on; an empty list clears them
+// The lines a run failed or warned on: Monaco markers for the message, decorations for the look
+// (orange or red line number, wavy underline); an empty list clears both
+let runDecorations: { clear(): void } | null = null
 function setRunMarkers(markers: RunMarker[]): void {
   const editor = editorRef.value
   const monaco = monacoRef.value
   const model = editor?.getModel()
   if (!editor || !monaco || !model) return
   const lineCount = model.getLineCount()
+  runDecorations?.clear()
+  runDecorations = editor.createDecorationsCollection(runLineDecorations(markers, lineCount))
   monaco.editor.setModelMarkers(
     model,
     MARKER_OWNER,

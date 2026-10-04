@@ -292,6 +292,24 @@
     background-color: var(--border-color);
   }
 
+  /* The lines the last run warned or failed on: the number in the problem's colour, a wavy underline */
+  .monaco-editor .run-line-warning {
+    text-decoration: underline wavy var(--warning-color);
+    text-decoration-skip-ink: none;
+    text-underline-offset: 4px;
+  }
+  .monaco-editor .run-line-error {
+    text-decoration: underline wavy var(--error-color);
+    text-decoration-skip-ink: none;
+    text-underline-offset: 4px;
+  }
+  .monaco-editor .run-gutter-warning {
+    color: var(--warning-color) !important;
+  }
+  .monaco-editor .run-gutter-error {
+    color: var(--error-color) !important;
+  }
+
   /* Theme-aware accent utilities */
   .theme-accent {
     color: var(--accent-color);
