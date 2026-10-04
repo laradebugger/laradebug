@@ -1,0 +1,101 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import BaseModal from './BaseModal.vue'
+import { useOverlays } from '../../composables/useOverlays'
+
+function dialog(): HTMLElement | null {
+  return document.querySelector('#overlays [role="dialog"]')
+}
+
+function press(key: string, init: KeyboardEventInit = {}): void {
+  window.dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+  )
+}
+
+describe('BaseModal', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
+  })
+
+  it('renders a labelled dialog with header, body and footer', async () => {
+    const w = mount(BaseModal, {
+      props: { open: true, title: 'Preferences', size: 'sm' },
+      slots: {
+        default: '<p data-test="body">hello</p>',
+        header: '<span data-test="extra">tabs</span>',
+        footer: '<button data-test="ok">OK</button>'
+      }
+    })
+    await nextTick()
+    const d = dialog()!
+    expect(d.getAttribute('aria-modal')).toBe('true')
+    const labelId = d.getAttribute('aria-labelledby')!
+    expect(document.getElementById(labelId)?.textContent).toContain('Preferences')
+    expect(d.querySelector('[data-test="extra"]')).not.toBeNull()
+    expect(d.querySelector('[data-test="body"]')).not.toBeNull()
+    expect(d.querySelector('[data-test="ok"]')).not.toBeNull()
+    expect(d.style.width).toBe('420px')
+    w.unmount()
+  })
+
+  it('emits close from the × button, the backdrop and Escape', async () => {
+    const w = mount(BaseModal, { props: { open: true, title: 'T' } })
+    await nextTick()
+    ;(document.querySelector('#overlays [aria-label="Close"]') as HTMLElement).click()
+    ;(document.querySelector('#overlays [data-test="backdrop"]') as HTMLElement).click()
+    press('Escape')
+    expect(w.emitted('close')).toHaveLength(3)
+    w.unmount()
+  })
+
+  it('ignores all three when not closable and hides the × button', async () => {
+    const w = mount(BaseModal, { props: { open: true, title: 'T', closable: false } })
+    await nextTick()
+    expect(document.querySelector('#overlays [aria-label="Close"]')).toBeNull()
+    ;(document.querySelector('#overlays [data-test="backdrop"]') as HTMLElement).click()
+    press('Escape')
+    expect(w.emitted('close')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('emits confirm on ⌘↵ inside the dialog', async () => {
+    const w = mount(BaseModal, { props: { open: true, title: 'T' } })
+    await nextTick()
+    dialog()!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true })
+    )
+    expect(w.emitted('confirm')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('focuses initialFocus and unregisters when closed', async () => {
+    const w = mount(BaseModal, {
+      props: { open: true, title: 'T', initialFocus: '#go' },
+      slots: { default: '<button>no</button><button id="go">yes</button>' }
+    })
+    await nextTick()
+    await nextTick()
+    expect(document.activeElement?.id).toBe('go')
+    expect(useOverlays().stack.value).toHaveLength(1)
+    await w.setProps({ open: false })
+    expect(useOverlays().stack.value).toHaveLength(0)
+    expect(dialog()).toBeNull()
+    w.unmount()
+  })
+
+  it('stacks: the second dialog sits higher and only its backdrop is light', async () => {
+    const a = mount(BaseModal, { props: { open: true, title: 'A' } })
+    const b = mount(BaseModal, { props: { open: true, title: 'B' } })
+    await nextTick()
+    const dialogs = document.querySelectorAll<HTMLElement>('#overlays [data-test="overlay"]')
+    expect(dialogs[0].style.zIndex).toBe('100')
+    expect(dialogs[1].style.zIndex).toBe('110')
+    const backdrops = document.querySelectorAll<HTMLElement>('#overlays [data-test="backdrop"]')
+    expect(backdrops[0].style.opacity).toBe('0.6')
+    expect(backdrops[1].style.opacity).toBe('0.2')
+    b.unmount()
+    a.unmount()
+  })
+})
