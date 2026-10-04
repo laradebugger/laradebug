@@ -125,6 +125,14 @@ export interface RelationLoadInput {
   relation: string
 }
 
+// What a project runs on, read through the runner so Docker and SSH answer for the remote
+export interface ProjectInfo {
+  php: string
+  laravel: string
+  connection: string
+  database: string
+}
+
 // ============ Trail ============
 
 /** The top-level statement a query, request or warning ran in: its first line, and its ledger number when it is a shown expression. */

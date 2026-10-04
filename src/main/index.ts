@@ -146,6 +146,7 @@ const rateLimiter = new Map<string, RateLimitEntry>()
 const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   'tinker:execute': { limit: 30, windowMs: 60000 }, // 30 per minute
   'tinker:loadRelation': { limit: 60, windowMs: 60000 },
+  'tinker:projectInfo': { limit: 20, windowMs: 60000 },
   'autocomplete:classes': { limit: 60, windowMs: 60000 }, // 60 per minute
   'autocomplete:methods': { limit: 60, windowMs: 60000 },
   'autocomplete:functions': { limit: 60, windowMs: 60000 },
@@ -610,6 +611,16 @@ ipcMain.handle(
   async (_event, projectPath: string, input: RelationLoadInput, sshSettings?: SshSettings) => {
     checkRateLimit('tinker:loadRelation')
     return await tinkerService.loadRelation(projectPath, input, sshSettings)
+  }
+)
+
+// PHP, Laravel and the database the status bar shows; one call per session start or target change
+ipcMain.handle(
+  'tinker:projectInfo',
+  async (_event, projectPath: string, sshSettings?: SshSettings) => {
+    checkRateLimit('tinker:projectInfo')
+    validatePathWithinProject(projectPath)
+    return await tinkerService.projectInfo(projectPath, sshSettings)
   }
 )
 

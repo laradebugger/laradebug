@@ -9,7 +9,7 @@ import { phpRunner } from './PhpRunner'
 import type { RunOutcome } from './PhpRunner'
 import { settingsService } from './SettingsService'
 import { DEFAULT_VALUE_CAPTURE } from '../../shared/types'
-import type { RelationLoadInput, ValueNode, RunSource } from '../../shared/types'
+import type { RelationLoadInput, ValueNode, RunSource, ProjectInfo } from '../../shared/types'
 import { projectService } from './ProjectService'
 import type {
   ExecutionResult,
@@ -347,6 +347,42 @@ export class TinkerService extends EventEmitter {
       if (item.record.type === 'exception') throw new Error(item.record.message)
     }
     throw new Error(outcome.stderr || 'The relation did not load')
+  }
+
+  /** PHP, Laravel and the default connection, through the runner so the target answers for itself. */
+  async projectInfo(projectPath: string, sshSettings?: SshSettings): Promise<ProjectInfo> {
+    const code = [
+      "$c = config('database.default');",
+      "return ['php' => PHP_VERSION, 'laravel' => app()->version(), 'connection' => (string) $c,",
+      '  \'database\' => (string) config("database.connections.$c.database")];'
+    ].join('\n')
+    const source = buildRunnerSource(code, {
+      mode: 'result',
+      captureSql: false,
+      captureHttp: false,
+      valueLimits: settingsService.get('valueCapture') ?? DEFAULT_VALUE_CAPTURE
+    })
+    const project = sshSettings ? null : projectService.getProjectByPath(projectPath)
+    const timeoutMs = settingsService.get('defaultTimeout') ?? DEFAULT_TIMEOUT_MS
+    const outcome = await phpRunner.run({
+      runId: `info-${crypto.randomUUID()}`,
+      pool: 'database',
+      projectPath,
+      source,
+      dockerSettings: project?.docker,
+      sshSettings,
+      timeoutMs
+    })
+    if (outcome.end === 'timeout') throw new Error(`Execution timeout (${timeoutMs / 1000}s)`)
+    if (outcome.end === 'spawnError' || outcome.end === 'refused') {
+      throw new Error(outcome.error ?? 'Could not start PHP')
+    }
+    for (const item of outcome.items) {
+      if (item.kind !== 'record') continue
+      if (item.record.type === 'result') return item.record.data as ProjectInfo
+      if (item.record.type === 'exception') throw new Error(item.record.message)
+    }
+    throw new Error(outcome.stderr.trim() || 'No result')
   }
 
   async stopSession(sessionId: string): Promise<void> {

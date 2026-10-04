@@ -59,6 +59,7 @@ import type {
   ProtectedFolder,
   FolderAccessStatus,
   RelationLoadInput,
+  ProjectInfo,
   ValueNode
 } from '../shared/types'
 
@@ -203,6 +204,7 @@ export interface ElectronAPI {
     input: RelationLoadInput,
     sshSettings?: SshSettings
   ) => Promise<ValueNode | null>
+  projectInfo: (projectPath: string, sshSettings?: SshSettings) => Promise<ProjectInfo>
   cancelExecution: (sessionId: string) => Promise<boolean>
 
   // Autocomplete
@@ -480,6 +482,8 @@ const electronAPI: ElectronAPI = {
   stopSession: (sessionId) => ipcRenderer.invoke('tinker:stop', sessionId),
   loadRelation: (projectPath, input, sshSettings) =>
     ipcRenderer.invoke('tinker:loadRelation', projectPath, input, sshSettings),
+  projectInfo: (projectPath, sshSettings) =>
+    ipcRenderer.invoke('tinker:projectInfo', projectPath, sshSettings),
   cancelExecution: (sessionId) => ipcRenderer.invoke('tinker:cancel', sessionId),
 
   // Autocomplete

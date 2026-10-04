@@ -690,4 +690,12 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
       expect(request.responseBody).toHaveLength(65536)
     }, 30000)
   })
+
+  it('reports the project: php, laravel and the default connection', async () => {
+    const info = await service.projectInfo(laravel!)
+    expect(info.php).toMatch(/^\d+\.\d+/)
+    expect(info.laravel).toMatch(/^\d+\./)
+    expect(info.connection).toBe('sqlite')
+    expect(info.database).toBe(process.env.DB_DATABASE)
+  }, 30000)
 })

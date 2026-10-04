@@ -788,3 +788,68 @@ describe('TinkerService.loadRelation', () => {
     run.mockRestore()
   })
 })
+
+describe('TinkerService.projectInfo', () => {
+  it('runs a result-mode script and returns the record', async () => {
+    const { TinkerService } = await import('../TinkerService')
+    const { phpRunner } = await import('../PhpRunner')
+    const run = vi.spyOn(phpRunner, 'run').mockResolvedValue({
+      end: 'exited',
+      exitCode: 0,
+      stderr: '',
+      executionTime: 1,
+      items: [
+        {
+          kind: 'record',
+          record: {
+            type: 'result',
+            data: {
+              php: '8.3.12',
+              laravel: '11.9.0',
+              connection: 'sqlite',
+              database: '/p/database/database.sqlite'
+            }
+          }
+        }
+      ]
+    })
+    const info = await new TinkerService().projectInfo('/p')
+    expect(info).toEqual({
+      php: '8.3.12',
+      laravel: '11.9.0',
+      connection: 'sqlite',
+      database: '/p/database/database.sqlite'
+    })
+    // The options ride along as base64 JSON inside the runner source
+    const source = String(run.mock.calls[0][0].source)
+    const options = [...source.matchAll(/'([A-Za-z0-9+/=]{20,})'/g)]
+      .map((m) => Buffer.from(m[1], 'base64').toString('utf8'))
+      .find((t) => t.startsWith('{'))
+    expect(options).toContain('"mode":"result"')
+  })
+
+  it('rejects when the project throws', async () => {
+    const { TinkerService } = await import('../TinkerService')
+    const { phpRunner } = await import('../PhpRunner')
+    vi.spyOn(phpRunner, 'run').mockResolvedValue({
+      end: 'exited',
+      exitCode: 0,
+      stderr: '',
+      executionTime: 1,
+      items: [
+        {
+          kind: 'record',
+          record: {
+            type: 'exception',
+            class: 'RuntimeException',
+            message: 'no db',
+            file: 'f',
+            line: 1,
+            trace: []
+          } as never
+        }
+      ]
+    })
+    await expect(new TinkerService().projectInfo('/p')).rejects.toThrow(/no db/)
+  })
+})
