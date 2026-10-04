@@ -283,6 +283,8 @@ const contextMenuItems = computed(() => {
     ].filter((item) => !item.hidden)
   }
 })
+
+defineExpose({ openEditSnippetModal })
 </script>
 
 <template>

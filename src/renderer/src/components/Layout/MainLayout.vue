@@ -13,9 +13,10 @@ import SnippetsList from '../Sidebar/SnippetsList.vue'
 import FileBrowser from '../Sidebar/FileBrowser.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
 import SettingsModal from '../Settings/SettingsModal.vue'
-import FileSearchModal from '../UI/FileSearchModal.vue'
-import ProjectSwitcherModal from '../UI/ProjectSwitcherModal.vue'
-import SnippetSearchModal from '../Sidebar/SnippetSearchModal.vue'
+import CommandPalette from '../UI/CommandPalette.vue'
+import { usePalette } from '../../composables/usePalette'
+import { registerPaletteProviders } from '../../palette'
+import type { Snippet } from '../../types'
 import AboutModal from '../UI/AboutModal.vue'
 import PortConflictModal from '../UI/PortConflictModal.vue'
 import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
@@ -110,14 +111,10 @@ function handleFileBrowserBack(): void {
   projectStore.clearActiveProject()
 }
 
-// File search modal
-const showFileSearch = ref(false)
-
-// Project switcher modal
-const showProjectSwitcher = ref(false)
-
-// Snippet search modal
-const showSnippetSearch = ref(false)
+// One palette for files (⌘⇧F), snippets (⌘⇧S), projects (⌘P), history and captures
+const palette = usePalette()
+const snippetsListRef = ref<InstanceType<typeof SnippetsList> | null>(null)
+let cleanupProviders: (() => void) | null = null
 
 // Onboarding modal
 const showOnboarding = ref(false)
@@ -133,25 +130,16 @@ const conflictPort = ref(23517)
 const isFullscreen = ref(false)
 let cleanupFullscreenListener: (() => void) | null = null
 
-// Keyboard shortcut handler
+// Keyboard shortcut handler (⌘⇧F, ⌘⇧S and ⌘P arrive through the menu)
 function handleKeydown(e: KeyboardEvent) {
   const mod = e.metaKey || e.ctrlKey
-  if (mod && e.shiftKey && (e.key === 'F' || e.key === 'f')) {
-    // Cmd+Shift+F always opens project file search, regardless of focus
-    if (hasActiveProject.value) {
-      e.preventDefault()
-      showFileSearch.value = true
-    }
-  } else if (mod && e.key === 'f') {
-    // Fallback: Cmd+F opens project search when Monaco isn't focused
+  if (mod && e.key === 'f' && !e.shiftKey) {
+    // Fallback: Cmd+F opens the file search when Monaco isn't focused
     // (when Monaco has focus, it intercepts Cmd+F for its native Find widget)
     if (hasActiveProject.value) {
       e.preventDefault()
-      showFileSearch.value = true
+      palette.open({ group: 'files' })
     }
-  } else if (mod && e.key === 'p' && !e.shiftKey) {
-    e.preventDefault()
-    showProjectSwitcher.value = true
   } else if (mod && e.key === 'b' && !e.shiftKey) {
     e.preventDefault()
     toggleSidebar()
@@ -161,6 +149,8 @@ function handleKeydown(e: KeyboardEvent) {
 // Menu event listeners
 let cleanupSettingsListener: (() => void) | null = null
 let cleanupSnippetSearchListener: (() => void) | null = null
+let cleanupSearchFilesListener: (() => void) | null = null
+let cleanupSwitchProjectListener: (() => void) | null = null
 let cleanupAboutListener: (() => void) | null = null
 let cleanupPortConflictListener: (() => void) | null = null
 let cleanupOpenProjectListener: (() => void) | null = null
@@ -184,9 +174,22 @@ onMounted(async () => {
     settingsStore.openModal()
   })
 
-  // Listen for menu:searchSnippets event (Cmd+Shift+S)
+  // The palette's shortcuts come through the menu
   cleanupSnippetSearchListener = window.electronAPI.onMenuSearchSnippets(() => {
-    showSnippetSearch.value = true
+    palette.open({ group: 'snippets' })
+  })
+  cleanupSearchFilesListener = window.electronAPI.onMenuSearchFiles(() => {
+    if (hasActiveProject.value) palette.open({ group: 'files' })
+  })
+  cleanupSwitchProjectListener = window.electronAPI.onMenuSwitchProject(() => {
+    palette.open({ group: 'projects' })
+  })
+  cleanupProviders = registerPaletteProviders({
+    insertCode: (code: string) => editorContainerRef.value?.insertCode(code),
+    openSnippetForEdit: (snippet: Snippet) => snippetsListRef.value?.openEditSnippetModal(snippet),
+    loadHistory: (code: string) => {
+      if (projectStore.activeProject) sessionStore.updateCode(projectStore.activeProject.id, code)
+    }
   })
 
   // Listen for menu:showAbout event
@@ -222,17 +225,15 @@ onUnmounted(() => {
   cleanupSettingsListener?.()
   cleanupConfirmCloseListener?.()
   cleanupSnippetSearchListener?.()
+  cleanupSearchFilesListener?.()
+  cleanupSwitchProjectListener?.()
+  cleanupProviders?.()
   cleanupAboutListener?.()
   cleanupFullscreenListener?.()
   cleanupPortConflictListener?.()
   cleanupOpenProjectListener?.()
   window.removeEventListener('keydown', handleKeydown)
 })
-
-// Handle snippet insert from search modal
-function handleSnippetSearchInsert(code: string): void {
-  editorContainerRef.value?.insertCode(code)
-}
 
 // Port conflict modal handlers
 function handlePortConflictOpenSettings(): void {
@@ -332,7 +333,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
             <FileBrowser v-if="hasActiveProject" @back="handleFileBrowserBack" />
             <ProjectList v-else />
           </template>
-          <SnippetsList v-else @insert="handleSnippetInsert" />
+          <SnippetsList v-else ref="snippetsListRef" @insert="handleSnippetInsert" />
         </div>
       </aside>
 
@@ -356,7 +357,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
         <EditorContainer
           v-else
           ref="editorContainerRef"
-          @open-file-search="showFileSearch = true"
+          @open-file-search="palette.open({ group: 'files' })"
         />
       </main>
     </div>
@@ -366,21 +367,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
     <ConfirmModal />
     <NoticeLine />
 
-    <!-- File Search Modal -->
-    <FileSearchModal :show="showFileSearch" @close="showFileSearch = false" />
-
-    <!-- Project Switcher Modal -->
-    <ProjectSwitcherModal
-      :show="showProjectSwitcher"
-      @close="showProjectSwitcher = false"
-    />
-
-    <!-- Snippet Search Modal -->
-    <SnippetSearchModal
-      :show="showSnippetSearch"
-      @close="showSnippetSearch = false"
-      @insert="handleSnippetSearchInsert"
-    />
+    <CommandPalette />
 
     <!-- Onboarding Modal -->
     <OnboardingModal :show="showOnboarding" @complete="showOnboarding = false" />

@@ -4,7 +4,6 @@ import type { RunHistoryEntry } from '../types'
 
 export const useHistoryStore = defineStore('history', () => {
   const entries = ref<RunHistoryEntry[]>([])
-  const isModalOpen = ref(false)
   const isLoading = ref(false)
 
   async function loadHistory(projectId: string) {
@@ -44,27 +43,11 @@ export const useHistoryStore = defineStore('history', () => {
     }
   }
 
-  function openModal() {
-    isModalOpen.value = true
-  }
-
-  function closeModal() {
-    isModalOpen.value = false
-  }
-
-  function toggleModal() {
-    isModalOpen.value = !isModalOpen.value
-  }
-
   return {
     entries,
-    isModalOpen,
     isLoading,
     loadHistory,
     addEntry,
-    clearHistory,
-    openModal,
-    closeModal,
-    toggleModal
+    clearHistory
   }
 })

@@ -231,6 +231,8 @@ export interface ElectronAPI {
   onMenuClearAllPanels: (callback: () => void) => () => void
   onMenuSaveSnippet: (callback: () => void) => () => void
   onMenuSearchSnippets: (callback: () => void) => () => void
+  onMenuSearchFiles: (callback: () => void) => () => void
+  onMenuSwitchProject: (callback: () => void) => () => void
   onMenuShowShortcuts: (callback: () => void) => () => void
   onMenuFocusEditor: (callback: () => void) => () => void
   onMenuFocusOutput: (callback: () => void) => () => void
@@ -537,6 +539,16 @@ const electronAPI: ElectronAPI = {
     const handler = () => callback()
     ipcRenderer.on('menu:searchSnippets', handler)
     return () => ipcRenderer.removeListener('menu:searchSnippets', handler)
+  },
+  onMenuSearchFiles: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:searchFiles', handler)
+    return () => ipcRenderer.removeListener('menu:searchFiles', handler)
+  },
+  onMenuSwitchProject: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:switchProject', handler)
+    return () => ipcRenderer.removeListener('menu:switchProject', handler)
   },
   onMenuShowShortcuts: (callback) => {
     const handler = () => callback()

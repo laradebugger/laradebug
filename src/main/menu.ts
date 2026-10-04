@@ -12,7 +12,7 @@ function sendToFocusedWindow(channel: string, ...args: unknown[]): void {
   }
 }
 
-export function createMenu(): void {
+export function buildMenuTemplate(): MenuItemConstructorOptions[] {
   const isMac = process.platform === 'darwin'
 
   const template: MenuItemConstructorOptions[] = [
@@ -58,6 +58,13 @@ export function createMenu(): void {
           accelerator: 'CmdOrCtrl+O',
           click: () => {
             sendToFocusedWindow('menu:openProject')
+          }
+        },
+        {
+          label: 'Switch Project...',
+          accelerator: 'CmdOrCtrl+P',
+          click: () => {
+            sendToFocusedWindow('menu:switchProject')
           }
         },
         {
@@ -157,6 +164,13 @@ export function createMenu(): void {
           }
         },
         {
+          label: 'Search Files...',
+          accelerator: 'CmdOrCtrl+Shift+F',
+          click: () => {
+            sendToFocusedWindow('menu:searchFiles')
+          }
+        },
+        {
           label: 'Search Snippets...',
           accelerator: 'CmdOrCtrl+Shift+S',
           click: () => {
@@ -237,6 +251,10 @@ export function createMenu(): void {
     }
   ]
 
-  const menu = Menu.buildFromTemplate(template)
+  return template
+}
+
+export function createMenu(): void {
+  const menu = Menu.buildFromTemplate(buildMenuTemplate())
   Menu.setApplicationMenu(menu)
 }

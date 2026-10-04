@@ -3,10 +3,11 @@ import { computed, ref, nextTick, watch } from 'vue'
 import { X, Trash2, RotateCcw, Search, Filter } from 'lucide-vue-next'
 import { usePailStore, type PailLogEntry } from '../../stores/pailStore'
 import { useModalStack } from '../../composables/useModalStack'
+import { usePalette } from '../../composables/usePalette'
 import NoticeBar from '../UI/NoticeBar.vue'
 
 const pailStore = usePailStore()
-const { pushDetailModal, pushSearchModal } = useModalStack()
+const { pushDetailModal } = useModalStack()
 
 withDefaults(
   defineProps<{
@@ -159,7 +160,7 @@ function handleToggleClearOnRun() {
 }
 
 function openSearchModal() {
-  pushSearchModal('pail', filteredLogs.value, 'Application Logs')
+  usePalette().open({ group: 'captures', filter: 'pail' })
 }
 
 function openDetailModal(log: PailLogEntry) {

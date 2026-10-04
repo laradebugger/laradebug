@@ -41,25 +41,6 @@ export function useModalStack() {
     return id
   }
 
-  function pushSearchModal(
-    panelType: PanelType,
-    items: Array<SQLQuery | DebuggerEvent | PailLogEntry | HttpRequest>,
-    title: string
-  ): string {
-    const id = generateId()
-    // For search modals, we store the items array as the data
-    // The search modal component will handle the array differently
-    const modal: ModalInstance = {
-      id,
-      type: 'search',
-      panelType,
-      data: { items, panelType, title } as unknown as OutputData, // Type coercion for flexibility
-      title
-    }
-    modalStack.value.push(modal)
-    return id
-  }
-
   function popModal(id?: string): void {
     if (id) {
       const index = modalStack.value.findIndex((m) => m.id === id)
@@ -94,7 +75,6 @@ export function useModalStack() {
 
     // Methods
     pushDetailModal,
-    pushSearchModal,
     popModal,
     closeTopModal,
     closeAll,

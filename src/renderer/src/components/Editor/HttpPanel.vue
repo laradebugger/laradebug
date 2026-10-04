@@ -3,11 +3,12 @@ import { ref, computed } from 'vue'
 import { X, Trash2, ChevronRight, ChevronDown, Clock, Search, Maximize2 } from 'lucide-vue-next'
 import { useHttpStore, type HttpRequest } from '../../stores/httpStore'
 import { useModalStack } from '../../composables/useModalStack'
+import { usePalette } from '../../composables/usePalette'
 import { sniffBodyFormat } from '../../utils/bodySniffer'
 import NoticeBar from '../UI/NoticeBar.vue'
 
 const httpStore = useHttpStore()
-const { pushDetailModal, pushSearchModal } = useModalStack()
+const { pushDetailModal } = useModalStack()
 
 withDefaults(
   defineProps<{
@@ -267,7 +268,7 @@ function handleClear() {
 }
 
 function openSearchModal() {
-  pushSearchModal('http', requests.value, 'HTTP Requests')
+  usePalette().open({ group: 'captures', filter: 'http' })
 }
 
 function openDetailModal(request: HttpRequest, e: MouseEvent) {

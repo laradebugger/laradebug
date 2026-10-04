@@ -2,11 +2,12 @@
 import { computed } from 'vue'
 import { X, Copy, Clock, Search, Database } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
+import { usePalette } from '../../composables/usePalette'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import type { SQLQuery } from '../../stores/sessionStore'
 import NoticeBar from '../UI/NoticeBar.vue'
 
-const { pushDetailModal, pushSearchModal } = useModalStack()
+const { pushDetailModal } = useModalStack()
 const databaseStore = useDatabaseStore()
 
 interface Token {
@@ -57,7 +58,7 @@ function copyAllQueries() {
 }
 
 function openSearchModal() {
-  pushSearchModal('sql', props.queries, 'SQL Queries')
+  usePalette().open({ group: 'captures', filter: 'sql' })
 }
 
 function openDetailModal(query: SQLQuery, index: number) {

@@ -8,7 +8,6 @@ import CodeEditor, { type RunMarker } from './CodeEditor.vue'
 import OutputPanel from './OutputPanel.vue'
 import DataPanel from './DataPanel.vue'
 import EventsPanel from './EventsPanel.vue'
-import HistoryModal from './HistoryModal.vue'
 import DebuggerInstallModal from './DebuggerInstallModal.vue'
 import CaptureSettingsModal from './CaptureSettingsModal.vue'
 import InfoModal from '../UI/InfoModal.vue'
@@ -49,6 +48,7 @@ import { useAI } from '../../composables/useAI'
 import { formatPhpCode } from '../../utils/phpFormatter'
 import NoticeBar from '../UI/NoticeBar.vue'
 import { notify } from '../../stores/noticeStore'
+import { usePalette } from '../../composables/usePalette'
 
 const emit = defineEmits<{
   (e: 'openFileSearch'): void
@@ -61,6 +61,7 @@ const debuggerStore = useDebuggerStore()
 const pailStore = usePailStore()
 const httpStore = useHttpStore()
 const historyStore = useHistoryStore()
+const palette = usePalette()
 const settingsStore = useSettingsStore()
 const databaseStore = useDatabaseStore()
 const uiStore = useUIStore()
@@ -1210,12 +1211,8 @@ defineExpose({
                   </button>
                   <button
                     class="w-6 h-6 flex items-center justify-center rounded transition-colors relative"
-                    :class="
-                      historyStore.isModalOpen
-                        ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
-                        : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-                    "
-                    @click="historyStore.toggleModal"
+                    class="theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+                    @click="palette.open({ group: 'history' })"
                     title="View run history"
                   >
                     <History class="w-3.5 h-3.5" />
@@ -1392,7 +1389,6 @@ defineExpose({
     </div>
 
     <!-- History Modal -->
-    <HistoryModal />
     <DebuggerInstallModal />
 
     <!-- Capture Settings Modal -->

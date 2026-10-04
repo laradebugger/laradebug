@@ -16,11 +16,12 @@ import {
 } from 'lucide-vue-next'
 import { useDebuggerStore, type DebuggerEvent } from '../../stores/debuggerStore'
 import { useModalStack } from '../../composables/useModalStack'
+import { usePalette } from '../../composables/usePalette'
 import { parseExceptionDump } from '../../utils/exceptionDump'
 import NoticeBar from '../UI/NoticeBar.vue'
 
 const debuggerStore = useDebuggerStore()
-const { pushDetailModal, pushSearchModal } = useModalStack()
+const { pushDetailModal } = useModalStack()
 
 withDefaults(
   defineProps<{
@@ -127,7 +128,7 @@ function handleToggleFilter() {
 }
 
 function openSearchModal() {
-  pushSearchModal('debugger', events.value, 'Debugger Events')
+  usePalette().open({ group: 'captures', filter: 'debugger' })
 }
 
 function openDetailModal(event: DebuggerEvent) {

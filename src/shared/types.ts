@@ -376,18 +376,13 @@ export interface OutputData {
 
 export interface ModalInstance {
   id: string
-  type: 'detail' | 'search'
+  type: 'detail'
   panelType: PanelType
   data: SQLQuery | DebuggerEvent | PailLogEntry | HttpRequest | OutputData
   title: string
   index?: number // For SQL queries to show "#1", "#2" etc.
 }
 
-export interface SearchModalData {
-  panelType: PanelType
-  title: string
-  items: Array<SQLQuery | DebuggerEvent | PailLogEntry | HttpRequest>
-}
 
 // ============ File Browser Types ============
 
