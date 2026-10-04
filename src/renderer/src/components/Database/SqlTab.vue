@@ -88,10 +88,23 @@ defineExpose({ focus })
       data-test="sql-toolbar"
       class="flex h-[34px] flex-none items-center gap-2 border-b theme-border px-3 text-xs theme-bg-primary"
     >
-      <span class="font-medium theme-text-primary">SQL</span>
-      <span v-if="databaseStore.sqlTab?.result" class="font-mono text-[11px] theme-text-muted"
+      <span class="font-medium theme-text-primary">{{
+        databaseStore.sqlTab?.explain ? 'Explain' : 'SQL'
+      }}</span>
+      <span
+        v-if="databaseStore.sqlTab?.explain || databaseStore.sqlTab?.result"
+        class="font-mono text-[11px] theme-text-muted"
         >{{ rowsLabel }} · {{ databaseStore.lastExecutionTime }} ms</span
       >
+      <button
+        v-if="databaseStore.sqlTab?.explain"
+        data-test="back-to-result"
+        type="button"
+        class="theme-accent hover:underline"
+        @click="databaseStore.clearExplain()"
+      >
+        Back to result
+      </button>
       <span
         v-if="kind !== 'empty'"
         data-test="statement-kind"
@@ -108,6 +121,16 @@ defineExpose({ focus })
         @click="showAIModal = true"
       >
         <Bot class="h-3 w-3" /> AI
+      </button>
+      <button
+        data-test="explain"
+        type="button"
+        class="flex h-6 items-center rounded px-2 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary disabled:opacity-40"
+        :disabled="kind !== 'read' || databaseStore.isExecutingQuery"
+        title="The driver's plan for this query"
+        @click="databaseStore.explainActive()"
+      >
+        Explain
       </button>
       <button
         data-test="format"
@@ -149,7 +172,9 @@ defineExpose({ focus })
     <div
       class="flex h-7 flex-none items-center gap-3 border-t theme-border px-3 text-[11px] theme-bg-secondary theme-text-muted"
     >
-      <span v-if="databaseStore.sqlTab?.result">{{ rowsLabel }}</span>
+      <span v-if="databaseStore.sqlTab?.explain || databaseStore.sqlTab?.result">{{
+        rowsLabel
+      }}</span>
       <span v-else>Run the query to see its rows</span>
     </div>
     <AISqlModal

@@ -62,4 +62,32 @@ describe('SqlTab', () => {
     expect(s.rawSql).toContain('SELECT')
     expect(s.rawSql).toContain('\n')
   })
+
+  it('Explain shows the plan in the grid with a way back; a write statement cannot be explained', async () => {
+    const s = useDatabaseStore()
+    const explain = vi.spyOn(s, 'explainActive').mockImplementation(async () => {
+      s.sqlTab!.explain = {
+        columns: ['detail'],
+        rows: [{ detail: 'SCAN users' }],
+        total: 1,
+        page: 1,
+        perPage: 1,
+        executionTime: 3,
+        sql: 'EXPLAIN QUERY PLAN select 1 as n'
+      }
+    })
+    const w = mount(SqlTab)
+    await w.get('[data-test="explain"]').trigger('click')
+    expect(explain).toHaveBeenCalledTimes(1)
+    await w.vm.$nextTick()
+    const toolbar = w.get('[data-test="sql-toolbar"]').text().replace(/\s+/g, ' ')
+    expect(toolbar.startsWith('Explain')).toBe(true)
+    expect(toolbar).toContain('1 row · 3 ms')
+    expect(w.get('tbody').text()).toContain('SCAN users')
+    await w.get('[data-test="back-to-result"]').trigger('click')
+    expect(s.sqlTab?.explain).toBeNull()
+    expect(w.get('tbody').text()).toContain('1')
+    await w.get('[data-test="sql-editor"]').setValue('delete from users')
+    expect(w.get('[data-test="explain"]').attributes('disabled')).toBeDefined()
+  })
 })

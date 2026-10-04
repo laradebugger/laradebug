@@ -846,4 +846,52 @@ describe('DatabaseService', () => {
       expect(labels).toEqual({})
     })
   })
+
+  describe('explain', () => {
+    async function spawnOnce(result: unknown): Promise<() => string[]> {
+      const childProcess = await import('child_process')
+      let args: string[] = []
+      vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+        args = a as string[]
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput(resultRecord(result), 0))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+      return () => args
+    }
+    const rows = {
+      columns: ['id'],
+      rows: [{ id: 1 }],
+      total: 1,
+      page: 1,
+      perPage: 1,
+      executionTime: 2,
+      sql: ''
+    }
+
+    it('prefixes EXPLAIN on mysql and EXPLAIN QUERY PLAN on sqlite, the sql as base64', async () => {
+      const fs = await import('fs/promises')
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      let args = await spawnOnce(rows)
+      await databaseService.explain('/project', 'select * from users')
+      let php = phpSent(args())
+      expect(php).toContain("'EXPLAIN '")
+      expect(php).toContain(
+        Buffer.from(JSON.stringify({ sql: 'select * from users' })).toString('base64')
+      )
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'sqlite' }))
+      args = await spawnOnce(rows)
+      await databaseService.explain('/project', 'select 1')
+      php = phpSent(args())
+      expect(php).toContain("'EXPLAIN QUERY PLAN '")
+    })
+
+    it('refuses anything but a select without spawning', async () => {
+      const childProcess = await import('child_process')
+      await expect(databaseService.explain('/project', 'update users set a = 1')).rejects.toThrow(
+        /select/i
+      )
+      expect(childProcess.spawn).not.toHaveBeenCalled()
+    })
+  })
 })

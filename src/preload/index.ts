@@ -342,6 +342,7 @@ export interface ElectronAPI {
   databaseGetColumns: (projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ColumnInfo[]>
   databaseGetForeignKeys: (projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ForeignKeyInfo[]>
   databaseGetFkLabels: (projectPath: string, request: FkLabelRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<Record<string, string>>
+  databaseExplain: (projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<DbQueryResult>
   databaseGetData: (
     projectPath: string,
     table: string,
@@ -773,6 +774,8 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('database:getForeignKeys', projectPath, table, sshSettings, connectionName, databaseOverride),
   databaseGetFkLabels: (projectPath, request, sshSettings?, connectionName?, databaseOverride?) =>
     ipcRenderer.invoke('database:getFkLabels', projectPath, request, sshSettings, connectionName, databaseOverride),
+  databaseExplain: (projectPath, sql, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:explain', projectPath, sql, sshSettings, connectionName, databaseOverride),
   databaseGetData: (projectPath, table, options, sshSettings?, connectionName?, databaseOverride?) =>
     ipcRenderer.invoke('database:getData', projectPath, table, options, sshSettings, connectionName, databaseOverride),
   databaseExecuteRaw: (projectPath, sql, sshSettings?, connectionName?, databaseOverride?) =>

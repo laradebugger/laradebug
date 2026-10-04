@@ -1150,6 +1150,10 @@ ipcMain.handle('database:getFkLabels', async (_event, projectPath: string, reque
   return await databaseService.getFkLabels(projectPath, request, sshSettings, connectionName, databaseOverride)
 })
 
+ipcMain.handle('database:explain', async (_event, projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  return await databaseService.explain(projectPath, sql, sshSettings, connectionName, databaseOverride)
+})
+
 ipcMain.handle(
   'database:getData',
   async (_event, projectPath: string, table: string, options: QueryOptions, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {

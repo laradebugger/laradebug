@@ -34,3 +34,23 @@ export async function runSql(ctx: DbContext, tab: SqlTab): Promise<void> {
     if (token === tab.token) tab.running = false
   }
 }
+
+/** The driver's plan for the tab's SQL, kept beside the result. A failure throws. */
+export async function explainSql(ctx: DbContext, tab: SqlTab): Promise<void> {
+  if (!tab.sql.trim()) return
+  const token = ++tab.token
+  tab.running = true
+  try {
+    const plan = await window.electronAPI.databaseExplain(
+      ctx.projectPath,
+      tab.sql,
+      ctx.ssh,
+      ctx.connection,
+      ctx.database
+    )
+    if (token !== tab.token) return
+    tab.explain = plan
+  } finally {
+    if (token === tab.token) tab.running = false
+  }
+}

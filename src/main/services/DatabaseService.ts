@@ -416,6 +416,48 @@ export class DatabaseService {
   }
 
   /**
+   * The driver's plan for a SELECT (`EXPLAIN …`, `EXPLAIN QUERY PLAN …` on sqlite), its rows as a
+   * result. Anything but a select is refused before a process is spawned.
+   */
+  async explain(
+    projectPath: string,
+    sql: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ): Promise<DbQueryResult> {
+    const body = sql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--.*$/gm, '')
+    if (!/^\s*(select|with)\b/i.test(body)) {
+      throw new Error('Explain works on a SELECT only')
+    }
+    const connectionInfo = await this.getConnectionInfo(
+      projectPath,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
+    const prefix = connectionInfo.driver === 'sqlite' ? 'EXPLAIN QUERY PLAN ' : 'EXPLAIN '
+    const payload = Buffer.from(JSON.stringify({ sql })).toString('base64')
+    const phpCode = `
+      ${this.getDbSetupCode(connectionName, databaseOverride)}
+      $req = json_decode(base64_decode('${payload}'), true);
+      $start = microtime(true);
+      $rows = array_map(fn($r) => (array) $r, $db->select('${prefix}' . $req['sql']));
+      $columns = count($rows) ? array_keys($rows[0]) : [];
+      return [
+        'columns' => $columns,
+        'rows' => $rows,
+        'total' => count($rows),
+        'page' => 1,
+        'perPage' => count($rows),
+        'executionTime' => (int) round((microtime(true) - $start) * 1000),
+        'sql' => '${prefix}' . $req['sql']
+      ];
+    `
+    return (await this.executePHP(projectPath, phpCode, sshSettings)) as DbQueryResult
+  }
+
+  /**
    * Get columns for a specific table
    */
   async getTableColumns(

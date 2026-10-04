@@ -29,7 +29,7 @@ import {
   type SqlTab
 } from './database/tabs'
 import { loadTableTab, loadPage, commitTab, type DbContext } from './database/tableTab'
-import { runSql } from './database/sqlTab'
+import { runSql, explainSql } from './database/sqlTab'
 
 const RECENT_MAX = 5
 const SAVE_DELAY = 300
@@ -98,8 +98,10 @@ export const useDatabaseStore = defineStore('database', () => {
       }
     })
   }
+  // A SQL tab's grid shows its explain while one is set, else its result
+  const sqlShown = computed(() => sqlTab.value?.explain ?? sqlTab.value?.result ?? null)
   const sqlResultColumns = computed<ColumnInfo[]>(() =>
-    sqlTab.value?.result ? sqlColumns(sqlTab.value.result) : []
+    sqlShown.value ? sqlColumns(sqlShown.value) : []
   )
   const selectedTable = computed(() => tableTab.value?.table ?? null)
   const columns = computed<ColumnInfo[]>({
@@ -109,14 +111,16 @@ export const useDatabaseStore = defineStore('database', () => {
     }
   })
   const rows = computed<Record<string, unknown>[]>({
-    get: () => tableTab.value?.rows ?? sqlTab.value?.result?.rows ?? [],
+    get: () => tableTab.value?.rows ?? sqlShown.value?.rows ?? [],
     set: (v) => {
       if (tableTab.value) tableTab.value.rows = v
     }
   })
-  const totalRows = computed(() => tableTab.value?.totalRows ?? sqlTab.value?.result?.total ?? 0)
-  const lastSql = computed(() => tableTab.value?.lastSql ?? sqlTab.value?.result?.sql ?? '')
-  const lastExecutionTime = computed(() => activeTab.value?.ms ?? 0)
+  const totalRows = computed(() => tableTab.value?.totalRows ?? sqlShown.value?.total ?? 0)
+  const lastSql = computed(() => tableTab.value?.lastSql ?? sqlShown.value?.sql ?? '')
+  const lastExecutionTime = computed(
+    () => sqlTab.value?.explain?.executionTime ?? activeTab.value?.ms ?? 0
+  )
   const foreignKeys = tableField('foreignKeys', () => new Map<string, ForeignKeyInfo>())
   const currentPage = tableField('page', () => 1)
   const perPage = tableField('perPage', () => 50)
@@ -618,7 +622,22 @@ export const useDatabaseStore = defineStore('database', () => {
   function setRawSql(sql: string) {
     if (!sqlTab.value || sqlTab.value.sql === sql) return
     sqlTab.value.sql = sql
+    sqlTab.value.explain = null
     scheduleSave()
+  }
+  async function explainActive() {
+    const ctx = connectionContext.value
+    const tab = sqlTab.value
+    if (!ctx || !tab) return
+    error.value = null
+    try {
+      await explainSql(ctx, tab)
+    } catch (err) {
+      error.value = describe(err, 'Explain failed')
+    }
+  }
+  function clearExplain() {
+    if (sqlTab.value) sqlTab.value.explain = null
   }
   async function executeRawSql() {
     const ctx = connectionContext.value
@@ -1083,6 +1102,8 @@ export const useDatabaseStore = defineStore('database', () => {
     toggleFilters,
     setRawSql,
     executeRawSql,
+    explainActive,
+    clearExplain,
     refresh,
     navigateToRecord,
     navigateToForeignKey,

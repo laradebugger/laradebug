@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { newSqlTab } from './tabs'
-import { runSql, statementKind } from './sqlTab'
+import { runSql, explainSql, statementKind } from './sqlTab'
 
 const ctx = { projectPath: '/p' }
 const result = (rows: Record<string, unknown>[]) => ({
@@ -49,5 +49,17 @@ describe('sqlTab', () => {
     expect(statementKind('update users set a = 1')).toBe('write')
     expect(statementKind('-- note\ndelete from users')).toBe('write')
     expect(statementKind('')).toBe('empty')
+  })
+
+  it('explains into the tab beside its result, which stays', async () => {
+    const explain = vi.fn(async () => result([{ n: 'SCAN users' }]))
+    window.electronAPI = { databaseExplain: explain } as never
+    const tab = newSqlTab('select 1 as n')
+    tab.result = result([{ n: 1 }])
+    await explainSql(ctx, tab)
+    expect(explain).toHaveBeenCalledWith('/p', 'select 1 as n', undefined, undefined, undefined)
+    expect(tab.explain?.rows).toEqual([{ n: 'SCAN users' }])
+    expect(tab.result?.rows).toEqual([{ n: 1 }])
+    expect(tab.running).toBe(false)
   })
 })
