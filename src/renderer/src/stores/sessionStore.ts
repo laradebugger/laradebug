@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { SQLQuery, ExecutionResult } from '@shared/types'
+import type { SQLQuery, ExecutionResult, ProjectInfo } from '@shared/types'
 
 /** A result with no blocks, carrying only a message. Used when the run never produced one. */
 export function errorResult(message: string): ExecutionResult {
@@ -46,6 +46,8 @@ export interface Session {
   captureSql: boolean // whether runs capture their SQL (the runner's interceptSql)
   currentExecution: ExecutionContext | null // Current/last execution context
   executionTarget: ExecutionTarget // 'local' or SSH config id
+  projectInfo: ProjectInfo | null // what the status bar shows; the last answer stays through a failed refresh
+  projectInfoState: 'idle' | 'loading' | 'ready' | 'failed'
 }
 
 export const useSessionStore = defineStore('session', () => {
@@ -68,7 +70,9 @@ export const useSessionStore = defineStore('session', () => {
         sqlQueries: [],
         captureSql: true,
         currentExecution: null,
-        executionTarget: 'local'
+        executionTarget: 'local',
+        projectInfo: null,
+        projectInfoState: 'idle'
       })
     }
     return sessions.value.get(projectId)!
@@ -181,6 +185,16 @@ export const useSessionStore = defineStore('session', () => {
     session.executionTarget = target
   }
 
+  function setProjectInfo(
+    projectId: string,
+    info: ProjectInfo | null,
+    state: Session['projectInfoState']
+  ): void {
+    const session = getOrCreateSession(projectId)
+    if (info) session.projectInfo = info // a failed refresh keeps the last values
+    session.projectInfoState = state
+  }
+
   function setCaptureSql(projectId: string, on: boolean): void {
     const session = getOrCreateSession(projectId)
     session.captureSql = on
@@ -240,6 +254,7 @@ export const useSessionStore = defineStore('session', () => {
     toggleCaptureSql,
     setCaptureSql,
     setExecutionTarget,
+    setProjectInfo,
     clearSession,
     removeSession
   }
