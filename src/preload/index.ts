@@ -56,7 +56,9 @@ import type {
   AIProvider,
   AIModelFetchResult,
   ProtectedFolder,
-  FolderAccessStatus
+  FolderAccessStatus,
+  RelationLoadInput,
+  ValueNode
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -194,6 +196,11 @@ export interface ElectronAPI {
     }
   ) => Promise<ExecutionResult>
   stopSession: (sessionId: string) => Promise<void>
+  loadRelation: (
+    projectPath: string,
+    input: RelationLoadInput,
+    sshSettings?: SshSettings
+  ) => Promise<ValueNode | null>
   cancelExecution: (sessionId: string) => Promise<boolean>
 
   // Autocomplete
@@ -466,6 +473,8 @@ const electronAPI: ElectronAPI = {
   executeCode: (sessionId, code, options) =>
     ipcRenderer.invoke('tinker:execute', sessionId, code, options),
   stopSession: (sessionId) => ipcRenderer.invoke('tinker:stop', sessionId),
+  loadRelation: (projectPath, input, sshSettings) =>
+    ipcRenderer.invoke('tinker:loadRelation', projectPath, input, sshSettings),
   cancelExecution: (sessionId) => ipcRenderer.invoke('tinker:cancel', sessionId),
 
   // Autocomplete

@@ -455,6 +455,30 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
       expect(['string', 'null']).toContain(payload.v.t)
     }, 30000)
 
+    it('loads a relation by key as a tree, and resolves null when the row is gone', async () => {
+      await run('Illuminate\\Support\\Facades\\Artisan::call("migrate", ["--force" => true]);')
+      // the scratch model's subjects() is hasMany(User) by user_id, which the migration lacks
+      await run(
+        'Illuminate\\Support\\Facades\\Schema::table("users", fn ($t) => $t->unsignedBigInteger("user_id")->nullable());'
+      )
+      await run('App\\Models\\User::factory()->create(["name" => "Rel"]);')
+      const id = (await run('App\\Models\\User::where("name", "Rel")->value("id");'))
+        .blocks[0] as { text: string }
+      const node = await service.loadRelation(laravel!, {
+        class: 'App\\Models\\User',
+        key: Number(id.text),
+        relation: 'subjects'
+      })
+      expect(node).toMatchObject({ t: 'collection', count: 0 })
+      expect(
+        await service.loadRelation(laravel!, {
+          class: 'App\\Models\\User',
+          key: 999999,
+          relation: 'subjects'
+        })
+      ).toBeNull()
+    }, 60000)
+
     it('still returns a block when inspecting a value throws', async () => {
       const result = await run(
         '$o = new class { public function __debugInfo() { throw new RuntimeException("no"); } }; $o;'

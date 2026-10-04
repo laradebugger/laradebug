@@ -638,3 +638,54 @@ describe('outcomeToResult', () => {
     expect(result.blocks[0]).toMatchObject({ kind: 'expression', text: '2', value: { t: 'int', v: 2 } })
   })
 })
+
+describe('TinkerService.loadRelation', () => {
+  it('refuses a class or relation name that is not an identifier', async () => {
+    const { TinkerService } = await import('../TinkerService')
+    const service = new TinkerService()
+    await expect(
+      service.loadRelation('/p', { class: 'App\\Models\\User; drop', key: 1, relation: 'posts' })
+    ).rejects.toThrow(/class/)
+    await expect(
+      service.loadRelation('/p', { class: 'App\\Models\\User', key: 1, relation: 'posts()' })
+    ).rejects.toThrow(/relation/)
+  })
+
+  it('passes the input as base64 JSON and returns the result record', async () => {
+    const { TinkerService } = await import('../TinkerService')
+    const { phpRunner } = await import('../PhpRunner')
+    const run = vi.spyOn(phpRunner, 'run').mockResolvedValue({
+      end: 'exited',
+      exitCode: 0,
+      stderr: '',
+      executionTime: 1,
+      items: [
+        {
+          kind: 'record',
+          record: {
+            type: 'result',
+            data: { t: 'collection', items: [], count: 0, class: 'C', id: 1, model: null }
+          }
+        }
+      ]
+    })
+    const service = new TinkerService()
+    const node = await service.loadRelation('/p', {
+      class: 'App\\Models\\User',
+      key: 1,
+      relation: 'posts'
+    })
+    expect(node).toMatchObject({ t: 'collection' })
+    // the user-code slot holds our script as base64; the script holds the payload as base64
+    const source = run.mock.calls[0][0].source
+    const codeB64 = source.trim().split('\n').pop()!.match(/main\('([^']*)'/)![1]
+    const code = Buffer.from(codeB64, 'base64').toString('utf8')
+    expect(code).not.toContain('App\\Models')
+    const payload = Buffer.from(
+      JSON.stringify({ class: 'App\\Models\\User', key: 1, relation: 'posts' })
+    ).toString('base64')
+    expect(code).toContain(`base64_decode('${payload}')`)
+    expect(code).toContain('getRelationValue')
+    run.mockRestore()
+  })
+})

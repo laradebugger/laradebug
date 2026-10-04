@@ -8,6 +8,7 @@ import { phpRunner } from './PhpRunner'
 import type { RunOutcome } from './PhpRunner'
 import { settingsService } from './SettingsService'
 import { DEFAULT_VALUE_CAPTURE } from '../../shared/types'
+import type { RelationLoadInput, ValueNode } from '../../shared/types'
 import { projectService } from './ProjectService'
 import type {
   ExecutionResult,
@@ -45,6 +46,9 @@ const DEFAULT_TIMEOUT_MS = 30000
 
 // Run ids go into the remote command line and the pkill pattern, so only plain tokens are accepted
 const RUN_ID_PATTERN = /^[A-Za-z0-9-]+$/
+// A relation load names a class and a method; anything else is refused before any PHP is built
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/
+const CLASS_NAME = /^[A-Za-z_][A-Za-z0-9_\\]*$/
 
 /**
  * Tinker and psysh add noise to what the code prints: the class-alias notice,
@@ -274,6 +278,56 @@ export class TinkerService extends EventEmitter {
     const session = this.sessions.get(sessionId)
     if (!session?.currentRunId) return false
     return phpRunner.cancel(session.currentRunId)
+  }
+
+  /**
+   * Loads one relation of one model through the runner's result mode. The
+   * class, key and relation travel as base64 JSON — never in the source.
+   */
+  async loadRelation(
+    projectPath: string,
+    input: RelationLoadInput,
+    sshSettings?: SshSettings
+  ): Promise<ValueNode | null> {
+    validateProjectPath(projectPath)
+    if (!CLASS_NAME.test(input.class)) throw new Error('Not a class name')
+    if (!IDENTIFIER.test(input.relation)) throw new Error('Not a relation name')
+    const payload = Buffer.from(
+      JSON.stringify({ class: input.class, key: input.key, relation: input.relation }),
+      'utf8'
+    ).toString('base64')
+    const code = [
+      `$p = json_decode(base64_decode('${payload}'), true);`,
+      "$model = $p['class']::query()->whereKey($p['key'])->first();",
+      "return $model ? \\LaradebugRunner::capture($model->getRelationValue($p['relation'])) : null;"
+    ].join('\n')
+    const source = buildRunnerSource(code, {
+      mode: 'result',
+      captureSql: false,
+      captureHttp: false,
+      valueLimits: settingsService.get('valueCapture') ?? DEFAULT_VALUE_CAPTURE
+    })
+    const project = sshSettings ? null : projectService.getProjectByPath(projectPath)
+    const timeoutMs = settingsService.get('defaultTimeout') ?? DEFAULT_TIMEOUT_MS
+    const outcome = await phpRunner.run({
+      runId: `rel-${crypto.randomUUID()}`,
+      pool: 'database',
+      projectPath,
+      source,
+      dockerSettings: project?.docker,
+      sshSettings,
+      timeoutMs
+    })
+    if (outcome.end === 'timeout') throw new Error(`Execution timeout (${timeoutMs / 1000}s)`)
+    if (outcome.end === 'spawnError' || outcome.end === 'refused') {
+      throw new Error(outcome.error ?? 'Could not start PHP')
+    }
+    for (const item of outcome.items) {
+      if (item.kind !== 'record') continue
+      if (item.record.type === 'result') return (item.record.data as ValueNode | null) ?? null
+      if (item.record.type === 'exception') throw new Error(item.record.message)
+    }
+    throw new Error(outcome.stderr || 'The relation did not load')
   }
 
   async stopSession(sessionId: string): Promise<void> {

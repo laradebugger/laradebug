@@ -47,6 +47,7 @@ import type {
   ActivityTimelineOptions,
   DockerSettings,
   SshSettings,
+  RelationLoadInput,
   SshConfig,
   SshTestResult,
   ExternalEditor,
@@ -143,6 +144,7 @@ const rateLimiter = new Map<string, RateLimitEntry>()
 // Rate limit configurations for specific channels
 const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   'tinker:execute': { limit: 30, windowMs: 60000 }, // 30 per minute
+  'tinker:loadRelation': { limit: 60, windowMs: 60000 },
   'autocomplete:classes': { limit: 60, windowMs: 60000 }, // 60 per minute
   'autocomplete:methods': { limit: 60, windowMs: 60000 },
   'autocomplete:functions': { limit: 60, windowMs: 60000 },
@@ -600,6 +602,15 @@ ipcMain.handle('tinker:stop', async (_event, sessionId: string) => {
 ipcMain.handle('tinker:cancel', async (_event, sessionId: string) => {
   return tinkerService.cancelExecution(sessionId)
 })
+
+// One relation of one model, loaded by key through the runner's result mode
+ipcMain.handle(
+  'tinker:loadRelation',
+  async (_event, projectPath: string, input: RelationLoadInput, sshSettings?: SshSettings) => {
+    checkRateLimit('tinker:loadRelation')
+    return await tinkerService.loadRelation(projectPath, input, sshSettings)
+  }
+)
 
 // Autocomplete
 ipcMain.handle('autocomplete:classes', async (_event, projectPath: string) => {

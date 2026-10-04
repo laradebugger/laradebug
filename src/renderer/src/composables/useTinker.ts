@@ -6,6 +6,7 @@ import { useDebuggerStore } from '../stores/debuggerStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { useProjectStore } from '../stores/projectStore'
 import { useSettingsStore } from '../stores/settingsStore'
+import type { SshSettings } from '@shared/types'
 
 export function useTinker() {
   const sessionStore = useSessionStore()
@@ -41,6 +42,17 @@ export function useTinker() {
     }
   }
 
+  /** The SSH settings a run for this project uses, or undefined for a local target. */
+  function resolveSshSettings(projectId: string): SshSettings | undefined {
+    const session = sessionStore.getSession(projectId)
+    const project = projectStore.activeProject
+    const sshConfig =
+      session && session.executionTarget !== 'local'
+        ? project?.sshConfigs?.find((c) => c.id === session.executionTarget)
+        : undefined
+    return sshConfig ? toRaw(sshConfig) : undefined
+  }
+
   async function execute(projectId: string): Promise<void> {
     const session = sessionStore.getSession(projectId)
     if (!session || !session.code.trim()) {
@@ -57,12 +69,7 @@ export function useTinker() {
 
     // Resolve SSH settings early — needed for tunnel, pail, and execution
     const currentSession = sessionStore.getSession(projectId)!
-    const project = projectStore.activeProject
-    const sshConfig =
-      currentSession.executionTarget !== 'local'
-        ? project?.sshConfigs?.find((c) => c.id === currentSession.executionTarget)
-        : undefined
-    const sshSettings = sshConfig ? toRaw(sshConfig) : undefined
+    const sshSettings = resolveSshSettings(projectId)
 
     // Set executing state immediately so the UI shows the running indicator
     sessionStore.setExecuting(projectId, true)
@@ -212,6 +219,7 @@ export function useTinker() {
     error,
     startSession,
     execute,
+    resolveSshSettings,
     cancel,
     stopSession,
     clearOutput
