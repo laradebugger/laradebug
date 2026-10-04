@@ -44,8 +44,8 @@ import type {
   ConnectionInfo,
   QueryOptions,
   DbQueryResult,
-  ActivityTimelineOptions,
-  ActivityTimelineResult,
+  ActivityBatchRequest,
+  ActivityBatchResult,
   DockerSettings,
   DockerDetectionResult,
   DetectedPhp,
@@ -101,8 +101,8 @@ export type {
   ConnectionInfo,
   QueryOptions,
   DbQueryResult,
-  ActivityTimelineOptions,
-  ActivityTimelineResult,
+  ActivityBatchRequest,
+  ActivityBatchResult,
   DockerSettings,
   DockerDetectionResult,
   DetectedPhp,
@@ -352,13 +352,8 @@ export interface ElectronAPI {
     databaseOverride?: string
   ) => Promise<DbQueryResult>
   databaseExecuteRaw: (projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<DbQueryResult>
-  databaseGetRecentActivity: (
-    projectPath: string,
-    options: ActivityTimelineOptions,
-    sshSettings?: SshSettings,
-    connectionName?: string,
-    databaseOverride?: string
-  ) => Promise<ActivityTimelineResult>
+  databaseActivityBatch: (projectPath: string, request: ActivityBatchRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ActivityBatchResult>
+  databaseCancel: (runId: string) => Promise<boolean>
   databaseCommitChanges: (
     projectPath: string,
     payload: DatabaseCommitPayload,
@@ -780,8 +775,9 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('database:getData', projectPath, table, options, sshSettings, connectionName, databaseOverride),
   databaseExecuteRaw: (projectPath, sql, sshSettings?, connectionName?, databaseOverride?) =>
     ipcRenderer.invoke('database:executeRaw', projectPath, sql, sshSettings, connectionName, databaseOverride),
-  databaseGetRecentActivity: (projectPath, options, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:getRecentActivity', projectPath, options, sshSettings, connectionName, databaseOverride),
+  databaseActivityBatch: (projectPath, request, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:activityBatch', projectPath, request, sshSettings, connectionName, databaseOverride),
+  databaseCancel: (runId) => ipcRenderer.invoke('database:cancel', runId),
   databaseCommitChanges: (projectPath, payload, sshSettings?, connectionName?, databaseOverride?) =>
     ipcRenderer.invoke('database:commitChanges', projectPath, payload, sshSettings, connectionName, databaseOverride),
 

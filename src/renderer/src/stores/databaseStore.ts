@@ -22,11 +22,13 @@ import { useSessionStore } from './sessionStore'
 import {
   newTableTab,
   newSqlTab,
+  newActivityTab,
   sqlColumns,
   editCount,
   type DbTab,
   type TableTab,
-  type SqlTab
+  type SqlTab,
+  type ActivityTab
 } from './database/tabs'
 import { loadTableTab, loadPage, commitTab, type DbContext } from './database/tableTab'
 import { runSql, explainSql } from './database/sqlTab'
@@ -67,6 +69,9 @@ export const useDatabaseStore = defineStore('database', () => {
   )
   const sqlTab = computed<SqlTab | null>(() =>
     activeTab.value?.kind === 'sql' ? activeTab.value : null
+  )
+  const activityTab = computed<ActivityTab | null>(() =>
+    activeTab.value?.kind === 'activity' ? activeTab.value : null
   )
 
   // Transient, not per tab
@@ -118,9 +123,11 @@ export const useDatabaseStore = defineStore('database', () => {
   })
   const totalRows = computed(() => tableTab.value?.totalRows ?? sqlShown.value?.total ?? 0)
   const lastSql = computed(() => tableTab.value?.lastSql ?? sqlShown.value?.sql ?? '')
-  const lastExecutionTime = computed(
-    () => sqlTab.value?.explain?.executionTime ?? activeTab.value?.ms ?? 0
-  )
+  const lastExecutionTime = computed(() => {
+    const tab = activeTab.value
+    if (!tab || tab.kind === 'activity') return 0
+    return tab.kind === 'sql' ? (tab.explain?.executionTime ?? tab.ms) : tab.ms
+  })
   const foreignKeys = tableField('foreignKeys', () => new Map<string, ForeignKeyInfo>())
   const currentPage = tableField('page', () => 1)
   const perPage = tableField('perPage', () => 50)
@@ -236,7 +243,11 @@ export const useDatabaseStore = defineStore('database', () => {
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   function snapshot(): DatabaseLayout {
     const tabSnapshots: DatabaseTabSnapshot[] = tabs.value.map((t) =>
-      t.kind === 'table' ? { kind: 'table', table: t.table } : { kind: 'sql', sql: t.sql }
+      t.kind === 'table'
+        ? { kind: 'table', table: t.table }
+        : t.kind === 'sql'
+          ? { kind: 'sql', sql: t.sql }
+          : { kind: 'activity' }
     )
     const active = tabs.value.findIndex((t) => t.id === activeTabId.value)
     return {
@@ -266,7 +277,11 @@ export const useDatabaseStore = defineStore('database', () => {
     pinned.value = [...layout.pinned]
     recent.value = [...layout.recent]
     tabs.value = layout.tabs.map((t) =>
-      t.kind === 'table' ? newTableTab(t.table) : newSqlTab(t.sql)
+      t.kind === 'table'
+        ? newTableTab(t.table)
+        : t.kind === 'sql'
+          ? newSqlTab(t.sql)
+          : newActivityTab()
     )
     activeTabId.value =
       layout.activeTab === null ? null : (tabs.value[layout.activeTab]?.id ?? null)
@@ -510,6 +525,20 @@ export const useDatabaseStore = defineStore('database', () => {
     activateTab(tab.id)
     scheduleSave()
     return tabs.value[tabs.value.length - 1] as SqlTab
+  }
+
+  /** The one Activity tab: activated when open, opened otherwise */
+  function openActivity(): ActivityTab {
+    const existing = tabs.value.find((t): t is ActivityTab => t.kind === 'activity')
+    if (existing) {
+      activateTab(existing.id)
+      return existing
+    }
+    tabs.value.push(newActivityTab())
+    const live = tabs.value[tabs.value.length - 1] as ActivityTab
+    activateTab(live.id)
+    scheduleSave()
+    return live
   }
 
   /** Closes a tab; a dirty one asks first. Resolves true when it closed. */
@@ -1055,8 +1084,10 @@ export const useDatabaseStore = defineStore('database', () => {
     activeTab,
     tableTab,
     sqlTab,
+    activityTab,
     openTable,
     openSql,
+    openActivity,
     activateTab,
     closeTab,
     closeOtherTabs,

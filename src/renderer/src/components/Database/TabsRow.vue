@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
-import { Table2, Code2, X, Plus, Pin, PinOff } from 'lucide-vue-next'
+import { Table2, Code2, Activity, X, Plus, Pin, PinOff } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { tabTitle, editCount, type DbTab } from '../../stores/database/tabs'
 import BaseModal from '../UI/BaseModal.vue'
@@ -12,7 +12,8 @@ const rowRef = ref<HTMLElement | null>(null)
 const plusButton = ref<HTMLElement | null>(null)
 const plusOpen = ref(false)
 
-const icon = (tab: DbTab) => (tab.kind === 'table' ? Table2 : Code2)
+const icon = (tab: DbTab) => (tab.kind === 'table' ? Table2 : tab.kind === 'sql' ? Code2 : Activity)
+const hasActivity = computed(() => databaseStore.tabs.some((t) => t.kind === 'activity'))
 
 watch(
   () => databaseStore.activeTabId,
@@ -67,6 +68,10 @@ const menuItems = computed<ContextMenuItem[]>(() => {
 function newSql() {
   plusOpen.value = false
   databaseStore.openSql()
+}
+function newActivity() {
+  plusOpen.value = false
+  databaseStore.openActivity()
 }
 </script>
 
@@ -149,6 +154,17 @@ function newSql() {
           @click="newSql"
         >
           <Code2 class="h-3.5 w-3.5 theme-text-muted" /> SQL query
+        </button>
+        <button
+          data-test="new-activity"
+          type="button"
+          role="menuitem"
+          class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:theme-bg-hover disabled:opacity-40"
+          :disabled="hasActivity"
+          :title="hasActivity ? 'The Activity tab is open' : undefined"
+          @click="newActivity"
+        >
+          <Activity class="h-3.5 w-3.5 theme-text-muted" /> Activity
         </button>
       </div>
     </BaseModal>

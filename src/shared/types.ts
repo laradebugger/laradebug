@@ -180,7 +180,10 @@ export function isMosaicLayout(v: unknown): v is MosaicLayout {
 
 // ============ Database drawer layout (per project) ============
 
-export type DatabaseTabSnapshot = { kind: 'table'; table: string } | { kind: 'sql'; sql: string }
+export type DatabaseTabSnapshot =
+  | { kind: 'table'; table: string }
+  | { kind: 'sql'; sql: string }
+  | { kind: 'activity' }
 
 export interface DatabaseLayout {
   view: 'closed' | 'open' | 'collapsed' | 'expanded'
@@ -218,6 +221,7 @@ export function isDatabaseLayout(v: unknown): v is DatabaseLayout {
     if (!t || typeof t !== 'object') return false
     if (t.kind === 'table' && typeof t.table === 'string') continue
     if (t.kind === 'sql' && typeof t.sql === 'string') continue
+    if (t.kind === 'activity') continue
     return false
   }
   if (o.activeTab !== null) {
@@ -1080,15 +1084,19 @@ export interface ActivityTimelineEntry {
   timestamp: string // ISO datetime string
 }
 
-export interface ActivityTimelineOptions {
-  hoursBack?: number // Default: 1
-  limit?: number // Default: 100
-  tables?: string[] // Filter to specific tables (optional)
+/** One batch of the Activity tab: a few tables, the range, a runId the renderer made for cancel */
+export interface ActivityBatchRequest {
+  runId: string
+  tables: string[]
+  amount: number
+  unit: 'minutes' | 'hours' | 'days'
 }
 
-export interface ActivityTimelineResult {
+export interface ActivityBatchResult {
   entries: ActivityTimelineEntry[]
-  executionTime: number
+  skipped: { table: string; reason: 'slow' | 'error'; message?: string }[]
+  /** Tables that hit the 50-per-event cap */
+  limited: string[]
 }
 
 // ============ Database Editing Types ============

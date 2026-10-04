@@ -11,8 +11,8 @@ import type {
   ConnectionInfo,
   QueryOptions,
   DbQueryResult,
-  ActivityTimelineOptions,
-  ActivityTimelineResult,
+  ActivityBatchRequest,
+  ActivityBatchResult,
   SshSettings,
   DatabaseCommitPayload,
   DatabaseCommitResult,
@@ -69,7 +69,8 @@ export class DatabaseService {
   private async executePHP(
     projectPath: string,
     code: string,
-    sshSettings?: SshSettings
+    sshSettings?: SshSettings,
+    runId?: string
   ): Promise<unknown> {
     const source = buildRunnerSource(code, {
       mode: 'result',
@@ -80,7 +81,7 @@ export class DatabaseService {
     const timeoutMs = settingsService.get('defaultTimeout') ?? this.DEFAULT_TIMEOUT_MS
 
     const outcome = await phpRunner.run({
-      runId: `db-${crypto.randomUUID()}`,
+      runId: runId ?? `db-${crypto.randomUUID()}`,
       pool: 'database',
       projectPath,
       source,
@@ -458,6 +459,113 @@ export class DatabaseService {
   }
 
   /**
+   * One batch of the Activity tab: for each table, the rows created or updated since the cutoff
+   * (50 per event). A per-statement timeout of 5 s (mysql, pgsql) turns a slow table into a
+   * `skipped: slow` entry; any other failure into `skipped: error`. The request travels as base64
+   * JSON; the runId is the process's `-d laradebug.run=…`, so `cancel` reaches it.
+   */
+  async activityBatch(
+    projectPath: string,
+    request: ActivityBatchRequest,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ): Promise<ActivityBatchResult> {
+    if (!['minutes', 'hours', 'days'].includes(request.unit)) {
+      throw new Error(`Activity: unknown unit ${String(request.unit)}`)
+    }
+    const connectionInfo = await this.getConnectionInfo(
+      projectPath,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
+    const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
+    const payload = Buffer.from(
+      JSON.stringify({
+        tables: request.tables.map((t) => t.replace(/[^a-zA-Z0-9_]/g, '')),
+        amount: Math.max(1, Math.floor(Number(request.amount) || 1)),
+        unit: request.unit
+      })
+    ).toString('base64')
+
+    let timeoutOn = ''
+    let timeoutOff = ''
+    let slowTest = 'false'
+    switch (connectionInfo.driver) {
+      case 'mysql':
+        timeoutOn =
+          "try { $db->statement('SET SESSION MAX_EXECUTION_TIME = 5000'); } catch (\\Throwable $e) {}"
+        timeoutOff =
+          "try { $db->statement('SET SESSION MAX_EXECUTION_TIME = 0'); } catch (\\Throwable $e) {}"
+        slowTest =
+          "($e->getCode() === 3024 || (int) $e->getCode() === 3024 || strpos($e->getMessage(), '3024') !== false || stripos($e->getMessage(), 'maximum statement execution time') !== false)"
+        break
+      case 'pgsql':
+        timeoutOn =
+          "try { $db->statement('SET statement_timeout = 5000'); } catch (\\Throwable $e) {}"
+        timeoutOff =
+          "try { $db->statement('SET statement_timeout = 0'); } catch (\\Throwable $e) {}"
+        slowTest =
+          "((string) $e->getCode() === '57014' || stripos($e->getMessage(), 'statement timeout') !== false)"
+        break
+      default:
+        break // sqlite and others: the batch size bounds it
+    }
+
+    const phpCode = `
+      ${dbSetup}
+      $req = json_decode(base64_decode('${payload}'), true);
+      $amount = (int) $req['amount'];
+      $cutoff = $req['unit'] === 'minutes' ? now()->subMinutes($amount) : ($req['unit'] === 'days' ? now()->subDays($amount) : now()->subHours($amount));
+      $entries = [];
+      $skipped = [];
+      $limited = [];
+      ${timeoutOn}
+      foreach ($req['tables'] as $table) {
+        try {
+          $columns = $db->getSchemaBuilder()->getColumnListing($table);
+        } catch (\\Throwable $e) {
+          $skipped[] = ['table' => $table, 'reason' => 'error', 'message' => $e->getMessage()];
+          continue;
+        }
+        $hasCreated = in_array('created_at', $columns, true);
+        $hasUpdated = in_array('updated_at', $columns, true);
+        $key = in_array('id', $columns, true) ? 'id' : ($columns[0] ?? 'id');
+        try {
+          if ($hasCreated) {
+            $rows = $db->table($table)->select($key, 'created_at')->where('created_at', '>=', $cutoff)->orderBy('created_at', 'desc')->limit(50)->get();
+            if (count($rows) === 50) $limited[] = $table;
+            foreach ($rows as $row) {
+              $entries[] = ['tableName' => $table, 'recordId' => $row->{$key}, 'eventType' => 'created', 'timestamp' => (string) $row->created_at];
+            }
+          }
+          if ($hasUpdated) {
+            $q = $db->table($table)->select($key, 'updated_at')->where('updated_at', '>=', $cutoff);
+            if ($hasCreated) $q->whereColumn('updated_at', '>', 'created_at');
+            $rows = $q->orderBy('updated_at', 'desc')->limit(50)->get();
+            if (count($rows) === 50 && !in_array($table, $limited, true)) $limited[] = $table;
+            foreach ($rows as $row) {
+              $entries[] = ['tableName' => $table, 'recordId' => $row->{$key}, 'eventType' => 'updated', 'timestamp' => (string) $row->updated_at];
+            }
+          }
+        } catch (\\Throwable $e) {
+          $slow = ${slowTest};
+          $skipped[] = ['table' => $table, 'reason' => $slow ? 'slow' : 'error', 'message' => $e->getMessage()];
+        }
+      }
+      ${timeoutOff}
+      return ['entries' => $entries, 'skipped' => $skipped, 'limited' => $limited];
+    `
+    return (await this.executePHP(
+      projectPath,
+      phpCode,
+      sshSettings,
+      request.runId
+    )) as ActivityBatchResult
+  }
+
+  /**
    * Get columns for a specific table
    */
   async getTableColumns(
@@ -742,212 +850,6 @@ export class DatabaseService {
     return result
   }
 
-  /**
-   * Get recent activity across all tables based on created_at/updated_at timestamps
-   */
-  async getRecentActivity(
-    projectPath: string,
-    options: ActivityTimelineOptions = {},
-    sshSettings?: SshSettings,
-    connectionName?: string,
-    databaseOverride?: string
-  ): Promise<ActivityTimelineResult> {
-    const { hoursBack = 1, limit = 100 } = options
-
-    const connectionInfo = await this.getConnectionInfo(
-      projectPath,
-      sshSettings,
-      connectionName,
-      databaseOverride
-    )
-    const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
-
-    // Build driver-specific table listing query
-    let getTablesCode: string
-    switch (connectionInfo.driver) {
-      case 'sqlite':
-        getTablesCode = `
-          $tableResults = $db->select("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
-          $tableNames = array_map(fn($t) => $t->name, $tableResults);
-        `
-        break
-      case 'pgsql':
-        getTablesCode = `
-          $tableResults = $db->select("SELECT tablename as name FROM pg_catalog.pg_tables WHERE schemaname = 'public' ORDER BY tablename");
-          $tableNames = array_map(fn($t) => $t->name, $tableResults);
-        `
-        break
-      default: // mysql
-        getTablesCode = `
-          $tableResults = $db->select("SHOW TABLES");
-          $tableNames = array_map(function($t) {
-            $arr = (array)$t;
-            return reset($arr);
-          }, $tableResults);
-        `
-    }
-
-    // Build driver-specific column detection query
-    let columnDetectionCode: string
-    switch (connectionInfo.driver) {
-      case 'sqlite':
-        // SQLite doesn't have INFORMATION_SCHEMA, fall back to per-table PRAGMA
-        columnDetectionCode = `
-          $tableColumns = [];
-          foreach ($tableNames as $t) {
-            try {
-              $cols = $db->select("PRAGMA table_info(" . $t . ")");
-              $colNames = array_map(fn($c) => $c->name, $cols);
-              $tableColumns[$t] = $colNames;
-            } catch (\\Exception $e) {}
-          }
-        `
-        break
-      case 'pgsql':
-        columnDetectionCode = `
-          $tableColumns = [];
-          $allCols = $db->select("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name IN ('created_at', 'updated_at', 'id')");
-          foreach ($allCols as $col) {
-            $tableColumns[$col->table_name][] = $col->column_name;
-          }
-        `
-        break
-      default: // mysql
-        columnDetectionCode = `
-          $tableColumns = [];
-          $allCols = $db->select("SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('created_at', 'updated_at', 'id')");
-          foreach ($allCols as $col) {
-            $tableColumns[$col->TABLE_NAME][] = $col->COLUMN_NAME;
-          }
-        `
-    }
-
-    const phpCode = `
-      ${dbSetup}
-      $startTime = microtime(true);
-      $hoursBack = ${hoursBack};
-      $limit = ${limit};
-      $maxTables = 30;
-      $cutoff = now()->subHours($hoursBack);
-      $activities = collect();
-
-      // Get all tables
-      ${getTablesCode}
-
-      // System tables to skip
-      $skipTables = ['migrations', 'failed_jobs', 'password_resets', 'password_reset_tokens', 'personal_access_tokens', 'cache', 'cache_locks', 'jobs', 'job_batches', 'sessions', 'telescope_entries', 'telescope_entries_tags', 'telescope_monitoring'];
-
-      // Filter out system tables
-      $tableNames = array_values(array_filter($tableNames, fn($t) => !in_array($t, $skipTables)));
-
-      // Batch column detection (single query instead of N+1)
-      ${columnDetectionCode}
-
-      $processedTables = 0;
-      foreach ($tableNames as $table) {
-        if ($processedTables >= $maxTables) break;
-
-        $columns = $tableColumns[$table] ?? [];
-        $hasCreatedAt = in_array('created_at', $columns);
-        $hasUpdatedAt = in_array('updated_at', $columns);
-
-        if (!$hasCreatedAt && !$hasUpdatedAt) continue;
-        $processedTables++;
-
-        // Try to detect primary key - default to 'id'
-        $primaryKey = in_array('id', $columns) ? 'id' : 'id';
-
-        // Fetch created records
-        if ($hasCreatedAt) {
-          try {
-            $created = $db->table($table)
-              ->select($primaryKey, 'created_at')
-              ->where('created_at', '>=', $cutoff)
-              ->orderBy('created_at', 'desc')
-              ->limit(50)
-              ->get();
-
-            foreach ($created as $row) {
-              $activities->push([
-                'tableName' => $table,
-                'recordId' => $row->$primaryKey,
-                'eventType' => 'created',
-                'timestamp' => $row->created_at
-              ]);
-            }
-          } catch (\\Exception $e) {
-            // Skip this table on error
-          }
-        }
-
-        // Fetch updated records (where updated_at > created_at to avoid duplicates)
-        if ($hasUpdatedAt && $hasCreatedAt) {
-          try {
-            $updated = $db->table($table)
-              ->select($primaryKey, 'updated_at')
-              ->where('updated_at', '>=', $cutoff)
-              ->whereColumn('updated_at', '>', 'created_at')
-              ->orderBy('updated_at', 'desc')
-              ->limit(50)
-              ->get();
-
-            foreach ($updated as $row) {
-              $activities->push([
-                'tableName' => $table,
-                'recordId' => $row->$primaryKey,
-                'eventType' => 'updated',
-                'timestamp' => $row->updated_at
-              ]);
-            }
-          } catch (\\Exception $e) {
-            // Skip on error
-          }
-        } elseif ($hasUpdatedAt) {
-          // Table only has updated_at
-          try {
-            $updated = $db->table($table)
-              ->select($primaryKey, 'updated_at')
-              ->where('updated_at', '>=', $cutoff)
-              ->orderBy('updated_at', 'desc')
-              ->limit(50)
-              ->get();
-
-            foreach ($updated as $row) {
-              $activities->push([
-                'tableName' => $table,
-                'recordId' => $row->$primaryKey,
-                'eventType' => 'updated',
-                'timestamp' => $row->updated_at
-              ]);
-            }
-          } catch (\\Exception $e) {
-            // Skip on error
-          }
-        }
-      }
-
-      // Sort by timestamp and limit
-      $result = $activities
-        ->sortByDesc('timestamp')
-        ->take($limit)
-        ->values()
-        ->toArray();
-
-      $executionTime = round((microtime(true) - $startTime) * 1000);
-
-      return [
-        'entries' => $result,
-        'executionTime' => $executionTime
-      ];
-    `
-
-    const result = (await this.executePHP(
-      projectPath,
-      phpCode,
-      sshSettings
-    )) as ActivityTimelineResult
-    return result
-  }
   /**
    * Commit pending changes (inserts, updates, deletes) in a single DB transaction
    */

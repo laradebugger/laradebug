@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { newTableTab, newSqlTab, tabTitle, isDirty, editCount, sqlColumns } from './tabs'
+import {
+  newTableTab,
+  newSqlTab,
+  newActivityTab,
+  tabTitle,
+  isDirty,
+  editCount,
+  sqlColumns
+} from './tabs'
 
 describe('database tabs', () => {
   it('makes a table tab with empty state and a unique id', () => {
@@ -51,5 +59,16 @@ describe('database tabs', () => {
       { name: 'a', type: 'unknown', nullable: true, default: null, isPrimary: false },
       { name: 'b', type: 'unknown', nullable: true, default: null, isPrimary: false }
     ])
+  })
+
+  it('makes an activity tab, idle, titled Activity, never dirty', () => {
+    const t = newActivityTab()
+    expect(t.kind).toBe('activity')
+    expect(t.status).toBe('idle')
+    expect(t.range).toBe(1)
+    expect(t.unit).toBe('hours')
+    expect(t.entries).toEqual([])
+    expect(tabTitle(t)).toBe('Activity')
+    expect(isDirty(t)).toBe(false)
   })
 })

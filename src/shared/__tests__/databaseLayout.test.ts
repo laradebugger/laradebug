@@ -24,7 +24,8 @@ describe('isDatabaseLayout', () => {
     const ok = { ...DEFAULT_DATABASE_LAYOUT, tabs: [{ kind: 'table', table: 'a' }], activeTab: 0 }
     expect(isDatabaseLayout({ ...ok, view: 'huge' })).toBe(false)
     expect(isDatabaseLayout({ ...ok, height: 90 })).toBe(false)
-    expect(isDatabaseLayout({ ...ok, tabs: [{ kind: 'activity' }] })).toBe(false)
+    expect(isDatabaseLayout({ ...ok, tabs: [{ kind: 'activity' }] })).toBe(true)
+    expect(isDatabaseLayout({ ...ok, tabs: [{ kind: 'timeline' }] })).toBe(false)
     expect(isDatabaseLayout({ ...ok, activeTab: 3 })).toBe(false)
     expect(isDatabaseLayout(null)).toBe(false)
   })

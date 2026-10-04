@@ -53,6 +53,21 @@ describe('TabsRow', () => {
     w.unmount()
   })
 
+  it('the + menu opens the one Activity tab and then disables the entry', async () => {
+    const s = useDatabaseStore()
+    const w = mount(TabsRow)
+    await w.get('[data-test="new-tab"]').trigger('click')
+    await nextTick()
+    document.querySelector<HTMLElement>('#overlays [data-test="new-activity"]')!.click()
+    expect(s.activeTab?.kind).toBe('activity')
+    await w.get('[data-test="new-tab"]').trigger('click')
+    await nextTick()
+    expect(
+      document.querySelector<HTMLButtonElement>('#overlays [data-test="new-activity"]')!.disabled
+    ).toBe(true)
+    w.unmount()
+  })
+
   it('I9: closing a tab with × leaves focus inside the drawer, not on body', async () => {
     document.body.innerHTML =
       '<div id="app"><div data-test="database-panel" tabindex="-1"><div id="row"></div></div></div><div id="overlays"></div>'

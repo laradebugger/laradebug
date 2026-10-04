@@ -4,7 +4,9 @@ import type {
   ForeignKeyInfo,
   PendingUpdate,
   PendingInsert,
-  DbQueryResult
+  DbQueryResult,
+  ActivityTimelineEntry,
+  ActivityBatchResult
 } from '@shared/types'
 
 /**
@@ -56,7 +58,21 @@ export interface SqlTab extends TabBase {
   token: number
 }
 
-export type DbTab = TableTab | SqlTab
+/** What changed across the database in a range: loaded on demand, a few tables per call */
+export interface ActivityTab extends TabBase {
+  kind: 'activity'
+  range: number
+  unit: 'minutes' | 'hours' | 'days'
+  entries: ActivityTimelineEntry[]
+  skipped: ActivityBatchResult['skipped']
+  limited: string[]
+  status: 'idle' | 'loading' | 'cancelled' | 'done'
+  progress: { done: number; total: number; ms: number } | null
+  /** The batch in flight, for cancel */
+  runId: string | null
+}
+
+export type DbTab = TableTab | SqlTab | ActivityTab
 
 const newId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -105,10 +121,26 @@ export function newSqlTab(sql = ''): SqlTab {
   }
 }
 
+export function newActivityTab(): ActivityTab {
+  return {
+    id: newId(),
+    kind: 'activity',
+    range: 1,
+    unit: 'hours',
+    entries: [],
+    skipped: [],
+    limited: [],
+    status: 'idle',
+    progress: null,
+    runId: null
+  }
+}
+
 const TITLE_MAX = 24
 
 export function tabTitle(tab: DbTab): string {
   if (tab.kind === 'table') return tab.table
+  if (tab.kind === 'activity') return 'Activity'
   const line = tab.sql.trim().split('\n')[0]?.trim() ?? ''
   if (!line) return 'SQL'
   return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX).trimEnd()} …` : line

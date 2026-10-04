@@ -9,6 +9,7 @@ import DatabaseToolbar from './DatabaseToolbar.vue'
 import DatabaseGrid from './DatabaseGrid.vue'
 import GridFooter from './GridFooter.vue'
 import SqlTab from './SqlTab.vue'
+import ActivityTab from './ActivityTab.vue'
 import RowInspectorModal from './RowInspectorModal.vue'
 import NoticeBar from '../UI/NoticeBar.vue'
 
@@ -161,6 +162,7 @@ defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
           <GridFooter />
         </template>
         <SqlTab v-else-if="databaseStore.activeTab?.kind === 'sql'" />
+        <ActivityTab v-else-if="databaseStore.activeTab?.kind === 'activity'" />
         <div v-else class="flex flex-1 flex-col items-center justify-center gap-1 theme-text-muted">
           <p class="text-sm">Pick a table on the left</p>
           <p class="text-xs opacity-70">or open a SQL tab with +</p>

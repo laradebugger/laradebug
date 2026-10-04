@@ -31,6 +31,7 @@ import { permissionsService } from './services/PermissionsService'
 import { fileWatcherService } from './services/FileWatcherService'
 import { gitService } from './services/GitService'
 import { databaseService } from './services/DatabaseService'
+import { phpRunner } from './services/PhpRunner'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
 import { updateService } from './services/UpdateService'
@@ -43,7 +44,7 @@ import type {
   ToolAnswer,
   ExecutionResult,
   QueryOptions,
-  ActivityTimelineOptions,
+  ActivityBatchRequest,
   DockerSettings,
   SshSettings,
   RelationLoadInput,
@@ -1174,16 +1175,15 @@ ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: s
   }
 })
 
-ipcMain.handle(
-  'database:getRecentActivity',
-  async (_event, projectPath: string, options: ActivityTimelineOptions, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
-    try {
-      return await databaseService.getRecentActivity(projectPath, options, sshSettings, connectionName, databaseOverride)
-    } catch (err) {
-      throw new Error(err instanceof Error ? err.message : String(err))
-    }
-  }
-)
+ipcMain.handle('database:activityBatch', async (_event, projectPath: string, request: ActivityBatchRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  return await databaseService.activityBatch(projectPath, request, sshSettings, connectionName, databaseOverride)
+})
+
+// Stops one of the drawer's runs (an activity batch) where it runs; only the drawer's own ids
+ipcMain.handle('database:cancel', (_event, runId: string) => {
+  if (typeof runId !== 'string' || !runId.startsWith('db-')) return false
+  return phpRunner.cancel(runId)
+})
 
 ipcMain.handle(
   'database:commitChanges',

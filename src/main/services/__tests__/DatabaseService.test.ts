@@ -696,101 +696,68 @@ describe('DatabaseService', () => {
     })
   })
 
-  describe('getRecentActivity', () => {
-    beforeEach(async () => {
+  describe('activityBatch', () => {
+    async function spawnOnce(result: unknown): Promise<() => string[]> {
+      const childProcess = await import('child_process')
+      let args: string[] = []
+      vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+        args = a as string[]
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput(resultRecord(result), 0))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+      return () => args
+    }
+    const empty = { entries: [], skipped: [], limited: [] }
+    const request = {
+      runId: 'db-activity-1',
+      tables: ['users', 'orders'],
+      amount: 2,
+      unit: 'hours' as const
+    }
+
+    it('mysql: sets the statement timeout, decodes the base64 request, limits to 50, marks 3024 as slow, resets at the end', async () => {
       const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValue(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      const args = await spawnOnce(empty)
+      const result = await databaseService.activityBatch('/project', request)
+      expect(result).toEqual(empty)
+      const php = phpSent(args())
+      expect(php).toContain('SET SESSION MAX_EXECUTION_TIME = 5000')
+      expect(php).toContain('SET SESSION MAX_EXECUTION_TIME = 0')
+      expect(php).toContain(
+        Buffer.from(
+          JSON.stringify({ tables: ['users', 'orders'], amount: 2, unit: 'hours' })
+        ).toString('base64')
+      )
+      expect(php).toContain('->limit(50)')
+      expect(php).toContain('3024')
+      expect(php).not.toContain("'users'") // never inline
+      expect(args()).toContain('laradebug.run=db-activity-1')
     })
 
-    it('should return recent activity entries', async () => {
-      const childProcess = await import('child_process')
-
-      vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
-        const proc = new MockChildProcess()
-        setImmediate(() => {
-          proc.simulateOutput(
-            resultRecord({
-              entries: [
-                {
-                  tableName: 'users',
-                  recordId: 1,
-                  eventType: 'created',
-                  timestamp: '2024-01-15T10:00:00Z'
-                },
-                {
-                  tableName: 'posts',
-                  recordId: 5,
-                  eventType: 'updated',
-                  timestamp: '2024-01-15T09:30:00Z'
-                }
-              ],
-              executionTime: 150
-            }),
-            0
-          )
-        })
-        return proc as unknown as ReturnType<typeof childProcess.spawn>
-      })
-
-      const result = await databaseService.getRecentActivity('/project', {
-        hoursBack: 1,
-        limit: 100
-      })
-
-      expect(result.entries).toHaveLength(2)
-      expect(result.entries[0].tableName).toBe('users')
-      expect(result.entries[0].eventType).toBe('created')
-      expect(result.entries[1].eventType).toBe('updated')
-      expect(result.executionTime).toBe(150)
+    it('pgsql: sets statement_timeout and marks 57014 as slow; sqlite: no timeout statement', async () => {
+      const fs = await import('fs/promises')
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'pgsql' }))
+      let args = await spawnOnce(empty)
+      await databaseService.activityBatch('/project', request)
+      let php = phpSent(args())
+      expect(php).toContain('SET statement_timeout = 5000')
+      expect(php).toContain('57014')
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'sqlite' }))
+      args = await spawnOnce(empty)
+      await databaseService.activityBatch('/project', request)
+      php = phpSent(args())
+      expect(php).not.toContain('SET SESSION')
+      expect(php).not.toContain('statement_timeout')
     })
 
-    it('should respect hoursBack option', async () => {
+    it('refuses a unit outside minutes/hours/days without spawning', async () => {
       const childProcess = await import('child_process')
-
-      let capturedArgs: string[] = []
-      vi.mocked(childProcess.spawn).mockImplementationOnce((_cmd, args) => {
-        capturedArgs = args as string[]
-        const proc = new MockChildProcess()
-        setImmediate(() => {
-          proc.simulateOutput(
-            resultRecord({
-              entries: [],
-              executionTime: 10
-            }),
-            0
-          )
-        })
-        return proc as unknown as ReturnType<typeof childProcess.spawn>
-      })
-
-      await databaseService.getRecentActivity('/project', {
-        hoursBack: 24
-      })
-
-      const executeArg = phpSent(capturedArgs)
-      expect(executeArg).toContain('$hoursBack = 24')
-    })
-
-    it('should handle empty results', async () => {
-      const childProcess = await import('child_process')
-
-      vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
-        const proc = new MockChildProcess()
-        setImmediate(() => {
-          proc.simulateOutput(
-            resultRecord({
-              entries: [],
-              executionTime: 5
-            }),
-            0
-          )
-        })
-        return proc as unknown as ReturnType<typeof childProcess.spawn>
-      })
-
-      const result = await databaseService.getRecentActivity('/project')
-
-      expect(result.entries).toHaveLength(0)
+      await expect(
+        databaseService.activityBatch('/project', { ...request, unit: 'years' as never })
+      ).rejects.toThrow(/unit/i)
+      expect(childProcess.spawn).not.toHaveBeenCalled()
     })
   })
 
