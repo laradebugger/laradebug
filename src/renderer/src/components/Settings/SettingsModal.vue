@@ -493,7 +493,7 @@ async function fetchModels(provider?: AIProvider, forceRefresh = false) {
   modelIsDeprecated.value = false
   modelsFetchedFromApi.value = false
 
-  // Claude Code uses CLI auth, check status and use static model list
+  // Claude Code uses CLI auth: check status, then list its models live from the CLI
   if (p === 'claude-code') {
     isCheckingClaudeCode.value = true
     try {
@@ -502,13 +502,21 @@ async function fetchModels(provider?: AIProvider, forceRefresh = false) {
       claudeCodeStatus.value = { installed: false, authenticated: false }
     }
     isCheckingClaudeCode.value = false
-    providerModels.value = AI_MODEL_OPTIONS['claude-code'].map((id) => ({ id }))
-    isLoadingModels.value = false
     if (!claudeCodeStatus.value.installed) {
       modelFetchError.value = 'Claude Code CLI is not installed'
     } else if (!claudeCodeStatus.value.authenticated) {
       modelFetchError.value = 'Claude Code CLI is not authenticated'
+    } else {
+      try {
+        const result = await window.electronAPI.aiGetModels('claude-code', forceRefresh)
+        providerModels.value = result.models
+        modelsFetchedFromApi.value = result.available
+        if (result.error) modelFetchError.value = result.error
+      } catch (error) {
+        modelFetchError.value = error instanceof Error ? error.message : 'Could not list models'
+      }
     }
+    isLoadingModels.value = false
     return
   }
 
@@ -595,10 +603,8 @@ watch(
   (newProvider) => {
     // Reset connection test result when provider changes
     connectionTestResult.value = null
-    if (
-      newProvider === 'claude-code' &&
-      !AI_MODEL_OPTIONS['claude-code'].includes(form.value.ai.model)
-    ) {
+    // A model the picker chose must survive a visit here; only an empty one gets a default
+    if (newProvider === 'claude-code' && !form.value.ai.model) {
       form.value.ai.model = 'opus'
     }
     // Fetch models for the new provider

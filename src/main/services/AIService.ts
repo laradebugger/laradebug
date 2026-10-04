@@ -10,6 +10,7 @@ import { streamVercel } from './ai/vercelChat'
 import { streamClaudeCode, loadAgentSdk } from './ai/claudeCodeChat'
 import { describeAIError, claudeCodeError } from './ai/errors'
 import { resolveClaudeBinary, checkClaudeCodeStatus, openClaudeLogin } from './ai/claudeBinary'
+import { listClaudeCodeModels } from './ai/claudeModels'
 import type { ChatEmitter } from './ai/events'
 import type {
   AIMessage,
@@ -695,12 +696,12 @@ Complete the code at the cursor position:`
                 'Claude Code CLI is not authenticated. Run "claude" in your terminal to log in.'
             }
           }
-          // Use CLI aliases — they always resolve to the latest model version
-          models = [
-            { id: 'sonnet', displayName: 'Claude Sonnet (latest)' },
-            { id: 'opus', displayName: 'Claude Opus (latest)' },
-            { id: 'haiku', displayName: 'Claude Haiku (latest)' }
-          ]
+          // Live from the SDK, so a new model appears without a release; a failure is reported, never papered over
+          const claudePath = resolveClaudeBinary()
+          if (!claudePath) {
+            return { available: false, models: [], error: 'Claude Code CLI is not installed' }
+          }
+          models = await listClaudeCodeModels(claudePath)
           break
         }
         default:
