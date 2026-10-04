@@ -1,0 +1,100 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
+import Composer from './Composer.vue'
+import { useAIStore } from '../../stores/aiStore'
+import { useProjectStore } from '../../stores/projectStore'
+import { useSettingsStore } from '../../stores/settingsStore'
+
+describe('Composer', () => {
+  const api = {
+    aiSendMessage: vi.fn(async () => {}),
+    aiGetModels: vi.fn(async () => ({ available: true, models: [] })),
+    updateSettings: vi.fn(async () => ({})),
+    readFile: vi.fn(),
+    platform: 'linux'
+  }
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
+    api.aiSendMessage.mockClear()
+    window.electronAPI = new Proxy(api, {
+      get: (t, k: string) =>
+        k in t
+          ? t[k as keyof typeof t]
+          : k.startsWith('on')
+            ? () => () => {}
+            : vi.fn(async () => null)
+    }) as never
+    useProjectStore().projects = [{ id: 'p1', name: 'Shop', path: '/sites/shop' }] as never
+    useProjectStore().activeProjectId = 'p1'
+    useSettingsStore().settings.ai = {
+      enabled: true,
+      provider: 'anthropic',
+      anthropicApiKey: 'k',
+      model: 'm',
+      ollamaBaseUrl: '',
+      basePrompt: '',
+      autocomplete: {} as never,
+      claudeCodePermissions: { modalShown: true } as never
+    }
+    useAIStore().newConversation()
+  })
+
+  it('sends on Enter, breaks the line on Shift+Enter, and does not send an empty message', async () => {
+    const w = mount(Composer, { attachTo: '#app' })
+    const input = w.get('[data-test="composer-input"]')
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(api.aiSendMessage).not.toHaveBeenCalled()
+    await input.setValue('why?')
+    await input.trigger('keydown', { key: 'Enter', shiftKey: true })
+    expect(api.aiSendMessage).not.toHaveBeenCalled()
+    await input.trigger('keydown', { key: 'Enter' })
+    await w.vm.$nextTick()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(api.aiSendMessage).toHaveBeenCalledTimes(1)
+    expect((input.element as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it('queues while a turn runs and says so', async () => {
+    const store = useAIStore()
+    const w = mount(Composer, { attachTo: '#app' })
+    store.startStreaming('m1')
+    await w.vm.$nextTick()
+    expect(w.get('[data-test="composer-input"]').attributes('placeholder')).toContain(
+      'Queue a follow-up'
+    )
+    await w.get('[data-test="composer-input"]').setValue('later')
+    await w.get('[data-test="composer-input"]').trigger('keydown', { key: 'Enter' })
+    expect(store.queued).toBe('later')
+    expect(w.get('[data-test="composer-queued"]').text()).toContain('later')
+  })
+
+  it('opens the slash menu on / and sends the picked action', async () => {
+    const w = mount(Composer, { attachTo: '#app' })
+    const input = w.get('[data-test="composer-input"]')
+    await input.setValue('/ex')
+    expect(w.find('[data-test="slash-explain"]').exists()).toBe(true)
+    await input.trigger('keydown', { key: 'Enter' })
+    await w.vm.$nextTick()
+    await new Promise((r) => setTimeout(r, 0))
+    const [, messages] = api.aiSendMessage.mock.calls[0] as unknown as [
+      string,
+      { content: string; prompt?: string }[]
+    ]
+    expect(messages[0].content).toBe('What this code does')
+    expect(messages[0].prompt).toContain('Explain')
+  })
+
+  it('Escape closes the slash menu first, then stops the stream', async () => {
+    const store = useAIStore()
+    const w = mount(Composer, { attachTo: '#app' })
+    const input = w.get('[data-test="composer-input"]')
+    await input.setValue('/')
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(w.find('[data-test="slash-explain"]').exists()).toBe(false)
+    store.startStreaming('m1')
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(store.isStreaming).toBe(false)
+  })
+})

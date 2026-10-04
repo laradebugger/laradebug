@@ -4,7 +4,7 @@ import { AlertCircle, Copy, Check } from 'lucide-vue-next'
 import type { AIErrorInfo } from '@shared/types'
 
 const props = defineProps<{ error: AIErrorInfo; canRetry: boolean; loginCommand: string | null }>()
-const emit = defineEmits<{ retry: []; openSettings: []; login: [] }>()
+const emit = defineEmits<{ retry: []; openSettings: []; login: []; switchModel: [] }>()
 
 const BILLING_URLS: Record<string, string> = {
   anthropic: 'https://console.anthropic.com/settings/billing',
@@ -21,12 +21,10 @@ const showSettings = computed(
 const showLogin = computed(() => isClaudeCode.value && props.error.kind === 'auth')
 const showBilling = computed(() => props.error.kind === 'billing' && !!billingUrl.value)
 // A rejected API key will not fix itself; a logged-out CLI might after Log in
-const showRetry = computed(
-  () =>
-    props.canRetry &&
-    (['rate-limit', 'network', 'limit', 'unknown'].includes(props.error.kind) ||
-      (props.error.kind === 'auth' && isClaudeCode.value))
-)
+// Try again on every kind: a retry costs nothing and the cause may have passed
+const showRetry = computed(() => props.canRetry)
+// A smaller model usually sits under a different limit
+const showSmallerModel = computed(() => ['rate-limit', 'limit'].includes(props.error.kind))
 
 const copied = ref(false)
 function copyCommand(): void {
@@ -81,7 +79,16 @@ function copyCommand(): void {
         >{{ isClaudeCode ? 'Open claude.ai' : 'Open billing' }}</a
       >
       <button
+        v-if="showSmallerModel"
+        data-test="error-smaller-model"
+        class="px-3 py-1.5 text-xs font-medium rounded theme-bg-tertiary border theme-border theme-text-primary hover:theme-bg-hover"
+        @click="emit('switchModel')"
+      >
+        Switch to a smaller model
+      </button>
+      <button
         v-if="showRetry"
+        data-test="error-retry"
         class="px-3 py-1.5 text-xs font-medium rounded theme-bg-tertiary border theme-border theme-text-primary hover:theme-bg-hover"
         @click="emit('retry')"
       >

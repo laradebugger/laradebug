@@ -2,7 +2,6 @@
 import { ref, nextTick, watch, computed } from 'vue'
 import {
   X,
-  Send,
   Loader2,
   AlertCircle,
   Copy,
@@ -26,6 +25,8 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { useProjectStore } from '../../stores/projectStore'
 import ToolRequestCard from './ToolRequestCard.vue'
 import AIErrorCard from './AIErrorCard.vue'
+import Composer from '../Assistant/Composer.vue'
+import StatusLine from '../Assistant/StatusLine.vue'
 import { useClaudeCodePermissionsModal } from '../../composables/useClaudeCodePermissionsModal'
 import ClaudeCodePermissionsModal from '../Onboarding/ClaudeCodePermissionsModal.vue'
 import { chipId, chipLabel } from '../../assistant/context'
@@ -87,10 +88,7 @@ const emit = defineEmits<{
 const settingsStore = useSettingsStore()
 const aiStore = useAIStore()
 const projectStore = useProjectStore()
-const {
-  show: showPermissionsModal,
-  close: closePermissionsModal
-} = useClaudeCodePermissionsModal()
+const { show: showPermissionsModal, close: closePermissionsModal } = useClaudeCodePermissionsModal()
 
 const {
   messages,
@@ -103,8 +101,6 @@ const {
   isConfigured,
   toolRequests,
   loginCommand,
-  sendMessage,
-  cancelStream,
   applyToEditor,
   applyToFile,
   approveRun,
@@ -115,29 +111,8 @@ const {
   newConversation
 } = useAI()
 
-const inputMessage = ref('')
-const inputRef = ref<HTMLTextAreaElement | null>(null)
+const composerRef = ref<InstanceType<typeof Composer> | null>(null)
 const messagesContainer = ref<HTMLElement | null>(null)
-
-function resizeInput() {
-  const el = inputRef.value
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.overflowY = 'hidden'
-  if (!inputMessage.value) return
-  const next = el.scrollHeight
-  const max = parseFloat(getComputedStyle(el).maxHeight) || Infinity
-  if (next > max) {
-    el.style.height = `${max}px`
-    el.style.overflowY = 'auto'
-  } else {
-    el.style.height = `${next}px`
-  }
-}
-
-watch(inputMessage, () => {
-  nextTick(resizeInput)
-})
 const copiedCode = ref<string | null>(null)
 const appliedFile = ref<string | null>(null)
 const applyingFile = ref<string | null>(null)
@@ -229,20 +204,6 @@ watch(
   },
   { deep: true }
 )
-
-function handleSend() {
-  if (!inputMessage.value.trim() || isStreaming.value || isWaiting.value) return
-  sendMessage(inputMessage.value.trim())
-  inputMessage.value = ''
-  nextTick(resizeInput)
-}
-
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault()
-    handleSend()
-  }
-}
 
 function handleApplyToEditor(code: string) {
   applyToEditor(code)
@@ -337,49 +298,73 @@ const renderedStreamingContent = computed(() => {
 // Check if processing (waiting or streaming)
 const isProcessing = computed(() => isWaiting.value || isStreaming.value)
 
-// Current in-flight tool call (most recent one still 'calling')
-const activeToolActivity = computed(() => {
-  for (let i = aiStore.streamingActivity.length - 1; i >= 0; i--) {
-    const a = aiStore.streamingActivity[i]
-    if (a.status === 'calling') return a
+const PROVIDER_LABELS: Record<string, string> = {
+  'claude-code': 'Claude Code',
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  google: 'Google',
+  ollama: 'Ollama'
+}
+const providerLabel = computed(() => PROVIDER_LABELS[settingsStore.settings.ai.provider] ?? '')
+
+// A rate limit's "smaller model": the first listed model that looks like one, else the picker
+async function switchToSmallerModel() {
+  const ai = settingsStore.settings.ai
+  const result = await window.electronAPI.aiGetModels(ai.provider)
+  const smaller = result.models.find((m) =>
+    /haiku|mini|flash/i.test(`${m.id} ${m.displayName ?? ''}`)
+  )
+  if (!smaller) {
+    composerRef.value?.openModelPicker()
+    return
   }
-  return null
-})
+  await settingsStore.updateSettings({ ai: { ...ai, model: smaller.id } })
+  await retry()
+}
+
+defineExpose({ focus: () => composerRef.value?.focus() })
 </script>
 
 <template>
   <div v-if="show" class="h-full flex flex-col theme-bg-secondary border-l theme-border">
-    <!-- Header -->
-    <div
-      class="flex items-center justify-between px-3 py-1.5 border-b theme-border theme-bg-primary"
+    <!-- Header: the mosaic's chrome -->
+    <header
+      class="flex h-7 flex-none items-center gap-2 border-b theme-border px-3 theme-bg-primary"
     >
-      <span class="text-xs font-medium theme-text-muted uppercase tracking-wider"
-        >AI Assistant</span
+      <span class="flex-none text-[10px] font-medium uppercase tracking-[.1em] theme-text-secondary"
+        >Assistant</span
       >
-      <div class="flex items-center gap-1">
+      <span class="min-w-0 truncate font-mono text-[11px] theme-text-muted">
+        {{ providerLabel }} · {{ settingsStore.settings.ai.model }}
+      </span>
+      <span class="ml-auto flex flex-none items-center gap-1">
         <button
           v-if="hasMessages"
-          class="p-1 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
+          class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
           title="New conversation"
+          aria-label="New conversation"
           @click="newConversation()"
         >
-          <Trash2 class="w-3.5 h-3.5" />
+          <Trash2 class="h-3 w-3" />
         </button>
         <button
-          class="p-1 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
+          class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
           title="AI Settings"
+          aria-label="AI Settings"
           @click="openSettings"
         >
-          <Settings class="w-3.5 h-3.5" />
+          <Settings class="h-3 w-3" />
         </button>
         <button
-          class="p-1 rounded theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
+          class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          title="Close"
+          aria-label="Close the assistant"
           @click="emit('close')"
         >
-          <X class="w-4 h-4" />
+          <X class="h-3 w-3" />
         </button>
-      </div>
-    </div>
+      </span>
+    </header>
     <NoticeBar scope="assistant" />
 
     <!-- Content -->
@@ -587,23 +572,6 @@ const activeToolActivity = computed(() => {
           </div>
         </div>
 
-        <!-- Active Tool Status Strip -->
-        <div
-          v-if="activeToolActivity && (isWaiting || isStreaming)"
-          class="flex items-center gap-2 px-3 py-1.5 rounded-md theme-bg-primary border theme-border text-xs"
-        >
-          <component
-            :is="getToolIcon(activeToolActivity.toolName)"
-            class="w-3 h-3 theme-accent-text"
-          />
-          <span class="theme-text-muted">Running tool:</span>
-          <span class="font-mono theme-text-primary">{{ activeToolActivity.toolName }}</span>
-          <span class="theme-text-secondary font-mono truncate max-w-[180px]">{{
-            formatToolArgs(activeToolActivity.toolName, activeToolActivity.input)
-          }}</span>
-          <span class="ml-auto ai-strip-pulse"></span>
-        </div>
-
         <!-- Waiting State (before first chunk arrives) -->
         <div v-if="isWaiting && !isStreaming" class="space-y-2">
           <div class="p-3 rounded-lg theme-bg-tertiary text-sm theme-text-primary">
@@ -650,63 +618,18 @@ const activeToolActivity = computed(() => {
           :can-retry="!isProcessing"
           :login-command="loginCommand"
           @retry="retry"
+          @switch-model="switchToSmallerModel"
           @open-settings="openSettings"
           @login="openClaudeLogin"
         />
       </template>
     </div>
 
-    <!-- Status Bar -->
-    <div
-      v-if="isProcessing"
-      class="flex items-center justify-between px-3 py-2 border-t theme-border theme-bg-tertiary"
-    >
-      <div class="flex items-center gap-2">
-        <Loader2
-          class="w-3.5 h-3.5 animate-spin"
-          :class="isStreaming ? 'theme-accent-text' : 'theme-text-muted'"
-        />
-        <span
-          class="text-xs"
-          :class="isStreaming ? 'theme-accent-text' : 'theme-text-muted'"
-        >{{ isWaiting && !isStreaming ? 'Sending...' : 'Generating...' }}</span>
-      </div>
-      <button
-        class="flex items-center gap-1 px-2 py-1 text-xs theme-text-muted hover:theme-text-primary transition-colors"
-        @click="cancelStream"
-      >
-        Stop
-      </button>
-    </div>
-
-    <!-- Input Area -->
-    <div class="border-t theme-border p-3 theme-bg-primary">
-      <div class="flex items-end gap-2 p-1.5 rounded-lg theme-bg-tertiary border theme-border">
-        <textarea
-          ref="inputRef"
-          v-model="inputMessage"
-          rows="1"
-          placeholder="Ask about your code..."
-          :disabled="!isEnabled || !isConfigured || isProcessing"
-          class="flex-1 bg-transparent border-0 text-sm leading-5 theme-text-primary placeholder:theme-text-muted focus:outline-none px-2 py-1.5 disabled:opacity-50 resize-none overflow-y-hidden max-h-[40vh] sm:max-h-48"
-          @keydown="handleKeydown"
-        />
-        <button
-          class="flex-shrink-0 h-8 w-8 rounded theme-accent-bg transition-colors hover:brightness-110 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
-          style="color: var(--accent-text)"
-          :disabled="!inputMessage.trim() || !isEnabled || !isConfigured || isProcessing"
-          @click="handleSend"
-        >
-          <Send class="w-4 h-4" />
-        </button>
-      </div>
-    </div>
+    <StatusLine />
+    <Composer ref="composerRef" />
   </div>
 
-  <ClaudeCodePermissionsModal
-    :show="showPermissionsModal"
-    @close="closePermissionsModal"
-  />
+  <ClaudeCodePermissionsModal :show="showPermissionsModal" @close="closePermissionsModal" />
 </template>
 
 <style>
