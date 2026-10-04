@@ -5,6 +5,7 @@ import { useTinker } from './useTinker'
 import { useProjectStore } from '../stores/projectStore'
 import { useSessionStore } from '../stores/sessionStore'
 import { useHistoryStore } from '../stores/historyStore'
+import { usePailStore } from '../stores/pailStore'
 
 function result(partial: Partial<ExecutionResult>): ExecutionResult {
   return {
@@ -77,5 +78,26 @@ describe('useTinker records history', () => {
     expect((added[0] as { summary: { line: string } }).summary.line).toBe('PHP Fatal error: boom')
     await runWith(result({ status: 'cancelled' }))
     expect(added).toHaveLength(1)
+  })
+
+  it('a run that starts within the stop delay keeps pail alive for itself', async () => {
+    vi.useFakeTimers()
+    try {
+      const pailStop = vi.fn(async () => ({ success: true }))
+      ;(window.electronAPI as unknown as Record<string, unknown>).pailStop = pailStop
+      usePailStore().setEnabled(true)
+      await runWith(result({})) // run 1 ends and schedules its pail stop
+      let finish!: (r: ExecutionResult) => void
+      executeCode.mockReturnValueOnce(new Promise<ExecutionResult>((r) => (finish = r)))
+      const second = useTinker().execute('p1') // run 2 starts pail again
+      await vi.advanceTimersByTimeAsync(400) // run 1's stop would fire now
+      expect(pailStop).not.toHaveBeenCalled()
+      finish(result({}))
+      await second
+      await vi.advanceTimersByTimeAsync(400)
+      expect(pailStop).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

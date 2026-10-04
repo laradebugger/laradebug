@@ -48,4 +48,23 @@ describe('ValueTable', () => {
     expect(w.get('[data-test="columns-button"]').text()).toContain('2 of 3')
     expect(w.findAll('thead th').map((th) => th.text())).toEqual(['#', 'id', 'name'])
   })
+
+  it('keeps the last shown column: its box is disabled and stays checked', async () => {
+    const w = mount(ValueTable, { props: { node: list } })
+    await w.get('[data-test="columns-button"]').trigger('click')
+    const box = (name: string) =>
+      document.querySelector(`[data-test="column-${name}"]`) as HTMLInputElement
+    box('email').click()
+    box('name').click()
+    await w.vm.$nextTick()
+    expect(w.get('[data-test="columns-button"]').text()).toContain('1 of 3')
+    expect(box('id').disabled).toBe(true)
+    box('id').click()
+    await w.vm.$nextTick()
+    expect(box('id').checked).toBe(true)
+    expect(w.findAll('thead th').map((th) => th.text())).toEqual(['#', 'id'])
+    box('name').click() // another column back: the last one is free again
+    await w.vm.$nextTick()
+    expect(box('id').disabled).toBe(false)
+  })
 })

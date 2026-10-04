@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import RequestsPanel from './RequestsPanel.vue'
 import { useHttpStore } from '../../stores/httpStore'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore, errorResult } from '../../stores/sessionStore'
+import { useNoticeStore } from '../../stores/noticeStore'
 
 const request = (id: string, origin?: { line: number; block: number | null }) => ({
   id,
@@ -64,8 +66,7 @@ describe('RequestsPanel', () => {
         ...request('j'),
         requestHeaders: { Accept: 'application/json' },
         responseHeaders: { 'Content-Type': 'application/json; charset=utf-8' },
-        responseBody: '{"id": 1, "name": "Leanne"}',
-        responseBodySize: 1228
+        responseBody: '{"id": 1, "name": "Leanne"}'
       } as never
     ])
     const w = mount(RequestsPanel)
@@ -75,7 +76,7 @@ describe('RequestsPanel', () => {
     expect(line).toContain('200')
     expect(line).toContain('GET')
     expect(line).toContain('https://api.example.com/users/1')
-    expect(line).toContain('53 ms · 1.2 KB · application/json')
+    expect(line).toContain('53 ms · 27 B · application/json')
     expect(open.get('[data-test="open-headers"]').text()).toContain('Request headers')
     expect(open.get('[data-test="open-headers"]').text()).toContain('Accept: application/json')
     expect(open.get('[data-test="open-headers"]').text()).toContain('Response headers')
@@ -101,6 +102,78 @@ describe('RequestsPanel', () => {
     const body = w.get('[data-test="open-body"]')
     expect(body.find('[data-test="body-json"]').exists()).toBe(false)
     expect(body.text()).toContain('hello')
+  })
+
+  it('watches the list for its width once it exists, so a panel that starts empty still stacks', async () => {
+    const observed: Element[] = []
+    class FakeResizeObserver {
+      observe(el: Element) {
+        observed.push(el)
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    const previous = globalThis.ResizeObserver
+    globalThis.ResizeObserver = FakeResizeObserver as never
+    try {
+      useHttpStore().clearRequests()
+      useSessionStore().setResult('p1', { ...errorResult(''), status: 'ok', httpRequests: [] })
+      const w = mount(RequestsPanel)
+      expect(observed).toHaveLength(0) // the empty panel is a strip: nothing to observe yet
+      useHttpStore().addRequests([request('x')])
+      await nextTick()
+      await nextTick()
+      expect(observed).toHaveLength(1)
+      w.unmount()
+    } finally {
+      globalThis.ResizeObserver = previous
+    }
+  })
+
+  it('says a cut body is only its first part — on the line and when copied — and offers no JSON view of it', async () => {
+    const written: string[] = []
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (t: string) => void written.push(t) },
+      configurable: true
+    })
+    useHttpStore().clearRequests()
+    useHttpStore().addRequests([
+      {
+        ...request('c'),
+        responseHeaders: { 'Content-Type': 'application/json' },
+        responseBody: '{"items": [',
+        responseBodySize: 2_400_000
+      } as never
+    ])
+    const w = mount(RequestsPanel)
+    await w.get('[data-test="request-row"] > div').trigger('click')
+    const open = w.get('[data-test="request-open"]')
+    expect(open.get('[data-test="open-line"]').text().replace(/\s+/g, ' ')).toContain(
+      'first 11 B of 2.3 MB'
+    )
+    const body = open.get('[data-test="open-body"]')
+    expect(body.find('[data-test="body-json"]').exists()).toBe(false)
+    await body.get('[data-test="body-copy"]').trigger('click')
+    await flushPromises()
+    expect(written).toEqual(['{"items": ['])
+    const notice = useNoticeStore().notices.find((n) => n.scope === 'requests')!
+    expect(notice.message).toBe('Copied the first 11 B of 2.3 MB — the rest was not captured')
+    w.unmount()
+  })
+
+  it('reports a copy the clipboard refused', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async () => Promise.reject(new Error('denied')) },
+      configurable: true
+    })
+    const w = mount(RequestsPanel)
+    await w.get('[data-test="request-row"] > div').trigger('click')
+    await w.get('[data-test="body-copy"]').trigger('click')
+    await flushPromises()
+    const notice = useNoticeStore().notices.find((n) => n.scope === 'requests')!
+    expect(notice.kind).toBe('error')
+    expect(notice.message).toContain('denied')
+    w.unmount()
   })
 
   it('marks the traced row', async () => {

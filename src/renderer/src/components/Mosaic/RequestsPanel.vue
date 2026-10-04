@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { Trash2, ChevronRight, ChevronDown, Search, Maximize2 } from 'lucide-vue-next'
 import type { RunOrigin } from '@shared/types'
 import { useHttpStore, type HttpRequest } from '../../stores/httpStore'
@@ -9,6 +9,7 @@ import { useMosaicStore } from '../../stores/mosaicStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { sniffBodyFormat } from '../../utils/bodySniffer'
+import { formatBytes } from '../../utils/valueTree'
 import { notify } from '../../stores/noticeStore'
 import MosaicPanel from './MosaicPanel.vue'
 import TraceChip from './TraceChip.vue'
@@ -104,7 +105,7 @@ function getMethodColor(method: string): string {
 // The opened request's body: JSON (pretty, coloured) when it parses, else raw; per request
 const bodyViews = ref<Map<string, 'json' | 'raw'>>(new Map())
 function bodyIsJson(request: HttpRequest): boolean {
-  if (!request.responseBody) return false
+  if (!request.responseBody || cutNote(request)) return false // a cut body never parses
   const type = getContentType(request.responseHeaders)
   if (type.includes('application/json') || type.includes('+json')) return true
   return sniffBodyFormat(request.responseBody) === 'json'
@@ -118,8 +119,18 @@ function setBodyView(id: string, view: 'json' | 'raw'): void {
   bodyViews.value = new Map(bodyViews.value)
 }
 async function copyBody(request: HttpRequest): Promise<void> {
-  await navigator.clipboard.writeText(request.responseBody ?? '')
-  notify({ kind: 'success', scope: 'requests', message: 'Response body copied' })
+  try {
+    await navigator.clipboard.writeText(request.responseBody ?? '')
+  } catch (error) {
+    notify({ kind: 'error', scope: 'requests', message: `Could not copy: ${error}` })
+    return
+  }
+  const cut = cutNote(request)
+  notify({
+    kind: 'success',
+    scope: 'requests',
+    message: cut ? `Copied the ${cut} — the rest was not captured` : 'Response body copied'
+  })
 }
 function headerLines(headers: Record<string, string | string[]>): [string, string][] {
   return Object.entries(headers ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : v])
@@ -128,24 +139,29 @@ function contentTypeShort(request: HttpRequest): string {
   return getContentType(request.responseHeaders).split(';')[0].trim()
 }
 
-// Headers beside the body when the panel is wide enough, stacked otherwise
+// Headers beside the body when the panel is wide enough, stacked otherwise. The list only
+// exists while the panel shows its body, so the observer follows the element, not the mount.
 const listRef = ref<HTMLDivElement | null>(null)
 const wide = ref(true)
 let widthObserver: ResizeObserver | null = null
-onMounted(() => {
-  if (typeof ResizeObserver === 'undefined' || !listRef.value) return
-  widthObserver = new ResizeObserver((entries) => {
+watch(listRef, (el) => {
+  if (typeof ResizeObserver === 'undefined') return
+  widthObserver ??= new ResizeObserver((entries) => {
     wide.value = entries[0].contentRect.width >= 560
   })
-  widthObserver.observe(listRef.value)
+  widthObserver.disconnect()
+  if (el) widthObserver.observe(el)
 })
 onUnmounted(() => widthObserver?.disconnect())
 
+// A body over the capture limit is kept as its first part plus the full size
+function cutNote(request: HttpRequest): string | null {
+  return request.responseBodySize
+    ? `first ${formatBytes(request.responseBody?.length ?? 0)} of ${formatBytes(request.responseBodySize)}`
+    : null
+}
 function responseSize(request: HttpRequest): string {
-  const n = request.responseBodySize ?? request.responseBody?.length ?? 0
-  if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`
+  return cutNote(request) ?? formatBytes(request.responseBody?.length ?? 0)
 }
 
 function getStatusColor(status: number | null): string {

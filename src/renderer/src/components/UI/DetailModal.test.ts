@@ -87,6 +87,32 @@ describe('DetailModal', () => {
     w.unmount()
   })
 
+  it('shows the context of a logged value under it, and keeps it out of the php text', async () => {
+    const { pushDetailModal, modalStack } = useModalStack()
+    pushDetailModal(
+      'pail',
+      {
+        id: 'l3',
+        timestamp: 't',
+        level: 'warning',
+        message: "array (\n  'id' => 1,\n)",
+        context: { user: '7' },
+        raw: ''
+      },
+      'Log: WARNING'
+    )
+    const w = mount(DetailModal, { props: { modal: modalStack.value[0] } })
+    await nextTick()
+    const dialog = document.querySelector<HTMLElement>('#overlays [role="dialog"]')!
+    const context = dialog.querySelector<HTMLElement>('[data-test="log-context"]')!
+    expect(context.textContent).toContain('user')
+    expect(context.textContent).toContain('7')
+    dialog.querySelector<HTMLElement>('[data-test="view-php"]')!.click()
+    await nextTick()
+    expect(dialog.querySelector('pre')!.textContent).not.toContain('Context')
+    w.unmount()
+  })
+
   it('keeps a plain log message as text', async () => {
     const { pushDetailModal, modalStack } = useModalStack()
     pushDetailModal(

@@ -30,6 +30,7 @@ import DetailValue from '../Detail/DetailValue.vue'
 import RequestView from '../Detail/RequestView.vue'
 import { parseLogValue } from '../../utils/varExport'
 import { fromJson } from '../../utils/valueTree'
+import ValueTree from '../Detail/ValueTree.vue'
 import { DEFAULT_VALUE_CAPTURE } from '@shared/types'
 import { useSettingsStore } from '../../stores/settingsStore'
 
@@ -98,13 +99,20 @@ const settingsStore = useSettingsStore()
 const loggedValue = computed(() =>
   props.modal.panelType === 'pail' ? parseLogValue((props.modal.data as PailLogEntry).message) : null
 )
+const maxItems = (): number =>
+  (settingsStore.settings.valueCapture ?? DEFAULT_VALUE_CAPTURE).maxItems
 const valueNode = computed(() => {
   if (props.modal.panelType === 'output') return (props.modal.data as OutputData).value ?? null
-  if (loggedValue.value !== null) {
-    const maxItems = (settingsStore.settings.valueCapture ?? DEFAULT_VALUE_CAPTURE).maxItems
-    return fromJson(loggedValue.value, maxItems)
-  }
-  return null
+  return loggedValue.value !== null ? fromJson(loggedValue.value, maxItems()) : null
+})
+// The value's text: the log message itself; its context is shown under the value instead
+const valueText = computed(() =>
+  loggedValue.value !== null ? (props.modal.data as PailLogEntry).message : rawContent.value
+)
+const contextNode = computed(() => {
+  if (loggedValue.value === null) return null
+  const context = (props.modal.data as PailLogEntry).context
+  return context && Object.keys(context).length > 0 ? fromJson(context, maxItems()) : null
 })
 const httpRequest = computed(() =>
   props.modal.panelType === 'http' ? (props.modal.data as HttpRequest) : null
@@ -768,7 +776,19 @@ onMounted(() => {
 
     <!-- Content -->
     <RequestView v-if="httpRequest" :request="httpRequest" />
-    <DetailValue v-else-if="valueNode" :node="valueNode" :text="rawContent" />
+    <div v-else-if="valueNode" class="flex h-full flex-col">
+      <DetailValue class="min-h-0 flex-1" :node="valueNode" :text="valueText" />
+      <div
+        v-if="contextNode"
+        data-test="log-context"
+        class="max-h-48 flex-none overflow-auto border-t theme-border px-3 py-2 text-xs"
+      >
+        <div class="mb-1 font-sans text-[10px] uppercase tracking-[.1em] theme-text-muted">
+          Context
+        </div>
+        <ValueTree :node="contextNode" :open="true" />
+      </div>
+    </div>
     <div v-else class="flex h-full flex-col">
       <div ref="contentRef" class="min-h-0 flex-1 overflow-auto p-4 theme-bg-secondary">
         <ExceptionView

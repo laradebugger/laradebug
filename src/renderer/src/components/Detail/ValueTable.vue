@@ -33,10 +33,14 @@ const visible = computed(() => {
 
 const pickerOpen = ref(false)
 const pickerButton = ref<HTMLElement | null>(null)
+// One column always stays: the last shown one cannot be unchecked
+const isLastShown = (name: string): boolean =>
+  !hidden.value.has(name) && shownColumns.value.length === 1
 function toggleColumn(name: string): void {
+  if (isLastShown(name)) return
   const next = new Set(hidden.value)
   if (next.has(name)) next.delete(name)
-  else if (next.size < columns.value.length - 1) next.add(name) // one column always stays
+  else next.add(name)
   hidden.value = next
 }
 
@@ -107,6 +111,7 @@ async function copy(format: 'csv' | 'json'): Promise<void> {
             type="checkbox"
             class="accent-[var(--accent-color)]"
             :checked="!hidden.has(c)"
+            :disabled="isLastShown(c)"
             @change="toggleColumn(c)"
           />
           <span

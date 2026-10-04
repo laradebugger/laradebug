@@ -9,6 +9,9 @@ import { useSettingsStore } from '../stores/settingsStore'
 import type { SshSettings } from '@shared/types'
 import { summaryOf } from '../utils/history'
 
+// The pail stop scheduled after a run, per project; a run that starts in the meantime cancels it
+const pendingPailStops = new Map<string, ReturnType<typeof setTimeout>>()
+
 export function useTinker() {
   const sessionStore = useSessionStore()
   const pailStore = usePailStore()
@@ -94,6 +97,11 @@ export function useTinker() {
       if (pailStore.clearOnRun) {
         pailStore.clearLogs()
       }
+      const pendingStop = pendingPailStops.get(projectPath)
+      if (pendingStop !== undefined) {
+        clearTimeout(pendingStop)
+        pendingPailStops.delete(projectPath)
+      }
       try {
         const result = await window.electronAPI.pailStart(projectPath, sshSettings)
         if (result.success) {
@@ -173,12 +181,13 @@ export function useTinker() {
       // For SSH: delay to allow buffered log entries to arrive before killing
       if (pailStore.isEnabled && pailStore.isRunning && projectPath) {
         const stopPail = (): void => {
+          pendingPailStops.delete(projectPath)
           window.electronAPI.pailStop(projectPath).then(() => {
             pailStore.setRunning(false)
           })
         }
         // A moment for tail to hand pail the last lines the run wrote
-        setTimeout(stopPail, sshSettings ? 1500 : 300)
+        pendingPailStops.set(projectPath, setTimeout(stopPail, sshSettings ? 1500 : 300))
       }
       // Close SSH tunnel if we opened one (delay slightly so pail drain completes)
       if (sshSettings && tunnelOpened) {
