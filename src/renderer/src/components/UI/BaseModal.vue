@@ -6,16 +6,19 @@ import { useOverlays, OVERLAY_Z_BASE } from '../../composables/useOverlays'
 /**
  * The one dialog shell: thin uppercase header on the darker surface, body,
  * optional footer on the same surface. Registers with the overlay registry,
- * which handles Escape, focus and `inert` on the app behind it.
+ * which handles Escape, focus and `inert` on the app behind it. With
+ * `anchorEl` it is a menu under that element instead of a centred dialog —
+ * same registry, no dim.
  */
 const props = withDefaults(
   defineProps<{
     open: boolean
     title: string
-    size?: 'sm' | 'md' | 'lg'
+    size?: 'xs' | 'sm' | 'md' | 'lg'
     closable?: boolean
     initialFocus?: string
     anchor?: 'center' | 'top'
+    anchorEl?: HTMLElement | null
     labelledBy?: string
     interceptEscape?: () => boolean
   }>(),
@@ -30,10 +33,31 @@ const dialogRef = ref<HTMLElement | null>(null)
 const overlays = useOverlays()
 let unregister: (() => void) | null = null
 
-const widths = { sm: '420px', md: '640px', lg: '900px' }
+const widths = { xs: '280px', sm: '420px', md: '640px', lg: '900px' }
 const index = computed(() => overlays.indexOf(id))
 const zIndex = computed(() => OVERLAY_Z_BASE + Math.max(index.value, 0) * 10)
-const backdropOpacity = computed(() => (index.value <= 0 ? 0.6 : 0.2))
+const anchored = computed(() => !!props.anchorEl)
+const backdropOpacity = computed(() => (anchored.value ? 0 : index.value <= 0 ? 0.6 : 0.2))
+
+// Under the anchor, left edges aligned, kept 8 px inside the window; measured again on resize
+const anchorPos = ref<{ left: number; top: number } | null>(null)
+function measure(): void {
+  if (!props.anchorEl) return
+  const r = props.anchorEl.getBoundingClientRect()
+  const width = parseInt(widths[props.size], 10)
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8))
+  anchorPos.value = { left, top: r.bottom + 6 }
+}
+const dialogStyle = computed(() =>
+  anchored.value && anchorPos.value
+    ? {
+        width: widths[props.size],
+        position: 'absolute' as const,
+        left: `${anchorPos.value.left}px`,
+        top: `${anchorPos.value.top}px`
+      }
+    : { width: widths[props.size] }
+)
 
 function requestClose(): void {
   if (props.closable) emit('close')
@@ -55,6 +79,10 @@ watch(
   () => props.open,
   (open) => {
     if (open && !unregister) {
+      if (anchored.value) {
+        measure()
+        window.addEventListener('resize', measure)
+      }
       unregister = overlays.register(
         {
           id,
@@ -67,6 +95,7 @@ watch(
         props.initialFocus
       )
     } else if (!open && unregister) {
+      window.removeEventListener('resize', measure)
       unregister()
       unregister = null
     }
@@ -75,6 +104,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', measure)
   unregister?.()
   unregister = null
 })
@@ -86,8 +116,14 @@ onBeforeUnmount(() => {
       <div
         v-if="open"
         data-test="overlay"
-        class="fixed inset-0 flex justify-center p-4"
-        :class="anchor === 'top' ? 'items-start pt-[12vh]' : 'items-center'"
+        class="fixed inset-0"
+        :class="
+          anchored
+            ? ''
+            : anchor === 'top'
+              ? 'flex items-start justify-center p-4 pt-[12vh]'
+              : 'flex items-center justify-center p-4'
+        "
         :style="{ zIndex }"
       >
         <div
@@ -103,7 +139,7 @@ onBeforeUnmount(() => {
           :aria-labelledby="labelledBy ?? titleId"
           class="base-modal-dialog relative flex max-w-full flex-col overflow-hidden rounded-md border theme-border theme-bg-secondary shadow-[0_30px_80px_rgba(0,0,0,.5)]"
           :class="size === 'lg' ? 'h-[85vh]' : 'max-h-[85vh]'"
-          :style="{ width: widths[size] }"
+          :style="dialogStyle"
           @keydown="onKeydown"
         >
           <div

@@ -125,4 +125,33 @@ describe('BaseModal', () => {
     b.unmount()
     a.unmount()
   })
+
+  it('sits under its anchor element, inside the window, with no dim', async () => {
+    const anchor = document.createElement('button')
+    document.body.appendChild(anchor)
+    anchor.getBoundingClientRect = () =>
+      ({
+        left: 20,
+        top: 10,
+        bottom: 36,
+        right: 120,
+        width: 100,
+        height: 26,
+        x: 20,
+        y: 10
+      }) as DOMRect
+    const w = mount(BaseModal, {
+      props: { open: true, title: 'Menu', size: 'xs', anchorEl: anchor },
+      slots: { default: '<p>body</p>' }
+    })
+    await nextTick()
+    const d = dialog()!
+    expect(d.style.width).toBe('280px')
+    expect(d.style.left).toBe('20px')
+    expect(d.style.top).toBe('42px')
+    const backdrop = document.querySelector('[data-test="backdrop"]') as HTMLElement
+    expect(backdrop.style.opacity).toBe('0')
+    w.unmount()
+    anchor.remove()
+  })
 })
