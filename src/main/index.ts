@@ -56,7 +56,7 @@ import type {
   AIProvider,
   ProtectedFolder
 } from '../shared/types'
-import type { DebuggerStatus, RunHistoryEntry } from '../shared/types'
+import type { DebuggerStatus, RunHistoryEntry, FkLabelRequest } from '../shared/types'
 import { EXTERNAL_EDITOR_OPTIONS, isMosaicLayout, isDatabaseLayout } from '../shared/types'
 
 // Initialize services
@@ -155,6 +155,7 @@ const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   'ai:chat': { limit: 20, windowMs: 60000 }, // 20 per minute
   'ai:complete': { limit: 30, windowMs: 60000 }, // 30 per minute
   'database:getData': { limit: 60, windowMs: 60000 },
+  'database:getFkLabels': { limit: 240, windowMs: 60000 }, // a few per page
   'ai:getModels': { limit: 10, windowMs: 60000 } // 10 per minute
 }
 
@@ -1142,6 +1143,11 @@ ipcMain.handle('database:getForeignKeys', async (_event, projectPath: string, ta
     console.error('Failed to load foreign keys:', err)
     return []
   }
+})
+
+ipcMain.handle('database:getFkLabels', async (_event, projectPath: string, request: FkLabelRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  checkRateLimit('database:getFkLabels')
+  return await databaseService.getFkLabels(projectPath, request, sshSettings, connectionName, databaseOverride)
 })
 
 ipcMain.handle(

@@ -26,6 +26,7 @@ import type {
   EditorState,
   MosaicLayout,
   DatabaseLayout,
+  FkLabelRequest,
   DebuggerStatus,
   RunHistoryEntry,
   AppSettings,
@@ -82,6 +83,7 @@ export type {
   EditorState,
   MosaicLayout,
   DatabaseLayout,
+  FkLabelRequest,
   DebuggerStatus,
   RunHistoryEntry,
   AppSettings,
@@ -339,6 +341,7 @@ export interface ElectronAPI {
   databaseGetTables: (projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<TableInfo[]>
   databaseGetColumns: (projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ColumnInfo[]>
   databaseGetForeignKeys: (projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ForeignKeyInfo[]>
+  databaseGetFkLabels: (projectPath: string, request: FkLabelRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<Record<string, string>>
   databaseGetData: (
     projectPath: string,
     table: string,
@@ -768,6 +771,8 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('database:getColumns', projectPath, table, sshSettings, connectionName, databaseOverride),
   databaseGetForeignKeys: (projectPath, table, sshSettings?, connectionName?, databaseOverride?) =>
     ipcRenderer.invoke('database:getForeignKeys', projectPath, table, sshSettings, connectionName, databaseOverride),
+  databaseGetFkLabels: (projectPath, request, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:getFkLabels', projectPath, request, sshSettings, connectionName, databaseOverride),
   databaseGetData: (projectPath, table, options, sshSettings?, connectionName?, databaseOverride?) =>
     ipcRenderer.invoke('database:getData', projectPath, table, options, sshSettings, connectionName, databaseOverride),
   databaseExecuteRaw: (projectPath, sql, sshSettings?, connectionName?, databaseOverride?) =>

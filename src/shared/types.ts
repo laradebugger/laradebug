@@ -987,6 +987,13 @@ export interface ForeignKeyInfo {
   referencedColumn: string
 }
 
+/** The labels of a page's foreign-key values: the referenced rows' name-like column */
+export interface FkLabelRequest {
+  table: string
+  keyColumn: string
+  ids: (string | number)[]
+}
+
 export type ColumnCategory =
   | 'text'
   | 'integer'

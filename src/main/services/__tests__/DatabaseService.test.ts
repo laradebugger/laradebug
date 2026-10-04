@@ -793,4 +793,57 @@ describe('DatabaseService', () => {
       expect(result.entries).toHaveLength(0)
     })
   })
+
+  describe('getFkLabels', () => {
+    async function spawnOnce(result: unknown): Promise<() => string[]> {
+      const childProcess = await import('child_process')
+      let args: string[] = []
+      vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+        args = a as string[]
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput(resultRecord(result), 0))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+      return () => args
+    }
+
+    it('sends the ids as base64 JSON, picks the label column by the candidate list, and returns the labels', async () => {
+      const args = await spawnOnce({ labelColumn: 'name', labels: { '12': 'tbc.rtw.dev' } })
+      const labels = await databaseService.getFkLabels('/project', {
+        table: 'sites',
+        keyColumn: 'id',
+        ids: [12, 13]
+      })
+      expect(labels).toEqual({ '12': 'tbc.rtw.dev' })
+      const php = phpSent(args())
+      expect(php).toContain('json_decode(base64_decode(')
+      expect(php).toContain(
+        Buffer.from(
+          JSON.stringify({ table: 'sites', key: 'id', ids: [12, 13], labelColumn: null })
+        ).toString('base64')
+      )
+      expect(php).toContain(
+        "['name', 'title', 'label', 'email', 'slug', 'username', 'display_name']"
+      )
+      expect(php).toContain('whereIn')
+      expect(php).not.toContain('12, 13') // never inline
+    })
+
+    it('passes the label column it learned the first time, and gives {} when there is none', async () => {
+      await spawnOnce({ labelColumn: 'name', labels: { '1': 'a' } })
+      await databaseService.getFkLabels('/project', { table: 'sites', keyColumn: 'id', ids: [1] })
+      const args = await spawnOnce({ labelColumn: null, labels: {} })
+      const labels = await databaseService.getFkLabels('/project', {
+        table: 'sites',
+        keyColumn: 'id',
+        ids: [2]
+      })
+      expect(phpSent(args())).toContain(
+        Buffer.from(
+          JSON.stringify({ table: 'sites', key: 'id', ids: [2], labelColumn: 'name' })
+        ).toString('base64')
+      )
+      expect(labels).toEqual({})
+    })
+  })
 })

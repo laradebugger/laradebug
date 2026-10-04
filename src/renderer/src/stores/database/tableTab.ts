@@ -65,6 +65,8 @@ export async function loadPage(ctx: DbContext, tab: TableTab): Promise<void> {
     tab.lastSql = result.sql
     tab.ms = result.executionTime
     tab.loaded = true
+    tab.fkLabels = {}
+    void loadFkLabels(ctx, tab) // the grid shows ids until these land
     if (tab.columns.length === 0 && result.columns.length > 0) {
       tab.columns = result.columns.map((name) => ({
         name,
@@ -102,6 +104,32 @@ export async function loadTableTab(ctx: DbContext, tab: TableTab): Promise<void>
     }
   }
   await loadPage(ctx, tab)
+}
+
+/** The labels of the page's foreign keys, one call per FK column; a newer page drops the reply */
+export async function loadFkLabels(ctx: DbContext, tab: TableTab): Promise<void> {
+  const token = tab.token
+  const api = window.electronAPI
+  const jobs = [...tab.foreignKeys.values()].map(async (fk) => {
+    const ids = [
+      ...new Set(tab.rows.map((r) => r[fk.column]).filter((v) => v !== null && v !== undefined))
+    ] as (string | number)[]
+    if (ids.length === 0) return
+    try {
+      const labels = await api.databaseGetFkLabels(
+        ctx.projectPath,
+        { table: fk.referencedTable, keyColumn: fk.referencedColumn, ids },
+        ctx.ssh,
+        ctx.connection,
+        ctx.database
+      )
+      if (token !== tab.token) return
+      tab.fkLabels = { ...tab.fkLabels, [fk.column]: labels }
+    } catch {
+      // labels are a convenience; the id stays
+    }
+  })
+  await Promise.all(jobs)
 }
 
 export function payloadFor(tab: TableTab): DatabaseCommitPayload {

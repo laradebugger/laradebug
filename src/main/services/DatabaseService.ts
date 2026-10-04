@@ -17,7 +17,8 @@ import type {
   DatabaseCommitPayload,
   DatabaseCommitResult,
   ForeignKeyInfo,
-  AvailableConnectionsResult
+  AvailableConnectionsResult,
+  FkLabelRequest
 } from '../../shared/types'
 
 /**
@@ -57,6 +58,8 @@ function assertPrimaryKey(primaryKey: Record<string, unknown> | undefined, actio
 
 export class DatabaseService {
   private readonly DEFAULT_TIMEOUT_MS = 30000
+  /** The label column found for a referenced table, per connection, so later pages skip the search */
+  private labelColumns = new Map<string, string | null>()
   private readonly MAX_ROWS_PER_PAGE = 1000
 
   /**
@@ -348,6 +351,68 @@ export class DatabaseService {
 
     const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as TableInfo[]
     return result
+  }
+
+  /**
+   * The labels of the referenced rows a page points at: `select key, label from table where key
+   * in (…)`, the label column being the first name-like column (name, title, label, email, slug,
+   * username, display_name), else the first string column that is not the key. Ids travel as
+   * base64 JSON. No label column → {}.
+   */
+  async getFkLabels(
+    projectPath: string,
+    request: FkLabelRequest,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ): Promise<Record<string, string>> {
+    const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
+    const safeTable = request.table.replace(/[^a-zA-Z0-9_]/g, '')
+    const safeKey = request.keyColumn.replace(/[^a-zA-Z0-9_]/g, '')
+    const cacheKey = `${projectPath}|${connectionName ?? ''}|${databaseOverride ?? ''}|${safeTable}`
+    const cached = this.labelColumns.get(cacheKey) ?? null
+    const payload = Buffer.from(
+      JSON.stringify({
+        table: safeTable,
+        key: safeKey,
+        ids: request.ids.slice(0, 1000),
+        labelColumn: cached
+      })
+    ).toString('base64')
+    const phpCode = `
+      ${dbSetup}
+      $req = json_decode(base64_decode('${payload}'), true);
+      $schema = $db->getSchemaBuilder();
+      $cols = $schema->getColumnListing($req['table']);
+      $label = $req['labelColumn'];
+      if (!$label || !in_array($label, $cols, true)) {
+        $label = null;
+        foreach (['name', 'title', 'label', 'email', 'slug', 'username', 'display_name'] as $c) {
+          if (in_array($c, $cols, true)) { $label = $c; break; }
+        }
+        if ($label === null) {
+          foreach ($cols as $c) {
+            if ($c === $req['key']) continue;
+            try { $type = $schema->getColumnType($req['table'], $c); } catch (\\Throwable $e) { continue; }
+            if (in_array($type, ['string', 'text', 'varchar', 'char'], true)) { $label = $c; break; }
+          }
+        }
+      }
+      if ($label === null) return ['labelColumn' => null, 'labels' => new \\stdClass()];
+      $rows = $db->table($req['table'])->whereIn($req['key'], $req['ids'])->get([$req['key'], $label]);
+      $labels = [];
+      foreach ($rows as $row) {
+        $v = (string) $row->{$label};
+        $labels[(string) $row->{$req['key']}] = mb_strlen($v) > 60 ? mb_substr($v, 0, 60) . '…' : $v;
+      }
+      return ['labelColumn' => $label, 'labels' => (object) $labels];
+    `
+    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as {
+      labelColumn: string | null
+      labels: Record<string, string>
+    }
+    this.labelColumns.set(cacheKey, result.labelColumn)
+    return result.labels && typeof result.labels === 'object' ? result.labels : {}
   }
 
   /**
