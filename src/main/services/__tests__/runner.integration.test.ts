@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest'
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import { mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -461,6 +461,54 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
       )
       expect(result.status).toBe('ok')
       expect(valueOf(result, 1).t).toBe('object')
+    }, 30000)
+  })
+  describe('request capture', () => {
+    let server: import('http').Server
+    let port: number
+    beforeAll(async () => {
+      const { createServer } = await import('http')
+      server = createServer((req, res) => {
+        if (req.url === '/big') {
+          res.writeHead(200, { 'content-type': 'text/plain' })
+          res.end('x'.repeat(2 * 1024 * 1024))
+          return
+        }
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end('{"ok":true}')
+      })
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+      port = (server.address() as { port: number }).port
+    })
+    afterAll(() => server.close())
+
+    it('records a timing breakdown for a completed request', async () => {
+      const result = await service.execute(
+        sessionId,
+        `Illuminate\\Support\\Facades\\Http::get("http://127.0.0.1:${port}/ok");`,
+        { interceptSql: false, interceptHttp: true }
+      )
+      expect(result.httpRequests).toHaveLength(1)
+      const timing = result.httpRequests[0].timing!
+      expect(timing).toEqual({
+        dns: expect.any(Number),
+        connect: expect.any(Number),
+        tls: 0,
+        wait: expect.any(Number),
+        download: expect.any(Number)
+      })
+      expect(result.httpRequests[0].duration).toBeGreaterThanOrEqual(timing.wait)
+    }, 30000)
+
+    it('keeps the first 64 KB of a body over 1 MB and records its size', async () => {
+      const result = await service.execute(
+        sessionId,
+        `Illuminate\\Support\\Facades\\Http::get("http://127.0.0.1:${port}/big");`,
+        { interceptSql: false, interceptHttp: true }
+      )
+      const request = result.httpRequests[0]
+      expect(request.responseBodySize).toBe(2 * 1024 * 1024)
+      expect(request.responseBody).toHaveLength(65536)
     }, 30000)
   })
 })

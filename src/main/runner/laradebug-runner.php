@@ -21,6 +21,8 @@ if (!class_exists('LaradebugRunner', false)) {
         const RS = "\x1E";
         const OUTPUT_CALLS = ['dump', 'dd', 'var_dump', 'var_export', 'print_r', 'ray', 'printf', 'error_log'];
         const LABEL_LENGTH = 60;
+        const BODY_LIMIT = 1048576;
+        const BODY_KEEP = 65536;
 
         /** @var array */
         public static $options = [];
@@ -30,6 +32,8 @@ if (!class_exists('LaradebugRunner', false)) {
         public static $requests = [];
         /** @var array<int, float> */
         public static $requestStart = [];
+        /** @var array<string, array[]> Guzzle transfer timings by "METHOD url", oldest first */
+        public static $timings = [];
         /** @var \Symfony\Component\VarDumper\Dumper\CliDumper|null */
         private static $dumper = null;
         /** @var \Symfony\Component\VarDumper\Cloner\VarCloner|null */
@@ -375,22 +379,52 @@ if (!class_exists('LaradebugRunner', false)) {
                 });
             }
             if (!empty(self::$options['captureHttp'])) {
+                // Guzzle reports its transfer stats before Laravel's ResponseReceived fires
+                $factory = \Illuminate\Support\Facades\Http::getFacadeRoot();
+                if (method_exists($factory, 'globalOptions')) {
+                    $factory->globalOptions(['on_stats' => function ($stats) {
+                        $h = $stats->getHandlerStats();
+                        if (!isset($h['total_time'])) {
+                            return;
+                        }
+                        $ms = function ($seconds) {
+                            return (int) round(max(0, $seconds) * 1000);
+                        };
+                        $dns = $h['namelookup_time'] ?? 0;
+                        $connect = $h['connect_time'] ?? 0;
+                        $app = $h['appconnect_time'] ?? 0;
+                        $pre = $h['pretransfer_time'] ?? 0;
+                        $start = $h['starttransfer_time'] ?? 0;
+                        $request = $stats->getRequest();
+                        $key = strtoupper($request->getMethod()) . ' ' . (string) $request->getUri();
+                        self::$timings[$key][] = [
+                            'dns' => $ms($dns),
+                            'connect' => $ms($connect - $dns),
+                            'tls' => $app > 0 ? $ms($app - $connect) : 0,
+                            'wait' => $ms($start - $pre),
+                            'download' => $ms($h['total_time'] - $start)
+                        ];
+                    }]);
+                }
                 \Illuminate\Support\Facades\Event::listen(\Illuminate\Http\Client\Events\RequestSending::class, function ($event) {
                     $id = spl_object_id($event->request);
                     self::$requestStart[$id] = microtime(true);
-                    self::$requests[$id] = [
+                    $record = [
                         'id' => uniqid('http_'),
                         'timestamp' => date('c'),
                         'method' => $event->request->method(),
                         'url' => $event->request->url(),
                         'requestHeaders' => $event->request->headers(),
-                        'requestBody' => $event->request->body(),
+                        'requestBody' => null,
                         'statusCode' => null,
                         'responseHeaders' => [],
                         'responseBody' => null,
                         'duration' => null,
-                        'error' => null
+                        'error' => null,
+                        'timing' => null
                     ];
+                    $record['requestBody'] = self::cutBody($event->request->body(), $record, 'requestBodySize');
+                    self::$requests[$id] = $record;
                 });
                 \Illuminate\Support\Facades\Event::listen(\Illuminate\Http\Client\Events\ResponseReceived::class, function ($event) {
                     $id = spl_object_id($event->request);
@@ -400,8 +434,12 @@ if (!class_exists('LaradebugRunner', false)) {
                     $request = self::$requests[$id];
                     $request['statusCode'] = $event->response->status();
                     $request['responseHeaders'] = $event->response->headers();
-                    $request['responseBody'] = $event->response->body();
+                    $request['responseBody'] = self::cutBody($event->response->body(), $request, 'responseBodySize');
                     $request['duration'] = (int) round((microtime(true) - self::$requestStart[$id]) * 1000);
+                    $key = strtoupper($request['method']) . ' ' . $request['url'];
+                    if (!empty(self::$timings[$key])) {
+                        $request['timing'] = array_shift(self::$timings[$key]);
+                    }
                     unset(self::$requests[$id], self::$requestStart[$id]);
                     self::emit(['type' => 'request', 'request' => $request]);
                 });
@@ -436,6 +474,16 @@ if (!class_exists('LaradebugRunner', false)) {
                 return $pendingId;
             }
             return null;
+        }
+
+        /** Bodies over 1 MB keep their first 64 KB; the real size goes next to them. */
+        private static function cutBody($body, array &$record, $sizeKey)
+        {
+            if (!is_string($body) || strlen($body) <= self::BODY_LIMIT) {
+                return $body;
+            }
+            $record[$sizeKey] = strlen($body);
+            return substr($body, 0, self::BODY_KEEP);
         }
 
         /** Bindings can hold objects; keep JSON flat and readable. */
