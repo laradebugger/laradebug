@@ -40,6 +40,7 @@ import sql from 'highlight.js/lib/languages/sql'
 import json from 'highlight.js/lib/languages/json'
 import bash from 'highlight.js/lib/languages/bash'
 import xml from 'highlight.js/lib/languages/xml'
+import NoticeBar from '../UI/NoticeBar.vue'
 
 // Register languages
 hljs.registerLanguage('php', php)
@@ -382,6 +383,7 @@ const activeToolActivity = computed(() => {
         </button>
       </div>
     </div>
+    <NoticeBar scope="assistant" />
 
     <!-- Content -->
     <div ref="messagesContainer" class="flex-1 overflow-auto p-3 space-y-3">

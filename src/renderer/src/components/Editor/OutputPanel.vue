@@ -21,6 +21,7 @@ import type { OutputFormat } from '../../types'
 import type { ExecutionResult, ResultMode } from '@shared/types'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
 import { viewBlocks, headline, type ViewBlock } from '../../utils/resultView'
+import NoticeBar from '../UI/NoticeBar.vue'
 
 const { pushDetailModal } = useModalStack()
 const settingsStore = useSettingsStore()
@@ -604,6 +605,7 @@ defineExpose({ focus })
         </button>
       </div>
     </div>
+    <NoticeBar scope="output" />
 
     <!-- Content -->
     <div ref="outputRef" class="flex-1 overflow-auto p-3 outline-none" tabindex="-1">

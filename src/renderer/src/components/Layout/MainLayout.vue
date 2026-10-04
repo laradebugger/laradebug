@@ -21,6 +21,7 @@ import PortConflictModal from '../UI/PortConflictModal.vue'
 import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
 import OnboardingModal from '../Onboarding/OnboardingModal.vue'
 import ConfirmModal from '../UI/ConfirmModal.vue'
+import NoticeLine from '../UI/NoticeLine.vue'
 import { useFileStore } from '../../stores/fileStore'
 import { PanelLeftClose, FolderCode, CodeXml } from 'lucide-vue-next'
 
@@ -363,6 +364,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
     <!-- Settings Modal -->
     <SettingsModal />
     <ConfirmModal />
+    <NoticeLine />
 
     <!-- File Search Modal -->
     <FileSearchModal :show="showFileSearch" @close="showFileSearch = false" />

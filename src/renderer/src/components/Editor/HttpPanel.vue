@@ -4,6 +4,7 @@ import { X, Trash2, ChevronRight, ChevronDown, Clock, Search, Maximize2 } from '
 import { useHttpStore, type HttpRequest } from '../../stores/httpStore'
 import { useModalStack } from '../../composables/useModalStack'
 import { sniffBodyFormat } from '../../utils/bodySniffer'
+import NoticeBar from '../UI/NoticeBar.vue'
 
 const httpStore = useHttpStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
@@ -326,6 +327,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
         </button>
       </div>
     </div>
+    <NoticeBar scope="requests" />
 
     <!-- Content -->
     <div class="flex-1 overflow-auto">

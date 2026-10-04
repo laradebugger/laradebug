@@ -73,6 +73,16 @@ describe('noticeStore', () => {
     expect(s.forLine.map((n) => n.message)).toEqual(['4', '3', '2'])
   })
 
+  it('knows every scope the panels mount', () => {
+    const s = useNoticeStore()
+    const scopes = [
+      'editor', 'output', 'queries', 'requests', 'dumps', 'logs', 'database', 'assistant', 'sidebar'
+    ] as const
+    const releases = scopes.map((sc) => s.claimScope(sc))
+    expect([...s.mountedScopes].sort()).toEqual([...scopes].sort())
+    releases.forEach((r) => r())
+  })
+
   it('dismiss removes a notice', () => {
     const s = useNoticeStore()
     const id = notify({ kind: 'error', message: 'x' })

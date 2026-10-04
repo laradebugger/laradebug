@@ -47,6 +47,7 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useAI } from '../../composables/useAI'
 import { formatPhpCode } from '../../utils/phpFormatter'
+import NoticeBar from '../UI/NoticeBar.vue'
 
 const emit = defineEmits<{
   (e: 'openFileSearch'): void
@@ -882,7 +883,11 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flex flex-col h-full overflow-hidden theme-bg-primary relative">
+  <div
+    id="editor-container"
+    tabindex="-1"
+    class="flex flex-col h-full overflow-hidden theme-bg-primary relative outline-none"
+  >
     <!-- Loading overlay for project transitions -->
     <Transition name="fade">
       <div
@@ -1077,6 +1082,7 @@ defineExpose({
 
     <!-- File Tabs (shown when files are open) -->
     <FileTabs />
+    <NoticeBar scope="editor" />
 
     <!-- Split Pane Editor -->
     <div

@@ -10,6 +10,7 @@ import DatabaseToolbar from './DatabaseToolbar.vue'
 import DatabaseGrid from './DatabaseGrid.vue'
 import DatabasePagination from './DatabasePagination.vue'
 import RowInspectorModal from './RowInspectorModal.vue'
+import NoticeBar from '../UI/NoticeBar.vue'
 import type { AvailableConnection } from '@shared/types'
 
 const emit = defineEmits<{
@@ -173,6 +174,7 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
+    <NoticeBar scope="database" />
 
     <!-- Content -->
     <div class="database-panel-content flex flex-1 overflow-hidden">

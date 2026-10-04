@@ -3,6 +3,7 @@ import { computed, ref, nextTick, watch } from 'vue'
 import { X, Trash2, RotateCcw, Search, Filter, AlertCircle } from 'lucide-vue-next'
 import { usePailStore, type PailLogEntry } from '../../stores/pailStore'
 import { useModalStack } from '../../composables/useModalStack'
+import NoticeBar from '../UI/NoticeBar.vue'
 
 const pailStore = usePailStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
@@ -232,6 +233,7 @@ function openDetailModal(log: PailLogEntry) {
         </button>
       </div>
     </div>
+    <NoticeBar scope="logs" />
 
     <!-- Filter Bar -->
     <div

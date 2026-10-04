@@ -4,6 +4,7 @@ import { X, Copy, Clock, Search, Database } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import type { SQLQuery } from '../../stores/sessionStore'
+import NoticeBar from '../UI/NoticeBar.vue'
 
 const { pushDetailModal, pushSearchModal } = useModalStack()
 const databaseStore = useDatabaseStore()
@@ -275,6 +276,7 @@ function tokenize(query: string): Token[] {
         </button>
       </div>
     </div>
+    <NoticeBar scope="queries" />
 
     <!-- Content -->
     <div class="flex-1 overflow-auto p-3">

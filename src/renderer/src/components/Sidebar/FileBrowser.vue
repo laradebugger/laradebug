@@ -11,6 +11,7 @@ import type { ContextMenuItem } from '../UI/ContextMenu.vue'
 import FileActionModal from '../UI/FileActionModal.vue'
 import type { FileActionType } from '../UI/FileActionModal.vue'
 import DockerSettingsModal from '../Settings/DockerSettingsModal.vue'
+import NoticeBar from '../UI/NoticeBar.vue'
 
 const emit = defineEmits<{
   back: []
@@ -208,6 +209,7 @@ async function handleActionConfirm(value?: string) {
         </button>
       </div>
     </div>
+    <NoticeBar scope="sidebar" />
 
     <!-- Project Name -->
     <div

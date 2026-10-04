@@ -17,6 +17,7 @@ import {
 import { useDebuggerStore, type DebuggerEvent } from '../../stores/debuggerStore'
 import { useModalStack } from '../../composables/useModalStack'
 import { parseExceptionDump } from '../../utils/exceptionDump'
+import NoticeBar from '../UI/NoticeBar.vue'
 
 const debuggerStore = useDebuggerStore()
 const { pushDetailModal, pushSearchModal } = useModalStack()
@@ -215,6 +216,7 @@ function openDetailModal(event: DebuggerEvent) {
         </button>
       </div>
     </div>
+    <NoticeBar scope="dumps" />
 
     <!-- Content -->
     <div class="flex-1 overflow-auto p-3">
