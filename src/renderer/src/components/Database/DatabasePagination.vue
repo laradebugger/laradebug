@@ -40,7 +40,7 @@ function handleLimitChange() {
 
 <template>
   <div
-    class="flex items-center justify-between px-3 py-2 border-t theme-border theme-bg-primary flex-shrink-0"
+    class="flex items-center justify-between px-3 py-2 border-t theme-border theme-bg-secondary flex-shrink-0"
   >
     <!-- Row info -->
     <div class="text-[10px] theme-text-muted">
@@ -56,7 +56,7 @@ function handleLimitChange() {
           v-model.number="localOffset"
           type="number"
           min="0"
-          class="w-16 px-1.5 py-0.5 text-[11px] theme-bg-secondary theme-text-primary rounded border theme-border focus:outline-none focus:ring-1 focus:ring-purple-500/50 appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          class="w-16 px-1.5 py-0.5 text-[11px] theme-bg-primary theme-text-primary rounded border theme-border focus:outline-none focus:ring-1 focus:ring-purple-500/50 appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           @change="handleOffsetChange"
           @keydown.enter="handleOffsetChange"
         />
@@ -70,7 +70,7 @@ function handleLimitChange() {
           type="number"
           min="1"
           max="1000"
-          class="w-16 px-1.5 py-0.5 text-[11px] theme-bg-secondary theme-text-primary rounded border theme-border focus:outline-none focus:ring-1 focus:ring-purple-500/50 appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          class="w-16 px-1.5 py-0.5 text-[11px] theme-bg-primary theme-text-primary rounded border theme-border focus:outline-none focus:ring-1 focus:ring-purple-500/50 appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           @change="handleLimitChange"
           @keydown.enter="handleLimitChange"
         />

@@ -51,10 +51,10 @@ function expand() {
 </script>
 
 <template>
-  <section class="flex h-full min-h-0 flex-col theme-bg-secondary" :data-state="state">
+  <section class="flex h-full min-h-0 flex-col theme-bg-primary" :data-state="state">
     <header
       data-test="panel-header"
-      class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border px-3 theme-bg-primary"
+      class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border px-3 theme-bg-secondary"
     >
       <span
         class="flex-none text-[10px] font-medium uppercase tracking-[.1em]"

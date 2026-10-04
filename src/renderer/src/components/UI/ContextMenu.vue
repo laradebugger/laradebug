@@ -73,7 +73,7 @@ onUnmounted(() => {
     <div
       v-if="show"
       ref="menuRef"
-      class="fixed min-w-[160px] py-1 rounded-lg shadow-xl theme-bg-primary border theme-border"
+      class="fixed min-w-[160px] py-1 rounded-lg shadow-xl theme-bg-secondary border theme-border"
       :style="{ left: `${x}px`, top: `${y}px`, zIndex }"
     >
       <template v-for="(item, index) in items" :key="index">

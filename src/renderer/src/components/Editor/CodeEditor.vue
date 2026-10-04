@@ -608,12 +608,12 @@ defineExpose({ focus, setRunMarkers, revealLine })
   padding-top: 0;
 }
 
-/* Theme-aware backgrounds using CSS variables */
+/* The editor sits on the content surface, like every panel body */
 .code-editor :deep(.monaco-editor .margin) {
-  background: var(--bg-secondary) !important;
+  background: var(--bg-primary) !important;
 }
 
 .code-editor :deep(.monaco-editor .monaco-editor-background) {
-  background: var(--bg-secondary) !important;
+  background: var(--bg-primary) !important;
 }
 </style>

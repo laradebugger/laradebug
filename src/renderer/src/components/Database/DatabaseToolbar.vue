@@ -371,7 +371,7 @@ async function handleAddFilter() {
   <!-- Filters panel (when visible) -->
   <div
     v-if="databaseStore.showFilters && !databaseStore.rawSqlMode"
-    class="px-3 py-2 border-b theme-border theme-bg-primary flex-shrink-0"
+    class="px-3 py-2 border-b theme-border theme-bg-secondary flex-shrink-0"
   >
     <!-- Existing filters -->
     <div v-if="databaseStore.filters.length > 0" class="flex flex-wrap gap-2 mb-2">
@@ -393,7 +393,7 @@ async function handleAddFilter() {
     <div class="flex items-center gap-2">
       <select
         v-model="newFilterColumn"
-        class="px-2 py-1 text-xs theme-bg-secondary theme-text-primary rounded border theme-border"
+        class="px-2 py-1 text-xs theme-bg-primary theme-text-primary rounded border theme-border"
       >
         <option v-for="col in databaseStore.columns" :key="col.name" :value="col.name">
           {{ col.name }}
@@ -401,7 +401,7 @@ async function handleAddFilter() {
       </select>
       <select
         v-model="newFilterOperator"
-        class="px-2 py-1 text-xs theme-bg-secondary theme-text-primary rounded border theme-border"
+        class="px-2 py-1 text-xs theme-bg-primary theme-text-primary rounded border theme-border"
       >
         <option value="=">=</option>
         <option value="!=">!=</option>
@@ -418,7 +418,7 @@ async function handleAddFilter() {
         v-model="newFilterValue"
         type="text"
         placeholder="Value..."
-        class="flex-1 px-2 py-1 text-xs theme-bg-secondary theme-text-primary rounded border theme-border"
+        class="flex-1 px-2 py-1 text-xs theme-bg-primary theme-text-primary rounded border theme-border"
         @keydown.enter="handleAddFilter"
       />
       <button
@@ -443,11 +443,11 @@ async function handleAddFilter() {
   <!-- Raw SQL editor (when visible) -->
   <div
     v-if="databaseStore.rawSqlMode"
-    class="px-3 py-3 border-b theme-border theme-bg-primary flex-shrink-0"
+    class="px-3 py-3 border-b theme-border theme-bg-secondary flex-shrink-0"
   >
     <div class="flex gap-3">
       <div
-        class="flex-1 rounded-lg border theme-border overflow-hidden theme-bg-secondary transition-all duration-150 sql-editor-container"
+        class="flex-1 rounded-lg border theme-border overflow-hidden theme-bg-primary transition-all duration-150 sql-editor-container"
         :style="{ height: editorHeight + 'px' }"
       >
         <VueMonacoEditor

@@ -633,9 +633,9 @@ defineExpose({
       >
         <!-- Code Editor Pane -->
         <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${codeWidth}%` }">
-          <div class="h-full flex flex-col min-h-0 theme-bg-secondary">
+          <div class="h-full flex flex-col min-h-0 theme-bg-primary">
             <div
-              class="flex h-[var(--panel-header)] items-center justify-between theme-bg-primary border-b theme-border flex-shrink-0"
+              class="flex h-[var(--panel-header)] items-center justify-between theme-bg-secondary border-b theme-border flex-shrink-0"
               :class="isFileEditMode ? '' : 'px-3'"
             >
               <!-- Left: Code/File label -->

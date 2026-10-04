@@ -109,10 +109,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col h-full theme-bg-secondary overflow-hidden">
+  <div class="flex flex-col h-full theme-bg-primary overflow-hidden">
     <!-- Header -->
     <div
-      class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border flex-shrink-0"
+      class="flex items-center justify-between px-3 py-1.5 theme-bg-secondary border-b theme-border flex-shrink-0"
     >
       <div class="flex items-center gap-2">
         <Database class="w-4 h-4 theme-text-muted" />

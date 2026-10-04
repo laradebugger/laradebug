@@ -31,7 +31,7 @@ defineExpose({ move, pickActive })
   <div
     role="listbox"
     aria-label="Actions"
-    class="rounded-lg border theme-border theme-bg-primary p-1 text-xs shadow-lg"
+    class="rounded-lg border theme-border theme-bg-secondary p-1 text-xs shadow-lg"
   >
     <div v-if="filtered.length === 0" class="px-2 py-1 theme-text-muted">No action matches</div>
     <button

@@ -333,7 +333,7 @@ defineExpose({ focus: () => composerRef.value?.focus() })
   <div v-if="show" class="h-full flex flex-col theme-bg-secondary border-l theme-border">
     <!-- Header: the mosaic's chrome -->
     <header
-      class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border px-3 theme-bg-primary"
+      class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border px-3 theme-bg-secondary"
     >
       <span class="flex-none text-[10px] font-medium uppercase tracking-[.1em] theme-text-secondary"
         >Assistant</span
@@ -427,7 +427,7 @@ defineExpose({ focus: () => composerRef.value?.focus() })
           <!-- User Message -->
           <div
             v-if="message.role === 'user'"
-            class="flex items-start gap-2 p-3 rounded-lg theme-bg-primary border theme-border"
+            class="flex items-start gap-2 p-3 rounded-lg theme-bg-tertiary"
           >
             <div class="flex-1 space-y-2">
               <!-- Attachments -->
@@ -448,7 +448,7 @@ defineExpose({ focus: () => composerRef.value?.focus() })
           <div v-else-if="message.role === 'assistant'" class="space-y-2">
             <div
               v-if="message.content"
-              class="ai-message-content p-3 rounded-lg theme-bg-tertiary text-sm theme-text-primary"
+              class="ai-message-content p-3 rounded-lg theme-bg-primary border theme-border text-sm theme-text-primary"
             >
               <!-- Text content without code blocks -->
               <div
@@ -465,7 +465,7 @@ defineExpose({ focus: () => composerRef.value?.focus() })
               >
                 <!-- Code block header with identifier -->
                 <div
-                  class="flex items-center justify-between px-3 py-1.5 rounded-t theme-bg-primary border border-b-0 theme-border"
+                  class="flex items-center justify-between px-3 py-1.5 rounded-t theme-bg-secondary border border-b-0 theme-border"
                 >
                   <div class="flex items-center gap-2 min-w-0 flex-1">
                     <span class="text-xs font-mono theme-accent-text font-medium"
@@ -578,7 +578,7 @@ defineExpose({ focus: () => composerRef.value?.focus() })
 
         <!-- Waiting State (before first chunk arrives) -->
         <div v-if="isWaiting && !isStreaming" class="space-y-2">
-          <div class="p-3 rounded-lg theme-bg-tertiary text-sm theme-text-primary">
+          <div class="p-3 rounded-lg theme-bg-primary border theme-border text-sm theme-text-primary">
             <div class="flex items-center gap-1.5 h-4" aria-label="Thinking">
               <span class="ai-dot"></span>
               <span class="ai-dot" style="animation-delay: 150ms"></span>
@@ -590,7 +590,7 @@ defineExpose({ focus: () => composerRef.value?.focus() })
         <!-- Streaming Response -->
         <div v-if="isStreaming && streamingContent" class="space-y-2">
           <div
-            class="ai-message-content p-3 rounded-lg theme-bg-tertiary text-sm theme-text-primary"
+            class="ai-message-content p-3 rounded-lg theme-bg-primary border theme-border text-sm theme-text-primary"
           >
             <div
               class="prose prose-sm prose-invert max-w-none"

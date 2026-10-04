@@ -208,7 +208,7 @@ function openDetailModal(event: DebuggerEvent) {
         <div
           v-for="event in events"
           :key="event.id"
-          class="rounded-lg border theme-border overflow-hidden theme-bg-secondary/50 cursor-pointer hover:border-accent/50 transition-colors"
+          class="rounded-lg border theme-border overflow-hidden theme-bg-secondary cursor-pointer hover:border-accent/50 transition-colors"
           @click="openDetailModal(event)"
         >
           <!-- Event Header -->

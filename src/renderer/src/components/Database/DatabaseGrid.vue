@@ -281,7 +281,7 @@ function handleKeydown(event: KeyboardEvent) {
     <!-- Data table -->
     <table v-else class="w-full text-xs border-collapse">
       <thead class="sticky top-0 z-10">
-        <tr class="theme-bg-primary">
+        <tr class="theme-bg-secondary">
           <th
             v-for="col in databaseStore.columns"
             :key="col.name"

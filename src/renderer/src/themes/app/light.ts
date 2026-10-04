@@ -6,9 +6,9 @@ import { zinc, amber, status } from '../colors'
 
 export const lightTheme: AppThemeColors = {
   // Backgrounds
-  bgPrimary: zinc[100],
-  bgSecondary: zinc[50],
-  bgTertiary: '#ffffff',
+  bgPrimary: '#ffffff', // content: panels, the editor
+  bgSecondary: zinc[100], // chrome: bars, headers, the sidebar, cards
+  bgTertiary: zinc[200], // chips, bubbles, the active row
   bgHover: zinc[200],
   bgActive: zinc[300],
 

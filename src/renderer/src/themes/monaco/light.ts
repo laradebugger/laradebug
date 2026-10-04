@@ -46,7 +46,7 @@ export const monacoLightTheme: MonacoTheme = {
     { token: 'delimiter.parenthesis.php', foreground: syntaxLight.delimiter.replace('#', '') }
   ],
   colors: {
-    'editor.background': zinc[50],
+    'editor.background': '#ffffff',
     'editor.foreground': zinc[800],
     'editor.lineHighlightBackground': zinc[100],
     'editor.selectionBackground': zinc[200],
