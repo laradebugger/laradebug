@@ -1,4 +1,4 @@
-import type { ExecutionResult } from '@shared/types'
+import type { ExecutionResult, ValueNode } from '@shared/types'
 
 export interface ViewBlock {
   key: string
@@ -7,6 +7,7 @@ export interface ViewBlock {
   label: string // the expression source, or the warning level
   line: number | null
   text: string
+  value?: ValueNode // the captured tree, on expression blocks that have one
 }
 
 /** Blocks as the output panel renders them, with keys that survive re-renders. */
@@ -22,7 +23,8 @@ export function viewBlocks(result: ExecutionResult | null): ViewBlock[] {
         index: block.index,
         label: block.label,
         line: block.line,
-        text: block.text
+        text: block.text,
+        value: block.value
       }
     }
     if (block.kind === 'warning') {

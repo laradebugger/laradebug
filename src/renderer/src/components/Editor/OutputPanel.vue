@@ -21,6 +21,7 @@ import type { OutputFormat } from '../../types'
 import type { ExecutionResult, ResultMode } from '@shared/types'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
 import { viewBlocks, headline, type ViewBlock } from '../../utils/resultView'
+import { toJson } from '../../utils/valueTree'
 import NoticeBar from '../UI/NoticeBar.vue'
 
 const { pushDetailModal } = useModalStack()
@@ -125,7 +126,9 @@ function stripTinkerPrefix(output: string): string {
 const parsedCache = new Map<number, unknown | null>()
 function getParsed(index: number, output: string): unknown | null {
   if (parsedCache.has(index)) return parsedCache.get(index) ?? null
-  const result = tryParseDataOnly(stripTinkerPrefix(output))
+  // A block with a captured tree needs no guessing at the dump text
+  const block = blocks.value.find((b) => b.kind === 'expression' && b.index === index)
+  const result = block?.value ? toJson(block.value) : tryParseDataOnly(stripTinkerPrefix(output))
   parsedCache.set(index, result)
   return result
 }
@@ -475,7 +478,8 @@ function openBlockDetailModal(block: ViewBlock) {
     {
       content: block.text,
       format: detectBlockFormat(block.text),
-      expressionIndex: block.index ?? undefined
+      expressionIndex: block.index ?? undefined,
+      value: block.value
     },
     block.kind === 'expression' ? `Output #${block.index}` : 'Output'
   )

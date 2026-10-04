@@ -26,6 +26,8 @@ import type {
 import { parseExceptionDump } from '../../utils/exceptionDump'
 import ExceptionView from './ExceptionView.vue'
 import BaseModal from './BaseModal.vue'
+import DetailValue from '../Detail/DetailValue.vue'
+import RequestView from '../Detail/RequestView.vue'
 
 const props = defineProps<{
   modal: ModalInstance
@@ -84,6 +86,16 @@ const sqlKeywords = new Set([
 ])
 
 // Get raw text content for copying/searching
+// A block with a captured tree and a request render through their own views;
+// everything else is the text path with search, copy and download
+const valueNode = computed(() =>
+  props.modal.panelType === 'output' ? ((props.modal.data as OutputData).value ?? null) : null
+)
+const httpRequest = computed(() =>
+  props.modal.panelType === 'http' ? (props.modal.data as HttpRequest) : null
+)
+const textPath = computed(() => !valueNode.value && !httpRequest.value)
+
 const rawContent = computed(() => {
   const { panelType, data } = props.modal
 
@@ -675,7 +687,7 @@ onMounted(() => {
 
         <div class="flex items-center gap-2">
           <!-- Search -->
-          <div class="flex items-center gap-1">
+          <div v-if="textPath" class="flex items-center gap-1">
             <div class="relative flex items-center">
               <Search class="absolute left-2 w-3.5 h-3.5 theme-text-muted" />
               <input
@@ -740,7 +752,9 @@ onMounted(() => {
     </template>
 
     <!-- Content -->
-    <div class="flex h-full flex-col">
+    <RequestView v-if="httpRequest" :request="httpRequest" />
+    <DetailValue v-else-if="valueNode" :node="valueNode" :text="rawContent" />
+    <div v-else class="flex h-full flex-col">
       <div ref="contentRef" class="min-h-0 flex-1 overflow-auto p-4 theme-bg-secondary">
         <ExceptionView
           v-if="parsedException"

@@ -1,11 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
+import { setActivePinia, createPinia } from 'pinia'
 import DetailModal from './DetailModal.vue'
 import { useModalStack } from '../../composables/useModalStack'
 
 describe('DetailModal', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
+    window.electronAPI = {} as never
     document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
     useModalStack().closeAll()
   })
@@ -31,6 +34,61 @@ describe('DetailModal', () => {
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     )
     expect(modalStack.value.find((m) => m.id === id)).toBeUndefined()
+    w.unmount()
+  })
+
+  it('renders a captured value through the value views', async () => {
+    const { pushDetailModal, modalStack } = useModalStack()
+    pushDetailModal(
+      'output',
+      {
+        content: 'array:2 [ … ]',
+        format: 'php-dump',
+        value: {
+          t: 'array',
+          list: true,
+          count: 2,
+          items: [
+            { k: 0, v: { t: 'int', v: 1 } },
+            { k: 1, v: { t: 'int', v: 2 } }
+          ]
+        }
+      },
+      'Output #1',
+      1
+    )
+    const w = mount(DetailModal, { props: { modal: modalStack.value[0] } })
+    await nextTick()
+    const dialog = document.querySelector('#overlays [role="dialog"]')!
+    expect(dialog.querySelector('[data-test="view-tree"]')).not.toBeNull()
+    expect(dialog.textContent).toContain('array (2)')
+    w.unmount()
+  })
+
+  it('renders a request through the request view', async () => {
+    const { pushDetailModal, modalStack } = useModalStack()
+    pushDetailModal(
+      'http',
+      {
+        id: 'r',
+        timestamp: '',
+        method: 'GET',
+        url: 'https://x.test/a',
+        requestHeaders: {},
+        requestBody: null,
+        statusCode: 200,
+        responseHeaders: {},
+        responseBody: '{"a":1}',
+        duration: 5,
+        error: null,
+        timing: null
+      },
+      'HTTP Request #1',
+      0
+    )
+    const w = mount(DetailModal, { props: { modal: modalStack.value[0] } })
+    await nextTick()
+    expect(document.querySelector('#overlays [data-test="replay"]')).not.toBeNull()
     w.unmount()
   })
 })

@@ -86,4 +86,24 @@ describe('headline', () => {
     expect(headline(result({}))).toBeNull()
     expect(headline(null)).toBeNull()
   })
+
+  it('carries the value tree on expression blocks', () => {
+    const blocks = viewBlocks({
+      status: 'ok',
+      resultMode: 'all',
+      exception: null,
+      parseError: null,
+      notices: [],
+      sqlQueries: [],
+      httpRequests: [],
+      stderr: '',
+      exitCode: 0,
+      executionTime: 1,
+      output: '',
+      blocks: [
+        { kind: 'expression', index: 1, label: '1', line: 1, text: '1', value: { t: 'int', v: 1 } }
+      ]
+    })
+    expect(blocks[0].value).toEqual({ t: 'int', v: 1 })
+  })
 })
