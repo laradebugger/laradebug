@@ -68,4 +68,14 @@ describe('ConnectionChip', () => {
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ name: 'reporting' }))
     w.unmount()
   })
+
+  it('shows a sqlite file by its name, with the path on hover', () => {
+    const s = useDatabaseStore()
+    s.connectionInfo = { driver: 'sqlite', database: '/Users/me/app/database/database.sqlite' }
+    s.availableConnections = []
+    const w = mount(ConnectionChip)
+    expect(w.text()).toContain('database.sqlite')
+    expect(w.text()).not.toContain('/Users/me')
+    expect(w.get('[data-test="connection-chip"]').attributes('title')).toContain('/Users/me')
+  })
 })

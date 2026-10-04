@@ -25,6 +25,12 @@ const currentName = computed(
   () => databaseStore.selectedConnection?.name ?? databaseStore.defaultConnectionName
 )
 const canSwitch = computed(() => laravel.value.length + discovered.value.length > 1)
+// A sqlite database is a path; the chip shows its file name and keeps the path on hover
+const databaseName = computed(() => {
+  const db = databaseStore.connectionInfo?.database
+  if (!db) return '…'
+  return db.includes('/') ? (db.split('/').pop() ?? db) : db
+})
 
 function pick(conn: AvailableConnection) {
   open.value = false
@@ -44,9 +50,10 @@ function pick(conn: AvailableConnection) {
     :class="canSwitch ? 'hover:theme-text-primary' : 'cursor-default'"
     :disabled="!canSwitch"
     :aria-expanded="open"
+    :title="databaseStore.connectionInfo?.database"
     @click="open = canSwitch"
   >
-    <span class="theme-text-primary">{{ databaseStore.connectionInfo?.database ?? '…' }}</span>
+    <span class="theme-text-primary">{{ databaseName }}</span>
     <span class="theme-text-muted">{{ databaseStore.connectionInfo?.driver ?? '' }}</span>
     <ChevronDown v-if="canSwitch" class="h-3 w-3 theme-text-muted" />
   </button>

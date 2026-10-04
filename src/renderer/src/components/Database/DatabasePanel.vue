@@ -10,6 +10,7 @@ import TabsRow from './TabsRow.vue'
 import DatabaseToolbar from './DatabaseToolbar.vue'
 import DatabaseGrid from './DatabaseGrid.vue'
 import GridFooter from './GridFooter.vue'
+import SqlTab from './SqlTab.vue'
 import RowInspectorModal from './RowInspectorModal.vue'
 import NoticeBar from '../UI/NoticeBar.vue'
 
@@ -160,11 +161,12 @@ onUnmounted(() => {
       />
       <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TabsRow />
-        <template v-if="databaseStore.activeTab">
+        <template v-if="databaseStore.activeTab?.kind === 'table'">
           <DatabaseToolbar />
           <DatabaseGrid class="flex-1" />
-          <GridFooter v-if="databaseStore.activeTab.kind === 'table'" />
+          <GridFooter />
         </template>
+        <SqlTab v-else-if="databaseStore.activeTab?.kind === 'sql'" />
         <div v-else class="flex flex-1 flex-col items-center justify-center gap-1 theme-text-muted">
           <p class="text-sm">Pick a table on the left</p>
           <p class="text-xs opacity-70">or open a SQL tab with +</p>
