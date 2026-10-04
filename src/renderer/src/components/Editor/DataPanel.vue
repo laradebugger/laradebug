@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { X } from 'lucide-vue-next'
-import SQLPanel from './SQLPanel.vue'
+import QueriesPanel from '../Mosaic/QueriesPanel.vue'
 import HttpPanel from './HttpPanel.vue'
 import { useHttpStore } from '../../stores/httpStore'
 import type { SQLQuery } from '../../stores/sessionStore'
@@ -94,7 +94,7 @@ function stopResize() {
         class="overflow-hidden flex-shrink-0"
         :style="{ height: `${sqlHeight}%` }"
       >
-        <SQLPanel :queries="queries" :show-close="false" />
+        <QueriesPanel :queries="queries" :show-close="false" />
       </div>
 
       <!-- Resize Handle (between SQL and HTTP) -->
