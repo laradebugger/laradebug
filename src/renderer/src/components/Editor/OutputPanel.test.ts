@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import type { ExecutionResult } from '@shared/types'
@@ -58,5 +58,42 @@ describe('OutputPanel', () => {
     })
     expect(running.text()).toContain('Cancel')
     expect(running.get('[data-test="panel-header"]').text()).toContain('0')
+  })
+
+  it('shows the "Nothing was printed" line for a printed-mode run with no rows', () => {
+    const w = mount(OutputPanel, {
+      props: {
+        result: { ...result, resultMode: 'explicit', blocks: [], output: '' },
+        isExecuting: false,
+        startedAt: null
+      }
+    })
+    expect(w.text()).toContain('Nothing was printed')
+    expect(w.text()).not.toContain('⌘↵ to run')
+  })
+
+  it('scrolls back to the top when a new result lands', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    const w = mount(OutputPanel, { props: { result, isExecuting: false, startedAt: null } })
+    scrolled.mockClear()
+    await w.setProps({ result: { ...result, executionTime: 7 } })
+    await w.vm.$nextTick()
+    expect(scrolled).toHaveBeenCalled()
+    scrolled.mockRestore()
+  })
+
+  it('offers JSON for printed text that parses, through the same format switch', async () => {
+    const printed = {
+      ...result,
+      resultMode: 'explicit' as const,
+      blocks: [{ kind: 'output' as const, text: '{"a":1,"b":[2]}' }],
+      output: '{"a":1,"b":[2]}'
+    }
+    const w = mount(OutputPanel, {
+      props: { result: printed, isExecuting: false, startedAt: null }
+    })
+    expect(w.find('[data-test="format-json"]').exists()).toBe(true)
+    await w.get('[data-test="format-json"]').trigger('click')
+    expect(w.get('[data-test="single-output"]').text()).toContain('"a": 1')
   })
 })

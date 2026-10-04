@@ -283,7 +283,7 @@ if (!class_exists('LaradebugRunner', false)) {
                     $edits[] = [$start, '\\LaradebugRunner::show(' . $index . ', ' . var_export($label, true) . ', ' . $expr->getStartLine() . ', ', 1];
                     $edits[] = [$end + 1, ')', 1];
                 }
-                if (self::runsCode($statement)) {
+                if (self::runsCode($statement, $source)) {
                     // The marker shares the statement's line, so nothing moves
                     $edits[] = [$statement->getStartFilePos(), '\\LaradebugRunner::at(' . $statement->getStartLine() . ', ' . ($block === null ? 'null' : $block) . '); ', 2];
                 }
@@ -322,11 +322,16 @@ if (!class_exists('LaradebugRunner', false)) {
         }
 
         /** Statements the user wrote at the top level, looking inside a namespace declaration. */
-        /** Statements that execute something; declarations, imports and directives get no marker. */
-        private static function runsCode($statement)
+        /**
+         * Statements that execute something; declarations, imports and directives get no marker.
+         * Inline HTML and `<?= … ?>` start outside PHP mode, where a marker would be printed as text.
+         */
+        private static function runsCode($statement, $source)
         {
+            if ($statement instanceof \PhpParser\Node\Stmt\Echo_) {
+                return substr($source, $statement->getStartFilePos(), 3) !== '<?=';
+            }
             return $statement instanceof \PhpParser\Node\Stmt\Expression
-                || $statement instanceof \PhpParser\Node\Stmt\Echo_
                 || $statement instanceof \PhpParser\Node\Stmt\Return_
                 || $statement instanceof \PhpParser\Node\Stmt\If_
                 || $statement instanceof \PhpParser\Node\Stmt\For_
@@ -339,7 +344,6 @@ if (!class_exists('LaradebugRunner', false)) {
                 || $statement instanceof \PhpParser\Node\Stmt\Unset_
                 || $statement instanceof \PhpParser\Node\Stmt\Global_
                 || $statement instanceof \PhpParser\Node\Stmt\Static_
-                || $statement instanceof \PhpParser\Node\Stmt\InlineHTML
                 || $statement instanceof \PhpParser\Node\Stmt\Block;
         }
 

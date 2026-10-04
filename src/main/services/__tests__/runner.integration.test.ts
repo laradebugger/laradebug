@@ -267,6 +267,15 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
       expect(result.sqlQueries[0].origin).toEqual({ line: 4, block: 1 })
     }, 30000)
 
+    it('leaves inline HTML and <?= echo tags alone', async () => {
+      const result = await run('$a = 1;\n?>hello\n<?php $b = 2;')
+      expect(result.status).toBe('ok')
+      expect(result.output).toContain('hello')
+      expect(result.output).not.toContain('LaradebugRunner')
+      const short = await run('?>x<?= 1 ?>y')
+      expect(short.output.replace(/\s+/g, '')).toBe('x1y')
+    }, 30000)
+
     it('numbers a return statement', async () => {
       const result = await run('return App\\Models\\User::first();')
       expect(result.sqlQueries[0].origin).toEqual({ line: 1, block: 1 })

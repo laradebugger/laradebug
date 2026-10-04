@@ -7,6 +7,7 @@ import { useModalStack } from '../../composables/useModalStack'
 import { usePalette } from '../../composables/usePalette'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { useProjectStore } from '../../stores/projectStore'
+import { useSessionStore } from '../../stores/sessionStore'
 import { sniffBodyFormat } from '../../utils/bodySniffer'
 import MosaicPanel from './MosaicPanel.vue'
 import TraceChip from './TraceChip.vue'
@@ -16,6 +17,7 @@ const httpStore = useHttpStore()
 const { pushDetailModal } = useModalStack()
 const mosaic = useMosaicStore()
 const projectStore = useProjectStore()
+const sessionStore = useSessionStore()
 
 const rootRef = ref<HTMLDivElement | null>(null)
 
@@ -42,13 +44,20 @@ const lastLine = computed(() => {
     : ''
 })
 
+// The store keeps requests across runs; only the current run's carry a trail (its origins mean nothing to older rows)
+const currentIds = computed(
+  () => new Set((sessionStore.activeSession?.result?.httpRequests ?? []).map((r) => r.id))
+)
+const traceOrigin = (r: HttpRequest): RunOrigin | undefined =>
+  currentIds.value.has(r.id) ? r.origin : undefined
+
 // Which rows a trace or a hover points at
 const matches = (o: RunOrigin | undefined, line: number, block: number | null) =>
   !!o && (block !== null ? o.block === block : o.block === null && o.line === line)
 const flashed = ref<Set<string>>(new Set())
 function isHit(r: HttpRequest): boolean {
   const h = mosaic.hover
-  return (h !== null && matches(r.origin, h.line, h.block)) || flashed.value.has(r.id)
+  return (h !== null && matches(traceOrigin(r), h.line, h.block)) || flashed.value.has(r.id)
 }
 let flashTimer: ReturnType<typeof setTimeout> | null = null
 watch(
@@ -61,7 +70,7 @@ watch(
     if (mosaic.layout(projectId).collapsed.requests) {
       mosaic.setCollapsed(projectId, 'requests', false)
     }
-    const hits = requests.value.filter((r) => matches(r.origin, line, block)).map((r) => r.id)
+    const hits = requests.value.filter((r) => matches(traceOrigin(r), line, block)).map((r) => r.id)
     flashed.value = new Set(hits)
     if (flashTimer) clearTimeout(flashTimer)
     flashTimer = setTimeout(() => (flashed.value = new Set()), 1200)
@@ -378,7 +387,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
             >
               {{ request.method }}
             </span>
-            <TraceChip :origin="request.origin" />
+            <TraceChip :origin="traceOrigin(request)" />
 
             <!-- URL -->
             <div class="flex-1 min-w-0 flex items-center gap-2">

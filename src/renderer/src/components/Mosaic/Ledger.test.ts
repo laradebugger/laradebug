@@ -1,4 +1,16 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+
+const chipsSpy = vi.hoisted(() => ({ calls: 0 }))
+vi.mock('../../utils/ledger', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../../utils/ledger')>()
+  return {
+    ...mod,
+    chipsFor: (...args: Parameters<typeof mod.chipsFor>) => {
+      chipsSpy.calls++
+      return mod.chipsFor(...args)
+    }
+  }
+})
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import type { ExecutionResult } from '@shared/types'
@@ -125,14 +137,35 @@ describe('Ledger', () => {
   it('honours a trace issued just before it mounted (the panel was collapsed)', async () => {
     useMosaicStore().follow({ kind: 'block', index: 2 })
     const w = mount(Ledger, { props: { result, format: 'php' } })
-    ;(w.vm as unknown as Exposed).toggleAll()
     await w.vm.$nextTick()
-    // toggleAll closed everything after mount; the mount-time trace must have opened row 2 first
-    const fresh = mount(Ledger, { props: { result, format: 'php' } })
-    await fresh.vm.$nextTick()
-    await fresh.vm.$nextTick()
-    const row2 = fresh.get('[data-test="row-2"]')
+    await w.vm.$nextTick()
+    const row2 = w.get('[data-test="row-2"]')
     expect(row2.classes()).toContain('ledger-hit')
     expect(row2.find('[data-test="body"]').exists()).toBe(true)
+  })
+
+  it('computes chips once per result, not again on every hover', async () => {
+    chipsSpy.calls = 0
+    const w = mount(Ledger, { props: { result, format: 'php' } })
+    await w.vm.$nextTick()
+    const afterMount = chipsSpy.calls
+    expect(afterMount).toBeLessThanOrEqual(2) // one per numbered row
+    useMosaicStore().setHover({ line: 1, block: 1 })
+    await w.vm.$nextTick()
+    useMosaicStore().setHover(null)
+    await w.vm.$nextTick()
+    expect(chipsSpy.calls).toBe(afterMount)
+  })
+
+  it('does not replay a trace it already handled when it remounts', async () => {
+    useMosaicStore().follow({ kind: 'block', index: 2 })
+    const first = mount(Ledger, { props: { result, format: 'php' } })
+    await first.vm.$nextTick()
+    expect(first.get('[data-test="row-2"]').classes()).toContain('ledger-hit')
+    first.unmount()
+    const again = mount(Ledger, { props: { result, format: 'php' } })
+    await again.vm.$nextTick()
+    await again.vm.$nextTick()
+    expect(again.get('[data-test="row-2"]').classes()).not.toContain('ledger-hit')
   })
 })

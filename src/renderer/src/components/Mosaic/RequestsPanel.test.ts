@@ -5,6 +5,7 @@ import RequestsPanel from './RequestsPanel.vue'
 import { useHttpStore } from '../../stores/httpStore'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { useProjectStore } from '../../stores/projectStore'
+import { useSessionStore, errorResult } from '../../stores/sessionStore'
 
 const request = (id: string, origin?: { line: number; block: number | null }) => ({
   id,
@@ -26,7 +27,12 @@ describe('RequestsPanel', () => {
     setActivePinia(createPinia())
     window.electronAPI = { saveLayout: async () => {}, getLayout: async () => null } as never
     useProjectStore().activeProjectId = 'p1'
-    useHttpStore().addRequests([request('a', { line: 9, block: 3 }), request('b')])
+    const a = request('a', { line: 9, block: 3 })
+    useHttpStore().addRequests([a, request('b')])
+    // 'a' was made by the current run; 'b' is left over from an earlier one
+    const session = useSessionStore()
+    session.setActiveProject('p1')
+    session.setResult('p1', { ...errorResult(''), status: 'ok', httpRequests: [a] })
   })
 
   it('shows the origin chip on a row and the last request in its strip line', () => {
@@ -57,5 +63,22 @@ describe('RequestsPanel', () => {
     expect(w.findAll('[data-test="request-row"]')).toHaveLength(0)
     await w.get('[data-test="capture-switch"]').trigger('change')
     expect(useHttpStore().isEnabled).toBe(true)
+  })
+
+  it('traces, lights and chips only the requests of the current run', async () => {
+    // the store still holds 'a' and 'b' from before; the current run made only 'c'
+    const current = request('c', { line: 9, block: 3 })
+    useHttpStore().addRequests([current])
+    useSessionStore().setResult('p1', { ...errorResult(''), status: 'ok', httpRequests: [current] })
+    const w = mount(RequestsPanel)
+    const rows = w.findAll('[data-test="request-row"]')
+    expect(rows).toHaveLength(3)
+    expect(rows[0].find('[data-test="trace-chip"]').exists()).toBe(false)
+    expect(rows[2].get('[data-test="trace-chip"]').text()).toBe('#3')
+    useMosaicStore().follow({ kind: 'requests', line: 9, block: 3 })
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(rows[0].classes()).not.toContain('trace-hit')
+    expect(rows[2].classes()).toContain('trace-hit')
   })
 })

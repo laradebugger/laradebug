@@ -1,3 +1,9 @@
+<script lang="ts">
+// The `at` of the last trace a ledger followed. Module scope (not <script setup>), so a remount after
+// the Output panel was collapsed does not replay the trace that re-opened it.
+let handledTraceAt = 0
+</script>
+
 <script setup lang="ts">
 import { computed, reactive, ref, watch, nextTick } from 'vue'
 import type { ExecutionResult } from '@shared/types'
@@ -64,6 +70,19 @@ function bodyHtml(block: ViewBlock): string {
   return highlightBlock(block.text, detectBlockFormat(block.text))
 }
 
+// Chips and highlighted bodies are computed once per result (and per format change), never per hover:
+// a hover only moves the hit set, and rows whose props did not change are not re-rendered
+const chipsByRow = computed(() => {
+  const map = new Map<number, RowChips>()
+  if (props.result) for (const b of rows.value) map.set(b.index!, chipsFor(props.result, b.index!))
+  return map
+})
+const htmlByRow = computed(() => {
+  const map = new Map<number, string>()
+  for (const b of rows.value) map.set(b.index!, bodyHtml(b))
+  return map
+})
+
 function openDetail(block: ViewBlock) {
   pushDetailModal(
     'output',
@@ -79,20 +98,17 @@ function openDetail(block: ViewBlock) {
 
 // A row is lit while its chips are hovered elsewhere, or for a moment after a trace lands on it
 const flash = ref<number | null>(null)
-function isHit(block: ViewBlock): boolean {
-  return (
-    block.index !== null && (mosaic.hover?.block === block.index || flash.value === block.index)
-  )
-}
+const hitRow = computed(() => mosaic.hover?.block ?? flash.value ?? null)
 let flashTimer: ReturnType<typeof setTimeout> | null = null
 // Immediate, because the panel may have been collapsed (this component unmounted) when the trace was issued;
-// a trace older than that is not followed on mount
+// each trace is followed once (module-level, so a remount does not replay it), and never when it is old
 const TRACE_FRESH_MS = 2000
 watch(
   () => mosaic.trace,
   async (trace) => {
     if (!trace || trace.target.kind !== 'block') return
-    if (Date.now() - trace.at > TRACE_FRESH_MS) return
+    if (trace.at === handledTraceAt || Date.now() - trace.at > TRACE_FRESH_MS) return
+    handledTraceAt = trace.at
     const index = trace.target.index
     openRows.add(index)
     flash.value = index
@@ -117,11 +133,11 @@ defineExpose({ focus, toggleAll, allCollapsed, openRow })
       v-for="block in blocks"
       :key="block.key"
       :block="block"
-      :chips="block.index !== null && result ? chipsFor(result, block.index) : NO_CHIPS"
+      :chips="block.index !== null ? (chipsByRow.get(block.index) ?? NO_CHIPS) : NO_CHIPS"
       :open="block.index !== null && openRows.has(block.index)"
       :format="block.index !== null ? rowFormat(block) : 'php'"
-      :html="block.kind === 'expression' ? bodyHtml(block) : ''"
-      :hit="isHit(block)"
+      :html="block.index !== null ? (htmlByRow.get(block.index) ?? '') : ''"
+      :hit="block.index !== null && hitRow === block.index"
       @toggle="toggleRow(block.index!)"
       @open-detail="openDetail(block)"
       @toggle-format="toggleFormat(block)"

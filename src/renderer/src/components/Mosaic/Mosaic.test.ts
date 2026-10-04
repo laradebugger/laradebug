@@ -115,4 +115,13 @@ describe('Mosaic', () => {
     await w.vm.$nextTick()
     expect(useMosaicStore().expanded).toBeNull()
   })
+
+  it('clamps a stored split at render when the mosaic is narrower than it was', async () => {
+    useMosaicStore().setSplit('p1', 80)
+    const w = mountIt()
+    widthCallback!(600)
+    await w.vm.$nextTick()
+    // 80 % of 600 leaves 120 px for the stack; the stack keeps its 240 px minimum → Output gets 60 %
+    expect(w.get('[data-test="output-column"]').attributes('style')).toContain('width: 60%')
+  })
 })

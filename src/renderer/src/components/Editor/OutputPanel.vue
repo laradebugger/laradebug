@@ -18,7 +18,7 @@ import type { ExecutionResult, ResultMode } from '@shared/types'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
 import { viewBlocks, headline, type ViewBlock } from '../../utils/resultView'
 import { collapsedLine } from '../../utils/ledger'
-import { detectBlockFormat, highlightBlock } from '../../utils/highlight'
+import { detectBlockFormat, highlightBlock, highlightJson } from '../../utils/highlight'
 import MosaicPanel from '../Mosaic/MosaicPanel.vue'
 import Ledger from '../Mosaic/Ledger.vue'
 
@@ -66,9 +66,6 @@ const singleOutput = computed(() =>
   blocks.value.length === 1 && blocks.value[0].kind === 'output' ? blocks.value[0].text : ''
 )
 const plainText = computed(() => props.result?.output ?? '')
-const hasContent = computed(
-  () => blocks.value.length > 0 || strip.value !== null || (props.result?.notices.length ?? 0) > 0
-)
 // An explicit run that printed nothing shows an empty panel; say why
 const explicitButEmpty = computed(
   () =>
@@ -76,15 +73,22 @@ const explicitButEmpty = computed(
     props.result.resultMode === 'explicit' &&
     blocks.value.length === 0
 )
+// Anything a finished run has to say keeps the panel open: rows, the strip, notices, the "nothing printed" line, stderr
+const hasContent = computed(
+  () =>
+    blocks.value.length > 0 ||
+    strip.value !== null ||
+    (props.result?.notices.length ?? 0) > 0 ||
+    explicitButEmpty.value ||
+    !!props.result?.stderr
+)
 
-// Scroll to top when a new result lands
+// Scroll to top when a new result lands; the scroller is the chrome's body, so bring our top into view
 watch(
   () => props.result,
   async () => {
     await nextTick()
-    if (outputRef.value) {
-      outputRef.value.scrollTop = 0
-    }
+    outputRef.value?.scrollIntoView({ block: 'start' })
   }
 )
 
@@ -144,11 +148,20 @@ const showAsTable = computed(() => {
   return parsedData.value !== null
 })
 
-const highlightedOutput = computed(() =>
-  singleOutput.value
-    ? highlightBlock(singleOutput.value, detectBlockFormat(singleOutput.value))
-    : ''
+// Printed text follows the format switch too: JSON when it parses, else the text as it is
+const singleParsed = computed(() =>
+  singleOutput.value ? tryParseDataOnly(stripTinkerPrefix(singleOutput.value)) : null
 )
+const canJsonSingle = computed(
+  () => singleParsed.value !== null && singleParsed.value !== undefined
+)
+const highlightedOutput = computed(() => {
+  if (!singleOutput.value) return ''
+  if (format.value === 'json' && canJsonSingle.value) {
+    return highlightJson(JSON.stringify(singleParsed.value, null, 2))
+  }
+  return highlightBlock(singleOutput.value, detectBlockFormat(singleOutput.value))
+})
 
 function copyOutput() {
   navigator.clipboard.writeText(plainText.value)
@@ -207,7 +220,7 @@ defineExpose({ focus })
 
       <!-- Body format for every row; a row's own toggle overrides it -->
       <div
-        v-if="!singleOutput"
+        v-if="!singleOutput || canJsonSingle"
         class="flex items-center overflow-hidden rounded border theme-border"
         role="radiogroup"
         aria-label="Body format"
@@ -353,7 +366,12 @@ defineExpose({ focus })
 
       <QueryTable v-if="showAsTable && parsedData" :data="parsedData" @copy="handleTableCopy" />
       <!-- A run that only printed text -->
-      <div v-else-if="singleOutput" class="cursor-pointer p-3" @click="openDetailModal">
+      <div
+        v-else-if="singleOutput"
+        data-test="single-output"
+        class="cursor-pointer p-3"
+        @click="openDetailModal"
+      >
         <pre
           class="m-0 whitespace-pre-wrap break-words font-mono text-sm leading-relaxed theme-text-primary"
           v-html="highlightedOutput"

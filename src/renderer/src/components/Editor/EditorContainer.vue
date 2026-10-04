@@ -383,7 +383,13 @@ function optimizePanels() {
 
   // 45% code, 55% mosaic (the mosaic is flex-1 so automatic): two columns from 1440 px up
   codeWidth.value = remaining * 0.45
-  // The mosaic goes back to its defaults: every panel open, equal weights, 60 % Output
+}
+
+// What the Auto Layout button, its menu item and shortcut do: size the columns and put the mosaic
+// back to its defaults. optimizePanels() alone also runs on project load, window resize and the AI
+// toggle, where the user's saved panel layout must survive.
+function autoLayout() {
+  optimizePanels()
   if (projectStore.activeProject) mosaicStore.reset(projectStore.activeProject.id)
 }
 
@@ -583,8 +589,15 @@ const mosaicStore = useMosaicStore()
 // `line N` chips and warning rows land in the editor
 watch(
   () => mosaicStore.trace,
-  (trace) => {
-    if (trace?.target.kind === 'line') codeEditorRef.value?.revealLine(trace.target.line)
+  async (trace) => {
+    if (trace?.target.kind !== 'line') return
+    const line = trace.target.line
+    // The ref points at the Tinker editor only; a file tab has to give way first
+    if (isFileEditMode.value) {
+      handleBackToTinker()
+      await nextTick()
+    }
+    codeEditorRef.value?.revealLine(line)
   }
 )
 
@@ -700,7 +713,7 @@ onMounted(() => {
     handleClearAllPanels()
   })
   unsubscribeAutoLayout = window.electronAPI.onMenuAutoLayout(() => {
-    optimizePanels()
+    autoLayout()
   })
   window.addEventListener('resize', handleWindowResize)
 })
@@ -777,8 +790,8 @@ defineExpose({
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors"
           style="border-color: var(--border-color)"
-          @click="optimizePanels"
-          title="Auto-arrange panels (⌘⇧A) — 400px max for side panels, 60/40 editor/output"
+          @click="autoLayout"
+          title="Auto-arrange panels (⌘⇧A) — the code takes 45 %, the mosaic goes back to its defaults"
         >
           <PanelsLeftBottom class="w-3.5 h-3.5" />
           Auto Layout
@@ -1096,7 +1109,7 @@ defineExpose({
                 @show-shortcuts="showInfo = true"
                 @clear-output="handleClearOutput"
                 @clear-all-panels="handleClearAllPanels"
-                @auto-layout="optimizePanels"
+                @auto-layout="autoLayout"
               />
               <!-- Tinker Editor (default) -->
               <CodeEditor
@@ -1112,7 +1125,7 @@ defineExpose({
                 @show-shortcuts="showInfo = true"
                 @clear-output="handleClearOutput"
                 @clear-all-panels="handleClearAllPanels"
-                @auto-layout="optimizePanels"
+                @auto-layout="autoLayout"
               />
               </div>
             </div>

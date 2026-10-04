@@ -40,6 +40,15 @@ onBeforeUnmount(() => observer?.disconnect())
 
 const columns = computed(() => (mosaic.expanded || width.value < ONE_COLUMN_BELOW ? 1 : 2))
 
+// The stored split, kept within both columns' pixel minimums at the width we have now
+function clampSplit(pct: number, px: number): number {
+  if (px <= 0) return pct
+  const min = (MIN_OUTPUT_PX / px) * 100
+  const max = 100 - (MIN_STACK_PX / px) * 100
+  return Math.min(max, Math.max(min, pct))
+}
+const effectiveSplit = computed(() => clampSplit(layout.value.split, width.value))
+
 const outputPanelRef = ref<InstanceType<typeof OutputPanel> | null>(null)
 const queries = computed(() => sessionStore.activeSession?.sqlQueries ?? [])
 
@@ -91,10 +100,8 @@ function onSplitDrag(e: MouseEvent) {
   if (!splitting || !rootRef.value) return
   const rect = rootRef.value.getBoundingClientRect()
   if (rect.width <= 0) return
-  const min = (MIN_OUTPUT_PX / rect.width) * 100
-  const max = 100 - (MIN_STACK_PX / rect.width) * 100
   const pct = ((e.clientX - rect.left) / rect.width) * 100
-  mosaic.setSplit(projectId.value, Math.min(max, Math.max(min, pct)))
+  mosaic.setSplit(projectId.value, clampSplit(pct, rect.width))
 }
 function stopSplitDrag() {
   splitting = false
@@ -138,7 +145,7 @@ defineExpose({ focusOutput })
     <div
       data-test="output-column"
       class="flex min-h-0 min-w-0 flex-col"
-      :style="columns === 2 ? { width: `${layout.split}%`, flex: 'none' } : cellStyle('output')"
+      :style="columns === 2 ? { width: `${effectiveSplit}%`, flex: 'none' } : cellStyle('output')"
     >
       <OutputPanel
         ref="outputPanelRef"
