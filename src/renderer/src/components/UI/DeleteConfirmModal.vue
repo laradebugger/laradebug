@@ -23,7 +23,6 @@ const emit = defineEmits<{
     size="sm"
     initial-focus="[data-test='cancel']"
     @close="emit('close')"
-    @confirm="emit('confirm')"
   >
     <div class="p-4">
       <div class="flex items-start gap-3">

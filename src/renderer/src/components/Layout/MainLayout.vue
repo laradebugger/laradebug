@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useServiceStatusStore } from '../../stores/serviceStatusStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useUIStore } from '../../stores/uiStore'
+import { useHistoryStore } from '../../stores/historyStore'
+import { useConfirm } from '../../composables/useConfirm'
 import { useTheme } from '../../composables/useTheme'
 import type { SshSettings } from '../../../../shared/types'
 import ProjectList from '../Sidebar/ProjectList.vue'
@@ -30,6 +32,8 @@ const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
 const serviceStatusStore = useServiceStatusStore()
 const sessionStore = useSessionStore()
+const historyStore = useHistoryStore()
+const confirm = useConfirm()
 const fileStore = useFileStore()
 const uiStore = useUIStore()
 const { sidebarCollapsed } = storeToRefs(uiStore)
@@ -186,9 +190,25 @@ onMounted(async () => {
   })
   cleanupProviders = registerPaletteProviders({
     insertCode: (code: string) => editorContainerRef.value?.insertCode(code),
-    openSnippetForEdit: (snippet: Snippet) => snippetsListRef.value?.openEditSnippetModal(snippet),
+    openSnippetForEdit: async (snippet: Snippet) => {
+      // The list (and its edit dialog) only exists while the Snippets tab shows
+      activeTab.value = 'snippets'
+      await nextTick()
+      snippetsListRef.value?.openEditSnippetModal(snippet)
+    },
     loadHistory: (code: string) => {
       if (projectStore.activeProject) sessionStore.updateCode(projectStore.activeProject.id, code)
+    },
+    clearHistory: async () => {
+      const project = projectStore.activeProject
+      if (!project) return
+      const ok = await confirm.ask({
+        title: 'Clear run history?',
+        message: `Every saved run for ${project.name} is deleted. This cannot be undone.`,
+        confirmLabel: 'Clear',
+        destructive: true
+      })
+      if (ok) await historyStore.clearHistory(project.id)
     }
   })
 

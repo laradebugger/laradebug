@@ -1416,7 +1416,6 @@ defineExpose({
       size="sm"
       initial-focus="[data-test='cancel']"
       @close="cancelRemoteSwitch"
-      @confirm="confirmRemoteSwitch"
     >
       <div class="flex items-start gap-3 p-4">
         <Globe class="mt-0.5 h-4 w-4 flex-none text-[var(--warning-color)]" />

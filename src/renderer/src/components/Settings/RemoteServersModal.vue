@@ -282,14 +282,12 @@ function handleClose() {
   emit('close')
 }
 
-// In the edit view, Escape goes back to the list; the overlay registry sees
-// the handled key (preventDefault) and leaves the dialog open. The next
-// Escape, in the list view, closes it.
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && view.value === 'edit') {
-    e.preventDefault()
-    backToList()
-  }
+// In the edit view, Escape goes back to the list (the registry then leaves the
+// dialog open); the next Escape, in the list view, closes it
+function escapeToList(): boolean {
+  if (view.value !== 'edit') return false
+  backToList()
+  return true
 }
 
 // Watch for modal open/close
@@ -302,7 +300,13 @@ watch(
 </script>
 
 <template>
-  <BaseModal :open="show" title="Remote servers" size="md" @close="handleClose">
+  <BaseModal
+    :open="show"
+    title="Remote servers"
+    size="md"
+    :intercept-escape="escapeToList"
+    @close="handleClose"
+  >
     <template #header>
       <button
         v-if="view === 'edit'"
@@ -313,7 +317,7 @@ watch(
         {{ editingId ? 'Edit server' : 'Add server' }}
       </button>
     </template>
-    <div @keydown="handleKeydown">
+    <div>
           <!-- ==================== LIST VIEW ==================== -->
           <template v-if="view === 'list'">
             <div class="p-4 space-y-3 max-h-[60vh] overflow-y-auto">

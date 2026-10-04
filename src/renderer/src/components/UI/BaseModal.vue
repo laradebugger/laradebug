@@ -17,11 +17,12 @@ const props = withDefaults(
     initialFocus?: string
     anchor?: 'center' | 'top'
     labelledBy?: string
+    interceptEscape?: () => boolean
   }>(),
   { size: 'md', closable: true, anchor: 'center' }
 )
 
-const emit = defineEmits<{ close: []; confirm: [] }>()
+const emit = defineEmits<{ close: []; confirm: []; keydown: [event: KeyboardEvent] }>()
 
 const id = `modal-${Math.random().toString(36).slice(2, 10)}`
 const titleId = `${id}-title`
@@ -43,6 +44,7 @@ function onBackdrop(e: MouseEvent): void {
 }
 
 function onKeydown(e: KeyboardEvent): void {
+  emit('keydown', e)
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
     e.preventDefault()
     emit('confirm')
@@ -59,7 +61,8 @@ watch(
           kind: 'modal',
           closable: props.closable,
           close: requestClose,
-          el: () => dialogRef.value
+          el: () => dialogRef.value,
+          interceptEscape: () => props.interceptEscape?.() ?? false
         },
         props.initialFocus
       )

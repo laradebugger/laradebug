@@ -19,4 +19,16 @@ describe('DeleteConfirmModal', () => {
     expect(w.emitted('close')).toHaveLength(1)
     w.unmount()
   })
+
+  it('does not delete on ⌘↵', async () => {
+    const w = mount(DeleteConfirmModal, {
+      props: { show: true, title: 'Delete snippet', message: 'Really?', itemName: 'Fresh user' }
+    })
+    await nextTick()
+    document
+      .querySelector('#overlays [role="dialog"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }))
+    expect(w.emitted('confirm')).toBeUndefined()
+    w.unmount()
+  })
 })

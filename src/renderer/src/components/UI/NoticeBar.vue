@@ -1,18 +1,35 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount } from 'vue'
+import { watch, onBeforeUnmount } from 'vue'
 import { useNoticeStore, type NoticeScope } from '../../stores/noticeStore'
 import NoticeBody from './NoticeBody.vue'
 
-// Sits directly under a panel header and shows that panel's notice
-const props = defineProps<{ scope: NoticeScope }>()
+// Sits directly under a panel header and shows that panel's notice. A bar
+// whose panel is mounted but not visible (collapsed sidebar) sets `active`
+// false and the notice goes to the top-centre line instead.
+const props = withDefaults(defineProps<{ scope: NoticeScope; active?: boolean }>(), {
+  active: true
+})
 const store = useNoticeStore()
 const notice = store.forScope(props.scope)
 let release: (() => void) | null = null
 
-onMounted(() => {
-  release = store.claimScope(props.scope)
+watch(
+  () => props.active,
+  (active) => {
+    if (active && !release) {
+      release = store.claimScope(props.scope)
+    } else if (!active && release) {
+      release()
+      release = null
+    }
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  release?.()
+  release = null
 })
-onBeforeUnmount(() => release?.())
 </script>
 
 <template>

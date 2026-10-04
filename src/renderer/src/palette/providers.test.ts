@@ -56,6 +56,23 @@ describe('palette providers', () => {
     expect(useModalStack().modalStack.value[0]).toMatchObject({ type: 'detail', panelType: 'http' })
   })
 
+  it('history: offers Clear history as its last row and runs it on select', () => {
+    const history = useHistoryStore()
+    history.entries.push({
+      id: 'h1',
+      code: 'User::count()',
+      output: '',
+      outputFormat: 'text',
+      timestamp: new Date().toISOString()
+    })
+    const clear = vi.fn()
+    const items = historyProvider(vi.fn(), clear).search('', new AbortController().signal) as PaletteItem[]
+    expect(items.at(-1)).toMatchObject({ title: 'Clear history…' })
+    historyProvider(vi.fn(), clear).select(items.at(-1)!, { alt: false, meta: false })
+    expect(clear).toHaveBeenCalled()
+    expect(historyProvider(vi.fn(), clear).search('zzz', new AbortController().signal)).toEqual([])
+  })
+
   it('history: first line as the title, loads into the editor', () => {
     const history = useHistoryStore()
     history.entries.push({
@@ -67,9 +84,9 @@ describe('palette providers', () => {
       executionTime: 12
     })
     const load = vi.fn()
-    const items = historyProvider(load).search('User', new AbortController().signal) as PaletteItem[]
+    const items = historyProvider(load, vi.fn()).search('User', new AbortController().signal) as PaletteItem[]
     expect(items[0]).toMatchObject({ title: '$u = User::first();', hint: '12 ms' })
-    historyProvider(load).select(items[0], { alt: false, meta: false })
+    historyProvider(load, vi.fn()).select(items[0], { alt: false, meta: false })
     expect(load).toHaveBeenCalledWith('\n$u = User::first();\n$u->posts')
   })
 })

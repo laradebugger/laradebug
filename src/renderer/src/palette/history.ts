@@ -1,5 +1,5 @@
-import { Clock } from 'lucide-vue-next'
-import type { PaletteProvider } from '../composables/usePalette'
+import { Clock, Trash2 } from 'lucide-vue-next'
+import type { PaletteProvider, PaletteItem } from '../composables/usePalette'
 import { useHistoryStore } from '../stores/historyStore'
 
 function firstLine(code: string): string {
@@ -16,7 +16,12 @@ function relative(iso: string): string {
   return new Date(iso).toLocaleDateString()
 }
 
-export function historyProvider(load: (code: string) => void): PaletteProvider {
+const CLEAR = '__clear__'
+
+export function historyProvider(
+  load: (code: string) => void,
+  clear: () => void | Promise<void>
+): PaletteProvider {
   return {
     id: 'history',
     label: 'History',
@@ -24,8 +29,9 @@ export function historyProvider(load: (code: string) => void): PaletteProvider {
     emptyText: 'No run matches',
     search(query) {
       const q = query.trim().toLowerCase()
-      return useHistoryStore()
-        .entries.filter((e) => !q || e.code.toLowerCase().includes(q))
+      const entries = useHistoryStore().entries
+      const rows: PaletteItem[] = entries
+        .filter((e) => !q || e.code.toLowerCase().includes(q))
         .map((e) => ({
           id: e.id,
           title: firstLine(e.code),
@@ -33,8 +39,15 @@ export function historyProvider(load: (code: string) => void): PaletteProvider {
           hint: e.executionTime !== undefined ? `${Math.round(e.executionTime)} ms` : undefined,
           icon: Clock
         }))
+      // The only way to delete run history (which can hold pasted secrets)
+      if (!q && entries.length > 0) rows.push({ id: CLEAR, title: 'Clear history…', icon: Trash2 })
+      return rows
     },
     select(item) {
+      if (item.id === CLEAR) {
+        void clear()
+        return
+      }
       const entry = useHistoryStore().entries.find((e) => e.id === item.id)
       if (entry) load(entry.code)
     }

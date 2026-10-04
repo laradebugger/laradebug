@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   ChevronLeft,
   ChevronRight,
@@ -41,9 +41,6 @@ watch(
   }
 )
 
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleKeydown)
-})
 
 const currentRow = computed<Record<string, unknown> | null>(() => {
   const key = databaseStore.inspectorRowKey
@@ -154,18 +151,16 @@ function stepNext() {
   databaseStore.stepInspector(1)
 }
 
-// Keys are handled on the dialog body, so they run before the overlay
-// registry's window listener: Escape in focus mode only leaves focus mode
-// (preventDefault tells the registry to leave the dialog open)
+// Escape in focus mode only leaves focus mode; the registry closes otherwise
+function leaveFocusMode(): boolean {
+  if (!focusedColumn.value) return false
+  focusedColumn.value = null
+  return true
+}
+
+// Arrow keys step rows wherever focus sits inside the dialog (BaseModal re-emits them)
 function handleKeydown(e: KeyboardEvent) {
   if (!show.value) return
-  if (e.key === 'Escape') {
-    if (focusedColumn.value) {
-      e.preventDefault()
-      focusedColumn.value = null
-    }
-    return
-  }
   // Don't hijack arrows while typing in the filter input
   const target = e.target as HTMLElement | null
   if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
@@ -191,7 +186,14 @@ function handleFkJump(colName: string) {
 </script>
 
 <template>
-  <BaseModal :open="show" title="Inspect row" size="lg" @close="close">
+  <BaseModal
+    :open="show"
+    title="Inspect row"
+    size="lg"
+    :intercept-escape="leaveFocusMode"
+    @close="close"
+    @keydown="handleKeydown"
+  >
     <template #header>
       <div class="flex min-w-0 flex-1 items-center justify-between gap-3">
         <div class="flex items-center gap-2 min-w-0">
@@ -234,7 +236,7 @@ function handleFkJump(colName: string) {
       </div>
     </template>
 
-    <div class="flex h-full flex-col" @keydown="handleKeydown">
+    <div class="flex h-full flex-col">
           <!-- Toolbar (hidden in focus mode) -->
           <div
             v-if="!focusedColumn"

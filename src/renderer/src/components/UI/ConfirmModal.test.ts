@@ -24,4 +24,21 @@ describe('ConfirmModal', () => {
     await expect(second).resolves.toBe(true)
     w.unmount()
   })
+
+  it('does not treat ⌘↵ as a confirmation', async () => {
+    const w = mount(ConfirmModal)
+    const { ask, answer } = useConfirm()
+    let settled: boolean | null = null
+    const pending = ask({ title: 'Discard?', message: 'Unsaved', confirmLabel: 'Discard' })
+    void pending.then((v) => (settled = v))
+    await nextTick()
+    document
+      .querySelector('#overlays [role="dialog"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }))
+    await nextTick()
+    expect(settled).toBeNull()
+    answer(false)
+    await expect(pending).resolves.toBe(false)
+    w.unmount()
+  })
 })

@@ -4,7 +4,7 @@ import { useConfirm } from '../../composables/useConfirm'
 import BaseModal from './BaseModal.vue'
 
 // Mounted once in MainLayout; shows whatever useConfirm().ask() is waiting on.
-// Focus lands on Cancel so a reflex Enter never discards anything.
+// Focus lands on Cancel and ⌘↵ is deliberately not wired: a reflex never discards anything.
 const { current, answer } = useConfirm()
 </script>
 
@@ -15,7 +15,6 @@ const { current, answer } = useConfirm()
     size="sm"
     initial-focus="[data-test='cancel']"
     @close="answer(false)"
-    @confirm="answer(true)"
   >
     <div class="flex items-start gap-3 p-4">
       <AlertTriangle

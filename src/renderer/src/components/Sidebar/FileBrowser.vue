@@ -4,6 +4,7 @@ import { ArrowLeft, RefreshCw, GitBranch, Eye, EyeOff, FilePlus, FolderPlus, Sli
 
 import { useFileStore } from '../../stores/fileStore'
 import { notify } from '../../stores/noticeStore'
+import { useUIStore } from '../../stores/uiStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useFileWatcher } from '../../composables/useFileWatcher'
 import FileTreeItem from './FileTreeItem.vue'
@@ -19,6 +20,7 @@ const emit = defineEmits<{
 }>()
 
 const fileStore = useFileStore()
+const uiStore = useUIStore()
 const projectStore = useProjectStore()
 
 // Track refreshing state separately from initial loading
@@ -210,7 +212,7 @@ async function handleActionConfirm(value?: string) {
         </button>
       </div>
     </div>
-    <NoticeBar scope="sidebar" />
+    <NoticeBar scope="sidebar" :active="!uiStore.sidebarCollapsed" />
 
     <!-- Project Name -->
     <div

@@ -11,6 +11,8 @@ export interface OverlayEntry {
   closable: boolean
   close: () => void
   el: () => HTMLElement | null
+  // Return true to consume Escape (leave a sub-mode, go back a view) instead of closing
+  interceptEscape?: () => boolean
 }
 
 export const OVERLAY_Z_BASE = 100
@@ -38,7 +40,12 @@ function onKeydown(e: KeyboardEvent): void {
   // Something inside the overlay (Monaco, a cell editor) may already have used the key
   if (e.key !== 'Escape' || e.defaultPrevented) return
   const top = stack.value[stack.value.length - 1]
-  if (!top || !top.closable) return
+  if (!top) return
+  if (top.interceptEscape?.()) {
+    e.preventDefault()
+    return
+  }
+  if (!top.closable) return
   e.preventDefault()
   top.close()
 }

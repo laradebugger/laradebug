@@ -59,6 +59,20 @@ describe('useOverlays', () => {
     off()
   })
 
+  it('lets the top entry intercept Escape, and closes when it declines', () => {
+    const o = useOverlays()
+    let inFocusMode = true
+    const a = entry('a', { interceptEscape: () => inFocusMode })
+    const off = o.register(a)
+    const first = press('Escape')
+    expect(a.close).not.toHaveBeenCalled()
+    expect(first.defaultPrevented).toBe(true)
+    inFocusMode = false
+    press('Escape')
+    expect(a.close).toHaveBeenCalledTimes(1)
+    off()
+  })
+
   it('ignores Escape for a non-closable entry', () => {
     const o = useOverlays()
     const a = entry('a', { closable: false })

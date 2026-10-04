@@ -60,6 +60,22 @@ describe('BaseModal', () => {
     w.unmount()
   })
 
+  it('passes interceptEscape to the registry and re-emits keydown from the dialog', async () => {
+    let handled = true
+    const w = mount(BaseModal, {
+      props: { open: true, title: 'T', interceptEscape: () => handled }
+    })
+    await nextTick()
+    press('Escape')
+    expect(w.emitted('close')).toBeUndefined()
+    handled = false
+    press('Escape')
+    expect(w.emitted('close')).toHaveLength(1)
+    dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    expect(w.emitted('keydown')).toHaveLength(1)
+    w.unmount()
+  })
+
   it('emits confirm on ⌘↵ inside the dialog', async () => {
     const w = mount(BaseModal, { props: { open: true, title: 'T' } })
     await nextTick()

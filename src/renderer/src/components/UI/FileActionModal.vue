@@ -50,7 +50,7 @@ function handleConfirm() {
     size="sm"
     :initial-focus="type === 'delete' ? '[data-test=\'cancel\']' : 'input'"
     @close="emit('close')"
-    @confirm="handleConfirm"
+    @confirm="type === 'delete' ? undefined : handleConfirm()"
   >
     <div class="p-4">
       <!-- Delete confirmation -->
