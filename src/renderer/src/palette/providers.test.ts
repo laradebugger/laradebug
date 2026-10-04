@@ -4,6 +4,7 @@ import type { PaletteItem } from '../composables/usePalette'
 import { filesProvider } from './files'
 import { capturesProvider } from './captures'
 import { historyProvider } from './history'
+import { commandsProvider } from './commands'
 import { useFileStore } from '../stores/fileStore'
 import { useHttpStore } from '../stores/httpStore'
 import { useHistoryStore } from '../stores/historyStore'
@@ -102,5 +103,28 @@ describe('palette providers', () => {
     expect(items[0]).toMatchObject({ title: '$u = User::first();', hint: '12 ms' })
     historyProvider(load, vi.fn()).select(items[0], { alt: false, meta: false })
     expect(load).toHaveBeenCalledWith('\n$u = User::first();\n$u->posts')
+  })
+
+  it('commands: offers the app commands with their keys and runs them', async () => {
+    const deps = {
+      clearOutput: vi.fn(),
+      clearAllPanels: vi.fn(),
+      autoLayout: vi.fn(),
+      showShortcuts: vi.fn(),
+      openPreferences: vi.fn()
+    }
+    const p = commandsProvider(deps)
+    const items = await p.search('clear', new AbortController().signal)
+    expect(items.map((i) => i.title)).toEqual(['Clear output', 'Clear all panels'])
+    expect(items[0].hint).toBe('⌃L')
+    p.select(items[1], { alt: false, meta: false })
+    expect(deps.clearAllPanels).toHaveBeenCalled()
+    expect((await p.search('', new AbortController().signal)).map((i) => i.title)).toEqual([
+      'Clear output',
+      'Clear all panels',
+      'Auto Layout',
+      'Keyboard shortcuts',
+      'Preferences'
+    ])
   })
 })

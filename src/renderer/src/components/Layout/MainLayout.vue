@@ -187,6 +187,7 @@ let cleanupSwitchProjectListener: (() => void) | null = null
 let cleanupAboutListener: (() => void) | null = null
 let cleanupPortConflictListener: (() => void) | null = null
 let cleanupOpenProjectListener: (() => void) | null = null
+let cleanupCommandPaletteListener: (() => void) | null = null
 
 onMounted(async () => {
   // Load settings on mount
@@ -236,8 +237,16 @@ onMounted(async () => {
         destructive: true
       })
       if (ok) await historyStore.clearHistory(project.id)
-    }
+    },
+    clearOutput: () => editorContainerRef.value?.clearOutput(),
+    clearAllPanels: () => editorContainerRef.value?.clearAllPanels(),
+    autoLayout: () => editorContainerRef.value?.autoLayout(),
+    showShortcuts: () => editorContainerRef.value?.showShortcuts(),
+    openPreferences: () => settingsStore.openModal()
   })
+
+  // ⌘K: the palette with every group
+  cleanupCommandPaletteListener = window.electronAPI.onMenuCommandPalette(() => palette.open({}))
 
   // Listen for menu:showAbout event
   cleanupAboutListener = window.electronAPI.onMenuShowAbout(() => {
@@ -280,6 +289,7 @@ onUnmounted(() => {
   cleanupFullscreenListener?.()
   cleanupPortConflictListener?.()
   cleanupOpenProjectListener?.()
+  cleanupCommandPaletteListener?.()
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('focus', refreshBranch)
 })

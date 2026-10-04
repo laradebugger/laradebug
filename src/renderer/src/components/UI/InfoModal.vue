@@ -21,6 +21,7 @@ const shortcutGroups: ShortcutGroup[] = [
     shortcuts: [
       { keys: ['⌘', '⇧', 'L'], description: 'Show App (Global)' },
       { keys: ['⌘', ','], description: 'Open Settings' },
+      { keys: ['⌘', 'K'], description: 'Command Palette' },
       { keys: ['⌘', 'I'], description: 'Keyboard Shortcuts' },
       { keys: ['⌘', 'F'], description: 'Search Files' },
       { keys: ['⌘', 'O'], description: 'Open Project' }
@@ -31,8 +32,8 @@ const shortcutGroups: ShortcutGroup[] = [
     shortcuts: [
       { keys: ['⌘', 'Enter'], description: 'Run Code' },
       { keys: ['⌘', 'R'], description: 'Run Code (alternative)' },
-      { keys: ['⌘', 'K'], description: 'Clear Output' },
-      { keys: ['⌘', '⇧', 'K'], description: 'Clear All Panels' }
+      { keys: ['⌃', 'L'], description: 'Clear Output' },
+      { keys: ['⌃', '⇧', 'L'], description: 'Clear All Panels' }
     ]
   },
   {

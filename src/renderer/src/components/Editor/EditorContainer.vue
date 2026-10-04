@@ -585,7 +585,10 @@ onUnmounted(() => {
 defineExpose({
   insertCode,
   autoLayout,
-  openRemoteServers: () => (showRemoteServersModal.value = true)
+  openRemoteServers: () => (showRemoteServersModal.value = true),
+  clearOutput: handleClearOutput,
+  clearAllPanels: handleClearAllPanels,
+  showShortcuts: () => (showInfo.value = true)
 })
 </script>
 

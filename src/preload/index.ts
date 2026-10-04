@@ -248,6 +248,7 @@ export interface ElectronAPI {
   onMenuFocusEditor: (callback: () => void) => () => void
   onMenuFocusOutput: (callback: () => void) => () => void
   onMenuAutoLayout: (callback: () => void) => () => void
+  onMenuCommandPalette: (callback: () => void) => () => void
 
   // Debugger Server
   debuggerStart: (port?: number) => Promise<{ success: boolean; error?: string }>
@@ -587,6 +588,11 @@ const electronAPI: ElectronAPI = {
     const handler = () => callback()
     ipcRenderer.on('menu:autoLayout', handler)
     return () => ipcRenderer.removeListener('menu:autoLayout', handler)
+  },
+  onMenuCommandPalette: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('menu:commandPalette', handler)
+    return () => ipcRenderer.removeListener('menu:commandPalette', handler)
   },
 
   // Debugger Server

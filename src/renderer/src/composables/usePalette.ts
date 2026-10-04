@@ -5,7 +5,7 @@ import { ref, computed, readonly, type Ref, type ComputedRef, type Component } f
  * wrap each search (files, snippets, projects, history, captures); the
  * CommandPalette component only renders what is here.
  */
-export type GroupId = 'files' | 'snippets' | 'projects' | 'history' | 'captures'
+export type GroupId = 'files' | 'snippets' | 'projects' | 'history' | 'captures' | 'commands'
 
 export interface PaletteItem {
   id: string

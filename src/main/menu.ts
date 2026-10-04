@@ -143,14 +143,14 @@ export function buildMenuTemplate(): MenuItemConstructorOptions[] {
         },
         {
           label: 'Clear Output',
-          accelerator: 'CmdOrCtrl+K',
+          accelerator: 'Ctrl+L',
           click: () => {
             sendToFocusedWindow('menu:clearOutput')
           }
         },
         {
           label: 'Clear All Panels',
-          accelerator: 'CmdOrCtrl+Shift+K',
+          accelerator: 'Ctrl+Shift+L',
           click: () => {
             sendToFocusedWindow('menu:clearAllPanels')
           }
@@ -184,6 +184,14 @@ export function buildMenuTemplate(): MenuItemConstructorOptions[] {
     {
       label: 'View',
       submenu: [
+        {
+          label: 'Command Palette...',
+          accelerator: 'CmdOrCtrl+K',
+          click: () => {
+            sendToFocusedWindow('menu:commandPalette')
+          }
+        },
+        { type: 'separator' },
         {
           label: 'Focus Editor',
           accelerator: 'CmdOrCtrl+E',
