@@ -71,4 +71,14 @@ describe('ContextChips', () => {
     expect(useAIStore().sticky.map((c) => c.id)).toEqual(['request:r1'])
     expect(w.get('[data-chip-id="request:r1"]').text()).toContain('GET x/y')
   })
+
+  it('says in the Runs chip when a choice other than the default is in force', async () => {
+    const w = mount(ContextChips, { attachTo: '#app' })
+    expect(w.get('[data-chip-id="runs"]').text()).not.toContain('all in full')
+    await w.get('[data-chip-id="runs"] button').trigger('click')
+    await w.vm.$nextTick()
+    document.querySelector<HTMLButtonElement>('#overlays [data-test="runs-all"]')!.click()
+    await w.vm.$nextTick()
+    expect(w.get('[data-chip-id="runs"]').text()).toContain('all in full')
+  })
 })

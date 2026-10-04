@@ -107,67 +107,80 @@ defineExpose({ focus, openModelPicker: () => pickerRef.value?.open() })
 </script>
 
 <template>
-  <div class="border-t theme-border theme-bg-primary">
-    <ContextChips />
-    <div
-      v-if="store.queued"
-      data-test="composer-queued"
-      class="mx-3 mt-2 flex items-center gap-2 rounded px-2 py-1 text-xs theme-bg-tertiary theme-text-muted"
-    >
-      <span class="min-w-0 truncate">{{ store.queued.text }}</span>
-      <span class="ml-auto flex-none">queued</span>
-      <button
-        type="button"
-        class="flex-none hover:theme-text-primary"
-        aria-label="Drop the queued message"
-        @click="store.setQueued(null)"
+  <!-- The composer card: chips, then the input box with its own controls row, as on the board -->
+  <div class="border-t theme-border p-3 theme-bg-secondary">
+    <div class="flex flex-col gap-2 rounded-lg">
+      <ContextChips />
+      <div
+        v-if="store.queued"
+        data-test="composer-queued"
+        class="flex h-[22px] items-center gap-2 rounded-full border theme-border px-2 text-[11px] theme-bg-primary theme-text-muted"
       >
-        ×
-      </button>
-    </div>
-    <div class="relative px-3 pt-2">
-      <SlashMenu
-        v-if="slashOpen"
-        ref="slashRef"
-        :query="slashQuery"
-        :actions="actions"
-        class="absolute bottom-full left-3 right-3 mb-1"
-        @pick="pick"
-      />
-      <textarea
-        ref="inputRef"
-        v-model="text"
-        data-test="composer-input"
-        rows="1"
-        :placeholder="placeholder"
-        :disabled="!ready"
-        class="w-full resize-none rounded-lg border theme-border theme-bg-tertiary px-2 py-1.5 text-sm leading-5 theme-text-primary placeholder:theme-text-muted focus:outline-none disabled:opacity-50"
-        @keydown="onKeydown"
-      />
-    </div>
-    <div class="flex items-center gap-2 px-3 pb-2 pt-1">
-      <button
-        data-test="slash-button"
-        type="button"
-        class="flex h-6 items-center gap-1 rounded px-1.5 text-[11px] theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
-        title="Actions"
-        @click="openSlash"
+        <span class="min-w-0 truncate">{{ store.queued.text }}</span>
+        <span class="ml-auto flex-none text-[10px] uppercase tracking-[.08em]">queued</span>
+        <button
+          type="button"
+          class="grid h-4 w-4 flex-none place-items-center rounded-full hover:theme-bg-hover hover:theme-text-primary"
+          aria-label="Drop the queued message"
+          @click="store.setQueued(null)"
+        >
+          ×
+        </button>
+      </div>
+      <div
+        class="relative rounded-lg border theme-border theme-bg-primary focus-within:border-[var(--accent-color)]"
       >
-        <Slash class="h-3 w-3" />
-        actions
-      </button>
-      <ModelPicker ref="pickerRef" />
-      <button
-        data-test="composer-send"
-        type="button"
-        class="ml-auto flex h-6 items-center gap-1 rounded theme-accent-bg px-2 text-[11px] font-medium disabled:opacity-50"
-        :style="{ color: 'var(--accent-text)' }"
-        :disabled="!text.trim() || !ready"
-        @click="send"
-      >
-        <Send class="h-3 w-3" />
-        send
-      </button>
+        <SlashMenu
+          v-if="slashOpen"
+          ref="slashRef"
+          :query="slashQuery"
+          :actions="actions"
+          class="absolute bottom-full left-0 right-0 mb-1.5"
+          @pick="pick"
+        />
+        <textarea
+          ref="inputRef"
+          v-model="text"
+          data-test="composer-input"
+          rows="1"
+          :placeholder="placeholder"
+          :disabled="!ready"
+          class="block min-h-[44px] w-full resize-none bg-transparent px-3 py-2.5 text-[13px] leading-5 theme-text-primary placeholder:theme-text-muted focus:outline-none disabled:opacity-50"
+          @keydown="onKeydown"
+        />
+        <div
+          class="flex h-8 items-center gap-1 border-t theme-border pl-1.5 pr-1.5 text-[11px] theme-text-muted"
+        >
+          <button
+            data-test="slash-button"
+            type="button"
+            class="flex h-6 items-center gap-1 rounded px-1.5 hover:theme-bg-hover hover:theme-text-primary"
+            title="Actions (type / in the box)"
+            @click="openSlash"
+          >
+            <Slash class="h-[13px] w-[13px]" />
+            actions
+          </button>
+          <span class="ml-auto flex items-center gap-1.5">
+            <ModelPicker ref="pickerRef" />
+            <button
+              data-test="composer-send"
+              type="button"
+              class="grid h-[26px] w-[26px] place-items-center rounded-md transition-colors disabled:cursor-default"
+              :class="
+                text.trim() && ready ? 'theme-accent-bg' : 'theme-bg-tertiary theme-text-muted'
+              "
+              :style="text.trim() && ready ? { color: 'var(--accent-text)' } : {}"
+              :disabled="!text.trim() || !ready"
+              title="Send (Enter)"
+              aria-label="Send"
+              @click="send"
+            >
+              <Send class="h-[13px] w-[13px]" />
+            </button>
+          </span>
+        </div>
+      </div>
     </div>
   </div>
 </template>

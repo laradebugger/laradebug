@@ -67,4 +67,15 @@ describe('ModelPicker', () => {
       'not installed'
     )
   })
+
+  it('shows the display name of the configured model as soon as the list is in, without opening', async () => {
+    api.aiGetModels.mockResolvedValue({
+      available: true,
+      models: [{ id: 'claude-opus-4', displayName: 'Opus 4' }]
+    })
+    const w = mount(ModelPicker, { attachTo: '#app' })
+    await flushPromises()
+    expect(w.get('[data-test="model-trigger"]').text()).toContain('Opus 4')
+    expect(w.get('[data-test="model-trigger"]').text()).not.toContain('claude-opus-4')
+  })
 })
