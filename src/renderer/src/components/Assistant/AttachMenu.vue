@@ -1,0 +1,121 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useAI } from '../../composables/useAI'
+import { useFileStore } from '../../stores/fileStore'
+import { useHttpStore } from '../../stores/httpStore'
+import { usePailStore } from '../../stores/pailStore'
+import { useDebuggerStore } from '../../stores/debuggerStore'
+import { useHistoryStore } from '../../stores/historyStore'
+import { usePalette } from '../../composables/usePalette'
+import BaseModal from '../UI/BaseModal.vue'
+
+// The + menu: what can be attached besides the delta — open files, requests, logs, dumps, earlier runs
+defineProps<{ open: boolean }>()
+const emit = defineEmits<{ close: [] }>()
+
+const ai = useAI()
+const fileStore = useFileStore()
+const httpStore = useHttpStore()
+const pailStore = usePailStore()
+const debuggerStore = useDebuggerStore()
+const historyStore = useHistoryStore()
+const palette = usePalette()
+
+const LAST = 10
+const requests = computed(() => [...httpStore.requests].reverse().slice(0, LAST))
+const logs = computed(() => [...pailStore.logs].reverse().slice(0, LAST))
+const dumps = computed(() => [...debuggerStore.events].reverse().slice(0, LAST))
+
+function done(fn: () => void | Promise<void>) {
+  void fn()
+  emit('close')
+}
+function otherFile() {
+  // The palette opens the file as a tab; it is then in the open-file list above
+  emit('close')
+  palette.open({ group: 'files' })
+}
+const short = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n)}…` : s)
+</script>
+
+<template>
+  <BaseModal :open="open" title="Attach" size="sm" anchor="top" @close="emit('close')">
+    <div class="p-1 text-xs">
+      <div class="px-2 py-1 text-[10px] uppercase tracking-[.08em] theme-text-muted">Files</div>
+      <button
+        v-for="f in fileStore.openFiles"
+        :key="f.path"
+        :data-test="`attach-file-${f.path}`"
+        type="button"
+        class="block w-full truncate rounded px-2 py-1 text-left font-mono hover:theme-bg-hover"
+        @click="done(() => ai.attachFile(f.path))"
+      >
+        {{ f.name }}
+      </button>
+      <button
+        data-test="attach-other-file"
+        type="button"
+        class="block w-full rounded px-2 py-1 text-left theme-text-secondary hover:theme-bg-hover"
+        @click="otherFile"
+      >
+        Other file…
+      </button>
+
+      <template v-if="requests.length">
+        <div class="px-2 py-1 text-[10px] uppercase tracking-[.08em] theme-text-muted">
+          Requests
+        </div>
+        <button
+          v-for="r in requests"
+          :key="r.id"
+          :data-test="`attach-request-${r.id}`"
+          type="button"
+          class="block w-full truncate rounded px-2 py-1 text-left font-mono hover:theme-bg-hover"
+          @click="done(() => ai.attachRequest(r))"
+        >
+          {{ r.method }} {{ short(r.url.replace(/^https?:\/\//, '')) }}
+        </button>
+      </template>
+
+      <template v-if="logs.length">
+        <div class="px-2 py-1 text-[10px] uppercase tracking-[.08em] theme-text-muted">Logs</div>
+        <button
+          v-for="l in logs"
+          :key="l.id"
+          :data-test="`attach-log-${l.id}`"
+          type="button"
+          class="block w-full truncate rounded px-2 py-1 text-left font-mono hover:theme-bg-hover"
+          @click="done(() => ai.attachLog(l))"
+        >
+          {{ l.level.toUpperCase() }} {{ short(l.message) }}
+        </button>
+      </template>
+
+      <template v-if="dumps.length">
+        <div class="px-2 py-1 text-[10px] uppercase tracking-[.08em] theme-text-muted">Dumps</div>
+        <button
+          v-for="d in dumps"
+          :key="d.id"
+          :data-test="`attach-dump-${d.id}`"
+          type="button"
+          class="block w-full truncate rounded px-2 py-1 text-left font-mono hover:theme-bg-hover"
+          @click="done(() => ai.attachDump(d))"
+        >
+          {{ short(d.label || d.type) }}
+        </button>
+      </template>
+
+      <div class="mt-1 border-t theme-border pt-1">
+        <button
+          data-test="attach-earlier-runs"
+          type="button"
+          class="block w-full rounded px-2 py-1 text-left theme-text-secondary hover:theme-bg-hover disabled:opacity-40"
+          :disabled="historyStore.entries.length === 0"
+          @click="done(() => ai.attachEarlierRuns())"
+        >
+          Earlier runs · {{ historyStore.entries.length }}
+        </button>
+      </div>
+    </div>
+  </BaseModal>
+</template>
