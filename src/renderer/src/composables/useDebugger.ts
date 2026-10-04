@@ -14,6 +14,9 @@ export function useDebugger() {
 
       if (result.success) {
         debuggerStore.setListening(true)
+        // The ports the servers bound, for the Dumps panel's hint
+        const status = await window.electronAPI.debuggerStatus()
+        debuggerStore.setPorts(status.ports ?? [])
         setupEventListener()
         return true
       } else {
@@ -79,6 +82,7 @@ export function useDebugger() {
   async function checkServerStatus(): Promise<boolean> {
     try {
       const status = await window.electronAPI.debuggerStatus()
+      debuggerStore.setPorts(status.ports ?? [])
       return status.isRunning
     } catch (e) {
       console.error('Failed to check Debugger status:', e)

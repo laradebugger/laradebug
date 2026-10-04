@@ -28,6 +28,7 @@ export const useDebuggerStore = defineStore('debugger', () => {
 
   const events = ref<DebuggerEvent[]>([])
   const isListening = ref(false) // Will be set based on installation status
+  const ports = ref<number[]>([]) // what the servers bound, from ray:status; the Dumps panel's empty hint
   const showPanel = ref(true) // Open by default, user can close
   const isInstalled = ref(false) // Whether debugger packages are installed
   const showInstallModal = ref(false)
@@ -79,6 +80,11 @@ export const useDebuggerStore = defineStore('debugger', () => {
 
   function setListening(listening: boolean) {
     isListening.value = listening
+    if (!listening) ports.value = []
+  }
+
+  function setPorts(bound: number[]) {
+    ports.value = bound
   }
 
   function setInstalled(installed: boolean) {
@@ -119,6 +125,7 @@ export const useDebuggerStore = defineStore('debugger', () => {
     events,
     filteredEvents,
     isListening,
+    ports,
     showPanel,
     isInstalled,
     showInstallModal,
@@ -132,6 +139,7 @@ export const useDebuggerStore = defineStore('debugger', () => {
     togglePanel,
     setPanelVisible,
     setListening,
+    setPorts,
     setInstalled,
     openInstallModal,
     closeInstallModal,

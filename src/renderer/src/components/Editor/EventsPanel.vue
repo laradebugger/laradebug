@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { X } from 'lucide-vue-next'
-import DebuggerPanel from './DebuggerPanel.vue'
-import PailPanel from './PailPanel.vue'
+import DumpsPanel from '../Mosaic/DumpsPanel.vue'
+import LogsPanel from '../Mosaic/LogsPanel.vue'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { usePailStore } from '../../stores/pailStore'
 
@@ -94,7 +94,7 @@ function stopResize() {
         class="overflow-hidden flex-shrink-0"
         :style="{ height: `${debuggerHeight}%` }"
       >
-        <DebuggerPanel :show-close="false" />
+        <DumpsPanel :show-close="false" />
       </div>
 
       <!-- Resize Handle (between Debugger and Pail) -->
@@ -112,7 +112,7 @@ function stopResize() {
         class="overflow-hidden flex-shrink-0"
         :style="{ height: `${pailHeight}%` }"
       >
-        <PailPanel :show-close="false" />
+        <LogsPanel :show-close="false" />
       </div>
 
       <!-- Empty state when no data -->

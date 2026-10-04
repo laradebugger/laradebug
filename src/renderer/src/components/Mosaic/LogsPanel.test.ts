@@ -1,0 +1,42 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
+import LogsPanel from './LogsPanel.vue'
+import { usePailStore } from '../../stores/pailStore'
+import { useMosaicStore } from '../../stores/mosaicStore'
+import { useProjectStore } from '../../stores/projectStore'
+
+describe('LogsPanel', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    window.electronAPI = { saveLayout: async () => {}, getLayout: async () => null } as never
+    useProjectStore().activeProjectId = 'p1'
+  })
+
+  it('says whether pail runs when empty, and is off with a switch when disabled', async () => {
+    const store = usePailStore()
+    expect(mount(LogsPanel).text()).toContain('pail is not running')
+    store.setRunning(true)
+    expect(mount(LogsPanel).text()).toContain('pail')
+    store.setEnabled(false)
+    const w = mount(LogsPanel)
+    expect(w.text()).toContain('not captured this run')
+    await w.get('[data-test="capture-switch"]').trigger('change')
+    expect(w.emitted('toggleCapture')).toHaveLength(1)
+  })
+
+  it('shows the last log in its strip line', () => {
+    const store = usePailStore()
+    store.addLog({
+      id: '1',
+      timestamp: '14:02:11',
+      level: 'warning',
+      message: 'Undefined array key "missing"',
+      raw: ''
+    })
+    const w = mount(LogsPanel)
+    expect(w.get('[data-test="panel-header"]').text()).toContain('1')
+    useMosaicStore().setCollapsed('p1', 'logs', true)
+    expect(mount(LogsPanel).text()).toContain('WARNING Undefined array key "missing"')
+  })
+})

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
-  X,
   Trash2,
   MessageSquare,
   Code,
@@ -18,25 +17,27 @@ import { useDebuggerStore, type DebuggerEvent } from '../../stores/debuggerStore
 import { useModalStack } from '../../composables/useModalStack'
 import { usePalette } from '../../composables/usePalette'
 import { parseExceptionDump } from '../../utils/exceptionDump'
-import NoticeBar from '../UI/NoticeBar.vue'
+import MosaicPanel from './MosaicPanel.vue'
 
 const debuggerStore = useDebuggerStore()
 const { pushDetailModal } = useModalStack()
 
-withDefaults(
-  defineProps<{
-    showClose?: boolean
-  }>(),
-  {
-    showClose: true
-  }
-)
-
-const emit = defineEmits<{
-  close: []
-}>()
+const emit = defineEmits<{ toggleCapture: [] }>()
 
 const events = computed(() => debuggerStore.filteredEvents)
+
+// The Dumps panel's empty hint names the ports the servers bound
+const emptyHint = computed(() =>
+  debuggerStore.isListening && debuggerStore.ports.length
+    ? `listening on ${debuggerStore.ports.join(' · ')}`
+    : 'not listening'
+)
+// The last dump as one line: its label, else the first line of its content as `formatContent` renders it
+const lastLine = computed(() => {
+  const last = events.value[events.value.length - 1]
+  if (!last) return ''
+  return last.label || formatContent(last).split('\n')[0]
+})
 
 function getEventIcon(type: string) {
   switch (type) {
@@ -138,97 +139,72 @@ function openDetailModal(event: DebuggerEvent) {
 </script>
 
 <template>
-  <div class="flex flex-col h-full theme-bg-secondary">
-    <!-- Header -->
-    <div
-      class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border"
-    >
-      <div class="flex items-center gap-2">
-        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Debugger</span>
-        <!-- Search Icon -->
-        <button
-          class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
-          @click="openSearchModal"
-          :disabled="events.length === 0"
-          title="Search events"
-        >
-          <Search class="w-3 h-3" />
-        </button>
-        <span
-          v-if="events.length > 0"
-          class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-emerald-500/20 text-emerald-400"
-        >
-          {{ events.length }}
-        </span>
-      </div>
-      <div class="flex items-center gap-2">
-        <!-- Filter to Current Run Toggle -->
-        <button
-          class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] transition-colors"
-          :class="
-            debuggerStore.filterToCurrentExecution
-              ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
-              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-          "
-          @click="handleToggleFilter"
-          :title="
-            debuggerStore.filterToCurrentExecution
-              ? `Showing events from current run (${events.length}/${debuggerStore.totalEventCount} total)`
-              : 'Show all events (click to filter to current run)'
-          "
-        >
-          <Filter class="w-3 h-3" />
-          <span>Current run</span>
-        </button>
-
-        <!-- Clear on Run Toggle -->
-        <button
-          class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] transition-colors"
-          :class="
-            debuggerStore.clearOnRun
-              ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
-              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-          "
-          @click="handleToggleClearOnRun"
-          title="Toggle clear events on run"
-        >
-          <RotateCcw class="w-3 h-3" />
-          <span>Auto-clear</span>
-        </button>
-
-        <!-- Clear Button -->
-        <button
-          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
-          @click="handleClear"
-          :disabled="events.length === 0"
-          title="Clear all events"
-        >
-          <Trash2 class="w-3.5 h-3.5" />
-        </button>
-
-        <!-- Close Button -->
-        <button
-          v-if="showClose"
-          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-          @click="emit('close')"
-          title="Close Debugger panel"
-        >
-          <X class="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </div>
-    <NoticeBar scope="dumps" />
-
-    <!-- Content -->
-    <div class="flex-1 overflow-auto p-3">
-      <div
-        v-if="events.length === 0"
-        class="flex items-center justify-center h-full theme-text-muted text-sm"
+  <MosaicPanel
+    id="dumps"
+    title="Dumps"
+    :count="events.length"
+    :off="!debuggerStore.isListening"
+    :empty-hint="emptyHint"
+    :last-line="lastLine"
+    @toggle-capture="emit('toggleCapture')"
+  >
+    <template #tools>
+      <button
+        type="button"
+        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        :disabled="events.length === 0"
+        title="Search events"
+        aria-label="Search events"
+        @click="openSearchModal"
       >
-        <span>No debugger events captured</span>
-      </div>
+        <Search class="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        class="flex h-5 items-center gap-1 rounded px-1.5 text-[10px] transition-colors"
+        :class="
+          debuggerStore.filterToCurrentExecution
+            ? 'theme-accent theme-bg-tertiary'
+            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+        "
+        :title="
+          debuggerStore.filterToCurrentExecution
+            ? `Showing events from current run (${events.length}/${debuggerStore.totalEventCount} total)`
+            : 'Show all events (click to filter to current run)'
+        "
+        @click="handleToggleFilter"
+      >
+        <Filter class="h-3 w-3" />
+        <span>Current run</span>
+      </button>
+      <button
+        type="button"
+        class="flex h-5 items-center gap-1 rounded px-1.5 text-[10px] transition-colors"
+        :class="
+          debuggerStore.clearOnRun
+            ? 'theme-accent theme-bg-tertiary'
+            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+        "
+        title="Toggle clear events on run"
+        @click="handleToggleClearOnRun"
+      >
+        <RotateCcw class="h-3 w-3" />
+        <span>Auto-clear</span>
+      </button>
+      <button
+        type="button"
+        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        :disabled="events.length === 0"
+        title="Clear all events"
+        aria-label="Clear all events"
+        @click="handleClear"
+      >
+        <Trash2 class="h-3 w-3" />
+      </button>
+    </template>
 
-      <div v-else class="space-y-2">
+    <div class="p-3">
+      <div class="space-y-2">
         <div
           v-for="event in events"
           :key="event.id"
@@ -281,5 +257,5 @@ function openDetailModal(event: DebuggerEvent) {
         </div>
       </div>
     </div>
-  </div>
+  </MosaicPanel>
 </template>

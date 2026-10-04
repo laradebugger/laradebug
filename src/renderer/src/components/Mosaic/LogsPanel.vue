@@ -1,26 +1,22 @@
 <script setup lang="ts">
 import { computed, ref, nextTick, watch } from 'vue'
-import { X, Trash2, RotateCcw, Search, Filter } from 'lucide-vue-next'
+import { Trash2, RotateCcw, Search, Filter } from 'lucide-vue-next'
 import { usePailStore, type PailLogEntry } from '../../stores/pailStore'
 import { useModalStack } from '../../composables/useModalStack'
 import { usePalette } from '../../composables/usePalette'
-import NoticeBar from '../UI/NoticeBar.vue'
+import MosaicPanel from './MosaicPanel.vue'
 
+// Pail's live log stream; the chrome says whether pail runs, the body filters by level
 const pailStore = usePailStore()
 const { pushDetailModal } = useModalStack()
 
-withDefaults(
-  defineProps<{
-    showClose?: boolean
-  }>(),
-  {
-    showClose: true
-  }
-)
+const emit = defineEmits<{ toggleCapture: [] }>()
 
-const emit = defineEmits<{
-  close: []
-}>()
+const lastLine = computed(() => {
+  const last = pailStore.logs[pailStore.logs.length - 1]
+  return last ? `${last.level.toUpperCase()} ${last.message}` : ''
+})
+const emptyHint = computed(() => (pailStore.isRunning ? 'pail' : 'pail is not running'))
 
 const logs = computed(() => pailStore.logs)
 const logListRef = ref<HTMLDivElement | null>(null)
@@ -169,72 +165,52 @@ function openDetailModal(log: PailLogEntry) {
 </script>
 
 <template>
-  <div class="flex flex-col h-full theme-bg-secondary">
-    <!-- Header -->
-    <div
-      class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border"
-    >
-      <div class="flex items-center gap-2">
-        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Logs</span>
-        <!-- Search Icon -->
-        <button
-          class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
-          @click="openSearchModal"
-          :disabled="logs.length === 0"
-          title="Search logs"
-        >
-          <Search class="w-3 h-3" />
-        </button>
-        <span
-          v-if="logs.length > 0"
-          class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-blue-500/20 text-blue-400"
-        >
-          <template v-if="activeFilters.size > 0">
-            {{ filteredLogs.length }}/{{ logs.length }}
-          </template>
-          <template v-else>
-            {{ logs.length }}
-          </template>
-        </span>
-      </div>
-      <div class="flex items-center gap-2">
-        <!-- Clear on Run Toggle -->
-        <button
-          class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] transition-colors"
-          :class="
-            pailStore.clearOnRun
-              ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
-              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-          "
-          @click="handleToggleClearOnRun"
-          title="Toggle clear logs on run"
-        >
-          <RotateCcw class="w-3 h-3" />
-          <span>Auto-clear</span>
-        </button>
-
-        <!-- Clear Button -->
-        <button
-          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
-          @click="handleClear"
-          :disabled="logs.length === 0"
-          title="Clear all logs"
-        >
-          <Trash2 class="w-3.5 h-3.5" />
-        </button>
-
-        <!-- Close Button -->
-        <button
-          v-if="showClose"
-          class="w-6 h-6 mr-4 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-          @click="emit('close')"
-          title="Close Logs panel"
-        >
-          <X class="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </div>
-    <NoticeBar scope="logs" />
+  <MosaicPanel
+    id="logs"
+    title="Logs"
+    :count="activeFilters.size > 0 ? filteredLogs.length : logs.length"
+    :off="!pailStore.isEnabled"
+    :empty-hint="emptyHint"
+    :last-line="lastLine"
+    @toggle-capture="emit('toggleCapture')"
+  >
+    <template #extra>pail</template>
+    <template #tools>
+      <button
+        type="button"
+        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        :disabled="logs.length === 0"
+        title="Search logs"
+        aria-label="Search logs"
+        @click="openSearchModal"
+      >
+        <Search class="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        class="flex h-5 items-center gap-1 rounded px-1.5 text-[10px] transition-colors"
+        :class="
+          pailStore.clearOnRun
+            ? 'theme-accent theme-bg-tertiary'
+            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+        "
+        title="Toggle clear logs on run"
+        @click="handleToggleClearOnRun"
+      >
+        <RotateCcw class="h-3 w-3" />
+        <span>Auto-clear</span>
+      </button>
+      <button
+        type="button"
+        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        :disabled="logs.length === 0"
+        title="Clear all logs"
+        aria-label="Clear all logs"
+        @click="handleClear"
+      >
+        <Trash2 class="h-3 w-3" />
+      </button>
+    </template>
 
     <!-- Filter Bar -->
     <div
@@ -265,31 +241,15 @@ function openDetailModal(log: PailLogEntry) {
       </button>
     </div>
 
-
     <!-- Content -->
     <div ref="logListRef" class="flex-1 overflow-auto p-2">
       <div
-        v-if="logs.length === 0"
-        class="flex items-center justify-center h-full theme-text-muted text-sm"
-      >
-        <div class="text-center">
-          <p>No logs captured</p>
-          <p class="text-xs theme-text-muted mt-1 opacity-60">
-            Logs will appear here when code is executed
-          </p>
-        </div>
-      </div>
-
-      <div
-        v-else-if="filteredLogs.length === 0"
+        v-if="filteredLogs.length === 0"
         class="flex items-center justify-center h-full theme-text-muted text-sm"
       >
         <div class="text-center">
           <p>No logs match filter</p>
-          <button
-            @click="clearFilters"
-            class="text-xs text-blue-400 hover:text-blue-300 mt-1"
-          >
+          <button @click="clearFilters" class="text-xs text-blue-400 hover:text-blue-300 mt-1">
             Clear filters
           </button>
         </div>
@@ -323,18 +283,5 @@ function openDetailModal(log: PailLogEntry) {
         </div>
       </div>
     </div>
-
-    <!-- Status Bar -->
-    <div
-      class="flex items-center justify-between px-3 py-1 theme-bg-tertiary/50 border-t theme-border text-[10px]"
-    >
-      <span class="theme-text-muted">
-        {{ pailStore.isRunning ? 'Listening for logs...' : 'Not running' }}
-      </span>
-      <span v-if="pailStore.isEnabled" class="flex items-center gap-1 text-blue-400">
-        <span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
-        Enabled
-      </span>
-    </div>
-  </div>
+  </MosaicPanel>
 </template>
