@@ -7,6 +7,7 @@ import { usePalette } from '../../composables/usePalette'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { originMatches } from '../../utils/hoverTrace'
+import { inlineBindings } from '../../utils/sqlBindings'
 import { useProjectStore } from '../../stores/projectStore'
 import { shapeOf, formatMs } from '../../utils/ledger'
 import MosaicPanel from './MosaicPanel.vue'
@@ -76,26 +77,11 @@ watch(
 )
 
 function copyQuery(query: SQLQuery) {
-  // Replace placeholders with actual values
-  let sql = query.query
-  query.bindings.forEach((binding) => {
-    const value = typeof binding === 'string' ? `'${binding}'` : String(binding)
-    sql = sql.replace('?', value)
-  })
-  navigator.clipboard.writeText(sql)
+  navigator.clipboard.writeText(inlineBindings(query.query, query.bindings))
 }
 
 function copyAllQueries() {
-  const allSql = props.queries
-    .map((q) => {
-      let sql = q.query
-      q.bindings.forEach((binding) => {
-        const value = typeof binding === 'string' ? `'${binding}'` : String(binding)
-        sql = sql.replace('?', value)
-      })
-      return sql
-    })
-    .join(';\n\n')
+  const allSql = props.queries.map((q) => inlineBindings(q.query, q.bindings)).join(';\n\n')
   navigator.clipboard.writeText(allSql)
 }
 
