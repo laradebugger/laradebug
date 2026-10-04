@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import {
-  X,
   Search,
   Clock,
   MessageSquare,
@@ -13,6 +12,7 @@ import {
   FileText
 } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
+import BaseModal from './BaseModal.vue'
 import type {
   ModalInstance,
   PanelType,
@@ -32,12 +32,11 @@ const props = defineProps<{
   modal: ModalInstance
 }>()
 
-const { popModal, pushDetailModal, getZIndex } = useModalStack()
+const { popModal, pushDetailModal } = useModalStack()
 
 const searchQuery = ref('')
 const searchInputRef = ref<HTMLInputElement | null>(null)
 
-const zIndex = computed(() => getZIndex(props.modal.id))
 
 // Extract items from modal data
 const payload = computed(() => props.modal.data as unknown as SearchModalPayload)
@@ -261,20 +260,10 @@ function getEventColor(type: string): string {
 </script>
 
 <template>
-  <div
-    class="fixed inset-0 flex items-center justify-center p-4"
-    :style="{ zIndex }"
-    @click.self="handleClose"
-  >
-    <div
-      class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden"
-    >
-      <!-- Header -->
-      <div
-        class="flex items-center justify-between px-4 py-3 border-b theme-border theme-bg-primary"
-      >
+  <BaseModal :open="true" :title="modal.title" size="md" anchor="top" initial-focus="input" @close="handleClose">
+    <template #header>
+      <div class="flex min-w-0 flex-1 items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-          <h2 class="text-sm font-semibold theme-text-primary">{{ modal.title }}</h2>
           <span class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-blue-500/20 text-blue-400">
             {{ filteredItems.length }} / {{ items.length }}
           </span>
@@ -292,19 +281,12 @@ function getEventColor(type: string): string {
               class="w-56 pl-7 pr-3 py-1 text-xs rounded theme-bg-tertiary border theme-border theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-accent"
             />
           </div>
-
-          <!-- Close Button -->
-          <button
-            class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-            @click="handleClose"
-          >
-            <X class="w-4 h-4" />
-          </button>
         </div>
       </div>
+    </template>
 
-      <!-- Content -->
-      <div class="flex-1 overflow-auto">
+    <!-- Content -->
+    <div class="overflow-auto">
         <div
           v-if="filteredItems.length === 0"
           class="flex items-center justify-center h-40 theme-text-muted text-sm"
@@ -392,7 +374,6 @@ function getEventColor(type: string): string {
             </div>
           </div>
         </div>
-      </div>
     </div>
-  </div>
+  </BaseModal>
 </template>

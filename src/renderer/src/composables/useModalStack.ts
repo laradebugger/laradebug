@@ -22,15 +22,6 @@ export function useModalStack() {
   const topModal = computed(() => modalStack.value[modalStack.value.length - 1] || null)
   const stackLength = computed(() => modalStack.value.length)
 
-  function getZIndex(modalId: string): number {
-    const index = modalStack.value.findIndex((m) => m.id === modalId)
-    return 50 + (index + 1) * 10
-  }
-
-  function getBackdropOpacity(): number {
-    return Math.min(0.5 + modalStack.value.length * 0.1, 0.9)
-  }
-
   function pushDetailModal(
     panelType: PanelType,
     data: SQLQuery | DebuggerEvent | PailLogEntry | HttpRequest | OutputData,
@@ -102,8 +93,6 @@ export function useModalStack() {
     stackLength,
 
     // Methods
-    getZIndex,
-    getBackdropOpacity,
     pushDetailModal,
     pushSearchModal,
     popModal,

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import {
-  X,
   Copy,
   Download,
   Search,
@@ -26,12 +25,13 @@ import type {
 } from '../../../../shared/types'
 import { parseExceptionDump } from '../../utils/exceptionDump'
 import ExceptionView from './ExceptionView.vue'
+import BaseModal from './BaseModal.vue'
 
 const props = defineProps<{
   modal: ModalInstance
 }>()
 
-const { popModal, getZIndex } = useModalStack()
+const { popModal } = useModalStack()
 
 const searchQuery = ref('')
 const debouncedSearchQuery = ref('')
@@ -72,7 +72,6 @@ watch(searchQuery, (newValue) => {
   }, 250)
 })
 
-const zIndex = computed(() => getZIndex(props.modal.id))
 
 // prettier-ignore
 const sqlKeywords = new Set([
@@ -515,13 +514,6 @@ async function handleDownload() {
   }
 }
 
-function handleKeyDown(e: KeyboardEvent) {
-  if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
-    e.preventDefault()
-    searchInputRef.value?.focus()
-  }
-}
-
 function getLevelColor(level: string): string {
   switch (level) {
     case 'debug':
@@ -611,7 +603,6 @@ function getEventColor(type: string): string {
 }
 
 onMounted(() => {
-  document.addEventListener('keydown', handleKeyDown)
   nextTick(() => {
     searchInputRef.value?.focus()
   })
@@ -619,21 +610,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div
-    class="fixed inset-0 flex items-center justify-center p-4"
-    :style="{ zIndex }"
-    @click.self="handleClose"
-  >
-    <div
-      class="theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-4xl max-h-[80vh] flex flex-col overflow-hidden"
-    >
-      <!-- Header -->
-      <div
-        class="flex items-center justify-between px-4 py-3 border-b theme-border theme-bg-primary"
-      >
+  <BaseModal :open="true" :title="modal.title" size="lg" initial-focus="input" @close="handleClose">
+    <template #header>
+      <div class="flex min-w-0 flex-1 items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-          <h2 class="text-sm font-semibold theme-text-primary">{{ modal.title }}</h2>
-
           <!-- Metadata badges -->
           <div v-if="metadata" class="flex items-center gap-2">
             <!-- SQL metadata -->
@@ -755,18 +735,13 @@ onMounted(() => {
             <Download class="w-4 h-4" />
           </button>
 
-          <!-- Close Button -->
-          <button
-            class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-            @click="handleClose"
-          >
-            <X class="w-4 h-4" />
-          </button>
         </div>
       </div>
+    </template>
 
-      <!-- Content -->
-      <div ref="contentRef" class="flex-1 overflow-auto p-4 theme-bg-secondary">
+    <!-- Content -->
+    <div class="flex h-full flex-col">
+      <div ref="contentRef" class="min-h-0 flex-1 overflow-auto p-4 theme-bg-secondary">
         <ExceptionView
           v-if="parsedException"
           :exception="parsedException"
@@ -801,5 +776,5 @@ onMounted(() => {
         {{ metadata.origin }}
       </div>
     </div>
-  </div>
+  </BaseModal>
 </template>

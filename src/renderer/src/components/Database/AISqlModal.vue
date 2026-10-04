@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
-import { X, Send, Loader2, Sparkles, Copy, Check, Search, ChevronDown } from 'lucide-vue-next'
+import { Send, Loader2, Sparkles, Copy, Check, Search, ChevronDown } from 'lucide-vue-next'
+import BaseModal from '../UI/BaseModal.vue'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { format } from 'sql-formatter'
 import { Marked } from 'marked'
@@ -307,43 +308,17 @@ watch(
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div
-        v-if="show"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4"
-        @click.self="emit('close')"
+  <BaseModal :open="show" title="AI SQL assistant" size="lg" @close="emit('close')">
+    <template #header>
+      <button
+        v-if="messages.length > 0"
+        @click="clearChat"
+        class="ml-auto px-2 py-0.5 text-[11px] rounded theme-text-secondary hover:theme-bg-hover"
       >
-        <!-- Backdrop -->
-        <div class="absolute inset-0 bg-black/60" />
-
-        <!-- Modal -->
-        <div
-          class="relative w-full max-w-2xl max-h-[80vh] flex flex-col theme-bg-primary rounded-xl shadow-2xl border theme-border overflow-hidden"
-        >
-          <!-- Header -->
-          <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
-            <div class="flex items-center gap-2">
-              <Sparkles class="w-5 h-5 text-purple-400" />
-              <h2 class="text-sm font-semibold theme-text-primary">AI SQL Assistant</h2>
-            </div>
-            <div class="flex items-center gap-2">
-              <button
-                v-if="messages.length > 0"
-                @click="clearChat"
-                class="px-2 py-1 text-xs rounded theme-text-secondary hover:theme-bg-hover"
-              >
-                Clear
-              </button>
-              <button
-                @click="emit('close')"
-                class="p-1 rounded theme-text-secondary hover:theme-bg-hover"
-              >
-                <X class="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
+        Clear
+      </button>
+    </template>
+    <div class="flex h-full flex-col">
           <!-- Schema Info / Table Selector -->
           <div class="border-b theme-border">
             <div
@@ -573,33 +548,11 @@ watch(
               </button>
             </div>
           </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+    </div>
+  </BaseModal>
 </template>
 
 <style scoped>
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity 0.2s ease;
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-active .relative,
-.modal-leave-active .relative {
-  transition: transform 0.2s ease;
-}
-
-.modal-enter-from .relative,
-.modal-leave-to .relative {
-  transform: scale(0.95);
-}
-
 :deep(.ai-message-content) {
   line-height: 1.5;
 }

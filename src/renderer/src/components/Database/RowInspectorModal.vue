@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import {
-  X,
   ChevronLeft,
   ChevronRight,
   Search,
@@ -11,6 +10,7 @@ import type { ColumnInfo, ParsedColumnType } from '@shared/types'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { parseColumnType } from '../../utils/parseColumnType'
 import RowInspectorField from './RowInspectorField.vue'
+import BaseModal from '../UI/BaseModal.vue'
 
 const databaseStore = useDatabaseStore()
 
@@ -23,16 +23,13 @@ const focusedColumn = ref<string | null>(null)
 
 const show = computed(() => databaseStore.inspectorOpen)
 
-// Reset local state each time the modal opens, and attach/detach keyboard listener
+// Reset local state each time the modal opens
 watch(show, (isShown) => {
   if (isShown) {
     filter.value = ''
     hideNull.value = false
     hideSystem.value = false
     focusedColumn.value = null
-    window.addEventListener('keydown', handleKeydown)
-  } else {
-    window.removeEventListener('keydown', handleKeydown)
   }
 })
 
@@ -147,10 +144,6 @@ function close() {
   databaseStore.closeInspector()
 }
 
-function handleBackdropClick(e: MouseEvent) {
-  if (e.target === e.currentTarget) close()
-}
-
 function stepPrev() {
   if (!canPrev.value) return
   databaseStore.stepInspector(-1)
@@ -161,14 +154,15 @@ function stepNext() {
   databaseStore.stepInspector(1)
 }
 
+// Keys are handled on the dialog body, so they run before the overlay
+// registry's window listener: Escape in focus mode only leaves focus mode
+// (preventDefault tells the registry to leave the dialog open)
 function handleKeydown(e: KeyboardEvent) {
   if (!show.value) return
   if (e.key === 'Escape') {
-    e.preventDefault()
     if (focusedColumn.value) {
+      e.preventDefault()
       focusedColumn.value = null
-    } else {
-      close()
     }
     return
   }
@@ -197,33 +191,24 @@ function handleFkJump(colName: string) {
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="inspector">
-      <div
-        v-if="show"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
-        @click="handleBackdropClick"
-      >
-        <div
-          class="inspector-shell theme-bg-secondary border theme-border rounded-lg shadow-2xl w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden"
-        >
-          <!-- Header -->
-          <div class="flex items-center justify-between px-4 py-2.5 border-b theme-border flex-shrink-0">
-            <div class="flex items-center gap-2 min-w-0">
-              <button
-                v-if="focusedColumn"
-                class="h-7 px-2 flex items-center gap-1 rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors text-xs"
-                @click="focusedColumn = null"
-              >
-                <ArrowLeft class="w-3.5 h-3.5" />
-                Back
-              </button>
-              <h2 class="text-sm font-semibold theme-text-primary truncate" :title="title">
-                {{ focusedColumn ? `${focusedColumn}  (${databaseStore.selectedTable})` : title }}
-              </h2>
-            </div>
+  <BaseModal :open="show" title="Inspect row" size="lg" @close="close">
+    <template #header>
+      <div class="flex min-w-0 flex-1 items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <button
+            v-if="focusedColumn"
+            class="h-5 px-1.5 flex items-center gap-1 rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors text-[11px]"
+            @click="focusedColumn = null"
+          >
+            <ArrowLeft class="w-3 h-3" />
+            Back
+          </button>
+          <span class="text-[11px] theme-text-muted truncate" :title="title">
+            {{ focusedColumn ? `${focusedColumn}  (${databaseStore.selectedTable})` : title }}
+          </span>
+        </div>
 
-            <div class="flex items-center gap-1 flex-shrink-0">
+        <div class="flex items-center gap-1 flex-shrink-0">
               <!-- Row navigation -->
               <button
                 class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30 disabled:pointer-events-none"
@@ -245,18 +230,11 @@ function handleFkJump(colName: string) {
                 <ChevronRight class="w-4 h-4" />
               </button>
 
-              <div class="w-px h-5 theme-border bg-current opacity-20 mx-1" />
+        </div>
+      </div>
+    </template>
 
-              <button
-                class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-                title="Close (Esc)"
-                @click="close"
-              >
-                <X class="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
+    <div class="flex h-full flex-col" @keydown="handleKeydown">
           <!-- Toolbar (hidden in focus mode) -->
           <div
             v-if="!focusedColumn"
@@ -323,30 +301,6 @@ function handleFkJump(colName: string) {
               Row no longer available
             </div>
           </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+    </div>
+  </BaseModal>
 </template>
-
-<style scoped>
-.inspector-enter-active,
-.inspector-leave-active {
-  transition: opacity 0.2s ease;
-}
-
-.inspector-enter-active .inspector-shell,
-.inspector-leave-active .inspector-shell {
-  transition: transform 0.2s ease;
-}
-
-.inspector-enter-from,
-.inspector-leave-to {
-  opacity: 0;
-}
-
-.inspector-enter-from .inspector-shell,
-.inspector-leave-to .inspector-shell {
-  transform: scale(0.97);
-}
-</style>
