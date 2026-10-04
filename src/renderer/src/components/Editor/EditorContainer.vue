@@ -635,14 +635,14 @@ defineExpose({
         <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${codeWidth}%` }">
           <div class="h-full flex flex-col min-h-0 theme-bg-secondary">
             <div
-              class="flex items-center justify-between theme-bg-primary border-b theme-border flex-shrink-0"
-              :class="isFileEditMode ? '' : 'px-3 py-1.5'"
+              class="flex h-7 items-center justify-between theme-bg-primary border-b theme-border flex-shrink-0"
+              :class="isFileEditMode ? '' : 'px-3'"
             >
               <!-- Left: Code/File label -->
               <template v-if="isFileEditMode">
                 <div class="flex items-center flex-1">
                   <button
-                    class="text-xs font-medium px-4 py-1.5 theme-accent-bg hover:brightness-110 transition-all self-stretch"
+                    class="text-xs font-medium px-4 theme-accent-bg hover:brightness-110 transition-all self-stretch"
                     style="color: var(--accent-text)"
                     @click="handleBackToTinker"
                     title="Back to Tinker"
@@ -657,7 +657,7 @@ defineExpose({
                   </div>
                 </div>
               </template>
-              <span v-else class="text-xs font-medium theme-text-muted uppercase tracking-wider"
+              <span v-else class="text-[10px] font-medium theme-text-secondary uppercase tracking-[.1em]"
                 >Code</span
               >
 
@@ -666,7 +666,7 @@ defineExpose({
                 <!-- Capture button (only for Tinker mode) -->
                 <button
                   v-if="!isFileEditMode"
-                  class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors theme-text-muted hover:theme-text-primary hover:theme-bg-hover"
+                  class="flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded transition-colors theme-text-muted hover:theme-text-primary hover:theme-bg-hover"
                   @click="showCaptureSettings = true"
                   title="Configure what data to capture"
                 >
@@ -682,7 +682,7 @@ defineExpose({
 
                 <!-- Database button -->
                 <button
-                  class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors"
+                  class="flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded transition-colors"
                   :class="
                     databaseStore.isOpen
                       ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
@@ -697,7 +697,7 @@ defineExpose({
 
                 <!-- AI Assistant button -->
                 <button
-                  class="flex items-center gap-1.5 px-2 py-1 text-[11px] uppercase tracking-wide rounded transition-colors"
+                  class="flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded transition-colors"
                   :class="
                     showAIAssistant
                       ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
