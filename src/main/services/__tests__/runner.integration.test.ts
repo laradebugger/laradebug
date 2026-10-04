@@ -698,4 +698,25 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
     expect(info.connection).toBe('sqlite')
     expect(info.database).toBe(process.env.DB_DATABASE)
   }, 30000)
+
+  // The database drawer's calls go through the same runner in result mode. The driver comes from
+  // the project's .env, so this expects the scratch project to be on sqlite there as well.
+  describe('database service', () => {
+    it('lists tables with their size, FK targets and timestamp columns', async () => {
+      await run(`
+        DB::statement('drop table if exists ld_members');
+        DB::statement('drop table if exists ld_teams');
+        DB::statement('create table ld_teams (id integer primary key, name text)');
+        DB::statement('create table ld_members (id integer primary key, name text, team_id integer references ld_teams(id), created_at datetime, updated_at datetime)');
+        DB::table('ld_teams')->insert(['name' => 'a']);
+        DB::table('ld_members')->insert(['name' => 'u', 'team_id' => 1]);
+      `)
+      const { databaseService } = await import('../DatabaseService')
+      const tables = await databaseService.getTables(laravel!)
+      const members = tables.find((t) => t.name === 'ld_members')
+      expect(members?.rowCount).toBe(1)
+      expect(members?.references).toEqual(['ld_teams'])
+      expect(members?.timestamps).toEqual(['created_at', 'updated_at'])
+    }, 60000)
+  })
 })

@@ -278,36 +278,71 @@ export class DatabaseService {
 
     let phpCode: string
 
+    // Each driver answers with the name, an approximate size, the tables its foreign keys point
+    // at, and which of created_at / updated_at it has — one runner call for the whole column
     switch (connectionInfo.driver) {
       case 'sqlite':
         phpCode = `
           ${dbSetup}
-          $tables = $db->select("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
-          return array_map(fn($t) => ['name' => $t->name], $tables);
+          $names = array_map(fn($t) => $t->name, $db->select("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"));
+          $out = [];
+          foreach ($names as $name) {
+            $safe = preg_replace('/[^A-Za-z0-9_]/', '', $name);
+            $count = null;
+            try { $count = (int) $db->selectOne("SELECT count(*) AS c FROM \\"$safe\\"")->c; } catch (\\Throwable $e) {}
+            $refs = [];
+            try { foreach ($db->select("PRAGMA foreign_key_list(\\"$safe\\")") as $fk) { $refs[$fk->table] = true; } } catch (\\Throwable $e) {}
+            $stamps = [];
+            try { foreach ($db->select("PRAGMA table_info(\\"$safe\\")") as $col) { if (in_array($col->name, ['created_at', 'updated_at'], true)) $stamps[] = $col->name; } } catch (\\Throwable $e) {}
+            $row = ['name' => $name, 'references' => array_keys($refs), 'timestamps' => $stamps];
+            if ($count !== null) $row['rowCount'] = $count;
+            $out[] = $row;
+          }
+          return $out;
         `
         break
       case 'pgsql':
         phpCode = `
           ${dbSetup}
-          $tables = $db->select("SELECT tablename as name FROM pg_catalog.pg_tables WHERE schemaname = 'public' ORDER BY tablename");
-          return array_map(fn($t) => ['name' => $t->name], $tables);
+          $out = [];
+          foreach ($db->select("SELECT tablename AS name FROM pg_catalog.pg_tables WHERE schemaname = 'public' ORDER BY tablename") as $t) {
+            $out[$t->name] = ['name' => $t->name, 'references' => [], 'timestamps' => []];
+          }
+          foreach ($db->select("SELECT c.relname AS name, c.reltuples::bigint AS n FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace WHERE ns.nspname = 'public' AND c.relkind = 'r'") as $r) {
+            if (isset($out[$r->name]) && $r->n >= 0) $out[$r->name]['rowCount'] = (int) $r->n;
+          }
+          foreach ($db->select("SELECT conrelid::regclass::text AS t, confrelid::regclass::text AS r FROM pg_constraint WHERE contype = 'f'") as $fk) {
+            $t = trim($fk->t, '"'); $r = trim($fk->r, '"');
+            if (isset($out[$t]) && !in_array($r, $out[$t]['references'], true)) $out[$t]['references'][] = $r;
+          }
+          foreach ($db->select("SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND column_name IN ('created_at', 'updated_at')") as $col) {
+            if (isset($out[$col->t])) $out[$col->t]['timestamps'][] = $col->c;
+          }
+          return array_values($out);
         `
         break
       case 'sqlsrv':
         phpCode = `
           ${dbSetup}
           $tables = $db->select("SELECT TABLE_NAME as name FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME");
-          return array_map(fn($t) => ['name' => $t->name], $tables);
+          return array_map(fn($t) => ['name' => $t->name, 'references' => [], 'timestamps' => []], $tables);
         `
         break
       default: // mysql
         phpCode = `
           ${dbSetup}
-          $tables = $db->select("SHOW TABLES");
-          return array_map(function($t) {
-            $arr = (array)$t;
-            return ['name' => reset($arr)];
-          }, $tables);
+          $out = [];
+          foreach ($db->select("SHOW TABLES") as $t) { $arr = (array) $t; $name = reset($arr); $out[$name] = ['name' => $name, 'references' => [], 'timestamps' => []]; }
+          foreach ($db->select("SELECT TABLE_NAME AS t, TABLE_ROWS AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()") as $r) {
+            if (isset($out[$r->t]) && $r->n !== null) $out[$r->t]['rowCount'] = (int) $r->n;
+          }
+          foreach ($db->select("SELECT TABLE_NAME AS t, REFERENCED_TABLE_NAME AS r FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL") as $fk) {
+            if (isset($out[$fk->t]) && !in_array($fk->r, $out[$fk->t]['references'], true)) $out[$fk->t]['references'][] = $fk->r;
+          }
+          foreach ($db->select("SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('created_at', 'updated_at')") as $col) {
+            if (isset($out[$col->t])) $out[$col->t]['timestamps'][] = $col->c;
+          }
+          return array_values($out);
         `
     }
 

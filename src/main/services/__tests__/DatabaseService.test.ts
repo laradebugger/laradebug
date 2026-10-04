@@ -189,6 +189,61 @@ describe('DatabaseService', () => {
       expect(result[1].name).toBe('posts')
     })
 
+    /** Spawns once, capturing the args, and answers with the given result */
+    async function spawnWith(result: unknown): Promise<() => string[]> {
+      const childProcess = await import('child_process')
+      let args: string[] = []
+      vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+        args = a as string[]
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput(resultRecord(result), 0))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+      return () => args
+    }
+
+    it('asks mysql for sizes, FK targets and timestamp columns in one closure', async () => {
+      const fs = await import('fs/promises')
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      const args = await spawnWith([
+        { name: 'users', rowCount: 3, references: ['sites'], timestamps: ['created_at'] }
+      ])
+      const tables = await databaseService.getTables('/project')
+      expect(tables[0]).toEqual({
+        name: 'users',
+        rowCount: 3,
+        references: ['sites'],
+        timestamps: ['created_at']
+      })
+      const php = phpSent(args())
+      expect(php).toContain('information_schema.TABLES')
+      expect(php).toContain('TABLE_ROWS')
+      expect(php).toContain('KEY_COLUMN_USAGE')
+      expect(php).toContain("IN ('created_at', 'updated_at')")
+    })
+
+    it('asks sqlite per table: count(*), foreign_key_list, table_info', async () => {
+      const fs = await import('fs/promises')
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'sqlite' }))
+      const args = await spawnWith([])
+      await databaseService.getTables('/project')
+      const php = phpSent(args())
+      expect(php).toContain('count(*)')
+      expect(php).toContain('PRAGMA foreign_key_list')
+      expect(php).toContain('PRAGMA table_info')
+    })
+
+    it('asks postgres pg_class for reltuples and pg_constraint for targets', async () => {
+      const fs = await import('fs/promises')
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'pgsql' }))
+      const args = await spawnWith([])
+      await databaseService.getTables('/project')
+      const php = phpSent(args())
+      expect(php).toContain('reltuples')
+      expect(php).toContain("contype = 'f'")
+      expect(php).toContain('information_schema.columns')
+    })
+
     it('should return tables for sqlite', async () => {
       const fs = await import('fs/promises')
       const childProcess = await import('child_process')
