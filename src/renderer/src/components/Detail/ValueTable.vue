@@ -68,7 +68,7 @@ async function copy(format: 'csv' | 'json'): Promise<void> {
           data-test="filter-rows"
           type="text"
           placeholder="Filter rows…"
-          class="w-36 bg-transparent theme-text-primary placeholder:theme-text-muted focus:outline-none"
+          class="input-bare w-36 theme-text-primary placeholder:theme-text-muted focus:outline-none"
         />
       </label>
       <button

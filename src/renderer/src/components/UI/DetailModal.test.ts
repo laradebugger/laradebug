@@ -24,7 +24,7 @@ describe('DetailModal', () => {
     const w = mount(DetailModal, { props: { modal: modalStack.value[0] } })
     await nextTick()
     const dialog = document.querySelector<HTMLElement>('#overlays [role="dialog"]')!
-    expect(dialog.style.width).toBe('900px')
+    expect(dialog.style.width).toBe('1180px') // the detail views have the room
     expect(dialog.textContent).toContain('SQL Query #1')
     // the body is formatted off the main tick (rAF + setTimeout)
     await new Promise((r) => setTimeout(r, 30))

@@ -14,7 +14,7 @@ const props = withDefaults(
   defineProps<{
     open: boolean
     title: string
-    size?: 'xs' | 'sm' | 'md' | 'lg'
+    size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'
     closable?: boolean
     initialFocus?: string
     anchor?: 'center' | 'top'
@@ -33,7 +33,7 @@ const dialogRef = ref<HTMLElement | null>(null)
 const overlays = useOverlays()
 let unregister: (() => void) | null = null
 
-const widths = { xs: '280px', sm: '420px', md: '640px', lg: '900px' }
+const widths = { xs: '280px', sm: '420px', md: '640px', lg: '900px', xl: '1180px' }
 const index = computed(() => overlays.indexOf(id))
 const zIndex = computed(() => OVERLAY_Z_BASE + Math.max(index.value, 0) * 10)
 const anchored = computed(() => !!props.anchorEl)
@@ -138,7 +138,7 @@ onBeforeUnmount(() => {
           aria-modal="true"
           :aria-labelledby="labelledBy ?? titleId"
           class="base-modal-dialog relative flex max-w-full flex-col overflow-hidden rounded-md border theme-border theme-bg-secondary shadow-[0_30px_80px_rgba(0,0,0,.5)]"
-          :class="size === 'lg' ? 'h-[85vh]' : 'max-h-[85vh]'"
+          :class="size === 'lg' || size === 'xl' ? 'h-[85vh]' : 'max-h-[85vh]'"
           :style="dialogStyle"
           @keydown="onKeydown"
         >

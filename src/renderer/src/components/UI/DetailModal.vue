@@ -622,7 +622,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <BaseModal :open="true" :title="modal.title" size="lg" initial-focus="input" @close="handleClose">
+  <BaseModal :open="true" :title="modal.title" size="xl" initial-focus="input" @close="handleClose">
     <template #header>
       <div class="flex min-w-0 flex-1 items-center justify-between gap-3">
         <div class="flex items-center gap-3">

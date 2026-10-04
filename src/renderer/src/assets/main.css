@@ -138,6 +138,16 @@
     border-color: var(--accent-color);
   }
 
+  /* An input inside a box of its own (a filter, a find): no border, padding or background of its own */
+  .input-bare,
+  .input-bare:focus {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    border-radius: 0;
+    height: auto;
+  }
+
   input::placeholder, textarea::placeholder {
     color: var(--text-muted);
   }

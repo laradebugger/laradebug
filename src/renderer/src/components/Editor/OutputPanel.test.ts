@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import type { ExecutionResult } from '@shared/types'
 import OutputPanel from './OutputPanel.vue'
+import { useSettingsStore } from '../../stores/settingsStore'
 import { useProjectStore } from '../../stores/projectStore'
 
 const result: ExecutionResult = {
@@ -53,6 +54,25 @@ describe('OutputPanel', () => {
     await w.get('[data-test="format-json"]').trigger('click')
     expect(w.get('[data-test="row-2"] [data-test="body"]').text()).toContain('[')
     expect(w.get('[data-test="row-2"] [data-test="body"]').text()).not.toContain('=>')
+  })
+
+  it('picks the results to show from an Auto ▾ menu with the three modes described', async () => {
+    document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
+    const w = mount(OutputPanel, { props: { result, isExecuting: false, startedAt: null } })
+    expect(w.get('[data-test="result-mode"]').text()).toContain('Auto')
+    await w.get('[data-test="result-mode"]').trigger('click')
+    const rows = [...document.querySelectorAll('[data-test^="result-mode-"]')]
+    expect(rows.map((r) => r.getAttribute('data-test'))).toEqual([
+      'result-mode-auto',
+      'result-mode-all',
+      'result-mode-explicit'
+    ])
+    expect(rows[0].getAttribute('aria-checked')).toBe('true')
+    expect(rows[2].textContent).toContain('Printed')
+    ;(rows[1] as HTMLElement).click()
+    await w.vm.$nextTick()
+    expect(useSettingsStore().resultMode).toBe('all')
+    expect(w.get('[data-test="result-mode"]').text()).toContain('All')
   })
 
   it('offers Cancel while running and nothing to count before a run', () => {

@@ -58,7 +58,7 @@ function onKeydown(e: KeyboardEvent, code: string): void {
           data-test="filter"
           type="text"
           placeholder="Filter runs"
-          class="min-w-0 flex-1 bg-transparent theme-text-primary placeholder:theme-text-muted focus:outline-none"
+          class="input-bare min-w-0 flex-1 theme-text-primary placeholder:theme-text-muted focus:outline-none"
         />
       </label>
       <button

@@ -10,7 +10,9 @@ import {
   ChevronsUpDown,
   Maximize2,
   AlertTriangle,
-  Square
+  Square,
+  ChevronDown,
+  Check
 } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
 import { useSettingsStore } from '../../stores/settingsStore'
@@ -20,6 +22,7 @@ import { viewBlocks, headline, type ViewBlock } from '../../utils/resultView'
 import { collapsedLine } from '../../utils/ledger'
 import { detectBlockFormat, highlightBlock, highlightJson } from '../../utils/highlight'
 import MosaicPanel from '../Mosaic/MosaicPanel.vue'
+import BaseModal from '../UI/BaseModal.vue'
 import Ledger from '../Mosaic/Ledger.vue'
 
 // The Output panel: the chrome, the header tools, what went wrong — the rows are the Ledger's
@@ -37,8 +40,15 @@ const RESULT_MODES: { value: ResultMode; label: string; title: string }[] = [
   { value: 'explicit', label: 'Printed', title: 'Only what the code prints or returns' }
 ]
 const resultMode = computed(() => settingsStore.resultMode)
+const resultModeLabel = computed(
+  () => RESULT_MODES.find((m) => m.value === resultMode.value)?.label ?? 'Auto'
+)
+// The modes live in a small menu under the chip, not three boxes in the header
+const modeMenuOpen = ref(false)
+const modeButton = ref<HTMLElement | null>(null)
 function setResultMode(mode: ResultMode) {
   settingsStore.updateSettings({ resultMode: mode })
+  modeMenuOpen.value = false
 }
 
 const props = defineProps<{
@@ -221,7 +231,7 @@ defineExpose({ focus })
       <!-- Body format for every row; a row's own toggle overrides it -->
       <div
         v-if="!singleOutput || canJsonSingle"
-        class="flex items-center overflow-hidden rounded border theme-border"
+        class="flex items-center gap-0.5 text-[10px] font-medium uppercase tracking-wider"
         role="radiogroup"
         aria-label="Body format"
       >
@@ -232,11 +242,11 @@ defineExpose({ focus })
           type="button"
           role="radio"
           :aria-checked="format === f"
-          class="h-5 px-1.5 text-[10px] font-medium uppercase tracking-wider"
+          class="h-5 rounded px-1.5 uppercase"
           :class="
             format === f
-              ? 'theme-accent-bg text-accent-text'
-              : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
+              ? 'theme-accent'
+              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
           "
           @click="format = f"
         >
@@ -244,12 +254,61 @@ defineExpose({ focus })
         </button>
       </div>
 
+      <!-- Which results to show: a chip that opens the three modes, described -->
+      <button
+        ref="modeButton"
+        data-test="result-mode"
+        type="button"
+        aria-haspopup="menu"
+        :aria-expanded="modeMenuOpen"
+        class="flex h-5 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium uppercase tracking-wider theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+        title="Which results to show"
+        @click="modeMenuOpen = true"
+      >
+        {{ resultModeLabel }}
+        <ChevronDown class="h-3 w-3" />
+      </button>
+      <BaseModal
+        v-if="modeMenuOpen"
+        :open="modeMenuOpen"
+        title="Results to show"
+        size="xs"
+        :anchor-el="modeButton"
+        initial-focus="[aria-checked=true]"
+        @close="modeMenuOpen = false"
+      >
+        <div class="p-1.5" role="menu">
+          <button
+            v-for="mode in RESULT_MODES"
+            :key="mode.value"
+            :data-test="`result-mode-${mode.value}`"
+            type="button"
+            role="menuitemradio"
+            :aria-checked="resultMode === mode.value"
+            class="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left hover:theme-bg-hover"
+            @click="setResultMode(mode.value)"
+          >
+            <Check
+              class="mt-0.5 h-3.5 w-3.5 flex-none"
+              :class="resultMode === mode.value ? 'theme-accent' : 'opacity-0'"
+            />
+            <span class="min-w-0">
+              <span
+                class="block text-xs"
+                :class="resultMode === mode.value ? 'theme-text-primary' : 'theme-text-secondary'"
+                >{{ mode.label }}</span
+              >
+              <span class="block text-[11px] leading-snug theme-text-muted">{{ mode.title }}</span>
+            </span>
+          </button>
+        </div>
+      </BaseModal>
       <!-- Expand all / Collapse all -->
       <button
         v-if="resultCount > 1"
         data-test="toggle-all"
         type="button"
-        class="grid h-5 w-5 place-items-center rounded border theme-border theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
         :title="ledgerRef?.allCollapsed ? 'Expand all' : 'Collapse all'"
         @click="ledgerRef?.toggleAll()"
       >
@@ -261,8 +320,8 @@ defineExpose({ focus })
       <button
         v-if="parsedData"
         type="button"
-        class="grid h-5 w-5 place-items-center rounded border theme-border theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
-        :class="{ 'theme-accent-bg !border-transparent': showAsTable }"
+        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+        :class="{ 'theme-accent-bg': showAsTable }"
         :style="showAsTable ? { color: 'var(--accent-text)' } : {}"
         title="Toggle view mode"
         @click="viewMode = viewMode === 'raw' ? 'auto' : 'raw'"
@@ -271,34 +330,9 @@ defineExpose({ focus })
         <AlignLeft v-else class="h-3 w-3" />
       </button>
 
-      <!-- Which results to show -->
-      <div
-        class="flex items-center overflow-hidden rounded border theme-border"
-        role="radiogroup"
-        aria-label="Results to show"
-      >
-        <button
-          v-for="mode in RESULT_MODES"
-          :key="mode.value"
-          type="button"
-          class="h-5 px-1.5 text-[10px] font-medium uppercase tracking-wider"
-          :class="
-            resultMode === mode.value
-              ? 'theme-accent-bg text-accent-text'
-              : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
-          "
-          role="radio"
-          :aria-checked="resultMode === mode.value"
-          :title="mode.title"
-          @click="setResultMode(mode.value)"
-        >
-          {{ mode.label }}
-        </button>
-      </div>
-
       <button
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
         :disabled="!plainText"
         title="Copy output"
         aria-label="Copy output"
@@ -309,7 +343,7 @@ defineExpose({ focus })
       <button
         v-if="singleOutput"
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
         title="Open in modal"
         aria-label="Open in modal"
         @click="openDetailModal"

@@ -249,7 +249,7 @@ async function replay(): Promise<void> {
               data-test="find-in-body"
               type="text"
               placeholder="Find in body…"
-              class="w-28 bg-transparent text-[11px] theme-text-primary placeholder:theme-text-muted focus:outline-none"
+              class="input-bare w-32 text-[11px] theme-text-primary placeholder:theme-text-muted focus:outline-none"
             />
             <span v-if="find.trim()" data-test="find-count" class="text-[10px] theme-text-muted">{{
               matchCount === 0 ? 'no match' : `${matchCount} match${matchCount === 1 ? '' : 'es'}`
