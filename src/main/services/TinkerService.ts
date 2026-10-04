@@ -7,6 +7,7 @@ import { buildRunnerSource, CodeTooLargeError } from '../utils/runnerSource'
 import { phpRunner } from './PhpRunner'
 import type { RunOutcome } from './PhpRunner'
 import { settingsService } from './SettingsService'
+import { DEFAULT_VALUE_CAPTURE } from '../../shared/types'
 import { projectService } from './ProjectService'
 import type {
   ExecutionResult,
@@ -143,7 +144,8 @@ export function outcomeToResult(outcome: RunOutcome): ExecutionResult {
           index: record.index,
           label: record.label,
           line: record.line,
-          text: record.dump
+          text: record.dump,
+          ...(record.value ? { value: record.value } : {})
         })
         break
       case 'query':
@@ -234,6 +236,7 @@ export class TinkerService extends EventEmitter {
       source = buildRunnerSource(code, {
         mode: 'tinker',
         captureSql: options.interceptSql !== false,
+        valueLimits: settingsService.get('valueCapture') ?? DEFAULT_VALUE_CAPTURE,
         captureHttp: options.interceptHttp === true,
         resultMode: options.resultMode ?? 'auto'
       })

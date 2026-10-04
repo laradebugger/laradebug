@@ -525,6 +525,7 @@ describe('TinkerService', () => {
       const options = JSON.stringify({
         mode: 'tinker',
         captureSql: true,
+        valueLimits: { maxItems: 200, maxString: 10000, maxDepth: 8 },
         captureHttp: false,
         resultMode: 'explicit'
       })
@@ -614,5 +615,26 @@ describe('TinkerService', () => {
         })
       ).rejects.toThrow('within project directory')
     })
+  })
+})
+
+describe('outcomeToResult', () => {
+  it('copies the value tree from a block record into the result', async () => {
+    const { outcomeToResult } = await import('../TinkerService')
+    const result = outcomeToResult({
+      end: 'exited',
+      exitCode: 0,
+      stderr: '',
+      executionTime: 5,
+      items: [
+        { kind: 'record', record: { type: 'start', parser: 'v5', mode: 'all' } },
+        {
+          kind: 'record',
+          record: { type: 'block', index: 1, label: '1 + 1', line: 1, dump: '2', value: { t: 'int', v: 2 } }
+        },
+        { kind: 'record', record: { type: 'end', reason: 'ok' } }
+      ]
+    })
+    expect(result.blocks[0]).toMatchObject({ kind: 'expression', text: '2', value: { t: 'int', v: 2 } })
   })
 })

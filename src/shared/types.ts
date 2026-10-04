@@ -7,6 +7,114 @@
 
 export type OutputFormat = 'plain' | 'json' | 'xml' | 'html' | 'php-dump' | 'csv' | 'sql'
 
+// ============ Captured values ============
+
+// A value as the runner captured it: a bounded tree built by LaradebugRunner::capture()
+export type ValueNode =
+  | { t: 'null' }
+  | { t: 'bool'; v: boolean }
+  | { t: 'int'; v: number }
+  | { t: 'float'; v: number | 'NAN' | 'INF' | '-INF' }
+  | { t: 'string'; v: string; len: number; cut?: true } // len = original length in bytes
+  | { t: 'array'; items: ValueEntry[]; count: number; list: boolean; cut?: true }
+  | { t: 'object'; class: string; id: number; props: ValueProp[]; count: number; cut?: true }
+  | {
+      t: 'model'
+      class: string
+      id: number
+      table: string
+      key: { name: string; value: unknown } | null
+      exists: boolean
+      attributes: ValueProp[]
+      casts: Record<string, string>
+      dirty: { name: string; original: ValueNode }[]
+      relations: RelationInfo[]
+    }
+  | {
+      t: 'collection'
+      class: string
+      id: number
+      items: ValueEntry[]
+      count: number
+      model: string | null
+      cut?: true
+    }
+  | { t: 'closure'; sig: string; file: string | null; line: number | null }
+  | { t: 'enum'; class: string; case: string; value: string | number | null }
+  | { t: 'date'; class: string; v: string; tz: string } // ISO 8601
+  | { t: 'resource'; kind: string }
+  | { t: 'depth'; class: string | null } // past maxDepth
+  | { t: 'ref'; id: number } // an object already in this tree
+
+export interface ValueEntry {
+  k: string | number
+  v: ValueNode
+}
+
+export interface ValueProp {
+  n: string
+  vis: 'public' | 'protected' | 'private'
+  v: ValueNode
+}
+
+export interface RelationInfo {
+  name: string
+  loaded: boolean
+  v?: ValueNode
+}
+
+export interface ValueCaptureSettings {
+  maxItems: number // children kept per array / collection / object
+  maxString: number // bytes kept per string
+  maxDepth: number // nesting kept
+}
+
+export const DEFAULT_VALUE_CAPTURE: ValueCaptureSettings = {
+  maxItems: 200,
+  maxString: 10000,
+  maxDepth: 8
+}
+
+export const VALUE_CAPTURE_BOUNDS = {
+  maxItems: [10, 5000],
+  maxString: [1000, 1000000],
+  maxDepth: [2, 20]
+} as const
+
+export function clampValueCapture(
+  input: Partial<ValueCaptureSettings> | undefined
+): ValueCaptureSettings {
+  const clamp = (value: unknown, [min, max]: readonly [number, number], fallback: number) => {
+    const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : fallback
+    return Math.min(max, Math.max(min, n))
+  }
+  return {
+    maxItems: clamp(input?.maxItems, VALUE_CAPTURE_BOUNDS.maxItems, DEFAULT_VALUE_CAPTURE.maxItems),
+    maxString: clamp(
+      input?.maxString,
+      VALUE_CAPTURE_BOUNDS.maxString,
+      DEFAULT_VALUE_CAPTURE.maxString
+    ),
+    maxDepth: clamp(input?.maxDepth, VALUE_CAPTURE_BOUNDS.maxDepth, DEFAULT_VALUE_CAPTURE.maxDepth)
+  }
+}
+
+// Guzzle's transfer stats for a captured request, in milliseconds
+export interface RequestTiming {
+  dns: number
+  connect: number
+  tls: number
+  wait: number
+  download: number
+}
+
+// What tinker:loadRelation needs to load one relation of one model
+export interface RelationLoadInput {
+  class: string
+  key: unknown
+  relation: string
+}
+
 // ============ SQL Types ============
 
 export interface SQLQuery {
@@ -30,6 +138,9 @@ export interface HttpRequest {
   responseBody: string | null
   duration: number | null
   error: string | null
+  timing?: RequestTiming | null
+  requestBodySize?: number // present when the body was cut (bytes)
+  responseBodySize?: number
 }
 
 // ============ Exception Types ============
@@ -62,7 +173,7 @@ export type ResultMode = 'auto' | 'all' | 'explicit'
 
 // One entry in the output panel: an expression's result, text the code printed, or a PHP warning
 export type RunBlock =
-  | { kind: 'expression'; index: number; label: string; line: number; text: string }
+  | { kind: 'expression'; index: number; label: string; line: number; text: string; value?: ValueNode }
   | { kind: 'output'; text: string }
   | { kind: 'warning'; level: string; message: string; line: number | null; file: string | null }
 
@@ -312,6 +423,7 @@ export interface AppSettings {
   // Execution settings
   defaultTimeout: number // in milliseconds
   resultMode: ResultMode // which expression results a run shows
+  valueCapture: ValueCaptureSettings // how much of each result the runner keeps
 
   // UI settings
   editorFontSize: number

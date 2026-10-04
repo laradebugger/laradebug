@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, toRaw } from 'vue'
 import type { AppSettings, AISettings } from '@shared/types'
+import { DEFAULT_VALUE_CAPTURE } from '@shared/types'
 
 const DEFAULT_AI_SETTINGS: AISettings = {
   enabled: false,
@@ -32,6 +33,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   debuggerGracePeriod: 5000,
   defaultTimeout: 30000,
   resultMode: 'auto',
+  valueCapture: DEFAULT_VALUE_CAPTURE,
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,

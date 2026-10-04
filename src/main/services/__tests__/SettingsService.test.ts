@@ -83,4 +83,13 @@ describe('SettingsService API key storage', () => {
     expect(readStoreFile('settings')).not.toContain('stale-plain-key')
     expect(service.getAll().ai.googleApiKey).toBe('current-key')
   })
+
+  it('defaults and clamps the value capture limits', () => {
+    const service = new SettingsService()
+    expect(service.getAll().valueCapture).toEqual({ maxItems: 200, maxString: 10000, maxDepth: 8 })
+
+    service.update({ valueCapture: { maxItems: 99999, maxString: 10, maxDepth: 0 } })
+
+    expect(service.getAll().valueCapture).toEqual({ maxItems: 5000, maxString: 1000, maxDepth: 2 })
+  })
 })

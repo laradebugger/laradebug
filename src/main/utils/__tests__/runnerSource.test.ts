@@ -26,4 +26,20 @@ describe('buildRunnerSource', () => {
 
     expect(() => buildRunnerSource(code, options)).toThrow(CodeTooLargeError)
   })
+
+  it('embeds the value limits in the options', () => {
+    const source = buildRunnerSource('1;', {
+      mode: 'tinker',
+      captureSql: false,
+      captureHttp: false,
+      valueLimits: { maxItems: 50, maxString: 2000, maxDepth: 3 }
+    })
+    // the last line is LaradebugRunner::main('<code b64>', '<options b64>')
+    const b64 = source.trim().split('\n').pop()!.match(/'([A-Za-z0-9+/=]*)'\)/)![1]
+    expect(JSON.parse(Buffer.from(b64, 'base64').toString('utf8')).valueLimits).toEqual({
+      maxItems: 50,
+      maxString: 2000,
+      maxDepth: 3
+    })
+  })
 })

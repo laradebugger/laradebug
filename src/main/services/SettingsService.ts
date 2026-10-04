@@ -8,6 +8,7 @@ import type {
   ClaudeCodePermissions,
   FeatureFlags
 } from '../../shared/types'
+import { DEFAULT_VALUE_CAPTURE, clampValueCapture } from '../../shared/types'
 
 // API key field names and their secure storage keys
 const API_KEY_MAPPINGS: Array<{
@@ -112,6 +113,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   debuggerGracePeriod: 5000,
   defaultTimeout: 30000,
   resultMode: 'auto',
+  valueCapture: DEFAULT_VALUE_CAPTURE,
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,
@@ -204,7 +206,8 @@ export class SettingsService {
       featureFlags: {
         ...DEFAULT_FEATURE_FLAGS,
         ...(stored.featureFlags || {})
-      }
+      },
+      valueCapture: clampValueCapture(stored.valueCapture)
     }
 
     // Retrieve API keys from secure storage
@@ -240,6 +243,9 @@ export class SettingsService {
   update(updates: Partial<AppSettings>): void {
     const settings = this.getAll()
     const newSettings = { ...settings, ...updates }
+    if (updates.valueCapture) {
+      newSettings.valueCapture = clampValueCapture(updates.valueCapture)
+    }
 
     // API keys go to secure storage; persist() leaves them out of the file
     if (updates.ai) {
