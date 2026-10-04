@@ -2,14 +2,19 @@
 import { ref, computed } from 'vue'
 import { ChevronRight } from 'lucide-vue-next'
 import type { ValueNode, ValueEntry, ValueProp } from '@shared/types'
-import { summary } from '../../utils/valueTree'
+import { summary, nodeHasMatch } from '../../utils/valueTree'
+import { splitMatches } from '../../utils/highlight'
 
-// One node of the captured tree; children render only once opened
+// One node of the captured tree; children render only once opened. With a `find` query the
+// matches are marked and every branch that holds one is open.
 const props = withDefaults(
-  defineProps<{ node: ValueNode; label?: string; depth?: number; open?: boolean }>(),
-  { depth: 0, open: false }
+  defineProps<{ node: ValueNode; label?: string; depth?: number; open?: boolean; find?: string }>(),
+  { depth: 0, open: false, find: '' }
 )
 const expanded = ref(props.open)
+const holdsMatch = computed(() => !!props.find.trim() && nodeHasMatch(props.node, props.find))
+const isOpen = computed(() => expanded.value || holdsMatch.value)
+const parts = (text: string) => splitMatches(text, props.find)
 
 type Child = { key: string; node: ValueNode; vis?: string }
 const children = computed<Child[]>(() => {
@@ -47,29 +52,36 @@ function childLabel(c: Child): string {
         data-test="toggle"
         type="button"
         class="mt-[3px] flex h-4 w-4 flex-none items-center justify-center rounded theme-text-muted hover:theme-text-primary"
-        :aria-expanded="expanded"
-        @click="expanded = !expanded"
+        :aria-expanded="isOpen"
+        @click="expanded = !isOpen"
       >
-        <ChevronRight class="h-3 w-3 transition-transform" :class="{ 'rotate-90': expanded }" />
+        <ChevronRight class="h-3 w-3 transition-transform" :class="{ 'rotate-90': isOpen }" />
       </button>
       <span v-else class="w-4 flex-none" />
       <span v-if="label !== undefined" class="theme-text-secondary">
-        {{ label }}<span class="theme-text-muted">: </span>
+        <template v-for="(p, i) in parts(label)" :key="i"
+          ><mark v-if="p.hit">{{ p.text }}</mark
+          ><template v-else>{{ p.text }}</template></template
+        ><span class="theme-text-muted">: </span>
       </span>
       <span
         class="min-w-0 break-all"
-        :class="branch && expanded ? 'theme-text-muted' : (colour[node.t] ?? 'theme-text-primary')"
+        :class="branch && isOpen ? 'theme-text-muted' : (colour[node.t] ?? 'theme-text-primary')"
       >
-        {{ summary(node) }}
+        <template v-for="(p, i) in parts(summary(node))" :key="i"
+          ><mark v-if="p.hit">{{ p.text }}</mark
+          ><template v-else>{{ p.text }}</template></template
+        >
       </span>
     </div>
-    <template v-if="branch && expanded">
+    <template v-if="branch && isOpen">
       <ValueTree
         v-for="c in children"
         :key="c.key"
         :node="c.node"
         :label="childLabel(c)"
         :depth="depth + 1"
+        :find="find"
       />
       <div
         v-if="cut"

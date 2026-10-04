@@ -59,15 +59,28 @@ describe('RequestView', () => {
     expect(plain.get('[data-test="query-params"]').text()).toContain('none')
   })
 
-  it('finds text in the body: marks the matches in the pretty view and counts them', async () => {
+  it('finds text in the body: the tree stays and marks its matches; the count follows', async () => {
     const w = mount(RequestView, { props: { request: request() } })
     await w.get('[data-test="find-in-body"]').setValue('hi')
     expect(w.get('[data-test="find-count"]').text()).toBe('1 match')
-    expect(w.findAll('mark')).toHaveLength(1)
-    expect(w.get('mark').text()).toBe('hi')
-    expect(w.get('mark').element.closest('span')?.className).toContain('text-emerald-400') // still coloured
+    expect(w.findAll('[data-test="toggle"]').length).toBeGreaterThan(0) // still the tree
+    expect(w.findAll('mark').map((m) => m.text())).toEqual(['hi'])
     await w.get('[data-test="find-in-body"]').setValue('zzz')
     expect(w.get('[data-test="find-count"]').text()).toBe('no match')
+  })
+
+  it('pretty is the formatted, coloured JSON; raw is the body as it came; both mark a find', async () => {
+    const w = mount(RequestView, { props: { request: request() } })
+    const tab = (name: string) => w.findAll('button').find((b) => b.text().toLowerCase() === name)!
+    await tab('pretty').trigger('click')
+    expect(w.find('pre').html()).toContain('text-orange-400')
+    expect(w.find('pre').text()).toContain('\n')
+    await w.get('[data-test="find-in-body"]').setValue('hi')
+    expect(w.find('pre').html()).toContain('text-orange-400')
+    expect(w.find('pre').findAll('mark')).toHaveLength(1)
+    await tab('raw').trigger('click')
+    expect(w.find('pre').html()).not.toContain('text-orange-400')
+    expect(w.find('pre').findAll('mark')).toHaveLength(1)
   })
 
   it('unwraps array-valued headers, as Laravel reports them', () => {

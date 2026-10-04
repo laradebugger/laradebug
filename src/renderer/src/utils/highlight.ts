@@ -204,3 +204,20 @@ export function markMatches(html: string, query: string): { html: string; count:
   }
   return { html: root.innerHTML, count }
 }
+
+/** A text split into the parts that match `query` (case-insensitive) and the parts that do not. */
+export function splitMatches(text: string, query: string): { text: string; hit: boolean }[] {
+  const q = query.trim()
+  if (!q) return [{ text, hit: false }]
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
+  const parts: { text: string; hit: boolean }[] = []
+  let at = 0
+  for (const m of text.matchAll(re)) {
+    const start = m.index ?? 0
+    if (start > at) parts.push({ text: text.slice(at, start), hit: false })
+    parts.push({ text: m[0], hit: true })
+    at = start + m[0].length
+  }
+  if (at < text.length) parts.push({ text: text.slice(at), hit: false })
+  return parts
+}

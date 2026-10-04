@@ -229,3 +229,26 @@ export function boundNote(node: ValueNode, limits: ValueCaptureSettings): string
   }
   return null
 }
+
+/** Whether a key or a scalar anywhere under `node` contains `query` (case-insensitive). */
+export function nodeHasMatch(node: ValueNode, query: string): boolean {
+  const q = query.trim().toLowerCase()
+  if (!q) return false
+  const text = (s: string | number | boolean | null | undefined) =>
+    String(s ?? '')
+      .toLowerCase()
+      .includes(q)
+  const entries = (n: ValueNode): { key: string; v: ValueNode }[] =>
+    n.t === 'array' || n.t === 'collection'
+      ? n.items.map((e) => ({ key: String(e.k), v: e.v }))
+      : n.t === 'object'
+        ? n.props.map((p) => ({ key: p.n, v: p.v }))
+        : n.t === 'model'
+          ? n.attributes.map((p) => ({ key: p.n, v: p.v }))
+          : []
+  const walk = (n: ValueNode): boolean => {
+    if (text(summary(n))) return true
+    return entries(n).some((e) => text(e.key) || walk(e.v))
+  }
+  return walk(node)
+}

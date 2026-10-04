@@ -60,18 +60,16 @@ const prettyBody = computed(() =>
     ? (props.request.responseBody ?? '')
     : JSON.stringify(parsedBody.value, null, 2)
 )
-// Find in body: while a query is typed the body shows as coloured text with the matches marked
+// Find in body: the view stays what it is; the tree marks its own matches, the text views mark
+// theirs inside the coloured html. The count is taken from the text the view shows.
 const find = ref('')
-const found = computed(() => {
-  const raw = props.request.responseBody ?? ''
-  const base =
-    bodyView.value === 'raw' || parsedBody.value === null
-      ? escapeHtml(raw)
-      : highlightJson(prettyBody.value)
-  return markMatches(base, find.value)
-})
-const matchCount = computed(() => found.value.count)
-const foundHtml = computed(() => found.value.html)
+const rawHtml = computed(() =>
+  markMatches(escapeHtml(props.request.responseBody ?? ''), find.value)
+)
+const prettyHtml = computed(() => markMatches(highlightJson(prettyBody.value), find.value))
+const matchCount = computed(() =>
+  bodyView.value === 'raw' ? rawHtml.value.count : prettyHtml.value.count
+)
 const bodySize = computed(
   () => props.request.responseBodySize ?? props.request.responseBody?.length ?? 0
 )
@@ -266,15 +264,22 @@ async function replay(): Promise<void> {
               <span class="theme-text-muted">{{ k }}</span> {{ shown(String(k), v) }}
             </div>
           </details>
+          <ValueTree
+            v-if="bodyView === 'tree' && bodyTree"
+            :node="bodyTree"
+            :open="true"
+            :find="find"
+          />
           <pre
-            v-if="find.trim()"
+            v-else-if="bodyView === 'pretty'"
             class="m-0 whitespace-pre-wrap break-all theme-text-primary"
-            v-html="foundHtml"
+            v-html="prettyHtml.html"
           ></pre>
-          <ValueTree v-else-if="bodyView === 'tree' && bodyTree" :node="bodyTree" :open="true" />
-          <pre v-else class="m-0 whitespace-pre-wrap break-all theme-text-primary">{{
-            bodyView === 'pretty' ? prettyBody : (request.responseBody ?? '')
-          }}</pre>
+          <pre
+            v-else
+            class="m-0 whitespace-pre-wrap break-all theme-text-primary"
+            v-html="rawHtml.html"
+          ></pre>
         </div>
       </div>
     </div>
