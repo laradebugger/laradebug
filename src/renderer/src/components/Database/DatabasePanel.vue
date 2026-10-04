@@ -6,6 +6,7 @@ import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import ConnectionChip from './ConnectionChip.vue'
 import TablesColumn from './TablesColumn.vue'
+import TabsRow from './TabsRow.vue'
 import DatabaseToolbar from './DatabaseToolbar.vue'
 import DatabaseGrid from './DatabaseGrid.vue'
 import DatabasePagination from './DatabasePagination.vue'
@@ -158,9 +159,16 @@ onUnmounted(() => {
         @mousedown="startResize"
       />
       <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <DatabaseToolbar />
-        <DatabaseGrid class="flex-1" />
-        <DatabasePagination v-if="databaseStore.totalRows > 0" />
+        <TabsRow />
+        <template v-if="databaseStore.activeTab">
+          <DatabaseToolbar />
+          <DatabaseGrid class="flex-1" />
+          <DatabasePagination v-if="databaseStore.totalRows > 0" />
+        </template>
+        <div v-else class="flex flex-1 flex-col items-center justify-center gap-1 theme-text-muted">
+          <p class="text-sm">Pick a table on the left</p>
+          <p class="text-xs opacity-70">or open a SQL tab with +</p>
+        </div>
       </div>
     </div>
     <RowInspectorModal />
