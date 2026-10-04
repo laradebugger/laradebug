@@ -469,6 +469,17 @@ export interface EditorState {
   projectId: string
 }
 
+// What a run came to, kept with its history entry so the History tab can say it without the result
+export interface RunSummary {
+  status: 'ok' | 'error'
+  results: number // expression blocks
+  queries: number
+  requests: number
+  warnings: number
+  ms: number
+  line?: string // the first line of the exception, parse error or stderr when status is error
+}
+
 export interface RunHistoryEntry {
   id: string
   runId: string
@@ -478,6 +489,7 @@ export interface RunHistoryEntry {
   outputFormat: string
   timestamp: string
   executionTime?: number
+  summary?: RunSummary
 }
 
 // ============ Save File Types ============

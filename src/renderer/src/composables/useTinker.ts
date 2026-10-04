@@ -7,6 +7,7 @@ import { useHistoryStore } from '../stores/historyStore'
 import { useProjectStore } from '../stores/projectStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import type { SshSettings } from '@shared/types'
+import { summaryOf } from '../utils/history'
 
 export function useTinker() {
   const sessionStore = useSessionStore()
@@ -149,15 +150,16 @@ export function useTinker() {
 
       sessionStore.setResult(projectId, result)
 
-      // Save successful runs to history
-      if (result.status === 'ok' && projectStore.activeProject) {
+      // Every finished run goes to history with what it came to; cancelled and timed-out ones do not
+      if ((result.status === 'ok' || result.status === 'error') && projectStore.activeProject) {
         historyStore.addEntry(projectStore.activeProject.id, {
           runId: result.runId,
           source: result.source,
           code: currentSession.code,
           output: result.output,
           outputFormat: 'plain',
-          executionTime: result.executionTime
+          executionTime: result.executionTime,
+          summary: summaryOf(result)
         })
       }
     } catch (e) {

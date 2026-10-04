@@ -16,7 +16,8 @@ interface StoreSchema {
 
 export class EditorStateService {
   private store: Store<StoreSchema>
-  private maxHistoryEntries = 5
+  private maxHistoryEntries = 100 // the History tab lists them; the palette showed 5
+  private maxHistoryOutput = 2000 // characters of output kept per entry
 
   constructor() {
     this.store = new Store<StoreSchema>({
@@ -76,6 +77,7 @@ export class EditorStateService {
 
     const newEntry: RunHistoryEntry = {
       ...entry,
+      output: entry.output.slice(0, this.maxHistoryOutput),
       id: crypto.randomUUID(),
       timestamp: new Date().toISOString()
     }

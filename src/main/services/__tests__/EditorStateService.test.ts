@@ -57,4 +57,21 @@ describe('EditorStateService run history', () => {
     expect(old.source).toEqual({ kind: 'user' })
     expect(kept.source).toEqual({ kind: 'assistant', code: '1;', model: 'sonnet' })
   })
+
+  it('keeps the last 100 runs and bounds each output to 2,000 characters', () => {
+    const service = new EditorStateService()
+    for (let i = 0; i < 101; i++) {
+      service.addRunHistoryEntry('p', {
+        runId: `r${i}`,
+        source: { kind: 'user' },
+        code: `${i};`,
+        output: 'x'.repeat(5000),
+        outputFormat: 'plain'
+      })
+    }
+    const history = service.getRunHistory('p')
+    expect(history).toHaveLength(100)
+    expect(history[0].code).toBe('100;')
+    expect(history[0].output).toHaveLength(2000)
+  })
 })

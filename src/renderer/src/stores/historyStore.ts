@@ -22,10 +22,6 @@ export const useHistoryStore = defineStore('history', () => {
     try {
       const newEntry = await window.electronAPI.addRunHistory(projectId, entry)
       entries.value.unshift(newEntry)
-      // Keep only 5 entries in local state
-      if (entries.value.length > 5) {
-        entries.value = entries.value.slice(0, 5)
-      }
     } catch (e) {
       console.error('Failed to add history entry:', e)
     }
