@@ -25,6 +25,7 @@ import type {
   PailLogEntry,
   EditorState,
   MosaicLayout,
+  DatabaseLayout,
   DebuggerStatus,
   RunHistoryEntry,
   AppSettings,
@@ -80,6 +81,7 @@ export type {
   PailLogEntry,
   EditorState,
   MosaicLayout,
+  DatabaseLayout,
   DebuggerStatus,
   RunHistoryEntry,
   AppSettings,
@@ -275,6 +277,8 @@ export interface ElectronAPI {
   saveEditorState: (projectId: string, code: string) => Promise<void>
   getLayout: (projectId: string) => Promise<MosaicLayout | null>
   saveLayout: (projectId: string, layout: MosaicLayout) => Promise<void>
+  getDatabaseLayout: (projectId: string) => Promise<DatabaseLayout | null>
+  saveDatabaseLayout: (projectId: string, layout: DatabaseLayout) => Promise<void>
   getRunHistory: (projectId: string) => Promise<RunHistoryEntry[]>
   addRunHistory: (
     projectId: string,
@@ -663,6 +667,10 @@ const electronAPI: ElectronAPI = {
   getLayout: (projectId: string) => ipcRenderer.invoke('editor:getLayout', projectId),
   saveLayout: (projectId: string, layout: MosaicLayout) =>
     ipcRenderer.invoke('editor:saveLayout', projectId, layout),
+  getDatabaseLayout: (projectId: string) =>
+    ipcRenderer.invoke('editor:getDatabaseLayout', projectId),
+  saveDatabaseLayout: (projectId: string, layout: DatabaseLayout) =>
+    ipcRenderer.invoke('editor:saveDatabaseLayout', projectId, layout),
   getRunHistory: (projectId: string) => ipcRenderer.invoke('editor:getHistory', projectId),
   addRunHistory: (projectId: string, entry) =>
     ipcRenderer.invoke('editor:addHistory', projectId, entry),

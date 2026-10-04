@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { resetStores, seedStore } from './mocks/mockElectronStore'
 import { EditorStateService } from '../EditorStateService'
-import { DEFAULT_MOSAIC_LAYOUT } from '../../../shared/types'
+import { DEFAULT_MOSAIC_LAYOUT, DEFAULT_DATABASE_LAYOUT } from '../../../shared/types'
 
 vi.mock('electron-store', async () => ({
   default: (await import('./mocks/mockElectronStore')).MockElectronStore
@@ -26,6 +26,15 @@ describe('EditorStateService layouts', () => {
     const service = new EditorStateService()
     service.saveLayout('p1', { split: 45, collapsed: {}, sizes: { queries: NaN } } as never)
     expect(service.getLayout('p1')).toEqual(DEFAULT_MOSAIC_LAYOUT)
+  })
+
+  it('stores a database layout per project and returns the default for an invalid one', () => {
+    const service = new EditorStateService()
+    expect(service.getDatabaseLayout('p1')).toBeNull()
+    service.saveDatabaseLayout('p1', { ...DEFAULT_DATABASE_LAYOUT, height: 42 })
+    expect(service.getDatabaseLayout('p1')?.height).toBe(42)
+    service.saveDatabaseLayout('p1', { view: 'nope' } as never)
+    expect(service.getDatabaseLayout('p1')).toEqual(DEFAULT_DATABASE_LAYOUT)
   })
 })
 

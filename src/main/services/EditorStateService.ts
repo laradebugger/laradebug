@@ -1,7 +1,12 @@
 import Store from 'electron-store'
-import type { MosaicLayout, RunHistoryEntry } from '../../shared/types'
+import type { MosaicLayout, DatabaseLayout, RunHistoryEntry } from '../../shared/types'
 export type { RunHistoryEntry } from '../../shared/types'
-import { DEFAULT_MOSAIC_LAYOUT, isMosaicLayout } from '../../shared/types'
+import {
+  DEFAULT_MOSAIC_LAYOUT,
+  isMosaicLayout,
+  DEFAULT_DATABASE_LAYOUT,
+  isDatabaseLayout
+} from '../../shared/types'
 
 export interface EditorState {
   code: string
@@ -12,6 +17,7 @@ interface StoreSchema {
   editorState: Record<string, EditorState> // keyed by projectId
   runHistory: Record<string, RunHistoryEntry[]> // keyed by projectId
   layouts: Record<string, MosaicLayout> // keyed by projectId
+  databaseLayouts: Record<string, DatabaseLayout> // keyed by projectId
 }
 
 export class EditorStateService {
@@ -26,7 +32,8 @@ export class EditorStateService {
       defaults: {
         editorState: {},
         runHistory: {},
-        layouts: {}
+        layouts: {},
+        databaseLayouts: {}
       }
     })
   }
@@ -56,6 +63,19 @@ export class EditorStateService {
     const layouts = this.store.get('layouts', {})
     layouts[projectId] = layout
     this.store.set('layouts', layouts)
+  }
+
+  getDatabaseLayout(projectId: string): DatabaseLayout | null {
+    const layouts = this.store.get('databaseLayouts', {})
+    const stored = layouts[projectId]
+    if (stored === undefined) return null
+    return isDatabaseLayout(stored) ? stored : { ...DEFAULT_DATABASE_LAYOUT }
+  }
+
+  saveDatabaseLayout(projectId: string, layout: DatabaseLayout): void {
+    const layouts = this.store.get('databaseLayouts', {})
+    layouts[projectId] = layout
+    this.store.set('databaseLayouts', layouts)
   }
 
   // Run History

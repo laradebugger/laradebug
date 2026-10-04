@@ -57,7 +57,7 @@ import type {
   ProtectedFolder
 } from '../shared/types'
 import type { DebuggerStatus, RunHistoryEntry } from '../shared/types'
-import { EXTERNAL_EDITOR_OPTIONS, isMosaicLayout } from '../shared/types'
+import { EXTERNAL_EDITOR_OPTIONS, isMosaicLayout, isDatabaseLayout } from '../shared/types'
 
 // Initialize services
 const autocompleteService = new AutocompleteService()
@@ -839,6 +839,15 @@ ipcMain.handle('editor:getLayout', (_event, projectId: string) => {
 ipcMain.handle('editor:saveLayout', (_event, projectId: string, layout: unknown) => {
   if (!isMosaicLayout(layout)) return
   editorStateService.saveLayout(projectId, layout)
+})
+
+ipcMain.handle('editor:getDatabaseLayout', (_event, projectId: string) => {
+  return editorStateService.getDatabaseLayout(projectId)
+})
+
+ipcMain.handle('editor:saveDatabaseLayout', (_event, projectId: string, layout: unknown) => {
+  if (!isDatabaseLayout(layout)) return
+  editorStateService.saveDatabaseLayout(projectId, layout)
 })
 
 ipcMain.handle('editor:getHistory', (_event, projectId: string) => {

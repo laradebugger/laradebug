@@ -178,6 +178,55 @@ export function isMosaicLayout(v: unknown): v is MosaicLayout {
   return typeof o.split === 'number' && o.split >= 20 && o.split <= 80
 }
 
+// ============ Database drawer layout (per project) ============
+
+export type DatabaseTabSnapshot = { kind: 'table'; table: string } | { kind: 'sql'; sql: string }
+
+export interface DatabaseLayout {
+  view: 'closed' | 'open' | 'collapsed' | 'expanded'
+  height: number // percent of the editor column, 15–85
+  columnWidth: number // the tables column, px, 180–400
+  pinned: string[]
+  recent: string[] // most recent first, at most 5
+  tabs: DatabaseTabSnapshot[]
+  activeTab: number | null // index into tabs
+}
+
+export const DEFAULT_DATABASE_LAYOUT: DatabaseLayout = {
+  view: 'closed',
+  height: 30,
+  columnWidth: 230,
+  pinned: [],
+  recent: [],
+  tabs: [],
+  activeTab: null
+}
+
+const DATABASE_VIEWS = ['closed', 'open', 'collapsed', 'expanded']
+const isStringList = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((s) => typeof s === 'string')
+
+export function isDatabaseLayout(v: unknown): v is DatabaseLayout {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  if (!DATABASE_VIEWS.includes(o.view as string)) return false
+  if (typeof o.height !== 'number' || o.height < 15 || o.height > 85) return false
+  if (typeof o.columnWidth !== 'number' || o.columnWidth < 180 || o.columnWidth > 400) return false
+  if (!isStringList(o.pinned) || !isStringList(o.recent)) return false
+  if (!Array.isArray(o.tabs)) return false
+  for (const t of o.tabs as Record<string, unknown>[]) {
+    if (!t || typeof t !== 'object') return false
+    if (t.kind === 'table' && typeof t.table === 'string') continue
+    if (t.kind === 'sql' && typeof t.sql === 'string') continue
+    return false
+  }
+  if (o.activeTab !== null) {
+    if (typeof o.activeTab !== 'number' || o.activeTab < 0 || o.activeTab >= o.tabs.length)
+      return false
+  }
+  return true
+}
+
 export interface DebuggerStatus {
   isRunning: boolean
   ports: number[] // what the servers actually bound; empty when not running
