@@ -22,6 +22,15 @@ const tinker = useTinker()
 const confirm = useConfirm()
 const settingsStore = useSettingsStore()
 
+// The query string as pairs, and where in the code the call was made (the runner's origin)
+const queryParams = computed<[string, string][]>(() => {
+  try {
+    return [...new URL(props.request.url).searchParams.entries()]
+  } catch {
+    return []
+  }
+})
+
 type BodyView = 'tree' | 'raw' | 'pretty'
 const bodyView = ref<BodyView>('tree')
 
@@ -153,6 +162,17 @@ async function replay(): Promise<void> {
           <span class="theme-text-muted">{{ k }}</span> {{ shown(String(k), v) }}
         </div>
         <h3 class="mb-1 mt-3 text-[10px] font-medium uppercase tracking-[.08em] theme-text-muted">
+          Query
+        </h3>
+        <div data-test="query-params" class="leading-[22px]">
+          <template v-if="queryParams.length">
+            <div v-for="[k, v] in queryParams" :key="k">
+              <span class="theme-text-muted">{{ k }}</span> {{ v }}
+            </div>
+          </template>
+          <span v-else class="theme-text-muted">none</span>
+        </div>
+        <h3 class="mb-1 mt-3 text-[10px] font-medium uppercase tracking-[.08em] theme-text-muted">
           Body
         </h3>
         <div v-if="requestCut" class="mb-1 text-[var(--warning-color)]">{{ requestCut }}</div>
@@ -162,6 +182,17 @@ async function replay(): Promise<void> {
           >{{ request.requestBody }}</pre
         >
         <div v-else class="theme-text-muted">none</div>
+        <template v-if="request.origin">
+          <h3 class="mb-1 mt-3 text-[10px] font-medium uppercase tracking-[.08em] theme-text-muted">
+            Called from
+          </h3>
+          <div data-test="called-from" class="leading-[22px]">
+            <span class="theme-accent">your code:{{ request.origin.line }}</span>
+            <span v-if="request.origin.block !== null" class="theme-text-muted">
+              · result #{{ request.origin.block }}</span
+            >
+          </div>
+        </template>
         <template v-if="timing">
           <h3 class="mb-1 mt-3 text-[10px] font-medium uppercase tracking-[.08em] theme-text-muted">
             Timing

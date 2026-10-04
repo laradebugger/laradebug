@@ -41,6 +41,24 @@ describe('RequestView', () => {
     expect(w.text()).toContain('"hi"')
   })
 
+  it('says where the request was called from and lists the query string', () => {
+    const w = mount(RequestView, {
+      props: {
+        request: request({
+          url: 'https://api.test/posts?page=2&sort=desc',
+          origin: { line: 9, block: 3 }
+        })
+      }
+    })
+    expect(w.get('[data-test="called-from"]').text()).toContain('your code:9')
+    expect(w.get('[data-test="called-from"]').text()).toContain('#3')
+    expect(w.get('[data-test="query-params"]').text()).toContain('page 2')
+    expect(w.get('[data-test="query-params"]').text()).toContain('sort desc')
+    const plain = mount(RequestView, { props: { request: request() } })
+    expect(plain.find('[data-test="called-from"]').exists()).toBe(false)
+    expect(plain.get('[data-test="query-params"]').text()).toContain('none')
+  })
+
   it('unwraps array-valued headers, as Laravel reports them', () => {
     const w = mount(RequestView, {
       props: {
@@ -80,7 +98,11 @@ describe('RequestView', () => {
 
   it('shows the response headers', () => {
     const w = mount(RequestView, {
-      props: { request: request({ responseHeaders: { 'content-type': 'application/json', 'x-request-id': 'abc' } }) }
+      props: {
+        request: request({
+          responseHeaders: { 'content-type': 'application/json', 'x-request-id': 'abc' }
+        })
+      }
     })
     expect(w.text()).toContain('x-request-id')
     expect(w.text()).toContain('abc')
