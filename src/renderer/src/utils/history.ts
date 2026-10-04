@@ -71,10 +71,11 @@ export function groupByDay(entries: RunHistoryEntry[], now = new Date()): DayGro
   return groups
 }
 
-/** `2 min` for today under an hour, otherwise the clock time. */
+/** `now`, `2 min` for today under an hour, otherwise the clock time. */
 export function timeLabel(iso: string, now = new Date()): string {
   const d = new Date(iso)
   const minutes = Math.round((now.getTime() - d.getTime()) / 60000)
-  if (sameDay(d, now) && minutes < 60) return `${Math.max(minutes, 0)} min`
+  if (sameDay(d, now) && minutes < 1) return 'now'
+  if (sameDay(d, now) && minutes < 60) return `${minutes} min`
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }

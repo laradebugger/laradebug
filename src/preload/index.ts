@@ -303,7 +303,6 @@ export interface ElectronAPI {
   createFile: (filePath: string, content?: string) => Promise<{ success: boolean; error?: string }>
   createFolder: (folderPath: string) => Promise<{ success: boolean; error?: string }>
   showInFinder: (filePath: string) => Promise<{ success: boolean }>
-  getGitBranch: (projectPath: string) => Promise<string | null>
   openInExternalEditor: (filePath: string) => Promise<{ success: boolean; error?: string }>
   searchFiles: (baseDir: string, query: string) => Promise<{ name: string; path: string }[]>
 
@@ -698,7 +697,6 @@ const electronAPI: ElectronAPI = {
   createFile: (filePath, content) => ipcRenderer.invoke('fs:createFile', filePath, content || ''),
   createFolder: (folderPath) => ipcRenderer.invoke('fs:createFolder', folderPath),
   showInFinder: (filePath) => ipcRenderer.invoke('fs:showInFinder', filePath),
-  getGitBranch: (projectPath) => ipcRenderer.invoke('project:gitBranch', projectPath),
   openInExternalEditor: (filePath) => ipcRenderer.invoke('fs:openInExternalEditor', filePath),
   searchFiles: (baseDir, query) => ipcRenderer.invoke('fs:searchFiles', baseDir, query),
 

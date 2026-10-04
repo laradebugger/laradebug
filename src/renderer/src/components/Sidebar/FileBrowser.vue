@@ -159,32 +159,25 @@ async function handleActionConfirm(value?: string) {
 
 <template>
   <div class="flex flex-col h-full overflow-hidden">
-    <!-- Section Header -->
-    <div class="flex items-center justify-between px-4 py-3 border-b theme-border">
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-          @click.stop="handleBack"
-          title="Back to projects"
-        >
-          <ArrowLeft class="w-4 h-4" />
-        </button>
-        <span class="text-[11px] font-semibold uppercase tracking-wide theme-text-muted"
-          >Files</span
-        >
-      </div>
-      <div class="flex items-center gap-1">
-        <!-- Git branch indicator -->
-        <div
-          v-if="fileStore.isGitRepo"
-          class="flex items-center gap-1 text-[10px] theme-text-muted mr-1"
-          :title="`Branch: ${fileStore.gitBranch || 'detached'}`"
-        >
-          <GitBranch class="w-3 h-3" />
-          <span class="max-w-[60px] truncate">{{ fileStore.gitBranch || 'detached' }}</span>
-        </div>
-
+    <!-- Header: the project and its branch, then the tools; the path and the switch live in the top bar -->
+    <div
+      data-test="files-header"
+      class="flex h-[30px] flex-none items-center gap-2 border-b theme-border pl-3 pr-1.5"
+    >
+      <span class="min-w-0 truncate text-[10px] font-medium uppercase tracking-[.1em] theme-text-secondary">
+        {{ projectStore.activeProject?.name }}
+      </span>
+      <!-- Git branch indicator -->
+      <span
+        v-if="fileStore.isGitRepo"
+        data-test="git-branch"
+        class="flex min-w-0 items-center gap-1 truncate font-mono text-[11px] theme-text-muted"
+        :title="`Branch: ${fileStore.gitBranch || 'detached'}`"
+      >
+        <GitBranch class="w-3 h-3 flex-none" />
+        <span class="truncate">{{ fileStore.gitBranch || 'detached' }}</span>
+      </span>
+      <div class="ml-auto flex flex-none items-center gap-0.5">
         <!-- Toggle hidden file visibility -->
         <button
           type="button"
@@ -192,7 +185,7 @@ async function handleActionConfirm(value?: string) {
           :class="
             fileStore.showHidden
               ? 'theme-accent-bg'
-              : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
+              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
           "
           :style="fileStore.showHidden ? { color: 'var(--accent-text)' } : {}"
           @click.stop="handleToggleHidden"
@@ -200,50 +193,44 @@ async function handleActionConfirm(value?: string) {
         >
           <component :is="fileStore.showHidden ? Eye : EyeOff" class="w-3.5 h-3.5" />
         </button>
-
         <!-- Refresh button -->
         <button
-          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors"
           @click="refreshTree"
           title="Refresh file tree"
           :disabled="fileStore.isLoading"
         >
           <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': fileStore.isLoading }" />
         </button>
+        <!-- Execution environment (Docker, Sail) -->
+        <button
+          class="flex items-center justify-center gap-1 h-6 px-1 text-[10px] rounded transition-colors"
+          :class="
+            dockerModeLabel
+              ? 'theme-accent-bg'
+              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+          "
+          :style="dockerModeLabel ? { color: 'var(--accent-text)' } : {}"
+          :title="
+            dockerModeLabel ? `Running with ${dockerModeLabel}` : 'Configure execution environment'
+          "
+          @click="showDockerSettings = true"
+        >
+          <SlidersHorizontal class="w-3.5 h-3.5" />
+          <span v-if="dockerModeLabel">{{ dockerModeLabel }}</span>
+        </button>
+        <!-- All projects: the list where projects are added and removed -->
+        <button
+          type="button"
+          class="w-6 h-6 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors"
+          @click.stop="handleBack"
+          title="All projects"
+        >
+          <ArrowLeft class="w-3.5 h-3.5" />
+        </button>
       </div>
     </div>
     <NoticeBar scope="sidebar" :active="!uiStore.sidebarCollapsed" />
-
-    <!-- Project Name -->
-    <div
-      class="flex items-center justify-between px-4 py-2 border-b theme-border theme-bg-secondary"
-    >
-      <div class="flex-1 min-w-0">
-        <span class="text-xs font-medium theme-text-primary truncate block">
-          {{ projectStore.activeProject?.name }}
-        </span>
-        <span class="text-[10px] theme-text-muted truncate block">
-          {{ projectStore.activeProject?.path }}
-        </span>
-      </div>
-      <button
-        class="flex items-center justify-center gap-1 px-1.5 py-0.5 text-[10px] rounded transition-colors flex-shrink-0"
-        :class="
-          dockerModeLabel
-            ? 'theme-accent-bg'
-            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-        "
-        :style="dockerModeLabel ? { color: 'var(--accent-text)' } : {}"
-        :title="
-          dockerModeLabel ? `Running with ${dockerModeLabel}` : 'Configure execution environment'
-        "
-        @click="showDockerSettings = true"
-      >
-        <SlidersHorizontal class="w-5 h-5" />
-        <span v-if="dockerModeLabel">{{ dockerModeLabel }}</span>
-      </button>
-    </div>
-
     <!-- Loading State -->
     <div
       v-if="fileStore.isLoading && fileStore.fileTree.length === 0"

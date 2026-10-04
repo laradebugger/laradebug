@@ -37,7 +37,6 @@ import { updateService } from './services/UpdateService'
 import { createMenu } from './menu'
 import { initPhpPath } from './utils/phpResolver'
 import { isAppUrl, isSafeExternalUrl } from './utils/navigation'
-import { gitBranch } from './utils/gitBranch'
 import type {
   AppSettings,
   AIMessage,
@@ -977,12 +976,6 @@ ipcMain.handle('fs:showInFinder', async (_event, filePath: string) => {
   const { shell } = await import('electron')
   shell.showItemInFolder(filePath)
   return { success: true }
-})
-
-// The project's checked-out branch, from .git/HEAD; null when it is not a repository
-ipcMain.handle('project:gitBranch', async (_event, projectPath: string) => {
-  validatePathWithinProject(projectPath)
-  return await gitBranch(projectPath)
 })
 
 ipcMain.handle('fs:searchFiles', async (_event, baseDir: string, query: string) => {

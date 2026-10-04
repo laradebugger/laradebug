@@ -91,6 +91,7 @@ describe('groupByDay and timeLabel', () => {
     expect(groups[0].entries).toHaveLength(1)
   })
   it('says minutes for today under an hour, else the clock time', () => {
+    expect(timeLabel('2026-10-04T13:59:40', now)).toBe('now')
     expect(timeLabel('2026-10-04T13:58:00', now)).toBe('2 min')
     expect(timeLabel('2026-10-04T12:10:00', now)).toBe('12:10')
     expect(timeLabel('2026-10-03T18:40:00', now)).toBe('18:40')

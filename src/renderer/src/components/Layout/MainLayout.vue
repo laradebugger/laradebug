@@ -28,7 +28,7 @@ import OnboardingModal from '../Onboarding/OnboardingModal.vue'
 import ConfirmModal from '../UI/ConfirmModal.vue'
 import NoticeLine from '../UI/NoticeLine.vue'
 import { useFileStore } from '../../stores/fileStore'
-import { PanelLeftClose, GitBranch } from 'lucide-vue-next'
+import { PanelLeftClose } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
@@ -86,8 +86,6 @@ const activeExecutionTarget = computed(() => {
 watch(
   [activeProjectPath, activeExecutionTarget],
   async ([newPath]) => {
-    lastBranchAt = 0
-    void refreshBranch()
     if (newPath) {
       await serviceStatusStore.checkStatuses(newPath, getActiveSshSettings())
     } else {
@@ -115,17 +113,6 @@ const historyToday = computed(() => {
   const today = new Date().toDateString()
   return historyStore.entries.filter((e) => new Date(e.timestamp).toDateString() === today).length
 })
-
-// The checked-out branch for the Files header: read on project or target change and on focus, at most once a second
-const gitBranch = ref<string | null>(null)
-let lastBranchAt = 0
-async function refreshBranch(): Promise<void> {
-  if (Date.now() - lastBranchAt < 1000) return
-  lastBranchAt = Date.now()
-  gitBranch.value = activeProjectPath.value
-    ? await window.electronAPI.getGitBranch(activeProjectPath.value)
-    : null
-}
 
 // A past run back into the editor, from the History tab or the palette
 function loadHistory(code: string): void {
@@ -266,7 +253,6 @@ onMounted(async () => {
 
   // Register keyboard shortcut
   window.addEventListener('keydown', handleKeydown)
-  window.addEventListener('focus', refreshBranch)
 
   // Listen for fullscreen changes via Electron API
   cleanupFullscreenListener = window.electronAPI.onFullscreenChange((fullscreen) => {
@@ -291,7 +277,6 @@ onUnmounted(() => {
   cleanupOpenProjectListener?.()
   cleanupCommandPaletteListener?.()
   window.removeEventListener('keydown', handleKeydown)
-  window.removeEventListener('focus', refreshBranch)
 })
 
 // Port conflict modal handlers
@@ -369,19 +354,6 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
         </div>
         <div class="flex-1 overflow-hidden flex flex-col">
           <template v-if="activeTab === 'files'">
-            <div
-              v-if="hasActiveProject"
-              data-test="files-header"
-              class="flex h-[30px] flex-none items-center gap-2 border-b theme-border px-3 text-[10px] font-medium uppercase tracking-[.1em] theme-text-secondary"
-            >
-              <span class="min-w-0 truncate">{{ projectStore.activeProject?.name }}</span>
-              <span
-                v-if="gitBranch"
-                data-test="git-branch"
-                class="flex min-w-0 items-center gap-1 truncate font-mono text-[11px] font-normal normal-case tracking-normal theme-text-muted"
-                ><GitBranch class="h-3 w-3 flex-none" />{{ gitBranch }}</span
-              >
-            </div>
             <FileBrowser v-if="hasActiveProject" @back="handleFileBrowserBack" />
             <ProjectList v-else />
           </template>

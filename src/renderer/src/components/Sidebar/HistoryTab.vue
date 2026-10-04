@@ -49,7 +49,7 @@ function onKeydown(e: KeyboardEvent, code: string): void {
         <input
           v-model="filter"
           data-test="filter"
-          type="search"
+          type="text"
           placeholder="Filter runs"
           class="min-w-0 flex-1 bg-transparent theme-text-primary placeholder:theme-text-muted focus:outline-none"
         />
@@ -99,7 +99,7 @@ function onKeydown(e: KeyboardEvent, code: string): void {
           <span
             v-if="line(e)"
             data-test="run-line"
-            class="mt-0.5 block pl-3 text-[10.5px]"
+            class="mt-0.5 block truncate pl-3 text-[10.5px]"
             :class="
               e.summary?.status === 'error' ? 'text-[var(--warning-color)]' : 'theme-text-muted'
             "

@@ -169,7 +169,7 @@ function activate(id: string): void {
           :class="[ROW, 'theme-text-secondary']"
           @click="activate(p.id)"
         >
-          <span class="min-w-0 truncate">{{ p.name }}</span>
+          <span class="flex-none">{{ p.name }}</span>
           <span class="ml-auto min-w-0 truncate font-mono text-[10px] theme-text-muted">{{
             p.path
           }}</span>
