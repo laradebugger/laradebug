@@ -3,6 +3,7 @@ import { watch, computed, ref } from 'vue'
 import { ArrowLeft, RefreshCw, GitBranch, Eye, EyeOff, FilePlus, FolderPlus, SlidersHorizontal } from 'lucide-vue-next'
 
 import { useFileStore } from '../../stores/fileStore'
+import { notify } from '../../stores/noticeStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useFileWatcher } from '../../composables/useFileWatcher'
 import FileTreeItem from './FileTreeItem.vue'
@@ -144,7 +145,7 @@ async function handleActionConfirm(value?: string) {
       // Watcher will add it to tree
       setTimeout(() => fileStore.openFile(filePath), 100)
     } else {
-      alert(`Could not create the file: ${result.error ?? 'unknown error'}`)
+      notify({ kind: 'error', scope: 'sidebar', message: `Could not create the file: ${result.error ?? 'unknown error'}` })
     }
   } else if (actionModalType.value === 'newFolder') {
     const folderPath = `${basePath}/${value}`

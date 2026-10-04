@@ -258,9 +258,6 @@ async function handleApplyToFile(filePath: string, code: string) {
     setTimeout(() => {
       appliedFile.value = null
     }, 2000)
-  } else {
-    // Could show an error toast here
-    console.error('Failed to apply to file:', result.error)
   }
 }
 

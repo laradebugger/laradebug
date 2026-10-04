@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { notify, useNoticeStore } from './noticeStore'
+import { ref, computed, watch } from 'vue'
 import type {
   TableInfo,
   ColumnInfo,
@@ -58,6 +59,14 @@ export const useDatabaseStore = defineStore('database', () => {
 
   // Error
   const error = ref<string | null>(null)
+  // The panel's error strip is a notice now: set → show under the Database header, clear → dismiss
+  watch(error, (message) => {
+    if (message) {
+      notify({ id: 'database-error', kind: 'error', scope: 'database', message })
+    } else {
+      useNoticeStore().dismiss('database-error')
+    }
+  })
 
   // Project path (needed for API calls)
   const projectPath = ref<string | null>(null)
@@ -897,11 +906,22 @@ export const useDatabaseStore = defineStore('database', () => {
     inspectorRowKey.value = allKeys[nextIdx]
   }
 
+  function notifyCommitFailed(message: string) {
+    notify({
+      kind: 'error',
+      scope: 'database',
+      message: `Commit failed: ${message}`,
+      action: { label: 'Retry', run: () => commitChanges() }
+    })
+  }
+
   async function commitChanges() {
     if (!projectPath.value || !selectedTable.value || !hasPendingChanges.value) return
 
     isCommitting.value = true
     commitError.value = null
+    const changes =
+      pendingInserts.value.size + pendingUpdates.value.size + pendingDeletes.value.size
 
     try {
       const payload: DatabaseCommitPayload = {
@@ -933,6 +953,7 @@ export const useDatabaseStore = defineStore('database', () => {
 
       if (!result.success) {
         commitError.value = result.errors.join('; ')
+        notifyCommitFailed(commitError.value)
         return
       }
 
@@ -940,8 +961,14 @@ export const useDatabaseStore = defineStore('database', () => {
       discardAllChanges()
       clearSelection()
       await loadData()
+      notify({
+        kind: 'success',
+        scope: 'database',
+        message: `${changes} change${changes === 1 ? '' : 's'} committed`
+      })
     } catch (err) {
       commitError.value = err instanceof Error ? err.message : 'Commit failed'
+      notifyCommitFailed(commitError.value)
     } finally {
       isCommitting.value = false
     }

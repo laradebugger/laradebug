@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, nextTick, watch } from 'vue'
-import { X, Trash2, RotateCcw, Search, Filter, AlertCircle } from 'lucide-vue-next'
+import { X, Trash2, RotateCcw, Search, Filter } from 'lucide-vue-next'
 import { usePailStore, type PailLogEntry } from '../../stores/pailStore'
 import { useModalStack } from '../../composables/useModalStack'
 import NoticeBar from '../UI/NoticeBar.vue'
@@ -264,23 +264,6 @@ function openDetailModal(log: PailLogEntry) {
       </button>
     </div>
 
-    <!-- Error banner (permission denied / SSH failures) -->
-    <div
-      v-if="pailStore.lastError"
-      class="flex items-start gap-2 mx-2 mt-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30"
-    >
-      <AlertCircle class="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-      <p class="flex-1 text-xs text-amber-200 leading-relaxed break-words">
-        {{ pailStore.lastError }}
-      </p>
-      <button
-        @click="pailStore.clearError()"
-        class="text-amber-400 hover:text-amber-200 flex-shrink-0 transition-colors"
-        title="Dismiss"
-      >
-        <X class="w-3.5 h-3.5" />
-      </button>
-    </div>
 
     <!-- Content -->
     <div ref="logListRef" class="flex-1 overflow-auto p-2">

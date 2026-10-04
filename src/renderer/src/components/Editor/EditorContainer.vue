@@ -48,6 +48,7 @@ import { useDatabaseStore } from '../../stores/databaseStore'
 import { useAI } from '../../composables/useAI'
 import { formatPhpCode } from '../../utils/phpFormatter'
 import NoticeBar from '../UI/NoticeBar.vue'
+import { notify } from '../../stores/noticeStore'
 
 const emit = defineEmits<{
   (e: 'openFileSearch'): void
@@ -608,25 +609,21 @@ function handleCodeChange(code: string) {
 }
 
 const isFormatting = ref(false)
-const formatError = ref<string | null>(null)
 
 async function handleFormatCode() {
   if (!projectStore.activeProject || !activeSession.value?.code?.trim()) return
 
   isFormatting.value = true
-  formatError.value = null
 
   try {
     const result = await formatPhpCode(activeSession.value.code)
     if (result.success) {
       sessionStore.updateCode(projectStore.activeProject.id, result.code)
     } else {
-      formatError.value = result.error || 'Format failed'
-      setTimeout(() => { formatError.value = null }, 3000)
+      notify({ kind: 'error', scope: 'editor', message: `Could not format: ${result.error || 'Format failed'}` })
     }
   } catch (err) {
-    formatError.value = 'Unexpected error during formatting'
-    setTimeout(() => { formatError.value = null }, 3000)
+    notify({ kind: 'error', scope: 'editor', message: 'Could not format: unexpected error' })
   } finally {
     isFormatting.value = false
   }
@@ -1202,13 +1199,11 @@ defineExpose({
                     :class="
                       isFormatting
                         ? 'bg-violet-500/20 text-violet-400'
-                        : formatError
-                          ? 'bg-red-500/20 text-red-400'
-                          : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+                        : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
                     "
                     :disabled="isFormatting || !activeSession?.code?.trim()"
                     @click="handleFormatCode"
-                    :title="formatError || 'Format/beautify code'"
+                    title="Format/beautify code"
                   >
                     <Loader2 v-if="isFormatting" class="w-3.5 h-3.5 animate-spin" />
                     <WandSparkles v-else class="w-3.5 h-3.5" />

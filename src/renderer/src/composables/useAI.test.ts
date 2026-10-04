@@ -3,6 +3,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import { useAI } from './useAI'
 import { useAIStore } from '../stores/aiStore'
 import { useProjectStore } from '../stores/projectStore'
+import { useNoticeStore } from '../stores/noticeStore'
 import type { ToolRequest } from '@shared/types'
 
 const api = {
@@ -89,5 +90,31 @@ describe('useAI.approveRun', () => {
       'run-1',
       expect.objectContaining({ status: 'ok' })
     )
+  })
+})
+
+describe('useAI.applyToFile', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    window.electronAPI = api as unknown as typeof window.electronAPI
+    useProjectStore().projects = [{ id: 'p1', name: 'Shop', path: '/sites/shop' }] as never
+    useProjectStore().activeProjectId = 'p1'
+  })
+
+  it('reports success and failure as assistant notices', async () => {
+    const notices = useNoticeStore()
+    const apiWithWrite = api as unknown as Record<string, unknown>
+    apiWithWrite.writeFile = vi.fn().mockResolvedValue({ success: true })
+    await useAI().applyToFile('app/Models/User.php', 'code')
+    expect(notices.notices[0]).toMatchObject({
+      kind: 'success',
+      scope: 'assistant',
+      message: 'Written to app/Models/User.php'
+    })
+    apiWithWrite.writeFile = vi.fn().mockResolvedValue({ success: false, error: 'EACCES' })
+    await useAI().applyToFile('app/Models/User.php', 'code')
+    const err = notices.notices.find((n) => n.kind === 'error')!
+    expect(err.message).toBe('Could not write app/Models/User.php: EACCES')
+    expect(err.action?.label).toBe('Retry')
   })
 })

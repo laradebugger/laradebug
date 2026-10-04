@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { notify, useNoticeStore } from './noticeStore'
+import { useSettingsStore } from './settingsStore'
 
 export interface PailLogEntry {
   id: string
@@ -16,7 +18,6 @@ export const usePailStore = defineStore('pail', () => {
   const isRunning = ref(false)
   const showPanel = ref(true)
   const clearOnRun = ref(false)
-  const lastError = ref<string | null>(null)
 
   const logCount = computed(() => logs.value.length)
 
@@ -26,15 +27,25 @@ export const usePailStore = defineStore('pail', () => {
 
   function clearLogs() {
     logs.value = []
-    lastError.value = null
   }
 
+  // A start failure is one notice under the Logs header; a new failure replaces it
   function setError(message: string | null) {
-    lastError.value = message
+    if (!message) {
+      clearError()
+      return
+    }
+    notify({
+      id: 'pail-start',
+      kind: 'error',
+      scope: 'logs',
+      message: `Pail did not start: ${message}`,
+      action: { label: 'Open Preferences', run: () => useSettingsStore().openModal('debugger') }
+    })
   }
 
   function clearError() {
-    lastError.value = null
+    useNoticeStore().dismiss('pail-start')
   }
 
   function setEnabled(enabled: boolean) {
@@ -70,7 +81,6 @@ export const usePailStore = defineStore('pail', () => {
     isRunning,
     showPanel,
     clearOnRun,
-    lastError,
     logCount,
     addLog,
     clearLogs,

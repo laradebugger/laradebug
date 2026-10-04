@@ -6,6 +6,7 @@ import { useHttpStore } from '../stores/httpStore'
 import { usePailStore } from '../stores/pailStore'
 import { useFileStore } from '../stores/fileStore'
 import { useProjectStore } from '../stores/projectStore'
+import { notify } from '../stores/noticeStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useClaudeCodePermissionsModal } from './useClaudeCodePermissionsModal'
 import type { AIContext, AIAttachment, ExecutionResult, ToolAnswer } from '@shared/types'
@@ -187,15 +188,31 @@ export function useAI() {
     // Construct full path
     const fullPath = `${projectPath}/${relativePath}`
 
+    let result: { success: boolean; error?: string }
     try {
-      const result = await window.electronAPI.writeFile(fullPath, content)
-      return result
+      result = await window.electronAPI.writeFile(fullPath, content)
     } catch (error) {
-      return {
+      result = {
         success: false,
         error: error instanceof Error ? error.message : 'Failed to write file'
       }
     }
+    if (result.success) {
+      notify({ kind: 'success', scope: 'assistant', message: `Written to ${relativePath}` })
+    } else {
+      notify({
+        kind: 'error',
+        scope: 'assistant',
+        message: `Could not write ${relativePath}: ${result.error ?? 'unknown error'}`,
+        action: {
+          label: 'Retry',
+          run: async () => {
+            await applyToFile(relativePath, content)
+          }
+        }
+      })
+    }
+    return result
   }
 
   /**

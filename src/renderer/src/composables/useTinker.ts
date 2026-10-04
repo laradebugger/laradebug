@@ -90,6 +90,8 @@ export function useTinker() {
         const result = await window.electronAPI.pailStart(projectPath, sshSettings)
         if (result.success) {
           pailStore.setRunning(true)
+        } else {
+          pailStore.setError(result.error || 'unknown error')
         }
       } catch (e) {
         console.error('Failed to start Pail:', e)

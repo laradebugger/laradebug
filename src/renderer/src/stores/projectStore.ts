@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { notify } from './noticeStore'
 import { ref, computed } from 'vue'
 import type { Project } from '@shared/types'
 import { useFileStore } from './fileStore'
@@ -40,7 +41,11 @@ export const useProjectStore = defineStore('project', () => {
 
       if (!validation.valid) {
         error.value = validation.errors.join('\n')
-        alert(`Invalid Laravel project:\n${validation.errors.join('\n')}`)
+        notify({
+          kind: 'error',
+          scope: 'sidebar',
+          message: `Not a Laravel project: ${validation.errors.join(', ')}`
+        })
         return
       }
 
