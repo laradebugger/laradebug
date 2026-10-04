@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-import type { RunBlock } from '../../../shared/types'
+import type { RunBlock, ExecutionResult } from '../../../shared/types'
 
 const laravel = process.env.LARADEBUG_TEST_LARAVEL
 
@@ -31,6 +31,13 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
 
   const run = (code: string) =>
     service.execute(sessionId, code, { interceptSql: true, interceptHttp: false })
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const valueOf = (result: ExecutionResult, i = 0): any => {
+    const block = result.blocks[i]
+    if (block.kind !== 'expression') throw new Error(`block ${i} is ${block.kind}, not an expression`)
+    return block.value
+  }
 
   it('shows every expression, including after a trailing comment in an array', async () => {
     const result = await run('$data = [\n  "a" => 1, // first\n  "b" => 2,\n];')
@@ -235,7 +242,14 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
 
       expect(result.resultMode).toBe('explicit')
       expect(result.blocks).toEqual([
-        { kind: 'expression', index: 1, label: 'count($users)', line: 2, text: '3' }
+        {
+          kind: 'expression',
+          index: 1,
+          label: 'count($users)',
+          line: 2,
+          text: '3',
+          value: { t: 'int', v: 3 }
+        }
       ])
     }, 30000)
 
@@ -274,4 +288,126 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
     expect(result.blocks.filter((b) => b.kind === 'expression')).toHaveLength(0)
     expect(result.output.match(/once/g)).toHaveLength(1)
   }, 30000)
+  describe('value capture', () => {
+    it('captures scalars, arrays and nested arrays', async () => {
+      const result = await run('[1, 2.5, "x", true, null, ["k" => [3]]];')
+      expect(valueOf(result)).toEqual({
+        t: 'array',
+        count: 6,
+        list: true,
+        items: [
+          { k: 0, v: { t: 'int', v: 1 } },
+          { k: 1, v: { t: 'float', v: 2.5 } },
+          { k: 2, v: { t: 'string', v: 'x', len: 1 } },
+          { k: 3, v: { t: 'bool', v: true } },
+          { k: 4, v: { t: 'null' } },
+          {
+            k: 5,
+            v: {
+              t: 'array',
+              count: 1,
+              list: false,
+              items: [
+                {
+                  k: 'k',
+                  v: { t: 'array', count: 1, list: true, items: [{ k: 0, v: { t: 'int', v: 3 } }] }
+                }
+              ]
+            }
+          }
+        ]
+      })
+    }, 30000)
+
+    it('captures non-finite floats as strings', async () => {
+      const result = await run('[NAN, INF, -INF];')
+      expect(valueOf(result).items.map((e: { v: { v: unknown } }) => e.v.v)).toEqual([
+        'NAN',
+        'INF',
+        '-INF'
+      ])
+    }, 30000)
+
+    it('cuts a long string on a UTF-8 boundary', async () => {
+      const result = await run('str_repeat("é", 10000);') // 20,000 bytes
+      const node = valueOf(result)
+      expect(node).toMatchObject({ t: 'string', len: 20000, cut: true })
+      expect(Buffer.byteLength(node.v, 'utf8')).toBeLessThanOrEqual(10000)
+      expect(node.v.endsWith('é')).toBe(true)
+    }, 30000)
+
+    it('cuts arrays at the item limit and keeps the real count', async () => {
+      const result = await run('range(1, 500);')
+      const node = valueOf(result)
+      expect(node).toMatchObject({ t: 'array', count: 500, cut: true, list: true })
+      expect(node.items).toHaveLength(200)
+    }, 30000)
+
+    it('captures object properties with their visibility', async () => {
+      const result = await run(
+        'new class { public $a = 1; protected $b = "two"; private $c = [3]; };'
+      )
+      const node = valueOf(result)
+      expect(node.t).toBe('object')
+      expect(node.props).toEqual([
+        { n: 'a', vis: 'public', v: { t: 'int', v: 1 } },
+        { n: 'b', vis: 'protected', v: { t: 'string', v: 'two', len: 3 } },
+        {
+          n: 'c',
+          vis: 'private',
+          v: { t: 'array', count: 1, list: true, items: [{ k: 0, v: { t: 'int', v: 3 } }] }
+        }
+      ])
+    }, 30000)
+
+    it('marks a cycle as ref', async () => {
+      const result = await run('$a = new stdClass; $a->self = $a; $a;')
+      const node = valueOf(result, 1)
+      expect(node.props[0].v).toEqual({ t: 'ref', id: node.id })
+    }, 30000)
+
+    it('stops at the depth limit', async () => {
+      const result = await run('$v = 1; for ($i = 0; $i < 12; $i++) { $v = [$v]; } $v;')
+      let node = valueOf(result, 1)
+      let depth = 0
+      while (node.t === 'array') {
+        node = node.items[0].v
+        depth++
+      }
+      expect(node).toEqual({ t: 'depth', class: null })
+      expect(depth).toBe(8)
+    }, 30000)
+
+    it('captures closures, dates, enums and resources', async () => {
+      const result = await run(
+        'enum Suit: string { case Hearts = "H"; }\n' +
+          '[fn (int $n, $m = 2) => $n, new DateTime("2026-10-04T10:00:00+02:00"), Suit::Hearts, fopen("php://memory", "r")];'
+      )
+      const items = valueOf(result).items.map((e: { v: unknown }) => e.v)
+      expect(items[0]).toMatchObject({ t: 'closure', sig: 'function (int $n, $m)' })
+      expect(items[1]).toEqual({
+        t: 'date',
+        class: 'DateTime',
+        v: '2026-10-04T10:00:00+02:00',
+        tz: '+02:00'
+      })
+      expect(items[2]).toEqual({ t: 'enum', class: 'Suit', case: 'Hearts', value: 'H' })
+      expect(items[3]).toEqual({ t: 'resource', kind: 'stream' })
+    }, 30000)
+
+    it('bounds the text dump as well', async () => {
+      const result = await run('range(1, 500);')
+      const block = result.blocks[0] as { text: string }
+      expect(block.text).toContain('…300')
+      expect(block.text.split('\n').length).toBeLessThan(260)
+    }, 30000)
+
+    it('still returns a block when inspecting a value throws', async () => {
+      const result = await run(
+        '$o = new class { public function __debugInfo() { throw new RuntimeException("no"); } }; $o;'
+      )
+      expect(result.status).toBe('ok')
+      expect(valueOf(result, 1).t).toBe('object')
+    }, 30000)
+  })
 })

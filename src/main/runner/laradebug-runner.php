@@ -183,14 +183,24 @@ if (!class_exists('LaradebugRunner', false)) {
         /** Called from the rewritten code around every top-level expression statement. */
         public static function show($index, $label, $line, $value)
         {
-            self::emit(['type' => 'block', 'index' => $index, 'label' => $label, 'line' => $line, 'dump' => self::dumpToString($value)]);
+            $record = ['type' => 'block', 'index' => $index, 'label' => $label, 'line' => $line, 'dump' => self::dumpToString($value)];
+            try {
+                $record['value'] = self::capture($value);
+            } catch (\Throwable $e) {
+                // the text dump is still there
+            }
+            self::emit($record);
             return $value;
         }
 
         private static function dumpToString($value)
         {
             if (self::$dumper === null) {
+                $limits = self::valueLimits();
                 self::$cloner = new \Symfony\Component\VarDumper\Cloner\VarCloner();
+                self::$cloner->setMaxItems($limits['items']);
+                self::$cloner->setMinDepth(0); // the limit applies from the top level, like the tree
+                self::$cloner->setMaxString($limits['string']);
                 self::$dumper = new \Symfony\Component\VarDumper\Dumper\CliDumper();
                 self::$dumper->setColors(false);
             }
@@ -438,6 +448,192 @@ if (!class_exists('LaradebugRunner', false)) {
                 return method_exists($value, '__toString') ? (string) $value : get_class($value);
             }
             return $value;
+        }
+
+        // ---- value capture ----------------------------------------------------
+
+        const DEFAULT_MAX_ITEMS = 200;
+        const DEFAULT_MAX_STRING = 10000;
+        const DEFAULT_MAX_DEPTH = 8;
+
+        /** @var array<int, true> objects already in the tree being built */
+        private static $seen = [];
+
+        /**
+         * A value as a bounded JSON tree (see ValueNode in shared/types.ts).
+         * Public so result-mode scripts (relation loads) can return one.
+         */
+        public static function capture($value)
+        {
+            self::$seen = [];
+            try {
+                return self::node($value, 0, self::valueLimits());
+            } finally {
+                self::$seen = [];
+            }
+        }
+
+        private static function valueLimits()
+        {
+            $o = isset(self::$options['valueLimits']) && is_array(self::$options['valueLimits']) ? self::$options['valueLimits'] : [];
+            return [
+                'items' => max(1, (int) ($o['maxItems'] ?? self::DEFAULT_MAX_ITEMS)),
+                'string' => max(16, (int) ($o['maxString'] ?? self::DEFAULT_MAX_STRING)),
+                'depth' => max(1, (int) ($o['maxDepth'] ?? self::DEFAULT_MAX_DEPTH)),
+            ];
+        }
+
+        private static function node($value, $depth, array $limits)
+        {
+            if ($value === null) {
+                return ['t' => 'null'];
+            }
+            if (is_bool($value)) {
+                return ['t' => 'bool', 'v' => $value];
+            }
+            if (is_int($value)) {
+                return ['t' => 'int', 'v' => $value];
+            }
+            if (is_float($value)) {
+                if (is_nan($value)) {
+                    return ['t' => 'float', 'v' => 'NAN'];
+                }
+                if (is_infinite($value)) {
+                    return ['t' => 'float', 'v' => $value > 0 ? 'INF' : '-INF'];
+                }
+                return ['t' => 'float', 'v' => $value];
+            }
+            if (is_string($value)) {
+                return self::stringNode($value, $limits);
+            }
+            if (is_resource($value)) {
+                return ['t' => 'resource', 'kind' => get_resource_type($value)];
+            }
+            if (is_array($value)) {
+                if ($depth >= $limits['depth']) {
+                    return ['t' => 'depth', 'class' => null];
+                }
+                return self::arrayNode($value, $depth, $limits);
+            }
+            if (is_object($value)) {
+                $id = spl_object_id($value);
+                if (isset(self::$seen[$id])) {
+                    return ['t' => 'ref', 'id' => $id];
+                }
+                if ($depth >= $limits['depth']) {
+                    return ['t' => 'depth', 'class' => get_class($value)];
+                }
+                self::$seen[$id] = true;
+                try {
+                    return self::objectNode($value, $id, $depth, $limits);
+                } catch (\Throwable $e) {
+                    return ['t' => 'object', 'class' => get_class($value), 'id' => $id, 'props' => [], 'count' => 0];
+                }
+            }
+            // closed resources and anything new
+            return ['t' => 'resource', 'kind' => gettype($value)];
+        }
+
+        private static function stringNode($value, array $limits)
+        {
+            $len = strlen($value);
+            if ($len <= $limits['string']) {
+                return ['t' => 'string', 'v' => $value, 'len' => $len];
+            }
+            $cut = function_exists('mb_strcut')
+                ? mb_strcut($value, 0, $limits['string'], 'UTF-8')
+                : substr($value, 0, $limits['string']);
+            return ['t' => 'string', 'v' => $cut, 'len' => $len, 'cut' => true];
+        }
+
+        private static function arrayNode(array $value, $depth, array $limits)
+        {
+            $count = count($value);
+            $items = [];
+            $i = 0;
+            foreach ($value as $k => $v) {
+                if ($i++ >= $limits['items']) {
+                    break;
+                }
+                $items[] = ['k' => $k, 'v' => self::node($v, $depth + 1, $limits)];
+            }
+            $node = ['t' => 'array', 'items' => $items, 'count' => $count, 'list' => self::isList($value)];
+            if ($count > $limits['items']) {
+                $node['cut'] = true;
+            }
+            return $node;
+        }
+
+        private static function isList(array $array)
+        {
+            $expected = 0;
+            foreach ($array as $key => $_) {
+                if ($key !== $expected++) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static function objectNode($value, $id, $depth, array $limits)
+        {
+            $class = get_class($value);
+            if ($value instanceof \DateTimeInterface) {
+                return ['t' => 'date', 'class' => $class, 'v' => $value->format(\DateTimeInterface::ATOM), 'tz' => $value->getTimezone()->getName()];
+            }
+            if ($value instanceof \Closure) {
+                $fn = new \ReflectionFunction($value);
+                $params = [];
+                foreach ($fn->getParameters() as $param) {
+                    $type = $param->getType();
+                    $typeName = $type instanceof \ReflectionNamedType ? $type->getName() . ' ' : '';
+                    $params[] = $typeName . '$' . $param->getName();
+                }
+                return ['t' => 'closure', 'sig' => 'function (' . implode(', ', $params) . ')', 'file' => $fn->getFileName() ?: null, 'line' => $fn->getStartLine() ?: null];
+            }
+            if (interface_exists('UnitEnum') && $value instanceof \UnitEnum) {
+                return ['t' => 'enum', 'class' => $class, 'case' => $value->name, 'value' => $value instanceof \BackedEnum ? $value->value : null];
+            }
+            if ($value instanceof \Illuminate\Database\Eloquent\Model) {
+                return self::modelNode($value, $id, $depth, $limits);
+            }
+            if ($value instanceof \Illuminate\Support\Collection) {
+                return self::collectionNode($value, $id, $depth, $limits);
+            }
+            $props = [];
+            $count = 0;
+            foreach ((array) $value as $k => $v) {
+                $count++;
+                if (count($props) >= $limits['items']) {
+                    continue;
+                }
+                $k = (string) $k;
+                $name = $k;
+                $vis = 'public';
+                if ($k !== '' && $k[0] === "\0") {
+                    // "\0*\0name" is protected, "\0Class\0name" is private; an anonymous
+                    // class name holds a "\0" itself, so the name is the last segment
+                    $name = substr($k, strrpos($k, "\0") + 1);
+                    $vis = substr($k, 1, 2) === "*\0" ? 'protected' : 'private';
+                }
+                $props[] = ['n' => $name, 'vis' => $vis, 'v' => self::node($v, $depth + 1, $limits)];
+            }
+            $node = ['t' => 'object', 'class' => $class, 'id' => $id, 'props' => $props, 'count' => $count];
+            if ($count > $limits['items']) {
+                $node['cut'] = true;
+            }
+            return $node;
+        }
+
+        private static function modelNode($model, $id, $depth, array $limits)
+        {
+            // Filled in by the model capture; until then a model is a plain object
+            return ['t' => 'object', 'class' => get_class($model), 'id' => $id, 'props' => [], 'count' => 0];
+        }
+
+        private static function collectionNode($collection, $id, $depth, array $limits)
+        {
+            return ['t' => 'object', 'class' => get_class($collection), 'id' => $id, 'props' => [], 'count' => 0];
         }
 
         // ---- exceptions -------------------------------------------------------
