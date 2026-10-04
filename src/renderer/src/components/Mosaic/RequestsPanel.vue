@@ -1,27 +1,23 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
-import { X, Trash2, ChevronRight, ChevronDown, Clock, Search, Maximize2 } from 'lucide-vue-next'
+import { ref, computed, watch, nextTick } from 'vue'
+import { Trash2, ChevronRight, ChevronDown, Clock, Search, Maximize2 } from 'lucide-vue-next'
+import type { RunOrigin } from '@shared/types'
 import { useHttpStore, type HttpRequest } from '../../stores/httpStore'
 import { useModalStack } from '../../composables/useModalStack'
 import { usePalette } from '../../composables/usePalette'
+import { useMosaicStore } from '../../stores/mosaicStore'
+import { useProjectStore } from '../../stores/projectStore'
 import { sniffBodyFormat } from '../../utils/bodySniffer'
-import NoticeBar from '../UI/NoticeBar.vue'
+import MosaicPanel from './MosaicPanel.vue'
+import TraceChip from './TraceChip.vue'
 
+// Outgoing requests the runner captured, kept across runs until cleared; chips lead back to the result that sent them
 const httpStore = useHttpStore()
 const { pushDetailModal } = useModalStack()
+const mosaic = useMosaicStore()
+const projectStore = useProjectStore()
 
-withDefaults(
-  defineProps<{
-    showClose?: boolean
-  }>(),
-  {
-    showClose: true
-  }
-)
-
-const emit = defineEmits<{
-  close: []
-}>()
+const rootRef = ref<HTMLDivElement | null>(null)
 
 const requests = computed(() => httpStore.requests)
 const expandedRequests = ref<Set<string>>(new Set())
@@ -37,6 +33,46 @@ function toggleExpand(id: string) {
 function isExpanded(id: string): boolean {
   return expandedRequests.value.has(id)
 }
+
+// `getHost` gives `api.example.com`, `formatUrl` gives `/users/1?…`; together they read as the board's line
+const lastLine = computed(() => {
+  const r = requests.value[requests.value.length - 1]
+  return r
+    ? `${r.statusCode ?? r.error ?? '—'} ${r.method} ${getHost(r.url)}${formatUrl(r.url)}`
+    : ''
+})
+
+// Which rows a trace or a hover points at
+const matches = (o: RunOrigin | undefined, line: number, block: number | null) =>
+  !!o && (block !== null ? o.block === block : o.block === null && o.line === line)
+const flashed = ref<Set<string>>(new Set())
+function isHit(r: HttpRequest): boolean {
+  const h = mosaic.hover
+  return (h !== null && matches(r.origin, h.line, h.block)) || flashed.value.has(r.id)
+}
+let flashTimer: ReturnType<typeof setTimeout> | null = null
+watch(
+  () => mosaic.trace,
+  async (trace) => {
+    if (!trace || trace.target.kind !== 'requests') return
+    const { line, block } = trace.target
+    const projectId = projectStore.activeProjectId ?? ''
+    if (mosaic.expanded && mosaic.expanded !== 'requests') mosaic.restore()
+    if (mosaic.layout(projectId).collapsed.requests) {
+      mosaic.setCollapsed(projectId, 'requests', false)
+    }
+    const hits = requests.value.filter((r) => matches(r.origin, line, block)).map((r) => r.id)
+    flashed.value = new Set(hits)
+    if (flashTimer) clearTimeout(flashTimer)
+    flashTimer = setTimeout(() => (flashed.value = new Set()), 1200)
+    await nextTick()
+    if (hits.length) {
+      rootRef.value
+        ?.querySelector(`[data-request-id="${hits[0]}"]`)
+        ?.scrollIntoView({ block: 'nearest' })
+    }
+  }
+)
 
 function getMethodColor(method: string): string {
   switch (method.toUpperCase()) {
@@ -283,68 +319,46 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
 </script>
 
 <template>
-  <div class="flex flex-col h-full theme-bg-secondary">
-    <!-- Header -->
-    <div
-      class="flex items-center justify-between px-3 py-1.5 theme-bg-primary border-b theme-border"
-    >
-      <div class="flex items-center gap-2">
-        <span class="text-xs font-medium theme-text-muted uppercase tracking-wider">Requests</span>
-        <!-- Search Icon -->
-        <button
-          class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
-          @click="openSearchModal"
-          :disabled="requests.length === 0"
-          title="Search requests"
-        >
-          <Search class="w-3 h-3" />
-        </button>
-        <span
-          v-if="requests.length > 0"
-          class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-cyan-500/20 text-cyan-400"
-        >
-          {{ requests.length }}
-        </span>
-      </div>
-      <div class="flex items-center gap-2">
-        <!-- Clear Button -->
-        <button
-          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30"
-          @click="handleClear"
-          :disabled="requests.length === 0"
-          title="Clear all requests"
-        >
-          <Trash2 class="w-3.5 h-3.5" />
-        </button>
-
-        <!-- Close Button -->
-        <button
-          v-if="showClose"
-          class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-          @click="emit('close')"
-          title="Close Requests panel"
-        >
-          <X class="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </div>
-    <NoticeBar scope="requests" />
-
-    <!-- Content -->
-    <div class="flex-1 overflow-auto">
-      <div
-        v-if="requests.length === 0"
-        class="flex items-center justify-center h-full theme-text-muted text-sm"
+  <MosaicPanel
+    id="requests"
+    title="Requests"
+    :count="requests.length"
+    :off="!httpStore.isEnabled"
+    :last-line="lastLine"
+    @toggle-capture="httpStore.toggleEnabled()"
+  >
+    <template #tools>
+      <button
+        type="button"
+        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        :disabled="requests.length === 0"
+        title="Search requests"
+        aria-label="Search requests"
+        @click="openSearchModal"
       >
-        <span>No HTTP requests captured</span>
-      </div>
+        <Search class="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        :disabled="requests.length === 0"
+        title="Clear all requests"
+        aria-label="Clear all requests"
+        @click="handleClear"
+      >
+        <Trash2 class="h-3 w-3" />
+      </button>
+    </template>
 
-      <div v-else>
+    <div ref="rootRef">
+      <div>
         <div
           v-for="request in requests"
           :key="request.id"
-          class="theme-bg-secondary/50 border-b"
-          style="border-color: var(--border-color)"
+          data-test="request-row"
+          :data-request-id="request.id"
+          class="border-b theme-border transition-colors"
+          :class="{ 'trace-hit': isHit(request) }"
         >
           <!-- Request Summary Row -->
           <div
@@ -364,6 +378,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
             >
               {{ request.method }}
             </span>
+            <TraceChip :origin="request.origin" />
 
             <!-- URL -->
             <div class="flex-1 min-w-0 flex items-center gap-2">
@@ -480,5 +495,5 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
         </div>
       </div>
     </div>
-  </div>
+  </MosaicPanel>
 </template>

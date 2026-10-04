@@ -1,19 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
-export interface HttpRequest {
-  id: string
-  timestamp: string
-  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
-  url: string
-  requestHeaders: Record<string, string>
-  requestBody: string | null
-  statusCode: number | null
-  responseHeaders: Record<string, string>
-  responseBody: string | null
-  duration: number | null
-  error: string | null
-}
+// The shared type is the one the runner fills; re-exported for the components that import it from here
+export type { HttpRequest } from '@shared/types'
+import type { HttpRequest } from '@shared/types'
 
 export const useHttpStore = defineStore('http', () => {
   const requests = ref<HttpRequest[]>([])

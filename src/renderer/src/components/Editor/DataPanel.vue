@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { X } from 'lucide-vue-next'
 import QueriesPanel from '../Mosaic/QueriesPanel.vue'
-import HttpPanel from './HttpPanel.vue'
+import RequestsPanel from '../Mosaic/RequestsPanel.vue'
 import { useHttpStore } from '../../stores/httpStore'
 import type { SQLQuery } from '../../stores/sessionStore'
 
@@ -112,7 +112,7 @@ function stopResize() {
         class="overflow-hidden flex-shrink-0"
         :style="{ height: `${httpHeight}%` }"
       >
-        <HttpPanel :show-close="false" />
+        <RequestsPanel :show-close="false" />
       </div>
 
       <!-- Empty state when no data -->
