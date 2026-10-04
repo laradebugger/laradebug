@@ -1,0 +1,67 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
+import type { HttpRequest } from '@shared/types'
+import RequestView from './RequestView.vue'
+import { useProjectStore } from '../../stores/projectStore'
+import { useSessionStore } from '../../stores/sessionStore'
+
+function request(over: Partial<HttpRequest> = {}): HttpRequest {
+  return {
+    id: 'r',
+    timestamp: '2026-10-04T10:00:00Z',
+    method: 'GET',
+    url: 'https://api.test/posts/1',
+    requestHeaders: { Authorization: 'Bearer secret-token', Accept: 'application/json' },
+    requestBody: null,
+    statusCode: 200,
+    responseHeaders: { 'content-type': 'application/json' },
+    responseBody: '{"id":1,"title":"hi"}',
+    duration: 53,
+    error: null,
+    timing: { dns: 4, connect: 11, tls: 0, wait: 36, download: 2 },
+    ...over
+  }
+}
+
+describe('RequestView', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    window.electronAPI = {} as never
+    useProjectStore().projects = [{ id: 'p1', name: 'Shop', path: '/sites/shop' }] as never
+    useProjectStore().activeProjectId = 'p1'
+  })
+
+  it('redacts Authorization on screen, shows timing bars and the body as a tree', () => {
+    const w = mount(RequestView, { props: { request: request() } })
+    expect(w.text()).toContain('•••••••• redacted')
+    expect(w.text()).not.toContain('secret-token')
+    expect(w.findAll('[data-test="timing-bar"]')).toHaveLength(5)
+    expect(w.text()).toContain('title')
+    expect(w.text()).toContain('"hi"')
+  })
+
+  it('shows only the duration without timing and notes a cut body', () => {
+    const w = mount(RequestView, {
+      props: {
+        request: request({
+          timing: null,
+          responseBodySize: 20 * 1024 * 1024,
+          responseBody: 'x'.repeat(100)
+        })
+      }
+    })
+    expect(w.findAll('[data-test="timing-bar"]')).toHaveLength(0)
+    expect(w.text()).toContain('53 ms')
+    expect(w.text()).toContain('first 100 B of 20.0 MB')
+  })
+
+  it('replay writes the call into the editor and runs it', async () => {
+    const session = useSessionStore()
+    session.updateCode('p1', '')
+    const w = mount(RequestView, { props: { request: request() } })
+    await w.get('[data-test="replay"]').trigger('click')
+    await flushPromises()
+    expect(session.getSession('p1')?.code).toContain("send('GET', 'https://api.test/posts/1')")
+  })
+})
