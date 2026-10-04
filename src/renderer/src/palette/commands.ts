@@ -1,4 +1,12 @@
-import { Eraser, PanelsLeftBottom, Keyboard, Settings } from 'lucide-vue-next'
+import {
+  Eraser,
+  PanelsLeftBottom,
+  Keyboard,
+  Settings,
+  Table2,
+  Code2,
+  Database
+} from 'lucide-vue-next'
 import type { PaletteProvider, PaletteItem } from '../composables/usePalette'
 
 export interface CommandDeps {
@@ -7,11 +15,41 @@ export interface CommandDeps {
   autoLayout: () => void
   showShortcuts: () => void
   openPreferences: () => void
+  /** The database drawer: its tables (read when the palette opens), a table, a SQL tab, the toggle */
+  database?: {
+    tables: () => string[]
+    openTable: (name: string) => void
+    newSqlTab: () => void
+    toggle: () => void
+  }
+}
+
+type Command = PaletteItem & { run: () => void }
+
+/** The drawer's commands, built on each search so the table list is the current one */
+function databaseCommands(db: CommandDeps['database']): Command[] {
+  if (!db) return []
+  return [
+    ...db.tables().map((name) => ({
+      id: `open-table-${name}`,
+      title: `Open table ${name}`,
+      icon: Table2,
+      run: () => db.openTable(name)
+    })),
+    { id: 'new-sql-tab', title: 'New SQL tab', hint: '⌘⇧T', icon: Code2, run: db.newSqlTab },
+    {
+      id: 'toggle-database',
+      title: 'Toggle database drawer',
+      hint: '⌘⇧D',
+      icon: Database,
+      run: db.toggle
+    }
+  ]
 }
 
 /** The few app commands that have no row of their own: what the menu has, reachable from ⌘K. */
 export function commandsProvider(deps: CommandDeps): PaletteProvider {
-  const all: (PaletteItem & { run: () => void })[] = [
+  const fixed: Command[] = [
     { id: 'clear-output', title: 'Clear output', hint: '⌃L', icon: Eraser, run: deps.clearOutput },
     {
       id: 'clear-all',
@@ -49,12 +87,12 @@ export function commandsProvider(deps: CommandDeps): PaletteProvider {
     emptyText: 'No command matches',
     search(query) {
       const q = query.trim().toLowerCase()
-      return all
+      return [...fixed, ...databaseCommands(deps.database)]
         .filter((c) => !q || c.title.toLowerCase().includes(q))
         .map(({ run: _run, ...item }) => item)
     },
     select(item) {
-      all.find((c) => c.id === item.id)?.run()
+      ;[...fixed, ...databaseCommands(deps.database)].find((c) => c.id === item.id)?.run()
     }
   }
 }

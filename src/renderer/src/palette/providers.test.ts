@@ -128,4 +128,34 @@ describe('palette providers', () => {
       'Preferences'
     ])
   })
+
+  it('commands: the database — one Open table per table, a new SQL tab, the drawer toggle', async () => {
+    const deps = {
+      clearOutput: vi.fn(),
+      clearAllPanels: vi.fn(),
+      autoLayout: vi.fn(),
+      showShortcuts: vi.fn(),
+      openPreferences: vi.fn(),
+      database: {
+        tables: () => ['users', 'sites'],
+        openTable: vi.fn(),
+        newSqlTab: vi.fn(),
+        toggle: vi.fn()
+      }
+    }
+    const p = commandsProvider(deps)
+    const items = await p.search('', new AbortController().signal)
+    expect(items.map((i) => i.title)).toEqual(
+      expect.arrayContaining([
+        'Open table users',
+        'Open table sites',
+        'New SQL tab',
+        'Toggle database drawer'
+      ])
+    )
+    const open = (await p.search('open table users', new AbortController().signal))[0]
+    p.select(open, { alt: false, meta: false })
+    expect(deps.database.openTable).toHaveBeenCalledWith('users')
+    expect(items.find((i) => i.title === 'New SQL tab')?.hint).toBe('⌘⇧T')
+  })
 })

@@ -249,6 +249,7 @@ export interface ElectronAPI {
   onMenuShowShortcuts: (callback: () => void) => () => void
   onMenuFocusEditor: (callback: () => void) => () => void
   onMenuFocusOutput: (callback: () => void) => () => void
+  onMenuDatabase: (callback: (action: 'toggle' | 'findTable' | 'newSql') => void) => () => void
   onMenuAutoLayout: (callback: () => void) => () => void
   onMenuCommandPalette: (callback: () => void) => () => void
 
@@ -586,6 +587,12 @@ const electronAPI: ElectronAPI = {
     const handler = () => callback()
     ipcRenderer.on('menu:focusOutput', handler)
     return () => ipcRenderer.removeListener('menu:focusOutput', handler)
+  },
+  onMenuDatabase: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, action: 'toggle' | 'findTable' | 'newSql') =>
+      callback(action)
+    ipcRenderer.on('menu:database', handler)
+    return () => ipcRenderer.removeListener('menu:database', handler)
   },
   onMenuAutoLayout: (callback) => {
     const handler = () => callback()

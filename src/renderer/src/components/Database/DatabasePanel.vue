@@ -80,10 +80,16 @@ function stopResize() {
 onUnmounted(() => {
   stopResize()
 })
+
+defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
 </script>
 
 <template>
-  <div class="flex h-full flex-col overflow-hidden theme-bg-primary">
+  <div
+    data-test="database-panel"
+    tabindex="-1"
+    class="flex h-full flex-col overflow-hidden theme-bg-primary outline-none"
+  >
     <div
       data-test="database-header"
       class="flex h-[var(--panel-header)] flex-none items-center gap-2.5 border-b theme-border px-3 theme-bg-secondary"

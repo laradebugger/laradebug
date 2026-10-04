@@ -439,6 +439,8 @@ let unsubscribeNextTab: (() => void) | null = null
 let unsubscribePrevTab: (() => void) | null = null
 let unsubscribeFocusEditor: (() => void) | null = null
 let unsubscribeFocusOutput: (() => void) | null = null
+let unsubscribeDatabaseMenu: (() => void) | null = null
+const databasePanelRef = ref<InstanceType<typeof DatabasePanel> | null>(null)
 let unsubscribeClearOutput: (() => void) | null = null
 let unsubscribeClearAllPanels: (() => void) | null = null
 let unsubscribeAutoLayout: (() => void) | null = null
@@ -508,8 +510,21 @@ function handleWindowResize() {
   optimizePanels()
 }
 
+// While focus is inside the drawer, the tab keys act on its tabs
+const drawerHasFocus = () => !!document.activeElement?.closest('[data-test="database-panel"]')
+function cycleDrawerTab(delta: 1 | -1) {
+  const tabs = databaseStore.tabs
+  if (tabs.length <= 1) return
+  const current = tabs.findIndex((t) => t.id === databaseStore.activeTabId)
+  databaseStore.activateTab(tabs[(current + delta + tabs.length) % tabs.length].id)
+}
+
 // Close active tab (Cmd+W)
 async function handleCloseTab() {
+  if (drawerHasFocus()) {
+    if (databaseStore.activeTabId) await databaseStore.closeTab(databaseStore.activeTabId)
+    return
+  }
   if (fileStore.activeFileId) {
     await fileStore.requestCloseFile(fileStore.activeFileId)
   }
@@ -517,6 +532,7 @@ async function handleCloseTab() {
 
 // Navigate to next tab (Ctrl+Tab)
 function handleNextTab() {
+  if (drawerHasFocus()) return cycleDrawerTab(1)
   const files = fileStore.openFiles
   if (files.length <= 1) return
 
@@ -527,6 +543,7 @@ function handleNextTab() {
 
 // Navigate to previous tab (Ctrl+Shift+Tab)
 function handlePrevTab() {
+  if (drawerHasFocus()) return cycleDrawerTab(-1)
   const files = fileStore.openFiles
   if (files.length <= 1) return
 
@@ -559,6 +576,12 @@ onMounted(() => {
     // Focus happens after Vue updates the DOM
     nextTick(() => codeEditorRef.value?.focus())
   })
+  unsubscribeDatabaseMenu = window.electronAPI.onMenuDatabase((action) => {
+    if (action === 'toggle') return databaseStore.togglePanel()
+    databaseStore.openPanel()
+    if (action === 'newSql') databaseStore.openSql()
+    else nextTick(() => databasePanelRef.value?.focusFilter())
+  })
   unsubscribeFocusOutput = window.electronAPI.onMenuFocusOutput(() => {
     // Save current file before switching to tinker
     if (isFileEditMode.value && fileStore.activeFileId) {
@@ -587,6 +610,7 @@ onUnmounted(() => {
   unsubscribePrevTab?.()
   unsubscribeFocusEditor?.()
   unsubscribeFocusOutput?.()
+  unsubscribeDatabaseMenu?.()
   unsubscribeClearOutput?.()
   unsubscribeClearAllPanels?.()
   unsubscribeAutoLayout?.()
@@ -891,7 +915,7 @@ defineExpose({
               databaseStore.view === 'collapsed' ? 'var(--panel-header)' : `${drawerHeight}%`
           }"
         >
-          <DatabasePanel @close="databaseStore.closePanel()" />
+          <DatabasePanel ref="databasePanelRef" @close="databaseStore.closePanel()" />
         </div>
       </Transition>
     </div>

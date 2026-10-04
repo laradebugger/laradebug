@@ -3,6 +3,7 @@ import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useDatabaseStore } from '../../stores/databaseStore'
 import { useServiceStatusStore } from '../../stores/serviceStatusStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -32,6 +33,7 @@ import { PanelLeftClose } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
+const databaseStore = useDatabaseStore()
 const serviceStatusStore = useServiceStatusStore()
 const sessionStore = useSessionStore()
 const historyStore = useHistoryStore()
@@ -232,7 +234,19 @@ onMounted(async () => {
     clearAllPanels: () => editorContainerRef.value?.clearAllPanels(),
     autoLayout: () => editorContainerRef.value?.autoLayout(),
     showShortcuts: () => editorContainerRef.value?.showShortcuts(),
-    openPreferences: () => settingsStore.openModal()
+    openPreferences: () => settingsStore.openModal(),
+    database: {
+      tables: () => databaseStore.tables.map((t) => t.name),
+      openTable: (name: string) => {
+        databaseStore.openPanel()
+        void databaseStore.openTable(name)
+      },
+      newSqlTab: () => {
+        databaseStore.openPanel()
+        databaseStore.openSql()
+      },
+      toggle: () => databaseStore.togglePanel()
+    }
   })
 
   // ⌘K: the palette with every group

@@ -273,7 +273,12 @@ export const useDatabaseStore = defineStore('database', () => {
     }
     layoutProjectId = projectId
     clearTransient()
-    const stored = await window.electronAPI.getDatabaseLayout(projectId)
+    let stored: DatabaseLayout | null = null
+    try {
+      stored = await window.electronAPI.getDatabaseLayout(projectId)
+    } catch (err) {
+      console.warn('Database layout not read; using the defaults:', err)
+    }
     if (layoutProjectId !== projectId) return
     applyLayout(stored ?? DEFAULT_DATABASE_LAYOUT)
     if (tableTab.value) void ensureLoaded(tableTab.value)

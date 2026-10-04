@@ -201,7 +201,7 @@ export function buildMenuTemplate(): MenuItemConstructorOptions[] {
         },
         {
           label: 'Focus Output',
-          accelerator: 'CmdOrCtrl+T',
+          accelerator: 'CmdOrCtrl+Shift+O',
           click: () => {
             sendToFocusedWindow('menu:focusOutput')
           }
@@ -221,6 +221,34 @@ export function buildMenuTemplate(): MenuItemConstructorOptions[] {
         { role: 'zoomOut' as const },
         { type: 'separator' as const },
         { role: 'togglefullscreen' as const }
+      ]
+    },
+
+    // Database menu: the drawer and its tabs
+    {
+      label: 'Database',
+      submenu: [
+        {
+          label: 'Toggle Drawer',
+          accelerator: 'CmdOrCtrl+Shift+D',
+          click: () => {
+            sendToFocusedWindow('menu:database', 'toggle')
+          }
+        },
+        {
+          label: 'Find Table',
+          accelerator: 'CmdOrCtrl+T',
+          click: () => {
+            sendToFocusedWindow('menu:database', 'findTable')
+          }
+        },
+        {
+          label: 'New SQL Tab',
+          accelerator: 'CmdOrCtrl+Shift+T',
+          click: () => {
+            sendToFocusedWindow('menu:database', 'newSql')
+          }
+        }
       ]
     },
 
