@@ -734,7 +734,9 @@ onUnmounted(() => {
 })
 
 defineExpose({
-  insertCode
+  insertCode,
+  autoLayout,
+  openRemoteServers: () => (showRemoteServersModal.value = true)
 })
 </script>
 

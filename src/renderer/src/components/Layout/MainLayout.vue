@@ -21,12 +21,14 @@ import { registerPaletteProviders } from '../../palette'
 import type { Snippet } from '../../types'
 import AboutModal from '../UI/AboutModal.vue'
 import PortConflictModal from '../UI/PortConflictModal.vue'
-import ServiceStatusIndicators from './ServiceStatusIndicators.vue'
+import TopBar from './TopBar.vue'
+import StatusBar from './StatusBar.vue'
+import HistoryTab from '../Sidebar/HistoryTab.vue'
 import OnboardingModal from '../Onboarding/OnboardingModal.vue'
 import ConfirmModal from '../UI/ConfirmModal.vue'
 import NoticeLine from '../UI/NoticeLine.vue'
 import { useFileStore } from '../../stores/fileStore'
-import { PanelLeftClose, FolderCode, CodeXml } from 'lucide-vue-next'
+import { PanelLeftClose, GitBranch } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
@@ -84,6 +86,8 @@ const activeExecutionTarget = computed(() => {
 watch(
   [activeProjectPath, activeExecutionTarget],
   async ([newPath]) => {
+    lastBranchAt = 0
+    void refreshBranch()
     if (newPath) {
       await serviceStatusStore.checkStatuses(newPath, getActiveSshSettings())
     } else {
@@ -100,8 +104,33 @@ async function refreshServiceStatus() {
   }
 }
 
-type SidebarTab = 'projects' | 'snippets'
-const activeTab = ref<SidebarTab>('projects')
+type SidebarTab = 'files' | 'snippets' | 'history'
+const activeTab = ref<SidebarTab>('files')
+const TABS: { id: SidebarTab; label: string }[] = [
+  { id: 'files', label: 'Files' },
+  { id: 'snippets', label: 'Snippets' },
+  { id: 'history', label: 'History' }
+]
+const historyToday = computed(() => {
+  const today = new Date().toDateString()
+  return historyStore.entries.filter((e) => new Date(e.timestamp).toDateString() === today).length
+})
+
+// The checked-out branch for the Files header: read on project or target change and on focus, at most once a second
+const gitBranch = ref<string | null>(null)
+let lastBranchAt = 0
+async function refreshBranch(): Promise<void> {
+  if (Date.now() - lastBranchAt < 1000) return
+  lastBranchAt = Date.now()
+  gitBranch.value = activeProjectPath.value
+    ? await window.electronAPI.getGitBranch(activeProjectPath.value)
+    : null
+}
+
+// A past run back into the editor, from the History tab or the palette
+function loadHistory(code: string): void {
+  if (projectStore.activeProject) sessionStore.updateCode(projectStore.activeProject.id, code)
+}
 
 const editorContainerRef = ref<InstanceType<typeof EditorContainer> | null>(null)
 
@@ -196,9 +225,7 @@ onMounted(async () => {
       await nextTick()
       snippetsListRef.value?.openEditSnippetModal(snippet)
     },
-    loadHistory: (code: string) => {
-      if (projectStore.activeProject) sessionStore.updateCode(projectStore.activeProject.id, code)
-    },
+    loadHistory,
     clearHistory: async () => {
       const project = projectStore.activeProject
       if (!project) return
@@ -230,6 +257,7 @@ onMounted(async () => {
 
   // Register keyboard shortcut
   window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('focus', refreshBranch)
 
   // Listen for fullscreen changes via Electron API
   cleanupFullscreenListener = window.electronAPI.onFullscreenChange((fullscreen) => {
@@ -253,6 +281,7 @@ onUnmounted(() => {
   cleanupPortConflictListener?.()
   cleanupOpenProjectListener?.()
   window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('focus', refreshBranch)
 })
 
 // Port conflict modal handlers
@@ -279,25 +308,13 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
 
 <template>
   <div class="flex flex-col h-screen overflow-hidden theme-bg-primary">
-    <!-- Title bar drag region -->
-    <div
-      class="h-9 theme-bg-primary border-b theme-border flex items-center justify-between pr-3 drag-region"
-      :class="isFullscreen ? 'pl-3' : 'pl-20'"
-    >
-      <div class="flex items-center gap-1 text-[13px] no-drag">
-        <span class="font-semibold theme-text-primary">Laradebug</span>
-        <span v-if="projectStore.activeProject" class="theme-text-muted">
-          - {{ projectStore.activeProject.name }}
-        </span>
-      </div>
-
-      <!-- Service Status Indicators (far right) -->
-      <ServiceStatusIndicators
-        :project-path="activeProjectPath"
-        @refresh="refreshServiceStatus"
-        class="no-drag"
-      />
-    </div>
+    <TopBar
+      :fullscreen="isFullscreen"
+      @auto-layout="editorContainerRef?.autoLayout()"
+      @preferences="settingsStore.openModal()"
+      @manage-remotes="editorContainerRef?.openRemoteServers()"
+      @refresh-status="refreshServiceStatus"
+    />
 
     <div class="flex flex-1 overflow-hidden">
       <!-- Sidebar -->
@@ -305,55 +322,65 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
         class="theme-bg-secondary border-r theme-border flex flex-col overflow-hidden transition-all duration-200 no-drag"
         :class="sidebarCollapsed ? 'w-0 border-r-0' : 'w-60'"
       >
-        <div class="flex border-b theme-border">
+        <div class="flex h-[34px] flex-none border-b theme-border">
           <div class="flex flex-1">
             <button
-              class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium cursor-pointer transition-all duration-150 relative"
+              v-for="tab in TABS"
+              :key="tab.id"
+              :data-test="`tab-${tab.id}`"
+              class="relative flex flex-1 cursor-pointer items-center justify-center gap-1.5 text-xs font-medium transition-colors"
               :class="
-                activeTab === 'projects'
-                  ? 'theme-accent theme-bg-primary'
+                activeTab === tab.id
+                  ? 'theme-accent'
                   : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
               "
-              @click="activeTab = 'projects'"
+              @click="activeTab = tab.id"
             >
-              <FolderCode class="w-3.5 h-3.5" />
-              Projects
+              {{ tab.label }}
               <span
-                v-if="activeTab === 'projects'"
-                class="absolute bottom-0 left-2 right-2 h-0.5 theme-accent-bg rounded-full"
-              />
-            </button>
-            <button
-              class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium cursor-pointer transition-all duration-150 relative"
-              :class="
-                activeTab === 'snippets'
-                  ? 'theme-accent theme-bg-primary'
-                  : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
-              "
-              @click="activeTab = 'snippets'"
-            >
-              <CodeXml class="w-3.5 h-3.5" />
-              Snippets
+                v-if="tab.id === 'history' && historyToday > 0"
+                data-test="history-badge"
+                class="rounded-full px-1 font-mono text-[9px] theme-bg-tertiary theme-text-secondary"
+                >{{ historyToday }}</span
+              >
               <span
-                v-if="activeTab === 'snippets'"
-                class="absolute bottom-0 left-2 right-2 h-0.5 theme-accent-bg rounded-full"
+                v-if="activeTab === tab.id"
+                class="absolute bottom-0 left-2 right-2 h-0.5 rounded-full theme-accent-bg"
               />
             </button>
           </div>
           <button
-            class="flex items-center justify-center w-11 bg-transparent border-none theme-text-muted cursor-pointer transition-all duration-150 hover:theme-text-primary hover:theme-bg-hover flex-shrink-0"
+            class="flex w-[34px] flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent theme-text-muted transition-all duration-150 hover:theme-bg-hover hover:theme-text-primary"
             @click="toggleSidebar"
             title="Collapse sidebar (⌘B)"
           >
-            <PanelLeftClose class="w-4 h-4" />
+            <PanelLeftClose class="h-4 w-4" />
           </button>
         </div>
         <div class="flex-1 overflow-hidden flex flex-col">
-          <template v-if="activeTab === 'projects'">
+          <template v-if="activeTab === 'files'">
+            <div
+              v-if="hasActiveProject"
+              data-test="files-header"
+              class="flex h-[30px] flex-none items-center gap-2 border-b theme-border px-3 text-[10px] font-medium uppercase tracking-[.1em] theme-text-secondary"
+            >
+              <span class="min-w-0 truncate">{{ projectStore.activeProject?.name }}</span>
+              <span
+                v-if="gitBranch"
+                data-test="git-branch"
+                class="flex min-w-0 items-center gap-1 truncate font-mono text-[11px] font-normal normal-case tracking-normal theme-text-muted"
+                ><GitBranch class="h-3 w-3 flex-none" />{{ gitBranch }}</span
+              >
+            </div>
             <FileBrowser v-if="hasActiveProject" @back="handleFileBrowserBack" />
             <ProjectList v-else />
           </template>
-          <SnippetsList v-else ref="snippetsListRef" @insert="handleSnippetInsert" />
+          <SnippetsList
+            v-else-if="activeTab === 'snippets'"
+            ref="snippetsListRef"
+            @insert="handleSnippetInsert"
+          />
+          <HistoryTab v-else @load="loadHistory" />
         </div>
       </aside>
 
@@ -381,6 +408,8 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
         />
       </main>
     </div>
+
+    <StatusBar />
 
     <!-- Settings Modal -->
     <SettingsModal />
