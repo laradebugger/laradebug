@@ -78,10 +78,10 @@ describe('QueriesPanel', () => {
     expect(w.emitted('toggleCapture')).toHaveLength(1)
   })
 
-  it('sizes the timing pill to its text, inside a fixed column so the SQL stays aligned', () => {
+  it('sizes the timing pill to its text, with nothing reserved after it', () => {
     const w = mount(QueriesPanel, { props: { queries } })
     const pill = w.findAll('[data-test="query-time"]')[0]
     expect(pill.classes()).not.toContain('w-16')
-    expect(pill.element.parentElement?.classList.contains('w-16')).toBe(true)
+    expect(pill.element.parentElement?.classList.contains('w-16')).toBe(false)
   })
 })

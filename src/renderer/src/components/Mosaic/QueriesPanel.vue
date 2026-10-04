@@ -316,15 +316,12 @@ function tokenize(query: string): Token[] {
             :is="openRows.has(index) ? ChevronDown : ChevronRight"
             class="h-3 w-3 flex-none theme-text-muted"
           />
-          <!-- The pill hugs its text; the column around it keeps the SQL aligned -->
-          <span class="w-16 flex-none">
-            <span
-              data-test="query-time"
-              class="inline-block rounded px-1 text-[10px]"
-              :class="getQuerySpeedBgClass(query.time)"
-              >{{ formatMs(query.time) }}</span
-            >
-          </span>
+          <span
+            data-test="query-time"
+            class="flex-none rounded px-1 text-[10px]"
+            :class="getQuerySpeedBgClass(query.time)"
+            >{{ formatMs(query.time) }}</span
+          >
           <TraceChip :origin="query.origin" />
           <span class="min-w-0 flex-1 truncate theme-text-primary">{{ shapeOf(query.query) }}</span>
         </button>
