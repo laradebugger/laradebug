@@ -57,7 +57,8 @@ import type {
   AIProvider,
   ProtectedFolder
 } from '../shared/types'
-import { EXTERNAL_EDITOR_OPTIONS } from '../shared/types'
+import type { DebuggerStatus } from '../shared/types'
+import { EXTERNAL_EDITOR_OPTIONS, isMosaicLayout } from '../shared/types'
 
 // Initialize services
 const autocompleteService = new AutocompleteService()
@@ -703,8 +704,8 @@ ipcMain.handle('ray:stop', async () => {
   return result
 })
 
-ipcMain.handle('ray:status', () => {
-  return { isRunning: debuggerService.isRunning() }
+ipcMain.handle('ray:status', (): DebuggerStatus => {
+  return { isRunning: debuggerService.isRunning(), ports: debuggerService.ports() }
 })
 
 // Check Debugger Installation
@@ -819,6 +820,15 @@ ipcMain.handle('editor:getState', (_event, projectId: string) => {
 
 ipcMain.handle('editor:saveState', (_event, projectId: string, code: string) => {
   editorStateService.saveEditorState(projectId, code)
+})
+
+ipcMain.handle('editor:getLayout', (_event, projectId: string) => {
+  return editorStateService.getLayout(projectId)
+})
+
+ipcMain.handle('editor:saveLayout', (_event, projectId: string, layout: unknown) => {
+  if (!isMosaicLayout(layout)) return
+  editorStateService.saveLayout(projectId, layout)
 })
 
 ipcMain.handle('editor:getHistory', (_event, projectId: string) => {

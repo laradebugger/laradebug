@@ -95,9 +95,7 @@ describe('DebuggerService', () => {
 
       // Unknown payload type → falls through to the default ingest branch,
       // which passes the whole { value, context } content through cleaning.
-      ;(
-        service as unknown as { processDebuggerPayload(p: unknown): void }
-      ).processDebuggerPayload({
+      ;(service as unknown as { processDebuggerPayload(p: unknown): void }).processDebuggerPayload({
         uuid: 'test-uuid',
         payloads: [
           {
@@ -125,8 +123,7 @@ describe('DebuggerService', () => {
         id: 'ld-1',
         type: 'dump',
         dump: {
-          dump:
-            '<pre class=sf-dump id=sf-dump-1>RuntimeException {#2 #message: "boom" #code: 0}</pre>',
+          dump: '<pre class=sf-dump id=sf-dump-1>RuntimeException {#2 #message: "boom" #code: 0}</pre>',
           original_content: {},
           variable_type: 'object'
         }
@@ -138,5 +135,15 @@ describe('DebuggerService', () => {
       expect(content).not.toContain('sf-dump')
       expect(content).not.toContain('<pre')
     })
+  })
+
+  it('reports the ports it bound and none when stopped', async () => {
+    expect(service.ports()).toEqual([])
+    const port = 23000 + Math.floor(Math.random() * 1000)
+    const result = await service.startServer(port)
+    expect(result.success).toBe(true)
+    expect(service.ports()).toContain(port)
+    await service.stopServer()
+    expect(service.ports()).toEqual([])
   })
 })

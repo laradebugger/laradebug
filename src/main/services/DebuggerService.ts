@@ -33,13 +33,12 @@ interface LaraDumpsPayload {
 
 export class DebuggerService extends EventEmitter {
   private servers: http.Server[] = []
+  private activePorts: number[] = []
   private isListening = false
   private readonly RAY_PORT = 23517
   private readonly LARADUMPS_PORT = 9191
 
-  async startServer(
-    port: number = this.RAY_PORT
-  ): Promise<{ success: boolean; error?: string }> {
+  async startServer(port: number = this.RAY_PORT): Promise<{ success: boolean; error?: string }> {
     if (this.isListening) {
       return { success: true }
     }
@@ -96,9 +95,9 @@ export class DebuggerService extends EventEmitter {
     const primaryResult = results[0]
     if (primaryResult.success) {
       this.isListening = true
-      // Log which ports are active
-      const activePorts = ports.filter((_, i) => results[i].success)
-      logger.info(`Debugger server listening on ports: ${activePorts.join(', ')}`)
+      // Remember which ports are active; the Dumps panel's empty hint shows them
+      this.activePorts = ports.filter((_, i) => results[i].success)
+      logger.info(`Debugger server listening on ports: ${this.activePorts.join(', ')}`)
     }
 
     return primaryResult
@@ -142,6 +141,7 @@ export class DebuggerService extends EventEmitter {
 
     await Promise.all(closePromises)
     this.servers = []
+    this.activePorts = []
     this.isListening = false
     logger.info('Debugger servers stopped')
     return { success: true }
@@ -149,6 +149,11 @@ export class DebuggerService extends EventEmitter {
 
   isRunning(): boolean {
     return this.isListening
+  }
+
+  /** The ports the servers are listening on right now (Ray first, then LaraDumps). */
+  ports(): number[] {
+    return this.isListening ? [...this.activePorts] : []
   }
 
   private processDebuggerPayload(payload: DebuggerPayload | LaraDumpsPayload): void {
@@ -206,7 +211,9 @@ export class DebuggerService extends EventEmitter {
       origin: payload.ide_handle
         ? {
             file: payload.ide_handle.real_path,
-            line_number: payload.ide_handle.line ? parseInt(payload.ide_handle.line, 10) : undefined,
+            line_number: payload.ide_handle.line
+              ? parseInt(payload.ide_handle.line, 10)
+              : undefined,
             function_name: payload.ide_handle.class_name
           }
         : undefined
@@ -392,18 +399,18 @@ export class DebuggerService extends EventEmitter {
    * Decode common HTML entities
    */
   private decodeHtmlEntities(str: string): string {
-    return str
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&amp;/g, '&')
-      .replace(/&quot;/g, '"')
-      .replace(/&nbsp;/g, ' ')
-      // Numeric entities (decimal and hex) — sf-dump uses these for things like
-      // … (&#8230;) and › (&#8250;) in stack traces.
-      .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) =>
-        String.fromCodePoint(parseInt(hex, 16))
-      )
-      .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
+    return (
+      str
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"')
+        .replace(/&nbsp;/g, ' ')
+        // Numeric entities (decimal and hex) — sf-dump uses these for things like
+        // … (&#8230;) and › (&#8250;) in stack traces.
+        .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+        .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
+    )
   }
 
   private extractLabel(item: DebuggerPayload['payloads'][0]): string | undefined {

@@ -24,6 +24,8 @@ import type {
   DebuggerEvent,
   PailLogEntry,
   EditorState,
+  MosaicLayout,
+  DebuggerStatus,
   RunHistoryEntry,
   AppSettings,
   ServiceCheckResult,
@@ -77,6 +79,8 @@ export type {
   DebuggerEvent,
   PailLogEntry,
   EditorState,
+  MosaicLayout,
+  DebuggerStatus,
   RunHistoryEntry,
   AppSettings,
   ServiceCheckResult,
@@ -248,7 +252,7 @@ export interface ElectronAPI {
   // Debugger Server
   debuggerStart: (port?: number) => Promise<{ success: boolean; error?: string }>
   debuggerStop: () => Promise<{ success: boolean; error?: string }>
-  debuggerStatus: () => Promise<{ isRunning: boolean }>
+  debuggerStatus: () => Promise<DebuggerStatus>
   onDebuggerEvent: (callback: (event: DebuggerEvent) => void) => () => void
   onDebuggerPortConflict: (callback: (data: { port: number }) => void) => () => void
 
@@ -268,6 +272,8 @@ export interface ElectronAPI {
   // Editor State & History
   getEditorState: (projectId: string) => Promise<EditorState | null>
   saveEditorState: (projectId: string, code: string) => Promise<void>
+  getLayout: (projectId: string) => Promise<MosaicLayout | null>
+  saveLayout: (projectId: string, layout: MosaicLayout) => Promise<void>
   getRunHistory: (projectId: string) => Promise<RunHistoryEntry[]>
   addRunHistory: (
     projectId: string,
@@ -646,6 +652,9 @@ const electronAPI: ElectronAPI = {
   getEditorState: (projectId: string) => ipcRenderer.invoke('editor:getState', projectId),
   saveEditorState: (projectId: string, code: string) =>
     ipcRenderer.invoke('editor:saveState', projectId, code),
+  getLayout: (projectId: string) => ipcRenderer.invoke('editor:getLayout', projectId),
+  saveLayout: (projectId: string, layout: MosaicLayout) =>
+    ipcRenderer.invoke('editor:saveLayout', projectId, layout),
   getRunHistory: (projectId: string) => ipcRenderer.invoke('editor:getHistory', projectId),
   addRunHistory: (projectId: string, entry) =>
     ipcRenderer.invoke('editor:addHistory', projectId, entry),

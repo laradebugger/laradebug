@@ -133,6 +133,48 @@ export interface RunOrigin {
   block: number | null
 }
 
+// ============ Mosaic ============
+
+export type PanelId = 'output' | 'queries' | 'requests' | 'logs' | 'dumps'
+export type StackPanelId = Exclude<PanelId, 'output'>
+export const PANEL_IDS: PanelId[] = ['output', 'queries', 'requests', 'logs', 'dumps']
+export const STACK_PANEL_IDS: StackPanelId[] = ['queries', 'requests', 'logs', 'dumps']
+
+/** What a project remembers about its mosaic; expanded, trace and hover are not part of it. */
+export interface MosaicLayout {
+  collapsed: Record<PanelId, boolean>
+  sizes: Record<StackPanelId, number> // flex weights, 0.25–8
+  split: number // Output column width in %, 20–80
+}
+
+export const DEFAULT_MOSAIC_LAYOUT: MosaicLayout = {
+  collapsed: { output: false, queries: false, requests: false, logs: false, dumps: false },
+  sizes: { queries: 1, requests: 1, logs: 1, dumps: 1 },
+  split: 60
+}
+
+export function isMosaicLayout(v: unknown): v is MosaicLayout {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  const collapsed = o.collapsed as Record<string, unknown> | undefined
+  const sizes = o.sizes as Record<string, unknown> | undefined
+  if (!collapsed || !sizes) return false
+  if (!PANEL_IDS.every((id) => typeof collapsed[id] === 'boolean')) return false
+  if (
+    !STACK_PANEL_IDS.every((id) => {
+      const n = sizes[id]
+      return typeof n === 'number' && Number.isFinite(n) && n >= 0.25 && n <= 8
+    })
+  )
+    return false
+  return typeof o.split === 'number' && o.split >= 20 && o.split <= 80
+}
+
+export interface DebuggerStatus {
+  isRunning: boolean
+  ports: number[] // what the servers actually bound; empty when not running
+}
+
 // ============ SQL Types ============
 
 export interface SQLQuery {

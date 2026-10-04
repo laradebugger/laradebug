@@ -1,4 +1,6 @@
 import Store from 'electron-store'
+import type { MosaicLayout } from '../../shared/types'
+import { DEFAULT_MOSAIC_LAYOUT, isMosaicLayout } from '../../shared/types'
 
 export interface RunHistoryEntry {
   id: string
@@ -17,6 +19,7 @@ export interface EditorState {
 interface StoreSchema {
   editorState: Record<string, EditorState> // keyed by projectId
   runHistory: Record<string, RunHistoryEntry[]> // keyed by projectId
+  layouts: Record<string, MosaicLayout> // keyed by projectId
 }
 
 export class EditorStateService {
@@ -28,7 +31,8 @@ export class EditorStateService {
       name: 'editor-state',
       defaults: {
         editorState: {},
-        runHistory: {}
+        runHistory: {},
+        layouts: {}
       }
     })
   }
@@ -43,6 +47,21 @@ export class EditorStateService {
     const states = this.store.get('editorState', {})
     states[projectId] = { code, projectId }
     this.store.set('editorState', states)
+  }
+
+  // Mosaic layout (which panels are collapsed, their weights, the column split)
+  getLayout(projectId: string): MosaicLayout | null {
+    const layouts = this.store.get('layouts', {})
+    const stored = layouts[projectId]
+    if (stored === undefined) return null
+    // A layout from another version is replaced by the defaults rather than trusted
+    return isMosaicLayout(stored) ? stored : { ...DEFAULT_MOSAIC_LAYOUT }
+  }
+
+  saveLayout(projectId: string, layout: MosaicLayout): void {
+    const layouts = this.store.get('layouts', {})
+    layouts[projectId] = layout
+    this.store.set('layouts', layouts)
   }
 
   // Run History
