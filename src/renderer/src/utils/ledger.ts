@@ -1,15 +1,8 @@
-import type { ExecutionResult } from '@shared/types'
+import type { ExecutionResult, RowChips } from '@shared/types'
 import type { ViewBlock } from './resultView'
 import { summary } from './valueTree'
 
-/** What a result row can point at: the captures its statement made. */
-export interface RowChips {
-  queries: number
-  queryMs: number
-  requests: number
-  requestMs: number
-  warnings: number
-}
+export type { RowChips } from '@shared/types'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 

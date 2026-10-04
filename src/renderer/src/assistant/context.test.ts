@@ -1,0 +1,176 @@
+import { describe, it, expect } from 'vitest'
+import type { ExecutionResult } from '@shared/types'
+import {
+  contextDelta,
+  hashCode,
+  chipLabel,
+  fileAttachment,
+  resultAttachment,
+  earlierRunsAttachment,
+  chipId
+} from './context'
+
+function run(id: string, partial: Partial<ExecutionResult> = {}): ExecutionResult {
+  return {
+    runId: id,
+    source: { kind: 'user' },
+    status: 'ok',
+    resultMode: 'all',
+    blocks: [],
+    exception: null,
+    parseError: null,
+    notices: [],
+    sqlQueries: [],
+    httpRequests: [],
+    stderr: '',
+    exitCode: 0,
+    executionTime: 10,
+    output: '',
+    ...partial
+  }
+}
+const seenNothing = { codeHash: null, runIds: [] as string[] }
+
+describe('contextDelta', () => {
+  it('attaches the code on the first message and only when it changed afterwards', () => {
+    const first = contextDelta(seenNothing, { code: '$a = 1;\n$b = 2;', runs: [] }, 'latest')
+    expect(first.map((c) => c.label)).toEqual(['Code · 2 lines'])
+    expect(first[0].automatic).toBe(true)
+    const seen = { codeHash: hashCode('$a = 1;\n$b = 2;'), runIds: [] }
+    expect(contextDelta(seen, { code: '$a = 1;\n$b = 2;', runs: [] }, 'latest')).toEqual([])
+    expect(contextDelta(seen, { code: '$a = 1;\n$b = 3;', runs: [] }, 'latest')[0].label).toBe(
+      'Code · changed · 2 lines'
+    )
+  })
+
+  it('ignores blank code and trailing whitespace', () => {
+    expect(contextDelta(seenNothing, { code: '  \n', runs: [] }, 'latest')).toEqual([])
+    const seen = { codeHash: hashCode('$a = 1;'), runIds: [] }
+    expect(contextDelta(seen, { code: '$a = 1;  \n\n', runs: [] }, 'latest')).toEqual([])
+  })
+
+  it('attaches the runs since the last message as one chip', () => {
+    const runs = [
+      run('r1'),
+      run('r2', { blocks: [{ kind: 'expression', index: 1, label: '1', line: 1, text: '1' }] }),
+      run('r3', { sqlQueries: [{ query: 'select 1', bindings: [], time: 1 }] })
+    ]
+    const chips = contextDelta(
+      { codeHash: hashCode('x'), runIds: ['r1'] },
+      { code: 'x', runs },
+      'latest'
+    )
+    expect(chips.map((c) => c.label)).toEqual(['Runs · 2 since last message'])
+    expect(chips[0].attachment.kind).toBe('runs')
+    expect(chips[0].id).toBe('runs')
+  })
+
+  it('labels a single new run by what it holds', () => {
+    const r = run('r1', {
+      blocks: [{ kind: 'expression', index: 1, label: '1', line: 1, text: '1' }],
+      sqlQueries: [{ query: 'select 1', bindings: [], time: 1 }]
+    })
+    const [chip] = contextDelta(seenNothing, { code: '', runs: [r] }, 'latest')
+    expect(chip.label).toBe('Run · 1 result · 1 query')
+  })
+
+  it('honours the runs choice: all, latest, none', () => {
+    const runs = [run('r1'), run('r2')]
+    const all = contextDelta(seenNothing, { code: '', runs }, 'all')[0]
+    expect((all.attachment as { runs: { full: boolean }[] }).runs.map((r) => r.full)).toEqual([
+      true,
+      true
+    ])
+    const latest = contextDelta(seenNothing, { code: '', runs }, 'latest')[0]
+    expect((latest.attachment as { runs: { full: boolean }[] }).runs.map((r) => r.full)).toEqual([
+      false,
+      true
+    ])
+    expect(contextDelta(seenNothing, { code: '', runs }, 'none')).toEqual([])
+  })
+
+  it('lists a failed run as one line with its error', () => {
+    const failed = run('r1', {
+      status: 'error',
+      stderr: 'PHP Fatal error: boom\nmore',
+      exitCode: 255
+    })
+    const [chip] = contextDelta(seenNothing, { code: '', runs: [failed, run('r2')] }, 'latest')
+    const older = (chip.attachment as { runs: { full: boolean; line: string }[] }).runs[0]
+    expect(older.full).toBe(false)
+    expect(older.line).toBe('error · PHP Fatal error: boom')
+  })
+})
+
+describe('attachments', () => {
+  it('bounds a file at 400 lines and says so', () => {
+    const a = fileAttachment(
+      'app/Models/User.php',
+      Array.from({ length: 1212 }, (_, i) => `line ${i + 1}`).join('\n')
+    )
+    expect(a.kind).toBe('file')
+    if (a.kind !== 'file') return
+    expect(a.lines).toBe(400)
+    expect(a.totalLines).toBe(1212)
+    expect(a.content.split('\n')).toHaveLength(400)
+    expect(chipLabel(a)).toBe('app/Models/User.php · 400 of 1,212 lines')
+    expect(chipId(a)).toBe('file:app/Models/User.php')
+  })
+
+  it('focuses a result with its queries, requests and chips', () => {
+    const r = run('r1', {
+      blocks: [
+        {
+          kind: 'expression',
+          index: 2,
+          label: 'User::all()',
+          line: 2,
+          text: '[]',
+          value: { t: 'collection', class: 'C', id: 1, items: [], count: 3, model: null }
+        }
+      ],
+      sqlQueries: [
+        { query: 'select 1', bindings: [], time: 2, origin: { line: 2, block: 2 } },
+        { query: 'select 2', bindings: [], time: 1, origin: { line: 9, block: null } }
+      ]
+    })
+    const a = resultAttachment(r, 2)
+    expect(a.kind).toBe('result')
+    if (a.kind !== 'result') return
+    expect(a.queries).toHaveLength(1)
+    expect(a.chips.queries).toBe(1)
+    expect(chipLabel(a)).toBe('#2 result · 1 query')
+    expect(chipId(a)).toBe('result:r1:2')
+  })
+
+  it('builds earlier runs from history, skipping runs already in the delta', () => {
+    const a = earlierRunsAttachment(
+      [
+        {
+          id: 'h1',
+          runId: 'r9',
+          source: { kind: 'user' },
+          code: 'User::all();',
+          output: 'Collection …',
+          outputFormat: 'php-dump',
+          timestamp: '2026-10-04T10:00:00Z'
+        },
+        {
+          id: 'h2',
+          runId: 'r1',
+          source: { kind: 'user' },
+          code: '1;',
+          output: '1',
+          outputFormat: 'plain',
+          timestamp: '2026-10-04T09:00:00Z'
+        }
+      ],
+      ['r1']
+    )
+    expect(a.kind).toBe('earlierRuns')
+    if (a.kind !== 'earlierRuns') return
+    expect(a.runs).toHaveLength(1)
+    expect(a.runs[0]).toMatchObject({ code: 'User::all();', status: 'ok', summary: 'Collection …' })
+    expect(chipLabel(a)).toBe('Earlier runs · 1')
+  })
+})

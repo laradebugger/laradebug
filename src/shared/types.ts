@@ -687,16 +687,56 @@ export interface AIMessage {
   role: 'user' | 'assistant' | 'system'
   content: string
   timestamp: string
+  prompt?: string // what the model gets instead of `content` (a `/` action); the thread shows `content`
   attachments?: AIAttachment[]
   toolCalls?: AIToolCall[]
 }
 
-export interface AIAttachment {
-  type: 'file' | 'context'
-  name: string
-  path?: string
-  contextType?: AIContextType
-  content?: string
+/** What a result row can point at: the captures its statement made (computed by the ledger) */
+export interface RowChips {
+  queries: number
+  queryMs: number
+  requests: number
+  requestMs: number
+  warnings: number
+}
+
+/** One thing attached to a message; main renders them into the message's context block */
+export type AIAttachment =
+  | { kind: 'code'; text: string; lines: number; hash: string }
+  // one chip for every run since the last message: each entry full (with its result) or one line
+  | {
+      kind: 'runs'
+      runs: { runId: string; full: boolean; line: string; result?: ExecutionResult }[]
+    }
+  | {
+      kind: 'result'
+      runId: string
+      index: number
+      block: RunBlock
+      chips: RowChips
+      queries: SQLQuery[]
+      requests: HttpRequest[]
+      json?: string // the bounded value, filled by the renderer at send time
+    }
+  | { kind: 'query'; runId: string; index: number; query: SQLQuery }
+  | { kind: 'request'; request: HttpRequest }
+  | { kind: 'warning'; runId: string; block: RunBlock }
+  | { kind: 'file'; path: string; content: string; lines: number; totalLines: number }
+  | { kind: 'log'; entry: PailLogEntry }
+  | { kind: 'dump'; event: DebuggerEvent }
+  | {
+      kind: 'earlierRuns'
+      runs: { code: string; status: 'ok' | 'error'; summary: string; at: string }[]
+    }
+
+/** What the composer shows for one attachment */
+export interface AttachmentChip {
+  id: string
+  attachment: AIAttachment
+  label: string
+  automatic: boolean // from the delta; × dismisses it for this message only
+  sticky: boolean // stays until ×: file, request, log, dump
 }
 
 export type AIToolName =

@@ -1,0 +1,238 @@
+import type {
+  AIAttachment,
+  AttachmentChip,
+  DebuggerEvent,
+  ExecutionResult,
+  HttpRequest,
+  PailLogEntry,
+  RunBlock,
+  RunHistoryEntry
+} from '@shared/types'
+import { chipsFor } from '../utils/ledger'
+import { toJson } from '../utils/valueTree'
+
+/**
+ * What the composer attaches: the chips, their labels, and the delta — the code and
+ * runs the model has not seen yet. Pure; the stores feed it and read its chips.
+ */
+export interface Seen {
+  codeHash: string | null
+  runIds: string[]
+}
+export type RunsChoice = 'all' | 'latest' | 'none'
+
+const FILE_LINES = 400
+const VALUE_BYTES = 4096
+const DUMP_BYTES = 2048
+
+/** djb2 over the trimmed code: cheap, stable, no dependency */
+export function hashCode(code: string): string {
+  let h = 5381
+  const s = code.trimEnd()
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0
+  return (h >>> 0).toString(16)
+}
+
+const count = (n: number) => n.toLocaleString('en-US')
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+const queries = (n: number) => (n === 1 ? '1 query' : `${n} queries`)
+const lineCount = (s: string) => (s.trim() ? s.trimEnd().split('\n').length : 0)
+const results = (r: ExecutionResult) => r.blocks.filter((b) => b.kind === 'expression').length
+
+/** One line for a run that is not sent in full */
+function runLine(r: ExecutionResult): string {
+  if (r.status !== 'ok') {
+    const err = r.exception?.message ?? r.parseError?.message ?? r.stderr.split('\n')[0] ?? ''
+    return `${r.status} · ${err}`.trimEnd()
+  }
+  return `ok · ${plural(results(r), 'result')} · ${queries(r.sqlQueries.length)}`
+}
+
+export function codeAttachment(code: string): AIAttachment {
+  return { kind: 'code', text: code.trimEnd(), lines: lineCount(code), hash: hashCode(code) }
+}
+
+/** The runs since the last message, newest last; which are full follows the choice */
+export function runsAttachment(runs: ExecutionResult[], choice: RunsChoice): AIAttachment {
+  return {
+    kind: 'runs',
+    runs: runs.map((r, i) => {
+      const full = choice === 'all' || (choice === 'latest' && i === runs.length - 1)
+      return { runId: r.runId, full, line: runLine(r), ...(full ? { result: r } : {}) }
+    })
+  }
+}
+
+export function resultAttachment(result: ExecutionResult, index: number): AIAttachment {
+  const block = result.blocks.find((b) => b.kind === 'expression' && b.index === index)!
+  return {
+    kind: 'result',
+    runId: result.runId,
+    index,
+    block,
+    chips: chipsFor(result, index),
+    queries: result.sqlQueries.filter((q) => q.origin?.block === index),
+    requests: result.httpRequests.filter((r) => r.origin?.block === index)
+  }
+}
+
+export function queryAttachment(result: ExecutionResult, index: number): AIAttachment {
+  return { kind: 'query', runId: result.runId, index, query: result.sqlQueries[index] }
+}
+
+export function requestAttachment(request: HttpRequest): AIAttachment {
+  return { kind: 'request', request }
+}
+
+export function warningAttachment(result: ExecutionResult, block: RunBlock): AIAttachment {
+  return { kind: 'warning', runId: result.runId, block }
+}
+
+export function fileAttachment(path: string, content: string): AIAttachment {
+  const all = content.split('\n')
+  const kept = all.slice(0, FILE_LINES)
+  return {
+    kind: 'file',
+    path,
+    content: kept.join('\n'),
+    lines: kept.length,
+    totalLines: all.length
+  }
+}
+
+export function logAttachment(entry: PailLogEntry): AIAttachment {
+  return { kind: 'log', entry }
+}
+
+export function dumpAttachment(event: DebuggerEvent): AIAttachment {
+  const content =
+    typeof event.content === 'string' ? event.content : JSON.stringify(event.content ?? null)
+  return { kind: 'dump', event: { ...event, content: content.slice(0, DUMP_BYTES) } }
+}
+
+/** History entries as one line each; runs the delta already carries are left out */
+export function earlierRunsAttachment(
+  entries: RunHistoryEntry[],
+  excludeRunIds: string[]
+): AIAttachment {
+  const skip = new Set(excludeRunIds)
+  return {
+    kind: 'earlierRuns',
+    runs: entries
+      .filter((e) => !skip.has(e.runId))
+      .map((e) => ({
+        code: e.code,
+        status: /^(Parse error|PHP exited|Run failed|[A-Z][A-Za-z\\]+Exception)/.test(e.output)
+          ? 'error'
+          : 'ok',
+        summary: (e.output.split('\n')[0] ?? '').slice(0, 120),
+        at: e.timestamp
+      }))
+  }
+}
+
+/** A focused value as JSON, cut at 4 KB; the dump text when there is no tree */
+export function boundedJson(block: RunBlock): string {
+  if (block.kind !== 'expression') return ''
+  const text = block.value ? JSON.stringify(toJson(block.value), null, 2) : block.text
+  return text.length > VALUE_BYTES ? `${text.slice(0, VALUE_BYTES)}\n… cut at 4 KB` : text
+}
+
+export function chipId(a: AIAttachment): string {
+  switch (a.kind) {
+    case 'code':
+      return 'code'
+    case 'runs':
+      return 'runs'
+    case 'result':
+      return `result:${a.runId}:${a.index}`
+    case 'query':
+      return `query:${a.runId}:${a.index}`
+    case 'request':
+      return `request:${a.request.id}`
+    case 'warning':
+      return `warning:${a.runId}:${a.block.kind === 'warning' ? a.block.line : 0}`
+    case 'file':
+      return `file:${a.path}`
+    case 'log':
+      return `log:${a.entry.id}`
+    case 'dump':
+      return `dump:${a.event.id}`
+    case 'earlierRuns':
+      return 'earlierRuns'
+  }
+}
+
+export function chipLabel(a: AIAttachment): string {
+  switch (a.kind) {
+    case 'code':
+      return `Code · ${plural(a.lines, 'line')}`
+    case 'runs': {
+      if (a.runs.length === 1) {
+        const r = a.runs[0].result
+        if (!r) return 'Run · 1'
+        const parts = [`Run · ${plural(results(r), 'result')}`]
+        if (r.sqlQueries.length) parts.push(queries(r.sqlQueries.length))
+        if (r.httpRequests.length) parts.push(plural(r.httpRequests.length, 'request'))
+        return parts.join(' · ')
+      }
+      return `Runs · ${a.runs.length} since last message`
+    }
+    case 'result': {
+      const parts = [`#${a.index} result`]
+      if (a.chips.queries) parts.push(queries(a.chips.queries))
+      if (a.chips.requests) parts.push(plural(a.chips.requests, 'request'))
+      return parts.join(' · ')
+    }
+    case 'query':
+      return `query ${a.index + 1}`
+    case 'request':
+      return `${a.request.method} ${a.request.url.replace(/^https?:\/\//, '').slice(0, 40)}`
+    case 'warning':
+      return a.block.kind === 'warning' ? `Warning · line ${a.block.line ?? '?'}` : 'Warning'
+    case 'file':
+      return a.lines < a.totalLines
+        ? `${a.path} · ${count(a.lines)} of ${count(a.totalLines)} lines`
+        : `${a.path} · ${plural(a.lines, 'line')}`
+    case 'log':
+      return `${a.entry.level.toUpperCase()} · ${a.entry.message.slice(0, 40)}`
+    case 'dump':
+      return `Dump · ${(a.event.label || a.event.type || '').slice(0, 40)}`
+    case 'earlierRuns':
+      return `Earlier runs · ${a.runs.length}`
+  }
+}
+
+const STICKY: AIAttachment['kind'][] = ['file', 'request', 'log', 'dump']
+
+export function toChip(a: AIAttachment, automatic = false): AttachmentChip {
+  return {
+    id: chipId(a),
+    attachment: a,
+    label: chipLabel(a),
+    automatic,
+    sticky: STICKY.includes(a.kind)
+  }
+}
+
+/** The automatic chips: what the model has not seen yet */
+export function contextDelta(
+  seen: Seen,
+  current: { code: string; runs: ExecutionResult[] },
+  choice: RunsChoice
+): AttachmentChip[] {
+  const chips: AttachmentChip[] = []
+  const code = current.code
+  if (code.trim()) {
+    const hash = hashCode(code)
+    if (hash !== seen.codeHash) {
+      const chip = toChip(codeAttachment(code), true)
+      if (seen.codeHash !== null) chip.label = `Code · changed · ${plural(lineCount(code), 'line')}`
+      chips.push(chip)
+    }
+  }
+  const seenRuns = new Set(seen.runIds)
+  const fresh = current.runs.filter((r) => !seenRuns.has(r.runId))
+  if (fresh.length && choice !== 'none') chips.push(toChip(runsAttachment(fresh, choice), true))
+  return chips
+}

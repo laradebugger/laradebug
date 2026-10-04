@@ -28,7 +28,7 @@ import ToolRequestCard from './ToolRequestCard.vue'
 import AIErrorCard from './AIErrorCard.vue'
 import { useClaudeCodePermissionsModal } from '../../composables/useClaudeCodePermissionsModal'
 import ClaudeCodePermissionsModal from '../Onboarding/ClaudeCodePermissionsModal.vue'
-import { getFileIconPath } from '../../utils/fileIcons'
+import { chipId, chipLabel } from '../../assistant/context'
 import { sanitizeHtml } from '../../utils/safeHtml'
 import { Marked } from 'marked'
 import { markedHighlight } from 'marked-highlight'
@@ -445,16 +445,10 @@ const activeToolActivity = computed(() => {
               <div v-if="message.attachments?.length" class="flex flex-wrap gap-1.5">
                 <div
                   v-for="attachment in message.attachments"
-                  :key="attachment.name"
+                  :key="chipId(attachment)"
                   class="inline-flex items-center gap-1.5 px-2 py-1 rounded theme-bg-tertiary text-xs"
                 >
-                  <img
-                    v-if="attachment.type === 'file'"
-                    :src="getFileIconPath(attachment.name)"
-                    class="w-3.5 h-3.5"
-                    alt=""
-                  />
-                  <span class="theme-text-secondary">{{ attachment.name }}</span>
+                  <span class="theme-text-secondary">{{ chipLabel(attachment) }}</span>
                 </div>
               </div>
               <p class="text-sm theme-text-primary whitespace-pre-wrap">{{ message.content }}</p>
