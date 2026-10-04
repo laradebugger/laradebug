@@ -1,15 +1,7 @@
 import Store from 'electron-store'
-import type { MosaicLayout } from '../../shared/types'
+import type { MosaicLayout, RunHistoryEntry } from '../../shared/types'
+export type { RunHistoryEntry } from '../../shared/types'
 import { DEFAULT_MOSAIC_LAYOUT, isMosaicLayout } from '../../shared/types'
-
-export interface RunHistoryEntry {
-  id: string
-  code: string
-  output: string
-  outputFormat: string
-  timestamp: string
-  executionTime?: number
-}
 
 export interface EditorState {
   code: string
@@ -67,7 +59,12 @@ export class EditorStateService {
   // Run History
   getRunHistory(projectId: string): RunHistoryEntry[] {
     const history = this.store.get('runHistory', {})
-    return history[projectId] || []
+    // Entries saved before runs had an identity read as the user's runs
+    return (history[projectId] || []).map((e) => ({
+      ...e,
+      runId: e.runId ?? `run_${crypto.randomUUID()}`,
+      source: e.source ?? { kind: 'user' }
+    }))
   }
 
   addRunHistoryEntry(

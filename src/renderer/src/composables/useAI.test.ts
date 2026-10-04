@@ -25,6 +25,8 @@ const api = {
     sqlQueries: [],
     httpRequests: [],
     stderr: '',
+    runId: 'run_test',
+    source: { kind: 'user' },
     exitCode: 0,
     executionTime: 5,
     output: ''

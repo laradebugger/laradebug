@@ -89,6 +89,8 @@ describe('summarizeRun', () => {
       summarizeRun(
         createMockExecutionResult({
           status: 'error',
+          runId: 'run_test',
+          source: { kind: 'user' },
           exitCode: 255,
           stderr: 'PHP Fatal error: boom'
         })

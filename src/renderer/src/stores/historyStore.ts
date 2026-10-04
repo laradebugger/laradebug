@@ -18,10 +18,7 @@ export const useHistoryStore = defineStore('history', () => {
     }
   }
 
-  async function addEntry(
-    projectId: string,
-    entry: { code: string; output: string; outputFormat: string; executionTime?: number }
-  ) {
+  async function addEntry(projectId: string, entry: Omit<RunHistoryEntry, 'id' | 'timestamp'>) {
     try {
       const newEntry = await window.electronAPI.addRunHistory(projectId, entry)
       entries.value.unshift(newEntry)

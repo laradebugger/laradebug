@@ -8,6 +8,7 @@ import { useFileStore } from '../stores/fileStore'
 import { useProjectStore } from '../stores/projectStore'
 import { notify } from '../stores/noticeStore'
 import { useSettingsStore } from '../stores/settingsStore'
+import { useHistoryStore } from '../stores/historyStore'
 import { useClaudeCodePermissionsModal } from './useClaudeCodePermissionsModal'
 import type { AIContext, AIAttachment, ExecutionResult, ToolAnswer } from '@shared/types'
 
@@ -20,6 +21,7 @@ export function useAI() {
   const fileStore = useFileStore()
   const projectStore = useProjectStore()
   const settingsStore = useSettingsStore()
+  const historyStore = useHistoryStore()
   const claudeCodePermissionsModal = useClaudeCodePermissionsModal()
 
   // The store keeps the IPC listeners for the app's lifetime; several components call useAI()
@@ -309,7 +311,19 @@ export function useAI() {
         sessionStore.updateSqlQueries(projectId, result.sqlQueries)
       }
       if (result.httpRequests?.length) httpStore.addRequests(result.httpRequests)
+      // The ledger shows it as the assistant's run, with the code it ran one click away
+      result.source = { kind: 'assistant', code, model: settingsStore.settings.ai.model }
       sessionStore.setResult(projectId, result)
+      if (result.status === 'ok') {
+        historyStore.addEntry(projectId, {
+          runId: result.runId,
+          source: result.source,
+          code,
+          output: result.output,
+          outputFormat: 'plain',
+          executionTime: result.executionTime
+        })
+      }
       await finishRun(requestId, result)
     } catch (error) {
       const result = errorResult(error instanceof Error ? error.message : 'Execution failed')

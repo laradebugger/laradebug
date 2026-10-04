@@ -5,6 +5,8 @@ import type { SQLQuery, ExecutionResult } from '@shared/types'
 /** A result with no blocks, carrying only a message. Used when the run never produced one. */
 export function errorResult(message: string): ExecutionResult {
   return {
+    runId: `run_${crypto.randomUUID()}`,
+    source: { kind: 'user' },
     status: 'error',
     resultMode: null,
     blocks: [],
@@ -39,6 +41,7 @@ export interface Session {
   isExecuting: boolean
   startedAt: number | null // Date.now() when the current run began
   result: ExecutionResult | null // the last run; `output` mirrors its plain text
+  runLog: ExecutionResult[] // the last 20 results, newest last; the assistant's "runs since your last message"
   sqlQueries: SQLQuery[]
   captureSql: boolean // whether runs capture their SQL (the runner's interceptSql)
   currentExecution: ExecutionContext | null // Current/last execution context
@@ -61,6 +64,7 @@ export const useSessionStore = defineStore('session', () => {
         isExecuting: false,
         startedAt: null,
         result: null,
+        runLog: [],
         sqlQueries: [],
         captureSql: true,
         currentExecution: null,
@@ -112,10 +116,18 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   // Store the result of the last run; `output` mirrors its plain text for the AI and history
+  const RUN_LOG_SIZE = 20
   function setResult(projectId: string, result: ExecutionResult | null): void {
     const session = getOrCreateSession(projectId)
     session.result = result
     session.output = result?.output ?? ''
+    // The log feeds the assistant's "runs since your last message"; null (a clear) is not a run
+    if (result) {
+      session.runLog.push(result)
+      if (session.runLog.length > RUN_LOG_SIZE) {
+        session.runLog.splice(0, session.runLog.length - RUN_LOG_SIZE)
+      }
+    }
   }
 
   // Start a new execution context
@@ -189,6 +201,7 @@ export const useSessionStore = defineStore('session', () => {
       session.isExecuting = false
       session.startedAt = null
       session.result = null
+      session.runLog = []
       session.sqlQueries = []
       session.captureSql = true
       session.currentExecution = null

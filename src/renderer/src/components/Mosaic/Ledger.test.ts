@@ -25,6 +25,8 @@ const result: ExecutionResult = {
   parseError: null,
   notices: [],
   stderr: '',
+  runId: 'run_test',
+  source: { kind: 'user' },
   exitCode: 0,
   executionTime: 112,
   output: '',

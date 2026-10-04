@@ -49,7 +49,11 @@ describe('palette providers', () => {
       duration: 12,
       error: null
     })
-    const items = capturesProvider.search('posts', new AbortController().signal, 'http') as PaletteItem[]
+    const items = capturesProvider.search(
+      'posts',
+      new AbortController().signal,
+      'http'
+    ) as PaletteItem[]
     expect(items).toHaveLength(1)
     expect(items[0]).toMatchObject({ title: 'GET /posts/1', hint: '200' })
     capturesProvider.select(items[0], { alt: false, meta: false })
@@ -60,13 +64,18 @@ describe('palette providers', () => {
     const history = useHistoryStore()
     history.entries.push({
       id: 'h1',
+      runId: 'run_h1',
+      source: { kind: 'user' },
       code: 'User::count()',
       output: '',
       outputFormat: 'text',
       timestamp: new Date().toISOString()
     })
     const clear = vi.fn()
-    const items = historyProvider(vi.fn(), clear).search('', new AbortController().signal) as PaletteItem[]
+    const items = historyProvider(vi.fn(), clear).search(
+      '',
+      new AbortController().signal
+    ) as PaletteItem[]
     expect(items.at(-1)).toMatchObject({ title: 'Clear history…' })
     historyProvider(vi.fn(), clear).select(items.at(-1)!, { alt: false, meta: false })
     expect(clear).toHaveBeenCalled()
@@ -77,6 +86,8 @@ describe('palette providers', () => {
     const history = useHistoryStore()
     history.entries.push({
       id: 'h1',
+      runId: 'run_h1',
+      source: { kind: 'user' },
       code: '\n$u = User::first();\n$u->posts',
       output: '',
       outputFormat: 'text',
@@ -84,7 +95,10 @@ describe('palette providers', () => {
       executionTime: 12
     })
     const load = vi.fn()
-    const items = historyProvider(load, vi.fn()).search('User', new AbortController().signal) as PaletteItem[]
+    const items = historyProvider(load, vi.fn()).search(
+      'User',
+      new AbortController().signal
+    ) as PaletteItem[]
     expect(items[0]).toMatchObject({ title: '$u = User::first();', hint: '12 ms' })
     historyProvider(load, vi.fn()).select(items[0], { alt: false, meta: false })
     expect(load).toHaveBeenCalledWith('\n$u = User::first();\n$u->posts')

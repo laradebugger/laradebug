@@ -649,6 +649,22 @@ describe('outcomeToResult', () => {
     })
   })
 
+  it('gives every result a run id and the user as its source', async () => {
+    const { outcomeToResult, emptyResult } = await import('../TinkerService')
+    const ok = outcomeToResult({
+      end: 'exited',
+      exitCode: 0,
+      stderr: '',
+      executionTime: 1,
+      items: [{ kind: 'record', record: { type: 'end', reason: 'ok' } }]
+    })
+    expect(ok.runId).toMatch(/^run_[0-9a-f-]{36}$/)
+    expect(ok.source).toEqual({ kind: 'user' })
+    const failed = emptyResult('error', 'boom')
+    expect(failed.runId).toMatch(/^run_/)
+    expect(failed.runId).not.toBe(ok.runId)
+  })
+
   it('copies origin onto queries, requests and warnings and tolerates its absence', async () => {
     const { outcomeToResult } = await import('../TinkerService')
     const request = {

@@ -57,7 +57,7 @@ import type {
   AIProvider,
   ProtectedFolder
 } from '../shared/types'
-import type { DebuggerStatus } from '../shared/types'
+import type { DebuggerStatus, RunHistoryEntry } from '../shared/types'
 import { EXTERNAL_EDITOR_OPTIONS, isMosaicLayout } from '../shared/types'
 
 // Initialize services
@@ -840,7 +840,7 @@ ipcMain.handle(
   (
     _event,
     projectId: string,
-    entry: { code: string; output: string; outputFormat: string; executionTime?: number }
+    entry: Omit<RunHistoryEntry, 'id' | 'timestamp'>
   ) => {
     return editorStateService.addRunHistoryEntry(projectId, entry)
   }

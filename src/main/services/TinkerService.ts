@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto'
 import { EventEmitter } from 'events'
 import { spawn } from 'child_process'
 import { validateProjectPath } from '../../shared/validation'
@@ -8,7 +9,7 @@ import { phpRunner } from './PhpRunner'
 import type { RunOutcome } from './PhpRunner'
 import { settingsService } from './SettingsService'
 import { DEFAULT_VALUE_CAPTURE } from '../../shared/types'
-import type { RelationLoadInput, ValueNode } from '../../shared/types'
+import type { RelationLoadInput, ValueNode, RunSource } from '../../shared/types'
 import { projectService } from './ProjectService'
 import type {
   ExecutionResult,
@@ -92,8 +93,10 @@ export function resultToPlainText(result: Omit<ExecutionResult, 'output'>): stri
   return parts.join('\n\n')
 }
 
-function emptyResult(status: RunStatus, stderr = ''): ExecutionResult {
+export function emptyResult(status: RunStatus, stderr = ''): ExecutionResult {
   const base = {
+    runId: `run_${randomUUID()}`,
+    source: { kind: 'user' } as RunSource,
     status,
     resultMode: null,
     blocks: [] as RunBlock[],
@@ -203,6 +206,8 @@ export function outcomeToResult(outcome: RunOutcome): ExecutionResult {
 
   const stderr = outcome.error ? outcome.error : outcome.stderr
   const base = {
+    runId: `run_${randomUUID()}`,
+    source: { kind: 'user' } as RunSource,
     status,
     resultMode,
     blocks,

@@ -70,4 +70,19 @@ describe('sessionStore results', () => {
     store.setCaptureSql('p1', true)
     expect(store.getOrCreateSession('p1').captureSql).toBe(true)
   })
+
+  it('keeps a run log of the last 20 results, newest last, and clears it with the session', () => {
+    const store = useSessionStore()
+    store.setActiveProject('p1')
+    for (let i = 0; i < 22; i++) store.setResult('p1', { ...errorResult(`e${i}`), status: 'ok' })
+    const log = store.getSession('p1')!.runLog
+    expect(log).toHaveLength(20)
+    expect(log[19].stderr).toBe('e21')
+    expect(log[0].stderr).toBe('e2')
+    expect(new Set(log.map((r) => r.runId)).size).toBe(20)
+    store.setResult('p1', null)
+    expect(store.getSession('p1')!.runLog).toHaveLength(20)
+    store.clearSession('p1')
+    expect(store.getSession('p1')!.runLog).toHaveLength(0)
+  })
 })

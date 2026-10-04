@@ -152,6 +152,8 @@ export function useTinker() {
       // Save successful runs to history
       if (result.status === 'ok' && projectStore.activeProject) {
         historyStore.addEntry(projectStore.activeProject.id, {
+          runId: result.runId,
+          source: result.source,
           code: currentSession.code,
           output: result.output,
           outputFormat: 'plain',

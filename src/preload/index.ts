@@ -277,7 +277,7 @@ export interface ElectronAPI {
   getRunHistory: (projectId: string) => Promise<RunHistoryEntry[]>
   addRunHistory: (
     projectId: string,
-    entry: { code: string; output: string; outputFormat: string; executionTime?: number }
+    entry: Omit<RunHistoryEntry, 'id' | 'timestamp'>
   ) => Promise<RunHistoryEntry>
   clearRunHistory: (projectId: string) => Promise<void>
   formatPhpCode: (code: string) => Promise<{ success: boolean; code: string; error?: string }>

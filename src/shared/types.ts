@@ -253,7 +253,12 @@ export type RunBlock =
       origin?: RunOrigin
     }
 
+/** Who ran it: the user from the editor, or the assistant (with the code it ran and the model) */
+export type RunSource = { kind: 'user' } | { kind: 'assistant'; code: string; model: string }
+
 export interface ExecutionResult {
+  runId: string // run_<uuid>, minted when the result is built
+  source: RunSource
   status: RunStatus
   resultMode: 'all' | 'explicit' | null // what the runner settled on; null when it never started
   blocks: RunBlock[]
@@ -466,6 +471,8 @@ export interface EditorState {
 
 export interface RunHistoryEntry {
   id: string
+  runId: string
+  source: RunSource
   code: string
   output: string
   outputFormat: string

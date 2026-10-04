@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { resetStores } from './mocks/mockElectronStore'
+import { resetStores, seedStore } from './mocks/mockElectronStore'
 import { EditorStateService } from '../EditorStateService'
 import { DEFAULT_MOSAIC_LAYOUT } from '../../../shared/types'
 
@@ -26,5 +26,35 @@ describe('EditorStateService layouts', () => {
     const service = new EditorStateService()
     service.saveLayout('p1', { split: 45, collapsed: {}, sizes: { queries: NaN } } as never)
     expect(service.getLayout('p1')).toEqual(DEFAULT_MOSAIC_LAYOUT)
+  })
+})
+
+describe('EditorStateService run history', () => {
+  beforeEach(() => resetStores())
+
+  it('keeps runId and source on an entry and backfills old entries', () => {
+    const service = new EditorStateService()
+    service.addRunHistoryEntry('p1', {
+      code: '1;',
+      output: '1',
+      outputFormat: 'plain',
+      runId: 'run_a',
+      source: { kind: 'assistant', code: '1;', model: 'sonnet' }
+    })
+    seedStore('editor-state', {
+      editorState: {},
+      layouts: {},
+      runHistory: {
+        p1: [
+          { id: 'old', code: '2;', output: '2', outputFormat: 'plain', timestamp: 't' },
+          ...service.getRunHistory('p1')
+        ]
+      }
+    })
+    const fresh = new EditorStateService()
+    const [old, kept] = fresh.getRunHistory('p1')
+    expect(old.runId).toMatch(/^run_/)
+    expect(old.source).toEqual({ kind: 'user' })
+    expect(kept.source).toEqual({ kind: 'assistant', code: '1;', model: 'sonnet' })
   })
 })
