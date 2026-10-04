@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { Search, Table2, RefreshCw, Activity } from 'lucide-vue-next'
+import { Search, Table2, RefreshCw } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
-import ActivityTimeline from './ActivityTimeline.vue'
 
 const databaseStore = useDatabaseStore()
 const searchQuery = ref('')
-const activeTab = ref<'tables' | 'activity'>('tables')
 
 const filteredTables = computed(() => {
   if (!searchQuery.value.trim()) {
@@ -17,44 +15,14 @@ const filteredTables = computed(() => {
 })
 
 function selectTable(tableName: string) {
-  databaseStore.selectTable(tableName)
+  void databaseStore.openTable(tableName)
 }
 </script>
 
 <template>
   <div class="flex flex-col h-full overflow-hidden theme-bg-secondary">
-    <!-- Tab switcher -->
-    <div class="flex border-b theme-border flex-shrink-0">
-      <button
-        class="flex-1 flex items-center justify-center gap-1.5 px-2 py-2 text-[11px] transition-colors"
-        :class="[
-          activeTab === 'tables'
-            ? 'theme-accent-bg font-medium'
-            : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
-        ]"
-        :style="activeTab === 'tables' ? { color: 'var(--accent-text)' } : {}"
-        @click="activeTab = 'tables'"
-      >
-        <Table2 class="w-3.5 h-3.5" />
-        Tables
-      </button>
-      <button
-        class="flex-1 flex items-center justify-center gap-1.5 px-2 py-2 text-[11px] transition-colors"
-        :class="[
-          activeTab === 'activity'
-            ? 'theme-accent-bg font-medium'
-            : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
-        ]"
-        :style="activeTab === 'activity' ? { color: 'var(--accent-text)' } : {}"
-        @click="activeTab = 'activity'"
-      >
-        <Activity class="w-3.5 h-3.5" />
-        Activity
-      </button>
-    </div>
-
     <!-- Tables Tab Content -->
-    <template v-if="activeTab === 'tables'">
+    <template>
       <!-- Search -->
       <div class="p-2 border-b theme-border flex-shrink-0">
         <div class="relative">
@@ -116,8 +84,5 @@ function selectTable(tableName: string) {
         </button>
       </div>
     </template>
-
-    <!-- Activity Tab Content -->
-    <ActivityTimeline v-else class="flex-1" />
   </div>
 </template>

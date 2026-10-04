@@ -362,7 +362,7 @@ async function handleAddFilter() {
       ]"
       :style="databaseStore.rawSqlMode ? { color: 'var(--accent-text)' } : {}"
       title="Toggle raw SQL mode"
-      @click="databaseStore.toggleRawSqlMode()"
+      @click="databaseStore.openSql()"
     >
       <Terminal class="w-3.5 h-3.5" />
     </button>

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ExecutionResult, StackPanelId } from '@shared/types'
 import { STACK_PANEL_IDS } from '@shared/types'
 import { useMosaicStore } from '../../stores/mosaicStore'
+import { useDatabaseStore } from '../../stores/databaseStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import OutputPanel from '../Editor/OutputPanel.vue'
@@ -23,6 +24,7 @@ const STRIP_PX = PANEL_HEADER_PX // a collapsed panel is its header
 
 const mosaic = useMosaicStore()
 const projectStore = useProjectStore()
+const databaseStore = useDatabaseStore()
 const sessionStore = useSessionStore()
 const projectId = computed(() => projectStore.activeProjectId ?? '')
 const layout = computed(() => mosaic.layout(projectId.value))
@@ -127,7 +129,14 @@ watch(
   }
 )
 
-watch(projectId, (id) => void mosaic.switchProject(id), { immediate: true })
+watch(
+  projectId,
+  (id) => {
+    void mosaic.switchProject(id)
+    void databaseStore.switchProject(id)
+  },
+  { immediate: true }
+)
 
 function focusOutput() {
   outputPanelRef.value?.focus()

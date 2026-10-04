@@ -5,61 +5,79 @@ import type {
   TableInfo,
   ColumnInfo,
   ConnectionInfo,
-  QueryOptions,
   FilterCondition,
-  ActivityTimelineEntry,
   SshSettings,
   PrimaryKeyValue,
-  CellEdit,
   PendingUpdate,
   PendingInsert,
-  DatabaseCommitPayload,
   ForeignKeyInfo,
-  AvailableConnection
+  AvailableConnection,
+  DatabaseLayout,
+  DatabaseTabSnapshot
 } from '@shared/types'
+import { DEFAULT_DATABASE_LAYOUT } from '@shared/types'
+import { useConfirm } from '../composables/useConfirm'
+import {
+  newTableTab,
+  newSqlTab,
+  sqlColumns,
+  editCount,
+  type DbTab,
+  type TableTab,
+  type SqlTab
+} from './database/tabs'
+import { loadTableTab, loadPage, commitTab, type DbContext } from './database/tableTab'
+import { runSql } from './database/sqlTab'
+
+const RECENT_MAX = 5
+const SAVE_DELAY = 300
 
 export const useDatabaseStore = defineStore('database', () => {
-  // Panel state
-  const isOpen = ref(false)
+  // ============ The drawer ============
+  const view = ref<DatabaseLayout['view']>('closed')
+  const height = ref(DEFAULT_DATABASE_LAYOUT.height)
+  const columnWidth = ref(DEFAULT_DATABASE_LAYOUT.columnWidth)
+  const isOpen = computed(() => view.value !== 'closed')
 
-  // Connection
+  // ============ Connection ============
   const connectionInfo = ref<ConnectionInfo | null>(null)
+  const projectPath = ref<string | null>(null)
+  const sshSettings = ref<SshSettings | null>(null)
+  const availableConnections = ref<AvailableConnection[]>([])
+  const selectedConnection = ref<AvailableConnection | null>(null)
+  const defaultConnectionName = ref<string | null>(null)
+  const isLoadingConnections = ref(false)
 
-  // Schema
+  // ============ Schema ============
   const tables = ref<TableInfo[]>([])
-  const selectedTable = ref<string | null>(null)
-  const columns = ref<ColumnInfo[]>([])
-  const foreignKeys = ref<Map<string, ForeignKeyInfo>>(new Map())
-
-  // Navigation highlight
-  const jumpedToRowKey = ref<string | null>(null)
-
-  // Data
-  const rows = ref<Record<string, unknown>[]>([])
-  const totalRows = ref(0)
-  const currentPage = ref(1)
-  const perPage = ref(25)
-  const orderBy = ref('')
-  const orderDir = ref<'asc' | 'desc'>('asc')
-  const lastSql = ref('')
-  const lastExecutionTime = ref(0)
-
-  // Filters
-  const filters = ref<FilterCondition[]>([])
-  const showFilters = ref(false)
-
-  // Raw SQL mode
-  const rawSqlMode = ref(false)
-  const rawSql = ref('')
-
-  // Loading states
   const isLoadingTables = ref(false)
-  const isLoadingData = ref(false)
-  const isExecutingQuery = ref(false)
+  const pinned = ref<string[]>([])
+  const recent = ref<string[]>([])
 
-  // Error
+  // ============ Tabs ============
+  const tabs = ref<DbTab[]>([])
+  const activeTabId = ref<string | null>(null)
+  const activeTab = computed<DbTab | null>(
+    () => tabs.value.find((t) => t.id === activeTabId.value) ?? null
+  )
+  const tableTab = computed<TableTab | null>(() =>
+    activeTab.value?.kind === 'table' ? activeTab.value : null
+  )
+  const sqlTab = computed<SqlTab | null>(() =>
+    activeTab.value?.kind === 'sql' ? activeTab.value : null
+  )
+
+  // Transient, not per tab
+  const jumpedToRowKey = ref<string | null>(null)
+  const editingCell = ref<{ rowKey: string; column: string } | null>(null)
+  const editingValue = ref<string>('')
+  const lastSelectedRowKey = ref<string | null>(null)
+  const commitError = ref<string | null>(null)
+  const inspectorOpen = ref(false)
+  const inspectorRowKey = ref<string | null>(null)
+
   const error = ref<string | null>(null)
-  // The panel's error strip is a notice now: set → show under the Database header, clear → dismiss
+  // The panel's error strip is a notice: set → show under the Database header, clear → dismiss
   watch(error, (message) => {
     if (message) {
       notify({ id: 'database-error', kind: 'error', scope: 'database', message })
@@ -68,151 +86,243 @@ export const useDatabaseStore = defineStore('database', () => {
     }
   })
 
-  // Project path (needed for API calls)
-  const projectPath = ref<string | null>(null)
-
-  // SSH settings (when execution target is remote)
-  const sshSettings = ref<SshSettings | null>(null)
-
-  // Connection switcher state
-  const availableConnections = ref<AvailableConnection[]>([])
-  const selectedConnection = ref<AvailableConnection | null>(null)
-  const defaultConnectionName = ref<string | null>(null)
-  const isLoadingConnections = ref(false)
-
-  // Activity Timeline state
-  const activityEntries = ref<ActivityTimelineEntry[]>([])
-  const activityTimeRange = ref<number>(1)
-  const activityTimeUnit = ref<'minutes' | 'hours' | 'days'>('hours')
-  const activityAutoRefresh = ref(false)
-  const isLoadingActivity = ref(false)
-  const activityError = ref<string | null>(null)
-
-  // ============ Editing State ============
-
-  // Selection
-  const selectedRowKeys = ref<string[]>([])
-  const lastSelectedRowKey = ref<string | null>(null)
-
-  // Active cell editing
-  const editingCell = ref<{ rowKey: string; column: string } | null>(null)
-  const editingValue = ref<string>('')
-
-  // Pending changes
-  const pendingUpdates = ref<Map<string, PendingUpdate>>(new Map())
-  const pendingInserts = ref<Map<string, PendingInsert>>(new Map())
-  const pendingDeletes = ref<Set<string>>(new Set())
-
-  // Commit state
-  const isCommitting = ref(false)
-  const commitError = ref<string | null>(null)
-
-  // Row inspector modal state
-  const inspectorOpen = ref(false)
-  const inspectorRowKey = ref<string | null>(null)
-
-  // ============ Computed ============
-
-  // Convert time range to hours for API
-  const activityHoursBack = computed(() => {
-    switch (activityTimeUnit.value) {
-      case 'minutes':
-        return activityTimeRange.value / 60
-      case 'days':
-        return activityTimeRange.value * 24
-      default:
-        return activityTimeRange.value
+  // ============ The façade: the active tab's fields under the names the grid reads ============
+  // A table tab's field, or the empty value while no table tab is active
+  function tableField<K extends keyof TableTab>(key: K, empty: () => TableTab[K]) {
+    return computed<TableTab[K]>({
+      get: () => (tableTab.value ? tableTab.value[key] : empty()),
+      set: (v) => {
+        if (tableTab.value) tableTab.value[key] = v
+      }
+    })
+  }
+  const sqlResultColumns = computed<ColumnInfo[]>(() =>
+    sqlTab.value?.result ? sqlColumns(sqlTab.value.result) : []
+  )
+  const selectedTable = computed(() => tableTab.value?.table ?? null)
+  const columns = computed<ColumnInfo[]>({
+    get: () => tableTab.value?.columns ?? sqlResultColumns.value,
+    set: (v) => {
+      if (tableTab.value) tableTab.value.columns = v
     }
   })
+  const rows = computed<Record<string, unknown>[]>({
+    get: () => tableTab.value?.rows ?? sqlTab.value?.result?.rows ?? [],
+    set: (v) => {
+      if (tableTab.value) tableTab.value.rows = v
+    }
+  })
+  const totalRows = computed(() => tableTab.value?.totalRows ?? sqlTab.value?.result?.total ?? 0)
+  const lastSql = computed(() => tableTab.value?.lastSql ?? sqlTab.value?.result?.sql ?? '')
+  const lastExecutionTime = computed(() => activeTab.value?.ms ?? 0)
+  const foreignKeys = tableField('foreignKeys', () => new Map<string, ForeignKeyInfo>())
+  const currentPage = tableField('page', () => 1)
+  const perPage = tableField('perPage', () => 50)
+  const orderBy = tableField('orderBy', () => '')
+  const orderDir = tableField('orderDir', () => 'asc' as const)
+  const filters = tableField('filters', () => [])
+  const showFilters = tableField('showFilters', () => false)
+  const pendingUpdates = tableField('pendingUpdates', () => new Map<string, PendingUpdate>())
+  const pendingInserts = tableField('pendingInserts', () => new Map<string, PendingInsert>())
+  const pendingDeletes = tableField('pendingDeletes', () => new Set<string>())
+  const selectedRowKeys = tableField('selectedRowKeys', () => [])
+  const isLoadingData = computed(() => tableTab.value?.loading ?? false)
+  const isCommitting = computed(() => tableTab.value?.committing ?? false)
+  const rawSqlMode = computed(() => sqlTab.value !== null)
+  const rawSql = computed({
+    get: () => sqlTab.value?.sql ?? '',
+    set: (v: string) => {
+      if (sqlTab.value) sqlTab.value.sql = v
+    }
+  })
+  const isExecutingQuery = computed(() => sqlTab.value?.running ?? false)
 
   const totalPages = computed(() => Math.ceil(totalRows.value / perPage.value))
   const hasNextPage = computed(() => currentPage.value < totalPages.value)
   const hasPrevPage = computed(() => currentPage.value > 1)
   const offset = computed(() => (currentPage.value - 1) * perPage.value)
-
-  // Editing computed
-  const isEditable = computed(() => columns.value.some((c) => c.isPrimary))
-
-  const primaryKeyColumns = computed(() => columns.value.filter((c) => c.isPrimary).map((c) => c.name))
-
-  const hasPendingChanges = computed(
-    () =>
-      pendingUpdates.value.size > 0 || pendingInserts.value.size > 0 || pendingDeletes.value.size > 0
+  const isEditable = computed(
+    () => tableTab.value !== null && columns.value.some((c) => c.isPrimary)
   )
-
-  const pendingChangeCount = computed(
-    () => pendingUpdates.value.size + pendingInserts.value.size + pendingDeletes.value.size
+  const primaryKeyColumns = computed(() =>
+    columns.value.filter((c) => c.isPrimary).map((c) => c.name)
   )
+  const hasPendingChanges = computed(() =>
+    activeTab.value ? editCount(activeTab.value) > 0 : false
+  )
+  const pendingChangeCount = computed(() => (activeTab.value ? editCount(activeTab.value) : 0))
 
-  // Connection switcher computed
   const effectiveConnectionName = computed(() => {
     if (selectedConnection.value && selectedConnection.value.name !== defaultConnectionName.value) {
       return selectedConnection.value.connection
     }
     return undefined
   })
-
   const effectiveDatabaseOverride = computed(() => {
     if (selectedConnection.value && !selectedConnection.value.isLaravelConnection) {
       return selectedConnection.value.database
     }
     return undefined
   })
+  /** Strip Vue reactivity for IPC serialization */
+  function getSshForIpc(): SshSettings | undefined {
+    return sshSettings.value ? JSON.parse(JSON.stringify(sshSettings.value)) : undefined
+  }
+  const connectionContext = computed<DbContext | null>(() =>
+    projectPath.value
+      ? {
+          projectPath: projectPath.value,
+          ssh: getSshForIpc(),
+          connection: effectiveConnectionName.value,
+          database: effectiveDatabaseOverride.value
+        }
+      : null
+  )
 
   // ============ Helpers ============
-
   function getRowKey(row: Record<string, unknown>): string {
     const pkCols = primaryKeyColumns.value
     if (pkCols.length === 0) return ''
     const keyObj: Record<string, unknown> = {}
-    for (const col of pkCols) {
-      keyObj[col] = row[col]
-    }
+    for (const col of pkCols) keyObj[col] = row[col]
     return JSON.stringify(keyObj)
   }
-
   function parsePrimaryKey(rowKey: string): PrimaryKeyValue {
     return JSON.parse(rowKey)
   }
+  const describe = (err: unknown, fallback: string): string =>
+    err instanceof Error ? err.message : fallback
 
-  // ============ Actions ============
-
+  // ============ The drawer's view ============
+  let lastOpenView: 'open' | 'collapsed' | 'expanded' = 'open'
+  function setView(next: DatabaseLayout['view']) {
+    view.value = next
+    if (next !== 'closed') lastOpenView = next
+    scheduleSave()
+  }
   function openPanel() {
-    isOpen.value = true
+    setView(lastOpenView)
   }
-
   function closePanel() {
-    isOpen.value = false
+    setView('closed')
   }
-
   function togglePanel() {
-    isOpen.value = !isOpen.value
+    if (isOpen.value) closePanel()
+    else openPanel()
+  }
+  function toggleCollapsed() {
+    setView(view.value === 'collapsed' ? 'open' : 'collapsed')
+  }
+  function toggleExpanded() {
+    setView(view.value === 'expanded' ? 'open' : 'expanded')
+  }
+  function setHeight(pct: number) {
+    height.value = Math.min(85, Math.max(15, pct))
+    scheduleSave()
+  }
+  function setColumnWidth(px: number) {
+    columnWidth.value = Math.min(400, Math.max(180, Math.round(px)))
+    scheduleSave()
   }
 
+  // ============ Persistence ============
+  let layoutProjectId: string | null = null
+  let saveTimer: ReturnType<typeof setTimeout> | null = null
+  function snapshot(): DatabaseLayout {
+    const tabSnapshots: DatabaseTabSnapshot[] = tabs.value.map((t) =>
+      t.kind === 'table' ? { kind: 'table', table: t.table } : { kind: 'sql', sql: t.sql }
+    )
+    const active = tabs.value.findIndex((t) => t.id === activeTabId.value)
+    return {
+      view: view.value,
+      height: height.value,
+      columnWidth: columnWidth.value,
+      pinned: [...pinned.value],
+      recent: [...recent.value],
+      tabs: tabSnapshots,
+      activeTab: active === -1 ? null : active
+    }
+  }
+  function scheduleSave() {
+    if (!layoutProjectId) return
+    if (saveTimer) clearTimeout(saveTimer)
+    const projectId = layoutProjectId
+    saveTimer = setTimeout(() => {
+      saveTimer = null
+      void window.electronAPI.saveDatabaseLayout(projectId, snapshot())
+    }, SAVE_DELAY)
+  }
+  function applyLayout(layout: DatabaseLayout) {
+    view.value = layout.view
+    if (layout.view !== 'closed') lastOpenView = layout.view
+    height.value = layout.height
+    columnWidth.value = layout.columnWidth
+    pinned.value = [...layout.pinned]
+    recent.value = [...layout.recent]
+    tabs.value = layout.tabs.map((t) =>
+      t.kind === 'table' ? newTableTab(t.table) : newSqlTab(t.sql)
+    )
+    activeTabId.value =
+      layout.activeTab === null ? null : (tabs.value[layout.activeTab]?.id ?? null)
+  }
+  /** The drawer of another project: its layout restored, table tabs loading when activated */
+  async function switchProject(projectId: string) {
+    if (saveTimer) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    layoutProjectId = projectId
+    clearTransient()
+    const stored = await window.electronAPI.getDatabaseLayout(projectId)
+    if (layoutProjectId !== projectId) return
+    applyLayout(stored ?? DEFAULT_DATABASE_LAYOUT)
+    if (tableTab.value) void ensureLoaded(tableTab.value)
+  }
+
+  // ============ Project / connection ============
   function setProjectPath(path: string | null, ssh?: SshSettings | null) {
     const pathChanged = path !== projectPath.value
     const sshChanged = JSON.stringify(ssh ?? null) !== JSON.stringify(sshSettings.value)
     projectPath.value = path
     sshSettings.value = ssh ?? null
     if (pathChanged || sshChanged) {
-      reset()
+      tables.value = []
+      connectionInfo.value = null
+      availableConnections.value = []
+      selectedConnection.value = null
+      defaultConnectionName.value = null
+      error.value = null
+      clearTransient()
+      // The tabs come back from the layout; their data is stale for the new target
+      for (const t of tabs.value) {
+        if (t.kind === 'table') {
+          t.loaded = false
+          t.rows = []
+          t.totalRows = 0
+        }
+      }
+      if (tableTab.value) void ensureLoaded(tableTab.value)
     }
   }
-
-  /** Strip Vue reactivity for IPC serialization */
-  function getSshForIpc(): SshSettings | undefined {
-    return sshSettings.value ? JSON.parse(JSON.stringify(sshSettings.value)) : undefined
+  function clearTransient() {
+    jumpedToRowKey.value = null
+    editingCell.value = null
+    editingValue.value = ''
+    lastSelectedRowKey.value = null
+    commitError.value = null
+    inspectorOpen.value = false
+    inspectorRowKey.value = null
   }
 
   async function loadConnectionInfo() {
-    if (!projectPath.value) return
-
+    const ctx = connectionContext.value
+    if (!ctx) return
     try {
       connectionInfo.value = await window.electronAPI.databaseGetConnectionInfo(
-        projectPath.value,
-        getSshForIpc(),
-        effectiveConnectionName.value,
-        effectiveDatabaseOverride.value
+        ctx.projectPath,
+        ctx.ssh,
+        ctx.connection,
+        ctx.database
       )
     } catch (err) {
       console.error('Failed to load connection info:', err)
@@ -221,269 +331,27 @@ export const useDatabaseStore = defineStore('database', () => {
   }
 
   async function loadTables() {
-    if (!projectPath.value) return
-
+    const ctx = connectionContext.value
+    if (!ctx) return
     isLoadingTables.value = true
     error.value = null
-
     try {
-      tables.value = await window.electronAPI.databaseGetTables(projectPath.value, getSshForIpc(), effectiveConnectionName.value, effectiveDatabaseOverride.value)
+      tables.value = await window.electronAPI.databaseGetTables(
+        ctx.projectPath,
+        ctx.ssh,
+        ctx.connection,
+        ctx.database
+      )
     } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Failed to load tables'
+      error.value = describe(err, 'Failed to load tables')
       tables.value = []
     } finally {
       isLoadingTables.value = false
     }
   }
 
-  async function selectTable(tableName: string) {
-    if (!projectPath.value) return
-
-    // Discard pending changes when switching tables
-    discardAllChanges()
-    clearSelection()
-
-    selectedTable.value = tableName
-    currentPage.value = 1
-    filters.value = []
-    orderDir.value = 'asc'
-    rawSqlMode.value = false
-
-    await Promise.all([loadColumns(), loadForeignKeys()])
-    await loadData()
-  }
-
-  async function loadForeignKeys() {
-    if (!projectPath.value || !selectedTable.value) {
-      foreignKeys.value = new Map()
-      return
-    }
-
-    try {
-      const fks = await window.electronAPI.databaseGetForeignKeys(
-        projectPath.value,
-        selectedTable.value,
-        getSshForIpc(),
-        effectiveConnectionName.value,
-        effectiveDatabaseOverride.value
-      )
-      const map = new Map<string, ForeignKeyInfo>()
-      for (const fk of fks) {
-        map.set(fk.column, fk)
-      }
-      foreignKeys.value = map
-    } catch {
-      foreignKeys.value = new Map()
-    }
-  }
-
-  async function loadColumns() {
-    if (!projectPath.value || !selectedTable.value) return
-
-    try {
-      columns.value = await window.electronAPI.databaseGetColumns(
-        projectPath.value,
-        selectedTable.value,
-        getSshForIpc(),
-        effectiveConnectionName.value,
-        effectiveDatabaseOverride.value
-      )
-
-      const primaryColumn = columns.value.find((c) => c.isPrimary)
-      if (primaryColumn) {
-        orderBy.value = primaryColumn.name
-      } else if (columns.value.length > 0) {
-        orderBy.value = columns.value[0].name
-      } else {
-        orderBy.value = ''
-      }
-    } catch (err) {
-      console.error('Failed to load columns:', err)
-      columns.value = []
-      orderBy.value = ''
-    }
-  }
-
-  async function loadData() {
-    if (!projectPath.value || !selectedTable.value) return
-
-    isLoadingData.value = true
-    error.value = null
-
-    try {
-      const plainFilters =
-        filters.value.length > 0 ? JSON.parse(JSON.stringify(filters.value)) : undefined
-
-      const options: QueryOptions = {
-        page: currentPage.value,
-        perPage: perPage.value,
-        orderBy: orderBy.value,
-        orderDir: orderDir.value,
-        filters: plainFilters
-      }
-
-      const result = await window.electronAPI.databaseGetData(
-        projectPath.value,
-        selectedTable.value,
-        options,
-        getSshForIpc(),
-        effectiveConnectionName.value,
-        effectiveDatabaseOverride.value
-      )
-
-      rows.value = result.rows
-      totalRows.value = result.total
-      lastSql.value = result.sql
-      lastExecutionTime.value = result.executionTime
-
-      if (columns.value.length === 0 && result.columns.length > 0) {
-        columns.value = result.columns.map((name) => ({
-          name,
-          type: 'unknown',
-          nullable: true,
-          default: null,
-          isPrimary: false
-        }))
-      }
-    } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Failed to load data'
-      rows.value = []
-      totalRows.value = 0
-    } finally {
-      isLoadingData.value = false
-    }
-  }
-
-  async function executeRawSql() {
-    if (!projectPath.value || !rawSql.value.trim()) return
-
-    isExecutingQuery.value = true
-    error.value = null
-
-    try {
-      const result = await window.electronAPI.databaseExecuteRaw(
-        projectPath.value,
-        rawSql.value,
-        getSshForIpc(),
-        effectiveConnectionName.value,
-        effectiveDatabaseOverride.value
-      )
-
-      rows.value = result.rows
-      totalRows.value = result.total
-      columns.value = result.columns.map((name) => ({
-        name,
-        type: 'unknown',
-        nullable: true,
-        default: null,
-        isPrimary: false
-      }))
-      lastSql.value = result.sql
-      lastExecutionTime.value = result.executionTime
-      currentPage.value = 1
-    } catch (err) {
-      error.value = err instanceof Error ? err.message : 'Query execution failed'
-      rows.value = []
-      totalRows.value = 0
-      columns.value = []
-    } finally {
-      isExecutingQuery.value = false
-    }
-  }
-
-  function setSort(column: string) {
-    if (orderBy.value === column) {
-      orderDir.value = orderDir.value === 'asc' ? 'desc' : 'asc'
-    } else {
-      orderBy.value = column
-      orderDir.value = 'asc'
-    }
-    currentPage.value = 1
-    loadData()
-  }
-
-  function setPage(page: number) {
-    if (page >= 1 && page <= totalPages.value) {
-      currentPage.value = page
-      loadData()
-    }
-  }
-
-  function nextPage() {
-    if (hasNextPage.value) {
-      setPage(currentPage.value + 1)
-    }
-  }
-
-  function prevPage() {
-    if (hasPrevPage.value) {
-      setPage(currentPage.value - 1)
-    }
-  }
-
-  function setOffset(newOffset: number) {
-    const validOffset = Math.max(0, Math.min(newOffset, Math.max(0, totalRows.value - 1)))
-    currentPage.value = Math.floor(validOffset / perPage.value) + 1
-    loadData()
-  }
-
-  function setLimit(newLimit: number) {
-    const validLimit = Math.max(1, Math.min(newLimit, 1000))
-    const currentOffset = (currentPage.value - 1) * perPage.value
-    perPage.value = validLimit
-    currentPage.value = Math.floor(currentOffset / validLimit) + 1
-    loadData()
-  }
-
-  function addFilter(filter: FilterCondition) {
-    filters.value.push(filter)
-  }
-
-  function removeFilter(index: number) {
-    filters.value.splice(index, 1)
-  }
-
-  function clearFilters() {
-    filters.value = []
-    currentPage.value = 1
-    loadData()
-  }
-
-  function applyFilters() {
-    currentPage.value = 1
-    loadData()
-  }
-
-  function toggleFilters() {
-    showFilters.value = !showFilters.value
-  }
-
-  function toggleRawSqlMode() {
-    rawSqlMode.value = !rawSqlMode.value
-    if (!rawSqlMode.value) {
-      if (selectedTable.value) {
-        loadData()
-      }
-    }
-  }
-
-  function setRawSql(sql: string) {
-    rawSql.value = sql
-  }
-
-  async function refresh() {
-    if (rawSqlMode.value) {
-      await executeRawSql()
-    } else if (selectedTable.value) {
-      await loadData()
-    } else {
-      await loadTables()
-    }
-  }
-
   async function loadAvailableConnections() {
     if (!projectPath.value) return
-
     isLoadingConnections.value = true
     try {
       const result = await window.electronAPI.databaseGetAvailableConnections(
@@ -500,136 +368,253 @@ export const useDatabaseStore = defineStore('database', () => {
     }
   }
 
+  /** Another connection is another schema: the tabs go */
   async function switchConnection(conn: AvailableConnection | null) {
     selectedConnection.value = conn
-    // Reset table state
-    selectedTable.value = null
-    columns.value = []
-    rows.value = []
-    totalRows.value = 0
-    filters.value = []
-    foreignKeys.value = new Map()
-    discardAllChanges()
-    clearSelection()
-    // Reload for the new connection
+    tabs.value = []
+    activeTabId.value = null
+    clearTransient()
+    scheduleSave()
     await loadConnectionInfo()
     await loadTables()
   }
 
-  function reset() {
-    tables.value = []
-    selectedTable.value = null
-    columns.value = []
-    rows.value = []
-    totalRows.value = 0
-    currentPage.value = 1
-    orderBy.value = ''
-    orderDir.value = 'asc'
-    filters.value = []
-    showFilters.value = false
-    rawSqlMode.value = false
-    rawSql.value = ''
-    error.value = null
-    lastSql.value = ''
-    lastExecutionTime.value = 0
-    // Reset FK and navigation state
-    foreignKeys.value = new Map()
-    jumpedToRowKey.value = null
-    // Reset connection switcher state
-    availableConnections.value = []
-    selectedConnection.value = null
-    defaultConnectionName.value = null
-    // Reset activity state
-    activityEntries.value = []
-    activityError.value = null
-    // Reset editing state
-    selectedRowKeys.value = []
-    lastSelectedRowKey.value = null
-    editingCell.value = null
-    editingValue.value = ''
-    pendingUpdates.value = new Map()
-    pendingInserts.value = new Map()
-    pendingDeletes.value = new Set()
-    isCommitting.value = false
-    commitError.value = null
-    inspectorOpen.value = false
-    inspectorRowKey.value = null
+  // ============ Tabs ============
+  function touchRecent(table: string) {
+    recent.value = [table, ...recent.value.filter((t) => t !== table)].slice(0, RECENT_MAX)
+  }
+  function togglePin(table: string) {
+    pinned.value = pinned.value.includes(table)
+      ? pinned.value.filter((t) => t !== table)
+      : [...pinned.value, table]
+    scheduleSave()
   }
 
-  // ============ Activity Timeline Actions ============
-
-  async function loadActivity() {
-    if (!projectPath.value) return
-
-    isLoadingActivity.value = true
-    activityError.value = null
-
+  /** Loads a table tab that has nothing yet; a failure stays on the tab as empty rows and a notice */
+  async function ensureLoaded(tab: TableTab) {
+    const ctx = connectionContext.value
+    if (!ctx || tab.loaded || tab.loading) return
     try {
-      const result = await window.electronAPI.databaseGetRecentActivity(
-        projectPath.value,
-        {
-          hoursBack: activityHoursBack.value
-        },
-        getSshForIpc(),
-        effectiveConnectionName.value,
-        effectiveDatabaseOverride.value
-      )
-      activityEntries.value = result.entries
+      await loadTableTab(ctx, tab)
     } catch (err) {
-      activityError.value = err instanceof Error ? err.message : 'Failed to load activity'
-      activityEntries.value = []
-    } finally {
-      isLoadingActivity.value = false
+      if (tabs.value.includes(tab)) {
+        notify({
+          kind: 'error',
+          scope: 'database',
+          message: `${tab.table}: ${describe(err, 'could not load')}`,
+          action: { label: 'Retry', run: () => void ensureLoaded(tab) }
+        })
+      }
     }
   }
-
-  function setActivityTimeRange(value: number) {
-    activityTimeRange.value = value
-    loadActivity()
-  }
-
-  function setActivityTimeUnit(unit: 'minutes' | 'hours' | 'days') {
-    activityTimeUnit.value = unit
-    loadActivity()
-  }
-
-  function toggleActivityAutoRefresh() {
-    activityAutoRefresh.value = !activityAutoRefresh.value
-  }
-
-  function navigateToRecord(
-    tableName: string,
-    recordId: number | string,
-    targetColumn: string = 'id'
-  ) {
-    // Same as selectTable: pending edits and the selection belong to the table
-    // being left, and would otherwise be committed against the new one
-    discardAllChanges()
-    clearSelection()
-
-    selectedTable.value = tableName
-    currentPage.value = 1
-    filters.value = [{ column: targetColumn, operator: '=', value: String(recordId) }]
-    showFilters.value = true
-    rawSqlMode.value = false
-
-    Promise.all([loadColumns(), loadForeignKeys()]).then(async () => {
-      await loadData()
-      if (rows.value.length > 0) {
-        jumpedToRowKey.value = getRowKey(rows.value[0])
-        setTimeout(() => {
-          jumpedToRowKey.value = null
-        }, 3000)
-      }
+  function waitFor(tab: TableTab): Promise<void> {
+    return new Promise((resolve) => {
+      const started = Date.now()
+      const tick = () =>
+        !tab.loading || Date.now() - started > 10_000 ? resolve() : setTimeout(tick, 50)
+      tick()
     })
   }
 
+  function findTableTab(table: string): TableTab | undefined {
+    return tabs.value.find((t): t is TableTab => t.kind === 'table' && t.table === table)
+  }
+
+  function activateTab(id: string) {
+    if (activeTabId.value === id) return
+    editingCell.value = null
+    editingValue.value = ''
+    lastSelectedRowKey.value = null
+    activeTabId.value = id
+    const tab = activeTab.value
+    if (tab?.kind === 'table') {
+      touchRecent(tab.table)
+      void ensureLoaded(tab)
+    }
+    scheduleSave()
+  }
+
+  async function openTable(table: string) {
+    const existing = findTableTab(table)
+    if (existing) {
+      activateTab(existing.id)
+      touchRecent(table)
+      return
+    }
+    tabs.value.push(newTableTab(table))
+    const live = findTableTab(table)! // the reactive proxy, not the plain object pushed
+    activeTabId.value = live.id
+    touchRecent(table)
+    scheduleSave()
+    await ensureLoaded(live)
+  }
+
+  function openSql(sql = ''): SqlTab {
+    const tab = newSqlTab(sql)
+    tabs.value.push(tab)
+    activateTab(tab.id)
+    scheduleSave()
+    return tabs.value[tabs.value.length - 1] as SqlTab
+  }
+
+  /** Closes a tab; a dirty one asks first. Resolves true when it closed. */
+  async function closeTab(id: string): Promise<boolean> {
+    const index = tabs.value.findIndex((t) => t.id === id)
+    if (index === -1) return false
+    const tab = tabs.value[index]
+    const edits = editCount(tab)
+    if (edits > 0) {
+      const confirmed = await useConfirm().ask({
+        title: 'Pending changes',
+        message: `Discard ${edits} ${edits === 1 ? 'edit' : 'edits'} to ${tab.kind === 'table' ? tab.table : 'this tab'}?`,
+        confirmLabel: 'Discard',
+        destructive: true
+      })
+      if (!confirmed) return false
+    }
+    if (tab.kind === 'table') tab.token++ // a load in flight writes nowhere
+    tabs.value.splice(index, 1)
+    if (activeTabId.value === id) {
+      const next = tabs.value[index] ?? tabs.value[index - 1] ?? null
+      activeTabId.value = null
+      if (next) activateTab(next.id)
+      else clearTransient()
+    }
+    scheduleSave()
+    return true
+  }
+
+  async function closeOtherTabs(id: string) {
+    for (const other of [...tabs.value]) {
+      if (other.id !== id) await closeTab(other.id)
+    }
+  }
+
+  // ============ Paging, sorting, filtering (the active table tab) ============
+  function reloadActive(): Promise<void> {
+    const ctx = connectionContext.value
+    const tab = tableTab.value
+    if (!ctx || !tab) return Promise.resolve()
+    return loadPage(ctx, tab).catch((err) => {
+      error.value = describe(err, 'Failed to load data')
+    })
+  }
+  function setSort(column: string) {
+    const tab = tableTab.value
+    if (!tab) return
+    if (tab.orderBy === column) tab.orderDir = tab.orderDir === 'asc' ? 'desc' : 'asc'
+    else {
+      tab.orderBy = column
+      tab.orderDir = 'asc'
+    }
+    tab.page = 1
+    void reloadActive()
+  }
+  function setPage(page: number) {
+    const tab = tableTab.value
+    if (!tab || page < 1 || page > totalPages.value) return
+    tab.page = page
+    void reloadActive()
+  }
+  function nextPage() {
+    if (hasNextPage.value) setPage(currentPage.value + 1)
+  }
+  function prevPage() {
+    if (hasPrevPage.value) setPage(currentPage.value - 1)
+  }
+  function setOffset(newOffset: number) {
+    const tab = tableTab.value
+    if (!tab) return
+    const valid = Math.max(0, Math.min(newOffset, Math.max(0, tab.totalRows - 1)))
+    tab.page = Math.floor(valid / tab.perPage) + 1
+    void reloadActive()
+  }
+  function setLimit(newLimit: number) {
+    const tab = tableTab.value
+    if (!tab) return
+    const valid = Math.max(1, Math.min(newLimit, 1000))
+    const currentOffset = (tab.page - 1) * tab.perPage
+    tab.perPage = valid
+    tab.page = Math.floor(currentOffset / valid) + 1
+    void reloadActive()
+  }
+  function addFilter(filter: FilterCondition) {
+    tableTab.value?.filters.push(filter)
+  }
+  function removeFilter(index: number) {
+    tableTab.value?.filters.splice(index, 1)
+  }
+  function clearFilters() {
+    const tab = tableTab.value
+    if (!tab) return
+    tab.filters = []
+    tab.page = 1
+    void reloadActive()
+  }
+  function applyFilters(): Promise<void> {
+    const tab = tableTab.value
+    if (!tab) return Promise.resolve()
+    tab.page = 1
+    return reloadActive()
+  }
+  function toggleFilters() {
+    const tab = tableTab.value
+    if (tab) tab.showFilters = !tab.showFilters
+  }
+
+  // ============ SQL ============
+  function setRawSql(sql: string) {
+    if (sqlTab.value) sqlTab.value.sql = sql
+  }
+  async function executeRawSql() {
+    const ctx = connectionContext.value
+    const tab = sqlTab.value
+    if (!ctx || !tab) return
+    error.value = null
+    try {
+      await runSql(ctx, tab)
+    } catch (err) {
+      error.value = describe(err, 'Query execution failed')
+    }
+  }
+
+  async function refresh() {
+    if (sqlTab.value) await executeRawSql()
+    else if (tableTab.value) await reloadActive()
+    else await loadTables()
+  }
+
+  // ============ Navigation ============
+  function navigateToRecord(tableName: string, recordId: number | string, targetColumn = 'id') {
+    let tab = findTableTab(tableName)
+    if (!tab) {
+      tabs.value.push(newTableTab(tableName))
+      tab = findTableTab(tableName)!
+    }
+    tab.filters = [{ column: targetColumn, operator: '=', value: String(recordId) }]
+    tab.showFilters = true
+    tab.page = 1
+    if (activeTabId.value !== tab.id) {
+      activeTabId.value = null // activateTab must not short-circuit on an unchanged id
+      activateTab(tab.id)
+    }
+    const ctx = connectionContext.value
+    if (!ctx) return
+    const target = tab
+    const load = target.loading ? waitFor(target) : loadTableTab(ctx, target)
+    void load
+      .then(() => {
+        if (target.rows.length > 0 && tableTab.value === target) {
+          jumpedToRowKey.value = getRowKey(target.rows[0])
+          setTimeout(() => (jumpedToRowKey.value = null), 3000)
+        }
+      })
+      .catch((err) => (error.value = describe(err, 'Failed to load data')))
+  }
   function navigateToForeignKey(columnName: string, value: unknown) {
     if (value === null || value === undefined) return
-
     const fk = foreignKeys.value.get(columnName)
     if (!fk) return
-
     navigateToRecord(fk.referencedTable, value as string | number, fk.referencedColumn)
   }
 
@@ -876,14 +861,6 @@ export const useDatabaseStore = defineStore('database', () => {
 
   // ============ Commit / Discard ============
 
-  function discardAllChanges() {
-    pendingUpdates.value = new Map()
-    pendingInserts.value = new Map()
-    pendingDeletes.value = new Set()
-    editingCell.value = null
-    commitError.value = null
-  }
-
   // ============ Row Inspector ============
 
   function openInspector(rowKey: string) {
@@ -915,70 +892,87 @@ export const useDatabaseStore = defineStore('database', () => {
     })
   }
 
-  async function commitChanges() {
-    if (!projectPath.value || !selectedTable.value || !hasPendingChanges.value) return
+  // ============ Commit / Discard ============
 
-    isCommitting.value = true
+  function discardAllChanges() {
+    const tab = tableTab.value
+    if (!tab) return
+    tab.pendingUpdates = new Map()
+    tab.pendingInserts = new Map()
+    tab.pendingDeletes = new Set()
+    editingCell.value = null
     commitError.value = null
-    const changes =
-      pendingInserts.value.size + pendingUpdates.value.size + pendingDeletes.value.size
+  }
 
-    try {
-      const payload: DatabaseCommitPayload = {
-        table: selectedTable.value,
-        inserts: [...pendingInserts.value.values()].map((i) => ({
-          values: JSON.parse(JSON.stringify(i.values))
-        })),
-        updates: [...pendingUpdates.value.values()].map((u) => ({
-          primaryKey: JSON.parse(JSON.stringify(u.primaryKey)),
-          changes: Object.fromEntries(
-            Object.entries(u.edits).map(([col, edit]: [string, CellEdit]) => [
-              col,
-              edit.isNull ? null : edit.newValue
-            ])
-          )
-        })),
-        deletes: [...pendingDeletes.value].map((key) => ({
-          primaryKey: JSON.parse(JSON.stringify(parsePrimaryKey(key)))
-        }))
-      }
-
-      const result = await window.electronAPI.databaseCommitChanges(
-        projectPath.value,
-        payload,
-        getSshForIpc(),
-        effectiveConnectionName.value,
-        effectiveDatabaseOverride.value
-      )
-
-      if (!result.success) {
-        commitError.value = result.errors.join('; ')
-        notifyCommitFailed(commitError.value)
-        return
-      }
-
-      // Clear all pending changes and reload
-      discardAllChanges()
-      clearSelection()
-      await loadData()
-      notify({
-        kind: 'success',
-        scope: 'database',
-        message: `${changes} change${changes === 1 ? '' : 's'} committed`
-      })
-    } catch (err) {
-      commitError.value = err instanceof Error ? err.message : 'Commit failed'
-      notifyCommitFailed(commitError.value)
-    } finally {
-      isCommitting.value = false
+  async function commitChanges() {
+    const ctx = connectionContext.value
+    const tab = tableTab.value
+    if (!ctx || !tab || editCount(tab) === 0) return
+    commitError.value = null
+    const outcome = await commitTab(ctx, tab)
+    if (!outcome.ok) {
+      commitError.value = outcome.message
+      notifyCommitFailed(outcome.message)
+      return
     }
+    if (tableTab.value === tab) clearSelection()
+    notify({
+      kind: 'success',
+      scope: 'database',
+      message: `${outcome.count} change${outcome.count === 1 ? '' : 's'} committed`
+    })
   }
 
   return {
-    // State
+    // The drawer
+    view,
+    height,
+    columnWidth,
     isOpen,
+    setView,
+    openPanel,
+    closePanel,
+    togglePanel,
+    toggleCollapsed,
+    toggleExpanded,
+    setHeight,
+    setColumnWidth,
+    switchProject,
+
+    // Connection
     connectionInfo,
+    projectPath,
+    setProjectPath,
+    loadConnectionInfo,
+    availableConnections,
+    selectedConnection,
+    defaultConnectionName,
+    isLoadingConnections,
+    loadAvailableConnections,
+    switchConnection,
+    connectionContext,
+
+    // Schema
     tables,
+    isLoadingTables,
+    loadTables,
+    pinned,
+    recent,
+    togglePin,
+
+    // Tabs
+    tabs,
+    activeTabId,
+    activeTab,
+    tableTab,
+    sqlTab,
+    openTable,
+    openSql,
+    activateTab,
+    closeTab,
+    closeOtherTabs,
+
+    // The active tab (façade)
     selectedTable,
     columns,
     foreignKeys,
@@ -993,43 +987,11 @@ export const useDatabaseStore = defineStore('database', () => {
     showFilters,
     rawSqlMode,
     rawSql,
-    isLoadingTables,
     isLoadingData,
     isExecutingQuery,
     error,
-    projectPath,
     lastSql,
     lastExecutionTime,
-
-    // Connection switcher state
-    availableConnections,
-    selectedConnection,
-    defaultConnectionName,
-    isLoadingConnections,
-
-    // Activity Timeline state
-    activityEntries,
-    activityTimeRange,
-    activityTimeUnit,
-    activityAutoRefresh,
-    isLoadingActivity,
-    activityError,
-
-    // Editing state
-    selectedRowKeys,
-    editingCell,
-    editingValue,
-    pendingUpdates,
-    pendingInserts,
-    pendingDeletes,
-    isCommitting,
-    commitError,
-
-    // Row inspector state
-    inspectorOpen,
-    inspectorRowKey,
-
-    // Computed
     totalPages,
     hasNextPage,
     hasPrevPage,
@@ -1038,18 +1000,6 @@ export const useDatabaseStore = defineStore('database', () => {
     primaryKeyColumns,
     hasPendingChanges,
     pendingChangeCount,
-
-    // Actions
-    openPanel,
-    closePanel,
-    togglePanel,
-    setProjectPath,
-    loadConnectionInfo,
-    loadTables,
-    selectTable,
-    loadColumns,
-    loadData,
-    executeRawSql,
     setSort,
     setPage,
     nextPage,
@@ -1061,24 +1011,21 @@ export const useDatabaseStore = defineStore('database', () => {
     clearFilters,
     applyFilters,
     toggleFilters,
-    toggleRawSqlMode,
     setRawSql,
+    executeRawSql,
     refresh,
-    reset,
-
-    // Connection switcher actions
-    loadAvailableConnections,
-    switchConnection,
-
-    // Activity Timeline actions
-    loadActivity,
-    setActivityTimeRange,
-    setActivityTimeUnit,
-    toggleActivityAutoRefresh,
     navigateToRecord,
     navigateToForeignKey,
 
-    // Editing actions
+    // Editing
+    selectedRowKeys,
+    editingCell,
+    editingValue,
+    pendingUpdates,
+    pendingInserts,
+    pendingDeletes,
+    isCommitting,
+    commitError,
     getRowKey,
     selectRow,
     clearSelection,
@@ -1095,7 +1042,9 @@ export const useDatabaseStore = defineStore('database', () => {
     discardAllChanges,
     commitChanges,
 
-    // Row inspector actions
+    // Row inspector
+    inspectorOpen,
+    inspectorRowKey,
     openInspector,
     closeInspector,
     stepInspector
