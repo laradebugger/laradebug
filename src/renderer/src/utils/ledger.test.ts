@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { ExecutionResult } from '@shared/types'
 import { viewBlocks } from './resultView'
-import { chipsFor, defaultOpen, inlineValue, collapsedLine, shapeOf } from './ledger'
+import { chipsFor, inlineValue, collapsedLine, shapeOf } from './ledger'
 
 function result(partial: Partial<ExecutionResult>): ExecutionResult {
   return {
@@ -81,7 +81,7 @@ describe('chipsFor', () => {
   })
 })
 
-describe('defaultOpen and inlineValue', () => {
+describe('inlineValue', () => {
   const block = (value: unknown, text = 'x') =>
     viewBlocks(
       result({
@@ -91,30 +91,10 @@ describe('defaultOpen and inlineValue', () => {
       })
     )[0]
 
-  it('keeps scalars, short strings, closures and enums minimised with the value inline', () => {
-    expect(defaultOpen(block({ t: 'int', v: 1 }))).toBe(false)
+  it('shows a value on one line from its tree, or from the first line of the dump', () => {
     expect(inlineValue(block({ t: 'int', v: 1 }))).toBe('1')
-    expect(defaultOpen(block({ t: 'string', v: 'Ada', len: 3 }))).toBe(false)
     expect(inlineValue(block({ t: 'string', v: 'Ada', len: 3 }))).toBe('"Ada"')
-    expect(defaultOpen(block({ t: 'closure', sig: 'function ()', file: null, line: null }))).toBe(
-      false
-    )
-    expect(defaultOpen(block({ t: 'enum', class: 'Suit', case: 'Hearts', value: 'H' }))).toBe(false)
-    expect(defaultOpen(block({ t: 'null' }))).toBe(false)
-  })
-  it('opens containers, objects, models and long or multi-line strings', () => {
-    expect(defaultOpen(block({ t: 'array', items: [], count: 0, list: true }))).toBe(true)
-    expect(
-      defaultOpen(block({ t: 'collection', class: 'C', id: 1, items: [], count: 3, model: null }))
-    ).toBe(true)
-    expect(defaultOpen(block({ t: 'object', class: 'X', id: 1, props: [], count: 0 }))).toBe(true)
-    expect(defaultOpen(block({ t: 'string', v: 'a\nb', len: 3 }))).toBe(true)
-    expect(defaultOpen(block({ t: 'string', v: 'x'.repeat(61), len: 61 }))).toBe(true)
-  })
-  it('falls back to the dump when there is no tree', () => {
-    expect(defaultOpen(block(undefined, '3'))).toBe(false)
     expect(inlineValue(block(undefined, '3'))).toBe('3')
-    expect(defaultOpen(block(undefined, 'array:2 [\n  0 => 1\n]'))).toBe(true)
     expect(inlineValue(block(undefined, 'array:2 [\n  0 => 1\n]'))).toBe('array:2 [')
   })
 })

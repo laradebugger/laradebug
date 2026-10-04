@@ -63,18 +63,56 @@ const text = computed(() => {
 <template>
   <div
     v-if="busy"
-    class="flex h-7 flex-none items-center gap-2 border-t theme-border px-3 text-[11px] theme-text-muted"
+    class="flex h-8 flex-none items-center gap-2.5 border-t theme-border px-3 text-[11px] theme-bg-secondary"
   >
-    <span class="ai-strip-pulse flex-none"></span>
-    <span data-test="status-text" class="min-w-0 truncate">{{ text }} · {{ seconds }} s</span>
+    <span data-test="status-pulse" class="status-pulse flex flex-none items-center gap-[3px]">
+      <span></span><span></span><span></span>
+    </span>
+    <span data-test="status-text" class="min-w-0 truncate theme-text-primary"
+      >{{ text }} <span class="theme-text-muted">· {{ seconds }} s</span></span
+    >
     <button
       data-test="status-stop"
       type="button"
-      class="ml-auto flex-none rounded px-1.5 py-0.5 hover:theme-bg-hover hover:theme-text-primary"
+      class="ml-auto flex h-6 flex-none items-center gap-1.5 rounded-md border theme-border px-2.5 theme-text-primary hover:theme-bg-hover"
       title="Stop (Escape)"
       @click="ai.cancelStream()"
     >
-      Stop <kbd class="font-mono text-[10px]">⎋</kbd>
+      <span class="h-2 w-2 rounded-[1px] bg-current"></span>
+      Stop
+      <kbd class="font-mono text-[10px] theme-text-muted">esc</kbd>
     </button>
   </div>
 </template>
+
+<style>
+/* Three accent dots, lit one after the other, so a long turn is visibly alive */
+.status-pulse span {
+  width: 5px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--accent-color);
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+.status-pulse span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.status-pulse span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes status-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-pulse span {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+</style>

@@ -31,25 +31,6 @@ export function formatMs(ms: number): string {
   return ms < 1000 ? `${round2(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
 }
 
-const INLINE_STRING = 60
-
-/** A row starts open when its value does not fit on its own line. */
-export function defaultOpen(block: ViewBlock): boolean {
-  const v = block.value
-  if (!v) return block.text.trim().includes('\n')
-  switch (v.t) {
-    case 'array':
-    case 'object':
-    case 'model':
-    case 'collection':
-      return true
-    case 'string':
-      return v.cut === true || v.len > INLINE_STRING || v.v.includes('\n')
-    default:
-      return false
-  }
-}
-
 /** The value as one line, for the minimised row and the Output strip. */
 export function inlineValue(block: ViewBlock): string {
   if (block.value) return summary(block.value)

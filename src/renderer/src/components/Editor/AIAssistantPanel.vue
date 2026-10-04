@@ -873,15 +873,4 @@ defineExpose({ focus: () => composerRef.value?.focus() })
     transform: translateY(-2px);
   }
 }
-
-/* Trailing pulse dot on the tool status strip */
-.ai-strip-pulse {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: currentColor;
-  opacity: 0.5;
-  animation: ai-dot-pulse 1.2s ease-in-out infinite;
-}
 </style>

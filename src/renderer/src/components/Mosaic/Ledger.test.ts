@@ -77,17 +77,30 @@ describe('Ledger', () => {
     useModalStack().closeAll()
   })
 
-  it('minimises a scalar row with its value inline and opens a collection row with chips', () => {
+  it('starts every row closed: the label with a preview under it, no body', () => {
     const w = mount(Ledger, { props: { result, format: 'php' } })
     const row1 = w.get('[data-test="row-1"]')
     expect(row1.text()).toContain('$serverId = 1')
-    expect(row1.text()).toContain('1')
+    expect(row1.get('[data-test="preview"]').text()).toBe('1')
     expect(row1.find('[data-test="body"]').exists()).toBe(false)
     const row2 = w.get('[data-test="row-2"]')
-    expect(row2.find('[data-test="body"]').exists()).toBe(true)
+    expect(row2.get('[data-test="preview"]').text()).toContain('Collection (3) [')
+    expect(row2.get('[data-test="preview"]').text()).toContain('… 2 more')
+    expect(row2.find('[data-test="body"]').exists()).toBe(false)
+    expect(row2.find('[data-test="chip-queries"]').exists()).toBe(false)
+  })
+
+  it('opens a row to its chips and full dump, and closes it again', async () => {
+    const w = mount(Ledger, { props: { result, format: 'php' } })
+    const row2 = w.get('[data-test="row-2"]')
+    await row2.get('[data-test="toggle"]').trigger('click')
+    expect(row2.find('[data-test="preview"]').exists()).toBe(false)
+    expect(row2.get('[data-test="body"]').text()).toContain('Collection {#1')
     expect(row2.get('[data-test="chip-queries"]').text()).toBe('1 query · 5.46 ms')
     expect(row2.get('[data-test="chip-type"]').text()).toContain('Collection (3)')
     expect(row2.find('[data-test="chip-requests"]').exists()).toBe(false)
+    await row2.get('[data-test="toggle"]').trigger('click')
+    expect(row2.find('[data-test="body"]').exists()).toBe(false)
   })
 
   it('toggles a row and toggles all', async () => {
@@ -98,18 +111,24 @@ describe('Ledger', () => {
     await w.vm.$nextTick()
     expect(w.findAll('[data-test="body"]')).toHaveLength(0)
     expect((w.vm as unknown as Exposed).allCollapsed).toBe(true)
+    ;(w.vm as unknown as Exposed).toggleAll()
+    await w.vm.$nextTick()
+    expect(w.findAll('[data-test="body"]')).toHaveLength(2)
   })
 
   it('shows a warning row that follows its line', async () => {
     const w = mount(Ledger, { props: { result, format: 'php' } })
     const warning = w.get('[data-test="warning-row"]')
+    expect(warning.text()).toContain('Warning')
     expect(warning.text()).toContain('line 3')
+    expect(warning.text()).toContain('Undefined array key "missing"')
     await warning.trigger('click')
     expect(useMosaicStore().trace?.target).toEqual({ kind: 'line', line: 3 })
   })
 
   it('follows the queries chip and opens the detail modal from the type chip', async () => {
     const w = mount(Ledger, { props: { result, format: 'php' } })
+    await w.get('[data-test="row-2"] [data-test="toggle"]').trigger('click')
     await w.get('[data-test="chip-queries"]').trigger('click')
     expect(useMosaicStore().trace?.target).toEqual({ kind: 'queries', line: 2, block: 2 })
     await w.get('[data-test="chip-type"]').trigger('click')
@@ -118,8 +137,6 @@ describe('Ledger', () => {
 
   it('opens and marks the row a trace points at', async () => {
     const w = mount(Ledger, { props: { result, format: 'php' } })
-    ;(w.vm as unknown as Exposed).toggleAll()
-    await w.vm.$nextTick()
     useMosaicStore().follow({ kind: 'block', index: 2 })
     await w.vm.$nextTick()
     await w.vm.$nextTick()
@@ -131,6 +148,7 @@ describe('Ledger', () => {
   it('renders JSON when the format says so, with a row override back to PHP', async () => {
     const w = mount(Ledger, { props: { result, format: 'json' } })
     const row2 = w.get('[data-test="row-2"]')
+    await row2.get('[data-test="toggle"]').trigger('click')
     expect(row2.get('[data-test="body"]').text()).toContain('[')
     await row2.get('[data-test="row-format"]').trigger('click')
     expect(row2.get('[data-test="body"]').text()).toContain('Collection {#1')

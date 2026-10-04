@@ -48,6 +48,7 @@ describe('OutputPanel', () => {
     expect(w.get('[data-test="panel-header"]').text()).toContain('Output')
     expect(w.get('[data-test="panel-header"]').text()).toContain('2')
     expect(w.text()).toContain('112 ms')
+    await w.get('[data-test="row-2"] [data-test="toggle"]').trigger('click')
     expect(w.get('[data-test="row-2"] [data-test="body"]').text()).toContain('0 => 1')
     await w.get('[data-test="format-json"]').trigger('click')
     expect(w.get('[data-test="row-2"] [data-test="body"]').text()).toContain('[')

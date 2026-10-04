@@ -8,7 +8,8 @@ let handledTraceAt = 0
 import { computed, reactive, ref, watch, nextTick } from 'vue'
 import type { ExecutionResult } from '@shared/types'
 import { viewBlocks, type ViewBlock } from '../../utils/resultView'
-import { chipsFor, defaultOpen, type RowChips } from '../../utils/ledger'
+import { chipsFor, type RowChips } from '../../utils/ledger'
+import { preview, previewHtml, previewText } from '../../utils/preview'
 import { detectBlockFormat, highlightBlock, highlightJson } from '../../utils/highlight'
 import { toJson } from '../../utils/valueTree'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
@@ -28,7 +29,7 @@ const rootRef = ref<HTMLDivElement | null>(null)
 const blocks = computed<ViewBlock[]>(() => viewBlocks(props.result))
 const rows = computed(() => blocks.value.filter((b) => b.kind === 'expression'))
 
-// Which numbered rows are open; recomputed from the values when a result lands
+// Which numbered rows are open: none when a result lands — every row starts as its preview
 const openRows = reactive(new Set<number>())
 const formatOverride = reactive(new Map<number, 'php' | 'json'>())
 watch(
@@ -36,7 +37,6 @@ watch(
   () => {
     openRows.clear()
     formatOverride.clear()
-    for (const b of rows.value) if (defaultOpen(b)) openRows.add(b.index!)
   },
   { immediate: true }
 )
@@ -80,6 +80,18 @@ const chipsByRow = computed(() => {
 const htmlByRow = computed(() => {
   const map = new Map<number, string>()
   for (const b of rows.value) map.set(b.index!, bodyHtml(b))
+  return map
+})
+const previewByRow = computed(() => {
+  const map = new Map<number, string>()
+  for (const b of rows.value) {
+    map.set(
+      b.index!,
+      b.value
+        ? previewHtml(preview(b.value))
+        : previewHtml(previewText(b.text).map((t) => [{ text: t }]))
+    )
+  }
   return map
 })
 
@@ -137,6 +149,7 @@ defineExpose({ focus, toggleAll, allCollapsed, openRow })
       :open="block.index !== null && openRows.has(block.index)"
       :format="block.index !== null ? rowFormat(block) : 'php'"
       :html="block.index !== null ? (htmlByRow.get(block.index) ?? '') : ''"
+      :preview="block.index !== null ? (previewByRow.get(block.index) ?? '') : ''"
       :hit="block.index !== null && hitRow === block.index"
       @toggle="toggleRow(block.index!)"
       @open-detail="openDetail(block)"
