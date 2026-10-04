@@ -59,6 +59,7 @@
   --border-hover: #3f3f46;
 
   --accent-color: #fbbf24;
+  --panel-header: 34px; /* useTheme sets it from utils/panelHeader.ts; this is the value before JS runs */
   --accent-hover: #fcd34d;
   --accent-text: #18181b;
 

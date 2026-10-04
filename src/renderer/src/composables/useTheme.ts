@@ -7,6 +7,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { appThemes } from '../themes/app'
 import { monacoThemes, getMonacoThemeName } from '../themes/monaco'
 import type { ThemeMode, AppThemeColors, MonacoTheme } from '../themes/types'
+import { PANEL_HEADER_PX } from '../utils/panelHeader'
 
 export function useTheme() {
   const settingsStore = useSettingsStore()
@@ -39,6 +40,7 @@ export function useTheme() {
     root.style.setProperty('--accent-hover', theme.accentHover)
     root.style.setProperty('--accent-text', theme.accentText)
     root.style.setProperty('--logo-color', theme.logo)
+    root.style.setProperty('--panel-header', `${PANEL_HEADER_PX}px`)
 
     // Apply status CSS variables
     root.style.setProperty('--success-color', theme.success)

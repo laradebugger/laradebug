@@ -10,6 +10,7 @@ import QueriesPanel from './QueriesPanel.vue'
 import RequestsPanel from './RequestsPanel.vue'
 import LogsPanel from './LogsPanel.vue'
 import DumpsPanel from './DumpsPanel.vue'
+import { PANEL_HEADER_PX } from '../../utils/panelHeader'
 
 // Places and sizes the five capture panels; each panel decides what it shows
 defineProps<{ result: ExecutionResult | null; isExecuting: boolean; startedAt: number | null }>()
@@ -18,7 +19,7 @@ const emit = defineEmits<{ cancel: []; toggleDebugger: []; togglePail: [] }>()
 const ONE_COLUMN_BELOW = 560
 const MIN_OUTPUT_PX = 280
 const MIN_STACK_PX = 240
-const STRIP_PX = 28
+const STRIP_PX = PANEL_HEADER_PX // a collapsed panel is its header
 
 const mosaic = useMosaicStore()
 const projectStore = useProjectStore()

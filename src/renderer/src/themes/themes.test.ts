@@ -21,4 +21,8 @@ describe('status tokens', () => {
     useTheme().applyTheme('light')
     expect(document.documentElement.style.getPropertyValue('--logo-color')).toBe('#FF4A12')
   })
+  it('applies the shared panel header height as --panel-header', () => {
+    useTheme().applyTheme('dark')
+    expect(document.documentElement.style.getPropertyValue('--panel-header')).toBe('34px')
+  })
 })
