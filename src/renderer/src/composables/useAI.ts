@@ -2,17 +2,36 @@ import { ref, computed, toRaw } from 'vue'
 import { useAIStore } from '../stores/aiStore'
 import { useSessionStore, errorResult } from '../stores/sessionStore'
 import { useHttpStore } from '../stores/httpStore'
+import { useFileStore } from '../stores/fileStore'
 import { useProjectStore } from '../stores/projectStore'
 import { notify } from '../stores/noticeStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { useClaudeCodePermissionsModal } from './useClaudeCodePermissionsModal'
-import type { AIAttachment, ExecutionResult, ToolAnswer } from '@shared/types'
+import type {
+  AIAttachment,
+  AttachmentChip,
+  DebuggerEvent,
+  ExecutionResult,
+  HttpRequest,
+  PailLogEntry,
+  ToolAnswer
+} from '@shared/types'
+import {
+  boundedJson,
+  contextDelta,
+  dumpAttachment,
+  earlierRunsAttachment,
+  fileAttachment,
+  logAttachment,
+  requestAttachment
+} from '../assistant/context'
 
 export function useAI() {
   const aiStore = useAIStore()
   const sessionStore = useSessionStore()
   const httpStore = useHttpStore()
+  const fileStore = useFileStore()
   const projectStore = useProjectStore()
   const settingsStore = useSettingsStore()
   const historyStore = useHistoryStore()
@@ -20,6 +39,79 @@ export function useAI() {
 
   // The store keeps the IPC listeners for the app's lifetime; several components call useAI()
   aiStore.ensureListeners()
+  // The queued follow-up is sent by the store when a turn ends; every caller sends the same way
+  aiStore.setQueueSender((text) => void sendMessage(text))
+
+  const session = computed(() =>
+    projectStore.activeProject ? sessionStore.getSession(projectStore.activeProject.id) : null
+  )
+
+  // The chips the composer shows: the delta minus what the user dismissed, then what they focused and pinned
+  const chips = computed<AttachmentChip[]>(() => {
+    const auto = contextDelta(
+      aiStore.seen,
+      { code: session.value?.code ?? '', runs: session.value?.runLog ?? [] },
+      aiStore.runsChoice
+    ).filter((c) => !aiStore.dismissed.includes(c.id))
+    return [...auto, ...aiStore.focused, ...aiStore.sticky]
+  })
+
+  function toRelative(path: string): string {
+    const root = projectStore.activeProject?.path
+    return root && path.startsWith(root + '/') ? path.slice(root.length + 1) : path
+  }
+
+  async function attachFile(path: string): Promise<void> {
+    const open = fileStore.openFiles.find((f) => f.path === path)
+    if (open) return aiStore.addSticky(fileAttachment(toRelative(path), open.content))
+    const read = await window.electronAPI.readFile(path)
+    if (!read.editable) {
+      notify({
+        kind: 'warning',
+        scope: 'assistant',
+        message: `${toRelative(path)} cannot be attached (binary, too large or unreadable)`
+      })
+      return
+    }
+    aiStore.addSticky(fileAttachment(toRelative(path), read.content))
+  }
+  const attachRequest = (r: HttpRequest) => aiStore.addSticky(requestAttachment(r))
+  const attachLog = (e: PailLogEntry) => aiStore.addSticky(logAttachment(e))
+  const attachDump = (e: DebuggerEvent) => aiStore.addSticky(dumpAttachment(e))
+  function attachEarlierRuns(): void {
+    const inDelta = (session.value?.runLog ?? []).map((r) => r.runId)
+    aiStore.attachFocus(
+      earlierRunsAttachment(historyStore.entries, [...inDelta, ...aiStore.seen.runIds])
+    )
+  }
+
+  /** Sticky files are read again so edits are current; a file that is gone leaves the chips with a notice */
+  async function freshen(current: AttachmentChip[]): Promise<AIAttachment[]> {
+    const out: AIAttachment[] = []
+    for (const chip of current) {
+      const a = chip.attachment
+      if (a.kind === 'file') {
+        // FileService never throws; a placeholder (editable: false) means the file is gone or unreadable
+        const root = projectStore.activeProject?.path ?? ''
+        const read = await window.electronAPI.readFile(`${root}/${a.path}`)
+        if (!read.editable) {
+          aiStore.removeChip(chip.id)
+          notify({
+            kind: 'warning',
+            scope: 'assistant',
+            message: `${a.path} could not be read and was detached`
+          })
+          continue
+        }
+        out.push(fileAttachment(a.path, read.content))
+      } else if (a.kind === 'result') {
+        out.push({ ...a, json: boundedJson(a.block) })
+      } else {
+        out.push(a)
+      }
+    }
+    return out
+  }
 
   const isTestingConnection = ref(false)
   const connectionError = ref<string | null>(null)
@@ -52,7 +144,7 @@ export function useAI() {
   /**
    * Send a message to the AI
    */
-  async function sendMessage(content: string, attachments?: AIAttachment[]): Promise<void> {
+  async function sendMessage(content: string, prompt?: string): Promise<void> {
     const provider = settingsStore.settings.ai.provider
     if (!isEnabled.value) {
       aiStore.setError({
@@ -85,18 +177,33 @@ export function useAI() {
       await claudeCodePermissionsModal.open()
     }
 
-    // Ensure we have a conversation
-    if (!aiStore.conversationId) {
-      aiStore.newConversation()
-    }
+    // A first message mints the conversation; the chips attached before it stay
+    aiStore.ensureConversation()
 
-    aiStore.addUserMessage(content, attachments)
+    const attachments = await freshen(chips.value)
+    aiStore.addUserMessage(content, attachments, prompt)
     loginCommand.value = null
-    await dispatch()
+    const sent = await dispatch()
+    if (sent) {
+      // The model has now seen this code and these runs; the next message carries only what is new
+      const code = attachments.find((a) => a.kind === 'code')
+      const runs = attachments.find((a) => a.kind === 'runs')
+      aiStore.markSeen(
+        code?.kind === 'code' ? code.hash : null,
+        runs?.kind === 'runs' ? runs.runs.map((r) => r.runId) : []
+      )
+      aiStore.afterTurn()
+    }
   }
 
-  /** Send the conversation as it stands to the main process. */
-  async function dispatch(): Promise<void> {
+  /** While a turn runs, one follow-up waits; it goes when the turn ends cleanly */
+  function sendOrQueue(text: string): void {
+    if (aiStore.isWaiting || aiStore.isStreaming) aiStore.setQueued(text)
+    else void sendMessage(text)
+  }
+
+  /** Send the conversation as it stands to the main process; false when it could not be sent. */
+  async function dispatch(): Promise<boolean> {
     try {
       // Reactive objects cannot cross IPC
       const plainMessages = JSON.parse(JSON.stringify(toRaw(aiStore.messages)))
@@ -105,12 +212,14 @@ export function useAI() {
         plainMessages,
         projectStore.activeProject?.path
       )
+      return true
     } catch (error) {
       aiStore.setError({
         kind: 'unknown',
         message: error instanceof Error ? error.message : 'Failed to send message',
         provider: settingsStore.settings.ai.provider
       })
+      return false
     }
   }
 
@@ -337,8 +446,18 @@ export function useAI() {
     isEnabled,
     isConfigured,
 
+    // Context
+    chips,
+    attachFile,
+    attachRequest,
+    attachLog,
+    attachDump,
+    attachEarlierRuns,
+    removeChip: (id: string) => aiStore.removeChip(id),
+
     // Actions
     sendMessage,
+    sendOrQueue,
     cancelStream,
     applyToEditor,
     applyToFile,

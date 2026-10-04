@@ -1,12 +1,15 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type {
+  AIAttachment,
   AIErrorInfo,
   AIMessage,
   AIStreamChunk,
+  AttachmentChip,
   ToolActivityEvent,
   ToolRequest
 } from '@shared/types'
+import { toChip, type RunsChoice, type Seen } from '../assistant/context'
 
 export interface ToolActivityRow {
   toolCallId: string
@@ -33,6 +36,16 @@ export const useAIStore = defineStore('ai', () => {
   const error = ref<AIErrorInfo | null>(null)
   const toolRequests = ref<ToolRequest[]>([]) // cards waiting for the user
 
+  // What the composer will send besides the delta, and what the model has already seen
+  const seen = ref<Seen>({ codeHash: null, runIds: [] })
+  const focused = ref<AttachmentChip[]>([]) // from Ask or +, sent once
+  const sticky = ref<AttachmentChip[]>([]) // file, request, log, dump: until ×
+  const dismissed = ref<string[]>([]) // automatic chip ids × for this message
+  const runsChoice = ref<RunsChoice>('latest')
+  const queued = ref<string | null>(null) // one follow-up typed while a turn runs
+  // The store cannot call useAI, so the composable hands it one sender for the queue
+  let queueSender: ((text: string) => void) | null = null
+
   const hasMessages = computed(() => messages.value.length > 0)
   const lastMessage = computed(() => messages.value[messages.value.length - 1] ?? null)
   const lastUserMessage = computed(
@@ -50,16 +63,33 @@ export const useAIStore = defineStore('ai', () => {
     error.value = null
     isWaiting.value = false
     isStreaming.value = false
+    seen.value = { codeHash: null, runIds: [] }
+    focused.value = []
+    sticky.value = []
+    dismissed.value = []
+    runsChoice.value = 'latest'
+    queued.value = null
     return conversationId.value
   }
 
-  function addUserMessage(content: string, attachments?: AIMessage['attachments']): AIMessage {
+  /** An id for the thread without touching what the user already attached */
+  function ensureConversation(): string {
+    if (!conversationId.value) conversationId.value = newId('conv')
+    return conversationId.value
+  }
+
+  function addUserMessage(
+    content: string,
+    attachments?: AIMessage['attachments'],
+    prompt?: string
+  ): AIMessage {
     const message: AIMessage = {
       id: newId('msg'),
       role: 'user',
       content,
       timestamp: new Date().toISOString(),
-      attachments
+      attachments,
+      ...(prompt ? { prompt } : {})
     }
     messages.value.push(message)
     isWaiting.value = true
@@ -135,7 +165,55 @@ export const useAIStore = defineStore('ai', () => {
     streamingContent.value = ''
     streamingMessageId.value = null
     streamingActivity.value = []
+    flushQueue()
     return message
+  }
+
+  // A follow-up typed during the turn goes out now that the turn ended cleanly
+  function flushQueue(): void {
+    if (queued.value && !error.value && queueSender) {
+      const text = queued.value
+      queued.value = null
+      queueSender(text)
+    }
+  }
+
+  function attachFocus(a: AIAttachment): void {
+    const chip = toChip(a)
+    if (chip.sticky) return addSticky(a)
+    if (!focused.value.some((c) => c.id === chip.id)) focused.value.push(chip)
+  }
+  function addSticky(a: AIAttachment): void {
+    const chip = toChip(a)
+    if (!sticky.value.some((c) => c.id === chip.id)) sticky.value.push(chip)
+  }
+  function removeChip(id: string): void {
+    focused.value = focused.value.filter((c) => c.id !== id)
+    sticky.value = sticky.value.filter((c) => c.id !== id)
+  }
+  function dismissAutomatic(id: string): void {
+    if (!dismissed.value.includes(id)) dismissed.value.push(id)
+  }
+  function setRunsChoice(choice: RunsChoice): void {
+    runsChoice.value = choice
+  }
+  function markSeen(codeHash: string | null, runIds: string[]): void {
+    seen.value = {
+      codeHash: codeHash ?? seen.value.codeHash,
+      runIds: [...new Set([...seen.value.runIds, ...runIds])]
+    }
+  }
+  // After a message went out: focused and dismissed were for that message; sticky stays
+  function afterTurn(): void {
+    focused.value = []
+    dismissed.value = []
+    runsChoice.value = 'latest'
+  }
+  function setQueued(text: string | null): void {
+    queued.value = text
+  }
+  function setQueueSender(fn: (text: string) => void): void {
+    queueSender = fn
   }
 
   function cancelStreaming(): void {
@@ -234,10 +312,26 @@ export const useAIStore = defineStore('ai', () => {
     showPanel,
     error,
     toolRequests,
+    seen,
+    focused,
+    sticky,
+    dismissed,
+    runsChoice,
+    queued,
     hasMessages,
     lastMessage,
     lastUserMessage,
     newConversation,
+    ensureConversation,
+    attachFocus,
+    addSticky,
+    removeChip,
+    dismissAutomatic,
+    setRunsChoice,
+    markSeen,
+    afterTurn,
+    setQueued,
+    setQueueSender,
     addUserMessage,
     startStreaming,
     appendStreamContent,

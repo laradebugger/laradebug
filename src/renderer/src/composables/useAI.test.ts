@@ -4,6 +4,8 @@ import { useAI } from './useAI'
 import { useAIStore } from '../stores/aiStore'
 import { useProjectStore } from '../stores/projectStore'
 import { useNoticeStore } from '../stores/noticeStore'
+import { useSessionStore, errorResult } from '../stores/sessionStore'
+import { useSettingsStore } from '../stores/settingsStore'
 import type { ToolRequest } from '@shared/types'
 
 const api = {
@@ -118,5 +120,110 @@ describe('useAI.applyToFile', () => {
     const err = notices.notices.find((n) => n.kind === 'error')!
     expect(err.message).toBe('Could not write app/Models/User.php: EACCES')
     expect(err.action?.label).toBe('Retry')
+  })
+})
+
+describe('useAI send pipeline', () => {
+  const send = {
+    aiSendMessage: vi.fn(async () => {}),
+    readFile: vi.fn(),
+    platform: 'linux'
+  }
+  const listener = () => () => {}
+  const read = (content: string, editable = true) => ({
+    content,
+    encoding: 'utf-8',
+    size: content.length,
+    editable
+  })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    send.aiSendMessage.mockClear()
+    send.readFile.mockReset()
+    window.electronAPI = new Proxy(send, {
+      get: (t, k: string) =>
+        k in t ? t[k as keyof typeof t] : k.startsWith('on') ? listener : vi.fn(async () => null)
+    }) as never
+    useProjectStore().projects = [{ id: 'p1', name: 'Shop', path: '/sites/shop' }] as never
+    useProjectStore().activeProjectId = 'p1'
+    useSettingsStore().settings.ai = {
+      enabled: true,
+      provider: 'anthropic',
+      anthropicApiKey: 'k',
+      model: 'm',
+      ollamaBaseUrl: '',
+      basePrompt: '',
+      autocomplete: {} as never,
+      claudeCodePermissions: { modalShown: true } as never
+    }
+    const session = useSessionStore()
+    session.setActiveProject('p1')
+    session.updateCode('p1', '$a = 1;')
+    session.setResult('p1', { ...errorResult(''), status: 'ok' })
+  })
+
+  it('sends the delta as attachments, then marks it seen so the next message carries nothing', async () => {
+    const ai = useAI()
+    expect(ai.chips.value.map((c) => c.id)).toEqual(['code', 'runs'])
+    await ai.sendMessage('why?')
+    const [, messages, projectPath] = send.aiSendMessage.mock.calls[0] as unknown as [
+      string,
+      { attachments: { kind: string }[] }[],
+      string
+    ]
+    expect(messages[0].attachments.map((a) => a.kind)).toEqual(['code', 'runs'])
+    expect(projectPath).toBe('/sites/shop')
+    expect(ai.chips.value).toEqual([])
+  })
+
+  it('re-reads a sticky file at send and drops a missing one', async () => {
+    const ai = useAI()
+    send.readFile.mockResolvedValueOnce(read('v1'))
+    await ai.attachFile('/sites/shop/app/A.php')
+    expect(ai.chips.value.some((c) => c.id === 'file:app/A.php')).toBe(true)
+    send.readFile.mockResolvedValueOnce(read('v2'))
+    await ai.sendMessage('a')
+    const first = send.aiSendMessage.mock.calls[0] as unknown as [
+      string,
+      { attachments: { kind: string; content?: string }[] }[]
+    ]
+    expect(first[1][0].attachments.find((a) => a.kind === 'file')?.content).toBe('v2')
+    // FileService never throws: a missing or unreadable file comes back as a placeholder with editable: false
+    send.readFile.mockResolvedValueOnce(read('[Could not read file]', false))
+    await ai.sendMessage('b')
+    const second = send.aiSendMessage.mock.calls[1] as unknown as [
+      string,
+      { attachments: { kind: string }[] }[]
+    ]
+    expect(second[1][1].attachments.some((a) => a.kind === 'file')).toBe(false)
+    expect(ai.chips.value.some((c) => c.id === 'file:app/A.php')).toBe(false)
+    expect(useNoticeStore().notices.some((n) => n.message.includes('app/A.php'))).toBe(true)
+  })
+
+  it('queues one message while a turn runs and sends it when the turn ends', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    await ai.sendMessage('first')
+    store.startStreaming('m1')
+    ai.sendOrQueue('second')
+    expect(store.queued).toBe('second')
+    expect(send.aiSendMessage).toHaveBeenCalledTimes(1)
+    store.finishStreaming()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(send.aiSendMessage).toHaveBeenCalledTimes(2)
+    expect(store.queued).toBeNull()
+  })
+
+  it('keeps the queued message when the turn fails', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    await ai.sendMessage('first')
+    store.startStreaming('m1')
+    ai.sendOrQueue('second')
+    store.setError({ kind: 'network', message: 'x', provider: 'anthropic' })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(send.aiSendMessage).toHaveBeenCalledTimes(1)
+    expect(store.queued).toBe('second')
   })
 })

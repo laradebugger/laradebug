@@ -203,4 +203,41 @@ describe('aiStore', () => {
     expect(store.isWaiting).toBe(false)
     expect(store.isStreaming).toBe(false)
   })
+
+  it('keeps focused, sticky and dismissed chips apart and clears the right ones after a turn', () => {
+    const store = useAIStore()
+    store.newConversation()
+    store.attachFocus({
+      kind: 'query',
+      runId: 'r1',
+      index: 0,
+      query: { query: 'select 1', bindings: [], time: 1 }
+    })
+    store.addSticky({ kind: 'file', path: 'a.php', content: '', lines: 0, totalLines: 0 })
+    store.dismissAutomatic('code')
+    store.setRunsChoice('all')
+    expect(store.focused.map((c) => c.id)).toEqual(['query:r1:0'])
+    expect(store.sticky.map((c) => c.id)).toEqual(['file:a.php'])
+    store.afterTurn()
+    expect(store.focused).toEqual([])
+    expect(store.dismissed).toEqual([])
+    expect(store.runsChoice).toBe('latest')
+    expect(store.sticky).toHaveLength(1)
+    store.removeChip('file:a.php')
+    expect(store.sticky).toEqual([])
+  })
+
+  it('adds a sticky chip once and marks what the model has seen', () => {
+    const store = useAIStore()
+    store.newConversation()
+    const file = { kind: 'file' as const, path: 'a.php', content: '', lines: 0, totalLines: 0 }
+    store.addSticky(file)
+    store.addSticky(file)
+    expect(store.sticky).toHaveLength(1)
+    store.markSeen('h1', ['r1'])
+    store.markSeen('h2', ['r2'])
+    expect(store.seen).toEqual({ codeHash: 'h2', runIds: ['r1', 'r2'] })
+    store.newConversation()
+    expect(store.seen).toEqual({ codeHash: null, runIds: [] })
+  })
 })
