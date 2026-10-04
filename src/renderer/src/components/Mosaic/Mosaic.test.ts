@@ -124,4 +124,28 @@ describe('Mosaic', () => {
     // 80 % of 600 leaves 120 px for the stack; the stack keeps its 240 px minimum → Output gets 60 %
     expect(w.get('[data-test="output-column"]').attributes('style')).toContain('width: 60%')
   })
+
+  it('gives its handles the same wide hover glow as the code handle', async () => {
+    useHttpStore().addRequests([
+      {
+        id: 'a',
+        timestamp: 't',
+        method: 'GET',
+        url: 'http://x',
+        requestHeaders: {},
+        requestBody: null,
+        statusCode: 200,
+        responseHeaders: {},
+        responseBody: null,
+        duration: 1,
+        error: null
+      }
+    ])
+    const w = mountIt()
+    widthCallback!(900)
+    await w.vm.$nextTick()
+    const handle = w.get('[data-test="split-handle"]')
+    expect(handle.classes()).toContain('group')
+    expect(handle.find('[data-test="handle-glow"]').exists()).toBe(true)
+  })
 })

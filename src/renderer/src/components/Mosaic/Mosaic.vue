@@ -158,23 +158,33 @@ defineExpose({ focusOutput })
     <div
       v-if="columns === 2"
       data-test="split-handle"
-      class="w-1 flex-none cursor-col-resize theme-border-bg hover:theme-accent-bg"
+      class="mosaic-handle group relative w-1 flex-none cursor-col-resize theme-border-bg transition-colors"
       role="separator"
       aria-orientation="vertical"
       aria-label="Resize output column"
       @mousedown="startSplitDrag"
-    ></div>
+    >
+      <div
+        data-test="handle-glow"
+        class="mosaic-handle-glow absolute inset-y-0 -left-1 -right-1"
+      ></div>
+    </div>
     <div ref="stackRef" data-test="stack" class="flex min-h-0 min-w-0 flex-1 flex-col">
       <template v-for="(id, i) in STACK_PANEL_IDS" :key="id">
         <div
           v-if="i > 0 && handleBetween(STACK_PANEL_IDS[i - 1], id)"
           :data-test="`stack-handle-${STACK_PANEL_IDS[i - 1]}-${id}`"
-          class="h-1 flex-none cursor-row-resize theme-border-bg hover:theme-accent-bg"
+          class="mosaic-handle group relative h-1 flex-none cursor-row-resize theme-border-bg transition-colors"
           role="separator"
           aria-orientation="horizontal"
           :aria-label="`Resize ${STACK_PANEL_IDS[i - 1]} and ${id}`"
           @mousedown="startStackDrag(STACK_PANEL_IDS[i - 1], id, $event)"
-        ></div>
+        >
+          <div
+            data-test="handle-glow"
+            class="mosaic-handle-glow absolute inset-x-0 -top-1 -bottom-1"
+          ></div>
+        </div>
         <div :data-test="`cell-${id}`" class="flex min-h-0 flex-col" :style="cellStyle(id)">
           <QueriesPanel
             v-if="id === 'queries'"
@@ -190,3 +200,13 @@ defineExpose({ focusOutput })
     </div>
   </div>
 </template>
+
+<style>
+/* The same affordance as the Code ↔ mosaic handle: the bar takes the accent, a wider glow marks the grab area */
+.mosaic-handle:hover {
+  background: var(--accent-color);
+}
+.mosaic-handle:hover .mosaic-handle-glow {
+  background: color-mix(in srgb, var(--accent-color) 20%, transparent);
+}
+</style>
