@@ -10,7 +10,7 @@ import { notify } from '../../stores/noticeStore'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
 import { buildCurl, buildReplayCode } from '../../utils/replay'
 import { formatBytes, fromJson } from '../../utils/valueTree'
-import { escapeHtml } from '../../utils/highlight'
+import { escapeHtml, highlightJson, markMatches } from '../../utils/highlight'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { DEFAULT_VALUE_CAPTURE } from '@shared/types'
 import ValueTree from './ValueTree.vue'
@@ -60,30 +60,18 @@ const prettyBody = computed(() =>
     ? (props.request.responseBody ?? '')
     : JSON.stringify(parsedBody.value, null, 2)
 )
-// Find in body: while a query is typed the body shows as text with the matches marked
+// Find in body: while a query is typed the body shows as coloured text with the matches marked
 const find = ref('')
-const findText = computed(() =>
-  bodyView.value === 'raw' ? (props.request.responseBody ?? '') : prettyBody.value
-)
-const matchCount = computed(() => {
-  const q = find.value.trim().toLowerCase()
-  if (!q) return 0
-  return findText.value.toLowerCase().split(q).length - 1
+const found = computed(() => {
+  const raw = props.request.responseBody ?? ''
+  const base =
+    bodyView.value === 'raw' || parsedBody.value === null
+      ? escapeHtml(raw)
+      : highlightJson(prettyBody.value)
+  return markMatches(base, find.value)
 })
-const foundHtml = computed(() => {
-  const q = find.value.trim()
-  const text = findText.value
-  if (!q) return escapeHtml(text)
-  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
-  const matches = text.match(re) ?? []
-  return text
-    .split(re)
-    .map(
-      (part, i) =>
-        (i === 0 ? '' : `<mark>${escapeHtml(matches[i - 1] ?? q)}</mark>`) + escapeHtml(part)
-    )
-    .join('')
-})
+const matchCount = computed(() => found.value.count)
+const foundHtml = computed(() => found.value.html)
 const bodySize = computed(
   () => props.request.responseBodySize ?? props.request.responseBody?.length ?? 0
 )

@@ -320,6 +320,13 @@
     color: var(--error-color) !important;
   }
 
+  /* A found match: the accent at a third, the text keeps its own colour */
+  mark {
+    background: color-mix(in srgb, var(--accent-color) 35%, transparent);
+    color: inherit;
+    border-radius: 2px;
+  }
+
   /* Theme-aware accent utilities */
   .theme-accent {
     color: var(--accent-color);

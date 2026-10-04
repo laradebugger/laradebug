@@ -161,3 +161,46 @@ export function highlightBlock(text: string, format: OutputFormat): string {
       return escapeHtml(text)
   }
 }
+
+/**
+ * Wraps every match of `query` in `<mark>` inside the text of already highlighted HTML, leaving
+ * the colour spans as they are. Matching happens on text nodes only, so a query never meets the
+ * markup. Case-insensitive. An empty query returns the html untouched.
+ */
+export function markMatches(html: string, query: string): { html: string; count: number } {
+  const q = query.trim()
+  if (!q) return { html, count: 0 }
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
+  // A detached element: our own markup, nothing in it runs
+  const root = document.createElement('div')
+  root.innerHTML = html
+  // Collect first, then mutate: splitting a text node while walking would skip its siblings
+  const texts: Text[] = []
+  const walk = (node: Node): void => {
+    for (const child of [...node.childNodes]) {
+      if (child.nodeType === Node.TEXT_NODE) texts.push(child as Text)
+      else walk(child)
+    }
+  }
+  walk(root)
+  let count = 0
+  for (const text of texts) {
+    const value = text.data
+    const matches = [...value.matchAll(re)]
+    if (matches.length === 0) continue
+    const frag = document.createDocumentFragment()
+    let at = 0
+    for (const m of matches) {
+      const start = m.index ?? 0
+      if (start > at) frag.appendChild(document.createTextNode(value.slice(at, start)))
+      const mark = document.createElement('mark')
+      mark.textContent = m[0]
+      frag.appendChild(mark)
+      at = start + m[0].length
+      count++
+    }
+    if (at < value.length) frag.appendChild(document.createTextNode(value.slice(at)))
+    text.replaceWith(frag)
+  }
+  return { html: root.innerHTML, count }
+}

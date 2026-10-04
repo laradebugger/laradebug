@@ -65,6 +65,7 @@ describe('RequestView', () => {
     expect(w.get('[data-test="find-count"]').text()).toBe('1 match')
     expect(w.findAll('mark')).toHaveLength(1)
     expect(w.get('mark').text()).toBe('hi')
+    expect(w.get('mark').element.closest('span')?.className).toContain('text-emerald-400') // still coloured
     await w.get('[data-test="find-in-body"]').setValue('zzz')
     expect(w.get('[data-test="find-count"]').text()).toBe('no match')
   })
