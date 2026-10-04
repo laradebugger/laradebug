@@ -968,7 +968,9 @@ export interface FileWatchEvent {
 
 export interface TableInfo {
   name: string
-  rowCount?: number
+  rowCount?: number // approximate; absent when the driver cannot say
+  references?: string[] // the distinct tables its foreign keys point at
+  timestamps?: ('created_at' | 'updated_at')[]
 }
 
 export interface ColumnInfo {

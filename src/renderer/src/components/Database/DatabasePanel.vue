@@ -5,7 +5,7 @@ import { useDatabaseStore } from '../../stores/databaseStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import ConnectionChip from './ConnectionChip.vue'
-import DatabaseSidebar from './DatabaseSidebar.vue'
+import TablesColumn from './TablesColumn.vue'
 import DatabaseToolbar from './DatabaseToolbar.vue'
 import DatabaseGrid from './DatabaseGrid.vue'
 import DatabasePagination from './DatabasePagination.vue'
@@ -23,6 +23,7 @@ const projectStore = useProjectStore()
 const sessionStore = useSessionStore()
 
 const bodyRef = ref<HTMLDivElement | null>(null)
+const tablesColumn = ref<InstanceType<typeof TablesColumn> | null>(null)
 const isResizing = ref(false)
 
 // Initialize when project, execution target, or SSH configs change
@@ -146,7 +147,8 @@ onUnmounted(() => {
       data-test="database-body"
       class="flex min-h-0 flex-1"
     >
-      <DatabaseSidebar
+      <TablesColumn
+        ref="tablesColumn"
         class="flex-none border-r theme-border"
         :style="{ width: databaseStore.columnWidth + 'px' }"
       />
