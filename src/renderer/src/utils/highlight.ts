@@ -94,12 +94,15 @@ export function highlightDump(output: string): string {
     /=&gt;\s*(&quot;[^&]*&quot;)/g,
     '=&gt; <span class="text-emerald-400">$1</span>'
   )
-  // Highlight numbers
-  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-orange-400">$1</span>')
-  // Highlight null, true, false
-  result = result.replace(/\b(null|true|false)\b/gi, '<span class="text-red-400">$1</span>')
   // Highlight array:N notation
   result = result.replace(/(array:\d+)/g, '<span class="text-blue-400">$1</span>')
+  // Highlight numbers after `:` or `=>` (not the count in array:N; the spacing stays as it was)
+  result = result.replace(
+    /(?<!array)(:\s*|=&gt;(?:<\/span>)?\s*)(-?\d+(?:\.\d+)?)\b/g,
+    '$1<span class="text-orange-400">$2</span>'
+  )
+  // Highlight null, true, false
+  result = result.replace(/\b(null|true|false)\b/gi, '<span class="text-red-400">$1</span>')
   return result
 }
 
@@ -148,6 +151,35 @@ export function highlightXml(output: string): string {
 }
 
 /** The text of one block, escaped and coloured for the format it is in. */
+/** One token of a var_export: a string (a key when `=>` follows), a class before `::__set_state`,
+ * a constant, `array` before its `(`, the arrow, or a number (a key when `=>` follows). */
+const VAR_EXPORT_TOKEN =
+  /'(?:[^'\\]|\\.)*'|\\?[A-Za-z_][\w\\]*(?=::__set_state)|\b(?:true|false|NULL)\b|\barray\b(?=\s*\()|=&gt;|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/g
+
+/** PHP's `var_export` form (`Log::info($array)` writes it), coloured like the dump. */
+export function highlightVarExport(output: string): string {
+  return escapeHtml(output).replace(VAR_EXPORT_TOKEN, (token, offset: number, all: string) => {
+    const isKey = /^\s*=&gt;/.test(all.slice(offset + token.length))
+    if (token[0] === "'")
+      return `<span class="${isKey ? 'text-amber-400' : 'text-emerald-400'}">${token}</span>`
+    if (token === '=&gt;') return `<span class="text-zinc-500">${token}</span>`
+    if (token === 'array') return `<span class="text-blue-400">${token}</span>`
+    if (token === 'true' || token === 'false' || token === 'NULL')
+      return `<span class="text-red-400">${token}</span>`
+    if (/^-?\d/.test(token))
+      return `<span class="${isKey ? 'text-zinc-500' : 'text-orange-400'}">${token}</span>`
+    return `<span class="text-cyan-400">${token}</span>`
+  })
+}
+
+const VAR_EXPORT_SHAPE = /^\s*(?:array\s*\(|\\?[A-Za-z_][\w\\]*::__set_state\s*\()/
+
+/** PHP text of unknown shape: a var_export, a VarDumper dump, or JSON — coloured accordingly. */
+export function highlightPhp(text: string): string {
+  if (VAR_EXPORT_SHAPE.test(text)) return highlightVarExport(text)
+  return highlightBlock(text, detectBlockFormat(text))
+}
+
 export function highlightBlock(text: string, format: OutputFormat): string {
   switch (format) {
     case 'php-dump':

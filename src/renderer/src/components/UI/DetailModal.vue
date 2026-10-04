@@ -28,6 +28,10 @@ import ExceptionView from './ExceptionView.vue'
 import BaseModal from './BaseModal.vue'
 import DetailValue from '../Detail/DetailValue.vue'
 import RequestView from '../Detail/RequestView.vue'
+import { parseLogValue } from '../../utils/varExport'
+import { fromJson } from '../../utils/valueTree'
+import { DEFAULT_VALUE_CAPTURE } from '@shared/types'
+import { useSettingsStore } from '../../stores/settingsStore'
 
 const props = defineProps<{
   modal: ModalInstance
@@ -88,9 +92,20 @@ const sqlKeywords = new Set([
 // Get raw text content for copying/searching
 // A block with a captured tree and a request render through their own views;
 // everything else is the text path with search, copy and download
-const valueNode = computed(() =>
-  props.modal.panelType === 'output' ? ((props.modal.data as OutputData).value ?? null) : null
+const settingsStore = useSettingsStore()
+
+// A log message that is data (an exported array, JSON) is shown as a value: table, tree, json, php
+const loggedValue = computed(() =>
+  props.modal.panelType === 'pail' ? parseLogValue((props.modal.data as PailLogEntry).message) : null
 )
+const valueNode = computed(() => {
+  if (props.modal.panelType === 'output') return (props.modal.data as OutputData).value ?? null
+  if (loggedValue.value !== null) {
+    const maxItems = (settingsStore.settings.valueCapture ?? DEFAULT_VALUE_CAPTURE).maxItems
+    return fromJson(loggedValue.value, maxItems)
+  }
+  return null
+})
 const httpRequest = computed(() =>
   props.modal.panelType === 'http' ? (props.modal.data as HttpRequest) : null
 )

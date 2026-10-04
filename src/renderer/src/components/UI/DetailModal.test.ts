@@ -65,6 +65,52 @@ describe('DetailModal', () => {
     w.unmount()
   })
 
+  it('shows a logged array as a value — table, tree, json, php — with the message as the php text', async () => {
+    const { pushDetailModal, modalStack } = useModalStack()
+    pushDetailModal(
+      'pail',
+      {
+        id: 'l1',
+        timestamp: '2026-10-04T18:56:10.000Z',
+        level: 'warning',
+        message: "array (\n  0 => \n  array (\n    'id' => 1,\n    'name' => 'Sally',\n  ),\n)",
+        raw: ''
+      },
+      'Log: WARNING'
+    )
+    const w = mount(DetailModal, { props: { modal: modalStack.value[0] } })
+    await nextTick()
+    const dialog = document.querySelector('#overlays [role="dialog"]')!
+    expect(dialog.querySelector('[data-test="view-table"]')).not.toBeNull()
+    expect(dialog.querySelector('[data-test="view-php"]')).not.toBeNull()
+    expect(dialog.textContent).toContain('Sally')
+    w.unmount()
+  })
+
+  it('keeps a plain log message as text', async () => {
+    const { pushDetailModal, modalStack } = useModalStack()
+    pushDetailModal(
+      'pail',
+      {
+        id: 'l2',
+        timestamp: 't',
+        level: 'info',
+        message: 'checked',
+        context: { id: '1' },
+        raw: ''
+      },
+      'Log: INFO'
+    )
+    const w = mount(DetailModal, { props: { modal: modalStack.value[0] } })
+    await nextTick()
+    await new Promise((r) => setTimeout(r, 30)) // the text path highlights on a timer
+    const dialog = document.querySelector('#overlays [role="dialog"]')!
+    expect(dialog.querySelector('[data-test="view-tree"]')).toBeNull()
+    expect(dialog.textContent).toContain('checked')
+    expect(dialog.textContent).toContain('Context')
+    w.unmount()
+  })
+
   it('renders a request through the request view', async () => {
     const { pushDetailModal, modalStack } = useModalStack()
     pushDetailModal(

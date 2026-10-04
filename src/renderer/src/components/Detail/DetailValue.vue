@@ -4,6 +4,7 @@ import type { ValueNode } from '@shared/types'
 import { DEFAULT_VALUE_CAPTURE } from '@shared/types'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { defaultView, isRowList, toJson, boundNote, type DetailView } from '../../utils/valueTree'
+import { highlightJson, highlightPhp } from '../../utils/highlight'
 import ValueTree from './ValueTree.vue'
 import ValueTable from './ValueTable.vue'
 import ModelView from './ModelView.vue'
@@ -21,6 +22,8 @@ const views = computed<{ id: DetailView; label: string }[]>(() => [
   { id: 'php', label: 'PHP' }
 ])
 const json = computed(() => JSON.stringify(toJson(props.node), null, 2))
+const jsonHtml = computed(() => highlightJson(json.value))
+const phpHtml = computed(() => highlightPhp(props.text))
 const bound = computed(() =>
   boundNote(props.node, settingsStore.settings.valueCapture ?? DEFAULT_VALUE_CAPTURE)
 )
@@ -50,13 +53,13 @@ const bound = computed(() =>
       <pre
         v-else-if="view === 'json'"
         class="m-0 whitespace-pre-wrap break-words p-3 font-mono text-xs theme-text-primary"
-        >{{ json }}</pre
-      >
+        v-html="jsonHtml"
+      ></pre>
       <pre
         v-else
         class="m-0 whitespace-pre-wrap break-words p-3 font-mono text-xs theme-text-primary"
-        >{{ text }}</pre
-      >
+        v-html="phpHtml"
+      ></pre>
     </div>
     <div
       v-if="bound"

@@ -40,6 +40,16 @@ describe('DetailValue', () => {
     w.unmount()
   })
 
+  it('colours the json and the php text', async () => {
+    const node: ValueNode = { t: 'array', list: false, count: 1, items: [{ k: 'a', v: int(1) }] }
+    const w = mount(DetailValue, { props: { node, text: "array (\n  'a' => 1,\n)" } })
+    await w.get('[data-test="view-json"]').trigger('click')
+    expect(w.get('pre').html()).toContain('<span class="text-orange-400">"a"</span>')
+    await w.get('[data-test="view-php"]').trigger('click')
+    expect(w.get('pre').html()).toContain('<span class="text-amber-400">\'a\'</span>')
+    w.unmount()
+  })
+
   it('shows the bound in the footer with a link to the capture settings', () => {
     const node: ValueNode = {
       t: 'array',
