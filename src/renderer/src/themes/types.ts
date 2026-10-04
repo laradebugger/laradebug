@@ -43,6 +43,7 @@ export interface AppThemeColors {
   success: string
   error: string
   warning: string
+  info: string
 
   // Scrollbar
   scrollbarTrack: string

@@ -43,6 +43,7 @@ export function useTheme() {
     root.style.setProperty('--success-color', theme.success)
     root.style.setProperty('--error-color', theme.error)
     root.style.setProperty('--warning-color', theme.warning)
+    root.style.setProperty('--info-color', theme.info)
 
     // Apply scrollbar CSS variables
     root.style.setProperty('--scrollbar-track', theme.scrollbarTrack)

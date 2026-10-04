@@ -30,6 +30,7 @@ export const darkTheme: AppThemeColors = {
   success: status.success.dark,
   error: status.error.dark,
   warning: status.warning.dark,
+  info: status.info.dark,
 
   // Scrollbar
   scrollbarTrack: zinc[900],

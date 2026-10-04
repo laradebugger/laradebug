@@ -39,6 +39,10 @@ export const status = {
   warning: {
     dark: '#f59e0b',
     light: '#d97706'
+  },
+  info: {
+    dark: '#60a5fa',
+    light: '#1d4ed8'
   }
 }
 

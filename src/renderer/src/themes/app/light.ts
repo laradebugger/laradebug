@@ -30,6 +30,7 @@ export const lightTheme: AppThemeColors = {
   success: status.success.light,
   error: status.error.light,
   warning: status.warning.light,
+  info: status.info.light,
 
   // Scrollbar
   scrollbarTrack: zinc[200],
