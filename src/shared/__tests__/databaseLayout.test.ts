@@ -29,4 +29,22 @@ describe('isDatabaseLayout', () => {
     expect(isDatabaseLayout({ ...ok, activeTab: 3 })).toBe(false)
     expect(isDatabaseLayout(null)).toBe(false)
   })
+  it('accepts a layout from before docking, and validates the dock and its width', () => {
+    const old = {
+      view: 'open',
+      height: 40,
+      columnWidth: 230,
+      pinned: [],
+      recent: [],
+      tabs: [],
+      activeTab: null
+    }
+    expect(isDatabaseLayout(old)).toBe(true)
+    expect(DEFAULT_DATABASE_LAYOUT.assistantDock).toBe('code')
+    expect(DEFAULT_DATABASE_LAYOUT.assistantWidth).toBe(380)
+    expect(isDatabaseLayout({ ...old, assistantDock: 'drawer', assistantWidth: 420 })).toBe(true)
+    expect(isDatabaseLayout({ ...old, assistantDock: 'sidebar' })).toBe(false)
+    expect(isDatabaseLayout({ ...old, assistantWidth: 100 })).toBe(false)
+    expect(isDatabaseLayout({ ...old, assistantWidth: 900 })).toBe(false)
+  })
 })

@@ -193,6 +193,8 @@ export interface DatabaseLayout {
   recent: string[] // most recent first, at most 5
   tabs: DatabaseTabSnapshot[]
   activeTab: number | null // index into tabs
+  assistantDock?: 'code' | 'drawer' // where the assistant column lives; absent in layouts from before docking
+  assistantWidth?: number // px, 280–600, while docked in the drawer
 }
 
 export const DEFAULT_DATABASE_LAYOUT: DatabaseLayout = {
@@ -202,7 +204,9 @@ export const DEFAULT_DATABASE_LAYOUT: DatabaseLayout = {
   pinned: [],
   recent: [],
   tabs: [],
-  activeTab: null
+  activeTab: null,
+  assistantDock: 'code',
+  assistantWidth: 380
 }
 
 const DATABASE_VIEWS = ['closed', 'open', 'collapsed', 'expanded']
@@ -228,6 +232,13 @@ export function isDatabaseLayout(v: unknown): v is DatabaseLayout {
     if (typeof o.activeTab !== 'number' || o.activeTab < 0 || o.activeTab >= o.tabs.length)
       return false
   }
+  if (o.assistantDock !== undefined && o.assistantDock !== 'code' && o.assistantDock !== 'drawer')
+    return false
+  if (
+    o.assistantWidth !== undefined &&
+    (typeof o.assistantWidth !== 'number' || o.assistantWidth < 280 || o.assistantWidth > 600)
+  )
+    return false
   return true
 }
 
@@ -764,6 +775,7 @@ export interface AIMessage {
   attachments?: AIAttachment[]
   toolCalls?: AIToolCall[]
   meta?: { model: string; ms: number; tokens?: number } // an answer's footer, filled by the renderer when the turn ends
+  scope?: 'database' // sent while the assistant was docked in the database drawer
 }
 
 /** What a result row can point at: the captures its statement made (computed by the ledger) */
@@ -892,7 +904,27 @@ export interface AIStreamChunk {
 }
 
 // A tool that cannot continue until the user answers in the AI panel
-export type ToolRequestKind = 'run' | 'permission'
+export type ToolRequestKind = 'run' | 'permission' | 'write'
+
+/** A write the model proposed, dry-run in a transaction and rolled back, waiting for the user */
+export interface WriteRequest {
+  sql: string
+  table: string | null
+  kind: 'update' | 'delete' | 'insert'
+  affected: number | null // rows the dry run changed; null when it failed
+  dryRunMs: number
+  error: string | null
+  stageable: boolean // the statement can become pending edits in the table's tab
+}
+
+/** A write the grid can show as pending edits: one table, literal values, rows by primary key */
+export interface StagedWrite {
+  table: string
+  kind: 'update' | 'delete'
+  keyColumn: string
+  keys: (string | number)[]
+  set: Record<string, string | number | boolean | null>
+}
 
 export interface ToolRequest {
   id: string
@@ -903,11 +935,14 @@ export interface ToolRequest {
   canAlwaysAllow: boolean // the SDK offered a rule that skips this prompt for the session
   description: string // "Run PHP in Tinker", "Edit app/Models/User.php"
   projectPath?: string // the project the conversation was about when the tool asked
+  write?: WriteRequest // on a 'write' request
 }
 
 export type ToolAnswer =
   | { behavior: 'allow'; always?: boolean }
   | { behavior: 'deny'; message?: string } // what the model is told instead of "the user declined"
+  | { behavior: 'commit' } // a write: run it for real
+  | { behavior: 'stage' } // a write: the renderer put it in the grid as pending edits
 
 /** The deny message of *Edit first*: the user took the code to the editor and will run it */
 export const EDIT_FIRST_MESSAGE =
@@ -929,7 +964,7 @@ export interface ToolActivityEvent {
   input?: Record<string, unknown>
   summary?: string // one line: "42 lines", "edited app/Models/User.php"
   // on result/error: denied by the user (or taken to the editor), blocked by the PreToolUse hook, or thrown
-  outcome?: 'ok' | 'denied' | 'blocked' | 'error'
+  outcome?: 'ok' | 'denied' | 'blocked' | 'error' | 'staged'
 }
 
 export type AIErrorKind =

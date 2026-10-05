@@ -10,6 +10,8 @@ export type ToolRequestOutcome =
   | { type: 'result'; result: ExecutionResult }
   | { type: 'allow'; always: boolean }
   | { type: 'deny'; message?: string }
+  | { type: 'commit' }
+  | { type: 'stage' }
   | { type: 'cancelled'; reason: string }
 
 interface Pending {
@@ -49,12 +51,19 @@ export class ToolRequests extends EventEmitter {
   }
 
   answer(id: string, answer: ToolAnswer): boolean {
-    return this.settle(
-      id,
-      answer.behavior === 'allow'
-        ? { type: 'allow', always: answer.always === true }
-        : { type: 'deny', ...(answer.message ? { message: answer.message } : {}) }
-    )
+    switch (answer.behavior) {
+      case 'allow':
+        return this.settle(id, { type: 'allow', always: answer.always === true })
+      case 'commit':
+        return this.settle(id, { type: 'commit' })
+      case 'stage':
+        return this.settle(id, { type: 'stage' })
+      default:
+        return this.settle(id, {
+          type: 'deny',
+          ...(answer.message ? { message: answer.message } : {})
+        })
+    }
   }
 
   rejectAll(conversationId: string, reason: string): void {

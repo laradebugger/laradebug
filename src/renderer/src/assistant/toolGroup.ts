@@ -67,7 +67,7 @@ export interface RowView {
   cls: ToolClass
   label: string
   detail: string
-  state: 'calling' | 'ok' | 'denied' | 'blocked' | 'error'
+  state: 'calling' | 'ok' | 'denied' | 'blocked' | 'error' | 'staged'
   open: { kind: 'file'; path: string } | { kind: 'block'; index: number } | null
 }
 
