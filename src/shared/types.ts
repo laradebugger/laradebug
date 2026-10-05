@@ -1087,7 +1087,7 @@ export interface ActivityTimelineEntry {
 /** Export CSV: every matching row of a table (filters + sort), or a query's rows, up to 10,000 */
 export type ExportRequest =
   | { table: string; filters: FilterCondition[]; orderBy: string; orderDir: 'asc' | 'desc' }
-  | { sql: string }
+  | { columns: string[]; rows: Record<string, unknown>[] } // a SQL tab's rows, as shown — never run again
 
 export interface ExportResult {
   path: string | null // null when the save dialog was cancelled

@@ -688,6 +688,9 @@ export const useDatabaseStore = defineStore('database', () => {
     const ctx = connectionContext.value
     const tab = activeTab.value
     if (!ctx || !tab || tab.kind === 'activity' || exporting.value) return
+    // A SQL tab exports the rows it shows: the editor's text is never run again for an export
+    const shown = tab.kind === 'sql' ? (tab.explain ?? tab.result) : null
+    if (tab.kind === 'sql' && !shown) return
     const request: ExportRequest =
       tab.kind === 'table'
         ? {
@@ -696,7 +699,7 @@ export const useDatabaseStore = defineStore('database', () => {
             orderBy: tab.orderBy,
             orderDir: tab.orderDir
           }
-        : { sql: tab.sql }
+        : { columns: [...shown!.columns], rows: JSON.parse(JSON.stringify(shown!.rows)) }
     exporting.value = true
     try {
       const result = await window.electronAPI.databaseExportCsv(

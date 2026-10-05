@@ -91,4 +91,50 @@ describe('activityTab', () => {
       ])
     ).toEqual(['users', 'orders'])
   })
+
+  it('I3: a Load right after Cancel owns the tab; the old loop settling later changes nothing', async () => {
+    let releaseOld!: (r: unknown) => void
+    let releaseNew!: (r: unknown) => void
+    const batch = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((r) => (releaseOld = r)))
+      .mockImplementationOnce(() => new Promise((r) => (releaseNew = r)))
+    window.electronAPI = {
+      databaseActivityBatch: batch,
+      databaseCancel: vi.fn(async () => true)
+    } as never
+    const tab = newActivityTab()
+    const oldRun = loadActivity(ctx, tab, ['a'])
+    await new Promise((r) => setTimeout(r, 0))
+    cancelActivity(tab)
+    const newRun = loadActivity(ctx, tab, ['b'])
+    // the killed batch settles while the new one is still in flight
+    releaseOld({ entries: [entry('a', 1, 't1')], skipped: [], limited: [] })
+    await oldRun
+    releaseNew({ entries: [entry('b', 2, 't2')], skipped: [], limited: [] })
+    await newRun
+    expect(tab.status).toBe('done')
+    expect(tab.entries.map((e) => e.tableName)).toEqual(['b'])
+    expect(tab.progress).toMatchObject({ done: 1, total: 1 })
+  })
+
+  it('I5: retrying the skipped tables keeps what was loaded and clears them from skipped', async () => {
+    const batch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        entries: [entry('a', 1, 't1')],
+        skipped: [{ table: 'slow', reason: 'slow' as const }],
+        limited: ['a']
+      })
+      .mockResolvedValueOnce({ entries: [entry('slow', 9, 't9')], skipped: [], limited: [] })
+    window.electronAPI = { databaseActivityBatch: batch, databaseCancel: vi.fn() } as never
+    const tab = newActivityTab()
+    await loadActivity(ctx, tab, ['a', 'slow'])
+    expect(tab.skipped).toHaveLength(1)
+    await loadActivity(ctx, tab, ['slow'], { append: true })
+    expect(tab.entries.map((e) => e.tableName).sort()).toEqual(['a', 'slow'])
+    expect(tab.skipped).toEqual([])
+    expect(tab.limited).toEqual(['a'])
+    expect(tab.progress).toMatchObject({ done: 2, total: 2 })
+  })
 })

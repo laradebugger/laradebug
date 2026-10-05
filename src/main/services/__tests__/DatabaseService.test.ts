@@ -731,6 +731,8 @@ describe('DatabaseService', () => {
         ).toString('base64')
       )
       expect(php).toContain('->limit(50)')
+      expect(php).toContain('\\Carbon\\Carbon::parse(') // escaped through the template literal
+      expect(php).toContain('toIso8601String()') // timestamps leave with the app's offset
       expect(php).toContain('3024')
       expect(php).not.toContain("'users'") // never inline
       expect(args()).toContain('laradebug.run=db-activity-1')
@@ -750,6 +752,17 @@ describe('DatabaseService', () => {
       php = phpSent(args())
       expect(php).not.toContain('SET SESSION')
       expect(php).not.toContain('statement_timeout')
+    })
+
+    it('refuses a runId that is not db-<safe chars> without spawning', async () => {
+      const childProcess = await import('child_process')
+      await expect(
+        databaseService.activityBatch('/project', { ...request, runId: 'db-x; touch /tmp/pwned;' })
+      ).rejects.toThrow(/runId/i)
+      await expect(
+        databaseService.activityBatch('/project', { ...request, runId: 'tinker-abc' })
+      ).rejects.toThrow(/runId/i)
+      expect(childProcess.spawn).not.toHaveBeenCalled()
     })
 
     it('refuses a unit outside minutes/hours/days without spawning', async () => {
@@ -774,19 +787,24 @@ describe('DatabaseService', () => {
       return () => args
     }
 
-    it('sends the ids as base64 JSON, picks the label column by the candidate list, and returns the labels', async () => {
-      const args = await spawnOnce({ labelColumn: 'name', labels: { '12': 'tbc.rtw.dev' } })
-      const labels = await databaseService.getFkLabels('/project', {
-        table: 'sites',
-        keyColumn: 'id',
-        ids: [12, 13]
-      })
-      expect(labels).toEqual({ '12': 'tbc.rtw.dev' })
+    it('sends every column request as base64 JSON in one closure, picks the label column by the candidate list, and returns one map per request', async () => {
+      const args = await spawnOnce([
+        { labelColumn: 'name', labels: { '12': 'tbc.rtw.dev' } },
+        { labelColumn: null, labels: {} }
+      ])
+      const labels = await databaseService.getFkLabels('/project', [
+        { table: 'sites', keyColumn: 'id', ids: [12, 13] },
+        { table: 'blobs', keyColumn: 'id', ids: [1] }
+      ])
+      expect(labels).toEqual([{ '12': 'tbc.rtw.dev' }, {}])
       const php = phpSent(args())
       expect(php).toContain('json_decode(base64_decode(')
       expect(php).toContain(
         Buffer.from(
-          JSON.stringify({ table: 'sites', key: 'id', ids: [12, 13], labelColumn: null })
+          JSON.stringify([
+            { table: 'sites', key: 'id', ids: [12, 13], labelColumn: null },
+            { table: 'blobs', key: 'id', ids: [1], labelColumn: null }
+          ])
         ).toString('base64')
       )
       expect(php).toContain(
@@ -796,21 +814,16 @@ describe('DatabaseService', () => {
       expect(php).not.toContain('12, 13') // never inline
     })
 
-    it('passes the label column it learned the first time, and gives {} when there is none', async () => {
-      await spawnOnce({ labelColumn: 'name', labels: { '1': 'a' } })
-      await databaseService.getFkLabels('/project', { table: 'sites', keyColumn: 'id', ids: [1] })
-      const args = await spawnOnce({ labelColumn: null, labels: {} })
-      const labels = await databaseService.getFkLabels('/project', {
-        table: 'sites',
-        keyColumn: 'id',
-        ids: [2]
-      })
+    it('passes the label column it learned the first time', async () => {
+      await spawnOnce([{ labelColumn: 'name', labels: { '1': 'a' } }])
+      await databaseService.getFkLabels('/project', [{ table: 'sites', keyColumn: 'id', ids: [1] }])
+      const args = await spawnOnce([{ labelColumn: 'name', labels: {} }])
+      await databaseService.getFkLabels('/project', [{ table: 'sites', keyColumn: 'id', ids: [2] }])
       expect(phpSent(args())).toContain(
         Buffer.from(
-          JSON.stringify({ table: 'sites', key: 'id', ids: [2], labelColumn: 'name' })
+          JSON.stringify([{ table: 'sites', key: 'id', ids: [2], labelColumn: 'name' }])
         ).toString('base64')
       )
-      expect(labels).toEqual({})
     })
   })
 
@@ -902,13 +915,14 @@ describe('DatabaseService', () => {
       expect(php).toContain('orderBy')
     })
 
-    it('exports a query as is', async () => {
-      const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
-      await spawnOnce(page(3))
-      const out = await databaseService.exportRows('/project', { sql: 'select 1' })
-      expect(out.capped).toBe(false)
-      expect(out.rows).toHaveLength(3)
+    it('exports the rows a SQL tab holds without running anything, capped at 10,000', async () => {
+      const childProcess = await import('child_process')
+      const rows = Array.from({ length: 10001 }, (_, i) => ({ id: i }))
+      const out = await databaseService.exportRows('/project', { columns: ['id'], rows })
+      expect(childProcess.spawn).not.toHaveBeenCalled()
+      expect(out.rows).toHaveLength(10000)
+      expect(out.capped).toBe(true)
+      expect(out.columns).toEqual(['id'])
     })
   })
 })

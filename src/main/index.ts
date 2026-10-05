@@ -30,7 +30,7 @@ import { aiService } from './services/AIService'
 import { permissionsService } from './services/PermissionsService'
 import { fileWatcherService } from './services/FileWatcherService'
 import { gitService } from './services/GitService'
-import { databaseService } from './services/DatabaseService'
+import { databaseService, DRAWER_RUN_ID } from './services/DatabaseService'
 import { phpRunner } from './services/PhpRunner'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
@@ -1146,9 +1146,9 @@ ipcMain.handle('database:getForeignKeys', async (_event, projectPath: string, ta
   }
 })
 
-ipcMain.handle('database:getFkLabels', async (_event, projectPath: string, request: FkLabelRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+ipcMain.handle('database:getFkLabels', async (_event, projectPath: string, requests: FkLabelRequest[], sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
   checkRateLimit('database:getFkLabels')
-  return await databaseService.getFkLabels(projectPath, request, sshSettings, connectionName, databaseOverride)
+  return await databaseService.getFkLabels(projectPath, Array.isArray(requests) ? requests : [], sshSettings, connectionName, databaseOverride)
 })
 
 ipcMain.handle('database:explain', async (_event, projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
@@ -1184,7 +1184,7 @@ ipcMain.handle('database:exportCsv', async (_event, projectPath: string, request
   const { writeFile } = await import('fs/promises')
   const { join } = await import('path')
   const { toCsv } = await import('./utils/csv')
-  const name = 'sql' in request ? 'query.csv' : `${request.table.replace(/[^a-zA-Z0-9_]/g, '')}.csv`
+  const name = 'rows' in request ? 'query.csv' : `${request.table.replace(/[^a-zA-Z0-9_]/g, '')}.csv`
   const picked = await dialog.showSaveDialog({
     title: 'Export CSV',
     defaultPath: join(app.getPath('downloads'), name),
@@ -1198,7 +1198,7 @@ ipcMain.handle('database:exportCsv', async (_event, projectPath: string, request
 
 // Stops one of the drawer's runs (an activity batch) where it runs; only the drawer's own ids
 ipcMain.handle('database:cancel', (_event, runId: string) => {
-  if (typeof runId !== 'string' || !runId.startsWith('db-')) return false
+  if (typeof runId !== 'string' || !DRAWER_RUN_ID.test(runId)) return false
   return phpRunner.cancel(runId)
 })
 

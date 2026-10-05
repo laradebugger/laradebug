@@ -485,4 +485,20 @@ describe('databaseStore review fixes', () => {
     expect(useNoticeStore().notices.length).toBe(count)
     expect(s.exporting).toBe(false)
   })
+
+  it('C1: a SQL tab exports the rows it holds — the editor text is never run again', async () => {
+    const a = api({
+      databaseExportCsv: vi.fn(async () => ({ path: '/x/query.csv', rows: 1, capped: false }))
+    })
+    const s = useDatabaseStore()
+    s.setProjectPath('/p')
+    s.openSql('select 7')
+    await s.executeRawSql()
+    s.setRawSql('delete from users')
+    await s.exportCsv()
+    const request = (a.databaseExportCsv.mock.calls[0] as unknown[])[1] as Record<string, unknown>
+    expect(request.sql).toBeUndefined()
+    expect(request).toEqual({ columns: ['id', 'name'], rows: [{ id: 7, name: 'raw' }] })
+    expect(a.databaseExecuteRaw).toHaveBeenCalledTimes(1)
+  })
 })

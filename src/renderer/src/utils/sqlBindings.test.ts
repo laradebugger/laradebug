@@ -31,4 +31,15 @@ describe('inlineBindings', () => {
       "a = '2026-10-05 10:00:00' and b = ?"
     )
   })
+
+  it('I7: doubles backslashes for mysql and leaves them alone elsewhere; a backslash-quote is no escape outside mysql', () => {
+    expect(inlineBindings('set meta = ?', ['{"t":"caf\\u00e9"}'], 'mysql')).toBe(
+      'set meta = \'{"t":"caf\\\\u00e9"}\''
+    )
+    expect(inlineBindings('set meta = ?', ["x\\' OR 1=1 -- "], 'mysql')).toBe(
+      "set meta = 'x\\\\'' OR 1=1 -- '"
+    )
+    expect(inlineBindings('set p = ?', ['C:\\dir\\'])).toBe("set p = 'C:\\dir\\'")
+    expect(inlineBindings("where a = 'C:\\' and b = ?", [1])).toBe("where a = 'C:\\' and b = 1")
+  })
 })

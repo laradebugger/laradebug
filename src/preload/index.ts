@@ -345,7 +345,7 @@ export interface ElectronAPI {
   databaseGetTables: (projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<TableInfo[]>
   databaseGetColumns: (projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ColumnInfo[]>
   databaseGetForeignKeys: (projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ForeignKeyInfo[]>
-  databaseGetFkLabels: (projectPath: string, request: FkLabelRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<Record<string, string>>
+  databaseGetFkLabels: (projectPath: string, requests: FkLabelRequest[], sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<Record<string, string>[]>
   databaseExplain: (projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<DbQueryResult>
   databaseGetData: (
     projectPath: string,
@@ -772,8 +772,8 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('database:getColumns', projectPath, table, sshSettings, connectionName, databaseOverride),
   databaseGetForeignKeys: (projectPath, table, sshSettings?, connectionName?, databaseOverride?) =>
     ipcRenderer.invoke('database:getForeignKeys', projectPath, table, sshSettings, connectionName, databaseOverride),
-  databaseGetFkLabels: (projectPath, request, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:getFkLabels', projectPath, request, sshSettings, connectionName, databaseOverride),
+  databaseGetFkLabels: (projectPath, requests, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:getFkLabels', projectPath, requests, sshSettings, connectionName, databaseOverride),
   databaseExplain: (projectPath, sql, sshSettings?, connectionName?, databaseOverride?) =>
     ipcRenderer.invoke('database:explain', projectPath, sql, sshSettings, connectionName, databaseOverride),
   databaseGetData: (projectPath, table, options, sshSettings?, connectionName?, databaseOverride?) =>

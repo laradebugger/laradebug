@@ -76,4 +76,15 @@ describe('ActivityTab', () => {
     await row.trigger('click')
     expect(navigate).toHaveBeenCalledWith('users', 1281)
   })
+
+  it('I6: the when column reads an ISO timestamp with its offset, whatever the machine zone', async () => {
+    const s = useDatabaseStore()
+    const tab = s.activityTab!
+    tab.status = 'done'
+    const twoMinutesAgo = new Date(Date.now() - 2 * 60_000)
+    const iso = twoMinutesAgo.toISOString().replace(/\.\d{3}Z$/, '+00:00')
+    tab.entries = [{ tableName: 'users', recordId: 1, eventType: 'updated', timestamp: iso }]
+    const w = mount(ActivityTab)
+    expect(w.get('[data-test="activity-row"]').text()).toContain('2 min ago')
+  })
 })

@@ -1,16 +1,23 @@
 /**
  * Puts a query's bindings back into its `?` placeholders, in order, so the SQL can be copied or
  * run as is. A `?` inside a quoted string or a comment is left alone. Strings are single-quoted
- * with quotes doubled; null, booleans (1/0) and numbers bare; anything else as a quoted string.
+ * with quotes doubled — and backslashes doubled for MySQL, where they escape; null, booleans
+ * (1/0) and numbers bare; anything else as a quoted string.
  */
-export function inlineBindings(sql: string, bindings: unknown[]): string {
+export type SqlDialect = 'standard' | 'mysql'
+
+export function inlineBindings(
+  sql: string,
+  bindings: unknown[],
+  dialect: SqlDialect = 'standard'
+): string {
   let out = ''
   let i = 0
   let next = 0
   while (i < sql.length) {
     const c = sql[i]
     if (c === "'" || c === '"' || c === '`') {
-      const end = closingQuote(sql, i, c)
+      const end = closingQuote(sql, i, c, dialect)
       out += sql.slice(i, end)
       i = end
       continue
@@ -30,7 +37,7 @@ export function inlineBindings(sql: string, bindings: unknown[]): string {
       continue
     }
     if (c === '?' && next < bindings.length) {
-      out += literal(bindings[next++])
+      out += literal(bindings[next++], dialect)
       i++
       continue
     }
@@ -40,10 +47,11 @@ export function inlineBindings(sql: string, bindings: unknown[]): string {
   return out
 }
 
-function closingQuote(sql: string, from: number, quote: string): number {
+// A backslash escapes the next character in MySQL strings only; elsewhere a quote is doubled
+function closingQuote(sql: string, from: number, quote: string, dialect: SqlDialect): number {
   let i = from + 1
   while (i < sql.length) {
-    if (sql[i] === '\\') {
+    if (dialect === 'mysql' && sql[i] === '\\') {
       i += 2
       continue
     }
@@ -59,10 +67,11 @@ function closingQuote(sql: string, from: number, quote: string): number {
   return sql.length
 }
 
-function literal(v: unknown): string {
+function literal(v: unknown, dialect: SqlDialect): string {
   if (v === null || v === undefined) return 'null'
   if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'null'
   if (typeof v === 'boolean') return v ? '1' : '0'
   const s = typeof v === 'string' ? v : v instanceof Date ? v.toISOString() : JSON.stringify(v)
-  return `'${s.replace(/'/g, "''")}'`
+  const escaped = dialect === 'mysql' ? s.replace(/\\/g, '\\\\') : s
+  return `'${escaped.replace(/'/g, "''")}'`
 }

@@ -38,13 +38,16 @@ const progress = computed(() => {
   return `${total} tables · ${seconds(ms)}`
 })
 
-function load(tables = activityTables(databaseStore.tables)) {
+function load(tables = activityTables(databaseStore.tables), append = false) {
   const ctx = databaseStore.connectionContext
   if (!ctx || !tab.value) return
-  void loadActivity(ctx, tab.value, tables)
+  void loadActivity(ctx, tab.value, tables, { append })
 }
 function retrySkipped() {
-  load((tab.value?.skipped ?? []).map((s) => s.table))
+  load(
+    (tab.value?.skipped ?? []).map((s) => s.table),
+    true
+  )
 }
 
 /** `2 min ago` for the when column, the full timestamp on hover */

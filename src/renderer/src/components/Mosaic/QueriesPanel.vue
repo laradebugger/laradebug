@@ -76,14 +76,20 @@ watch(
   }
 )
 
+// Bindings are escaped for the project's driver: backslashes matter on MySQL only
+const dialect = computed(() =>
+  ['mysql', 'mariadb'].includes(databaseStore.connectionInfo?.driver ?? '') ? 'mysql' : 'standard'
+)
+const inlined = (query: SQLQuery) => inlineBindings(query.query, query.bindings, dialect.value)
+
 function copyQuery(query: SQLQuery) {
-  navigator.clipboard.writeText(inlineBindings(query.query, query.bindings))
+  navigator.clipboard.writeText(inlined(query))
 }
 
 // The query in the drawer's SQL tab, bindings inlined: not run until asked; Explain asks at once
 function openInDatabase(query: SQLQuery) {
   databaseStore.openPanel()
-  databaseStore.openSql(inlineBindings(query.query, query.bindings))
+  databaseStore.openSql(inlined(query))
 }
 function explainQuery(query: SQLQuery) {
   openInDatabase(query)
@@ -91,7 +97,7 @@ function explainQuery(query: SQLQuery) {
 }
 
 function copyAllQueries() {
-  const allSql = props.queries.map((q) => inlineBindings(q.query, q.bindings)).join(';\n\n')
+  const allSql = props.queries.map(inlined).join(';\n\n')
   navigator.clipboard.writeText(allSql)
 }
 

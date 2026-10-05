@@ -1,4 +1,4 @@
-import type { TableInfo } from '@shared/types'
+import type { TableInfo, ActivityTimelineEntry } from '@shared/types'
 import type { ActivityTab } from './tabs'
 import type { DbContext } from './tableTab'
 
@@ -28,22 +28,43 @@ export function activityTables(tables: TableInfo[]): string[] {
 
 const newRunId = (): string => `db-activity-${crypto.randomUUID()}`
 
-/** Loads what changed in the range, five tables per runner call, until done or cancelled */
+// Each load owns a generation: a loop whose generation moved on (cancelled, then loaded again)
+// writes nothing more, however late its killed batch settles
+const generations = new WeakMap<ActivityTab, number>()
+
+const byNewest = (a: ActivityTimelineEntry, b: ActivityTimelineEntry): number =>
+  a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0
+
+/**
+ * Loads what changed in the range, five tables per runner call, until done or cancelled. With
+ * `append` (a retry of skipped tables) what was loaded stays and the retried tables leave `skipped`.
+ */
 export async function loadActivity(
   ctx: DbContext,
   tab: ActivityTab,
-  tables: string[]
+  tables: string[],
+  options: { append?: boolean } = {}
 ): Promise<void> {
   if (tab.status === 'loading') return
   const api = window.electronAPI
+  const generation = (generations.get(tab) ?? 0) + 1
+  generations.set(tab, generation)
+  const mine = () => generations.get(tab) === generation
   tab.status = 'loading'
-  tab.entries = []
-  tab.skipped = []
-  tab.limited = []
-  tab.progress = { done: 0, total: tables.length, ms: 0 }
+  if (options.append) {
+    const retried = new Set(tables)
+    tab.skipped = tab.skipped.filter((s) => !retried.has(s.table))
+  } else {
+    tab.entries = []
+    tab.skipped = []
+    tab.limited = []
+  }
+  const total = options.append ? (tab.progress?.total ?? tables.length) : tables.length
+  const doneBefore = options.append ? Math.max(0, total - tables.length) : 0
+  tab.progress = { done: doneBefore, total, ms: 0 }
   const started = Date.now()
   for (let i = 0; i < tables.length; i += BATCH) {
-    if (tab.status !== 'loading') break
+    if (!mine() || tab.status !== 'loading') break
     const batch = tables.slice(i, i + BATCH)
     const runId = newRunId()
     tab.runId = runId
@@ -55,14 +76,12 @@ export async function loadActivity(
         ctx.connection,
         ctx.database
       )
-      if (tab.runId !== runId) break // cancelled meanwhile
-      tab.entries = [...tab.entries, ...result.entries].sort((a, b) =>
-        a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0
-      )
+      if (!mine() || tab.runId !== runId) break // cancelled, or loaded again, meanwhile
+      tab.entries = [...tab.entries, ...result.entries].sort(byNewest)
       tab.skipped = [...tab.skipped, ...result.skipped]
-      tab.limited = [...tab.limited, ...result.limited]
+      tab.limited = [...new Set([...tab.limited, ...result.limited])]
     } catch (err) {
-      if (tab.runId !== runId) break
+      if (!mine() || tab.runId !== runId) break
       const message = err instanceof Error ? err.message : String(err)
       tab.skipped = [
         ...tab.skipped,
@@ -70,11 +89,12 @@ export async function loadActivity(
       ]
     }
     tab.progress = {
-      done: Math.min(i + BATCH, tables.length),
-      total: tables.length,
+      done: doneBefore + Math.min(i + BATCH, tables.length),
+      total,
       ms: Date.now() - started
     }
   }
+  if (!mine()) return
   tab.runId = null
   if (tab.status === 'loading') tab.status = 'done'
 }

@@ -5,7 +5,7 @@ import type {
   DatabaseCommitPayload,
   CellEdit
 } from '@shared/types'
-import type { TableTab } from './tabs'
+import type { TableTab, FkLabels } from './tabs'
 
 /** What every database call needs besides its own arguments: the project and the connection */
 export interface DbContext {
@@ -106,30 +106,39 @@ export async function loadTableTab(ctx: DbContext, tab: TableTab): Promise<void>
   await loadPage(ctx, tab)
 }
 
-/** The labels of the page's foreign keys, one call per FK column; a newer page drops the reply */
+/** The labels of the page's foreign keys — every FK column in one call; a newer page drops the reply */
 export async function loadFkLabels(ctx: DbContext, tab: TableTab): Promise<void> {
   const token = tab.token
-  const api = window.electronAPI
-  const jobs = [...tab.foreignKeys.values()].map(async (fk) => {
-    const ids = [
-      ...new Set(tab.rows.map((r) => r[fk.column]).filter((v) => v !== null && v !== undefined))
-    ] as (string | number)[]
-    if (ids.length === 0) return
-    try {
-      const labels = await api.databaseGetFkLabels(
-        ctx.projectPath,
-        { table: fk.referencedTable, keyColumn: fk.referencedColumn, ids },
-        ctx.ssh,
-        ctx.connection,
-        ctx.database
-      )
-      if (token !== tab.token) return
-      tab.fkLabels = { ...tab.fkLabels, [fk.column]: labels }
-    } catch {
-      // labels are a convenience; the id stays
-    }
-  })
-  await Promise.all(jobs)
+  const columns = [...tab.foreignKeys.values()]
+    .map((fk) => ({
+      fk,
+      ids: [
+        ...new Set(tab.rows.map((r) => r[fk.column]).filter((v) => v !== null && v !== undefined))
+      ] as (string | number)[]
+    }))
+    .filter((c) => c.ids.length > 0)
+  if (columns.length === 0) return
+  try {
+    const labels = await window.electronAPI.databaseGetFkLabels(
+      ctx.projectPath,
+      columns.map((c) => ({
+        table: c.fk.referencedTable,
+        keyColumn: c.fk.referencedColumn,
+        ids: c.ids
+      })),
+      ctx.ssh,
+      ctx.connection,
+      ctx.database
+    )
+    if (token !== tab.token) return
+    const next: FkLabels = { ...tab.fkLabels }
+    columns.forEach((c, i) => {
+      if (labels[i]) next[c.fk.column] = labels[i]
+    })
+    tab.fkLabels = next
+  } catch {
+    // labels are a convenience; the id stays
+  }
 }
 
 export function payloadFor(tab: TableTab): DatabaseCommitPayload {

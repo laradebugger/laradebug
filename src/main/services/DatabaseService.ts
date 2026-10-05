@@ -57,6 +57,9 @@ function assertPrimaryKey(primaryKey: Record<string, unknown> | undefined, actio
   }
 }
 
+/** The ids the drawer makes for its own runs — nothing else reaches the runner or a kill */
+export const DRAWER_RUN_ID = /^db-[A-Za-z0-9-]{1,80}$/
+
 export class DatabaseService {
   private readonly DEFAULT_TIMEOUT_MS = 30000
   /** The label column found for a referenced table, per connection, so later pages skip the search */
@@ -358,65 +361,77 @@ export class DatabaseService {
   }
 
   /**
-   * The labels of the referenced rows a page points at: `select key, label from table where key
-   * in (…)`, the label column being the first name-like column (name, title, label, email, slug,
-   * username, display_name), else the first string column that is not the key. Ids travel as
-   * base64 JSON. No label column → {}.
+   * The labels of the referenced rows a page points at, every foreign-key column in one closure:
+   * per request `select key, label from table where key in (…)`, the label column being the
+   * first name-like column (name, title, label, email, slug, username, display_name), else the
+   * first string column that is not the key. Ids travel as base64 JSON. One map per request, in
+   * order; {} where there is no label column.
    */
   async getFkLabels(
     projectPath: string,
-    request: FkLabelRequest,
+    requests: FkLabelRequest[],
     sshSettings?: SshSettings,
     connectionName?: string,
     databaseOverride?: string
-  ): Promise<Record<string, string>> {
+  ): Promise<Record<string, string>[]> {
+    if (requests.length === 0) return []
     const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
-    const safeTable = request.table.replace(/[^a-zA-Z0-9_]/g, '')
-    const safeKey = request.keyColumn.replace(/[^a-zA-Z0-9_]/g, '')
-    const cacheKey = `${projectPath}|${connectionName ?? ''}|${databaseOverride ?? ''}|${safeTable}`
-    const cached = this.labelColumns.get(cacheKey) ?? null
-    const payload = Buffer.from(
-      JSON.stringify({
-        table: safeTable,
-        key: safeKey,
-        ids: request.ids.slice(0, 1000),
-        labelColumn: cached
-      })
-    ).toString('base64')
+    const cacheKeyFor = (table: string) =>
+      `${projectPath}|${connectionName ?? ''}|${databaseOverride ?? ''}|${table}`
+    const safe = requests.map((r) => {
+      const table = r.table.replace(/[^a-zA-Z0-9_]/g, '')
+      return {
+        table,
+        key: r.keyColumn.replace(/[^a-zA-Z0-9_]/g, ''),
+        ids: r.ids.slice(0, 1000),
+        labelColumn: this.labelColumns.get(cacheKeyFor(table)) ?? null
+      }
+    })
+    const payload = Buffer.from(JSON.stringify(safe)).toString('base64')
     const phpCode = `
       ${dbSetup}
-      $req = json_decode(base64_decode('${payload}'), true);
+      $reqs = json_decode(base64_decode('${payload}'), true);
       $schema = $db->getSchemaBuilder();
-      $cols = $schema->getColumnListing($req['table']);
-      $label = $req['labelColumn'];
-      if (!$label || !in_array($label, $cols, true)) {
-        $label = null;
-        foreach (['name', 'title', 'label', 'email', 'slug', 'username', 'display_name'] as $c) {
-          if (in_array($c, $cols, true)) { $label = $c; break; }
-        }
-        if ($label === null) {
-          foreach ($cols as $c) {
-            if ($c === $req['key']) continue;
-            try { $type = $schema->getColumnType($req['table'], $c); } catch (\\Throwable $e) { continue; }
-            if (in_array($type, ['string', 'text', 'varchar', 'char'], true)) { $label = $c; break; }
+      $out = [];
+      foreach ($reqs as $req) {
+        $cols = $schema->getColumnListing($req['table']);
+        $label = $req['labelColumn'];
+        if (!$label || !in_array($label, $cols, true)) {
+          $label = null;
+          foreach (['name', 'title', 'label', 'email', 'slug', 'username', 'display_name'] as $c) {
+            if (in_array($c, $cols, true)) { $label = $c; break; }
+          }
+          if ($label === null) {
+            foreach ($cols as $c) {
+              if ($c === $req['key']) continue;
+              try { $type = $schema->getColumnType($req['table'], $c); } catch (\\Throwable $e) { continue; }
+              if (in_array($type, ['string', 'text', 'varchar', 'char'], true)) { $label = $c; break; }
+            }
           }
         }
+        if ($label === null) { $out[] = ['labelColumn' => null, 'labels' => new \\stdClass()]; continue; }
+        $labels = [];
+        try {
+          $rows = $db->table($req['table'])->whereIn($req['key'], $req['ids'])->get([$req['key'], $label]);
+          foreach ($rows as $row) {
+            $v = (string) $row->{$label};
+            $labels[(string) $row->{$req['key']}] = mb_strlen($v) > 60 ? mb_substr($v, 0, 60) . '…' : $v;
+          }
+        } catch (\\Throwable $e) {}
+        $out[] = ['labelColumn' => $label, 'labels' => (object) $labels];
       }
-      if ($label === null) return ['labelColumn' => null, 'labels' => new \\stdClass()];
-      $rows = $db->table($req['table'])->whereIn($req['key'], $req['ids'])->get([$req['key'], $label]);
-      $labels = [];
-      foreach ($rows as $row) {
-        $v = (string) $row->{$label};
-        $labels[(string) $row->{$req['key']}] = mb_strlen($v) > 60 ? mb_substr($v, 0, 60) . '…' : $v;
-      }
-      return ['labelColumn' => $label, 'labels' => (object) $labels];
+      return $out;
     `
-    const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as {
+    const results = (await this.executePHP(projectPath, phpCode, sshSettings)) as {
       labelColumn: string | null
       labels: Record<string, string>
-    }
-    this.labelColumns.set(cacheKey, result.labelColumn)
-    return result.labels && typeof result.labels === 'object' ? result.labels : {}
+    }[]
+    return safe.map((r, i) => {
+      const result = results[i]
+      if (!result) return {}
+      this.labelColumns.set(cacheKeyFor(r.table), result.labelColumn)
+      return result.labels && typeof result.labels === 'object' ? result.labels : {}
+    })
   }
 
   /**
@@ -476,6 +491,10 @@ export class DatabaseService {
   ): Promise<ActivityBatchResult> {
     if (!['minutes', 'hours', 'days'].includes(request.unit)) {
       throw new Error(`Activity: unknown unit ${String(request.unit)}`)
+    }
+    // The runId lands in a shell command on docker and SSH runs: only the drawer's own shape
+    if (!DRAWER_RUN_ID.test(request.runId)) {
+      throw new Error('Activity: invalid runId')
     }
     const connectionInfo = await this.getConnectionInfo(
       projectPath,
@@ -540,7 +559,7 @@ export class DatabaseService {
             $rows = $db->table($table)->select($key, 'created_at')->where('created_at', '>=', $cutoff)->orderBy('created_at', 'desc')->limit(50)->get();
             if (count($rows) === 50) $limited[] = $table;
             foreach ($rows as $row) {
-              $entries[] = ['tableName' => $table, 'recordId' => $row->{$key}, 'eventType' => 'created', 'timestamp' => (string) $row->created_at];
+              $entries[] = ['tableName' => $table, 'recordId' => $row->{$key}, 'eventType' => 'created', 'timestamp' => \\Carbon\\Carbon::parse($row->created_at)->toIso8601String()];
             }
           }
           if ($hasUpdated) {
@@ -549,7 +568,7 @@ export class DatabaseService {
             $rows = $q->orderBy('updated_at', 'desc')->limit(50)->get();
             if (count($rows) === 50 && !in_array($table, $limited, true)) $limited[] = $table;
             foreach ($rows as $row) {
-              $entries[] = ['tableName' => $table, 'recordId' => $row->{$key}, 'eventType' => 'updated', 'timestamp' => (string) $row->updated_at];
+              $entries[] = ['tableName' => $table, 'recordId' => $row->{$key}, 'eventType' => 'updated', 'timestamp' => \\Carbon\\Carbon::parse($row->updated_at)->toIso8601String()];
             }
           }
         } catch (\\Throwable $e) {
@@ -579,29 +598,24 @@ export class DatabaseService {
     connectionName?: string,
     databaseOverride?: string
   ): Promise<{ columns: string[]; rows: Record<string, unknown>[]; capped: boolean }> {
-    const result =
-      'sql' in request
-        ? await this.executeRawSql(
-            projectPath,
-            request.sql,
-            sshSettings,
-            connectionName,
-            databaseOverride
-          )
-        : await this.getTableData(
-            projectPath,
-            request.table,
-            {
-              page: 1,
-              perPage: this.EXPORT_MAX_ROWS,
-              orderBy: request.orderBy,
-              orderDir: request.orderDir,
-              filters: request.filters
-            },
-            sshSettings,
-            connectionName,
-            databaseOverride
-          )
+    if ('rows' in request) {
+      const rows = request.rows.slice(0, this.EXPORT_MAX_ROWS)
+      return { columns: request.columns, rows, capped: request.rows.length > this.EXPORT_MAX_ROWS }
+    }
+    const result = await this.getTableData(
+      projectPath,
+      request.table,
+      {
+        page: 1,
+        perPage: this.EXPORT_MAX_ROWS,
+        orderBy: request.orderBy,
+        orderDir: request.orderDir,
+        filters: request.filters
+      },
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
     const rows = result.rows.slice(0, this.EXPORT_MAX_ROWS)
     return { columns: result.columns, rows, capped: rows.length >= this.EXPORT_MAX_ROWS }
   }

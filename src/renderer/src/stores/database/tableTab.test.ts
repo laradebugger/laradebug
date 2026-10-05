@@ -24,7 +24,7 @@ function api(overrides: Record<string, unknown> = {}) {
     ]),
     databaseGetData: vi.fn(async () => page([{ id: 1, name: 'a' }])),
     databaseCommitChanges: vi.fn(async () => ({ success: true, errors: [] })),
-    databaseGetFkLabels: vi.fn(async (): Promise<Record<string, string>> => ({})),
+    databaseGetFkLabels: vi.fn(async (): Promise<Record<string, string>[]> => []),
     ...overrides
   }
   window.electronAPI = a as never
@@ -144,32 +144,40 @@ describe('tableTab', () => {
     expect(tab.pendingDeletes.size).toBe(1)
   })
 
-  it("asks for the labels of each FK column with the page's distinct non-null values", async () => {
+  it('asks for the labels of every FK column in one call, with the page distinct non-null values', async () => {
     const a = api({
-      databaseGetFkLabels: vi.fn(async () => ({ '12': 'tbc', '13': 'www' }))
+      databaseGetFkLabels: vi.fn(async () => [{ '12': 'tbc', '13': 'www' }, { '7': 'Sally' }])
     })
     const tab = newTableTab('deployments')
     tab.columns = [
       { name: 'site_id', type: 'int', nullable: true, default: null, isPrimary: false }
     ]
     tab.foreignKeys = new Map([
-      ['site_id', { column: 'site_id', referencedTable: 'sites', referencedColumn: 'id' }]
+      ['site_id', { column: 'site_id', referencedTable: 'sites', referencedColumn: 'id' }],
+      ['user_id', { column: 'user_id', referencedTable: 'users', referencedColumn: 'id' }]
     ])
-    tab.rows = [{ site_id: 12 }, { site_id: 12 }, { site_id: null }, { site_id: 13 }]
+    tab.rows = [
+      { site_id: 12, user_id: 7 },
+      { site_id: 12, user_id: null },
+      { site_id: null, user_id: 7 },
+      { site_id: 13, user_id: 7 }
+    ]
     await loadFkLabels(ctx, tab)
     expect(a.databaseGetFkLabels).toHaveBeenCalledTimes(1)
-    expect((a.databaseGetFkLabels.mock.calls[0] as unknown[])[1]).toEqual({
-      table: 'sites',
-      keyColumn: 'id',
-      ids: [12, 13]
+    expect((a.databaseGetFkLabels.mock.calls[0] as unknown[])[1]).toEqual([
+      { table: 'sites', keyColumn: 'id', ids: [12, 13] },
+      { table: 'users', keyColumn: 'id', ids: [7] }
+    ])
+    expect(tab.fkLabels).toEqual({
+      site_id: { '12': 'tbc', '13': 'www' },
+      user_id: { '7': 'Sally' }
     })
-    expect(tab.fkLabels).toEqual({ site_id: { '12': 'tbc', '13': 'www' } })
   })
 
   it('never asks without foreign keys, and drops labels that arrive for an older page', async () => {
-    let release!: (r: unknown) => void
+    let release!: (r: Record<string, string>[]) => void
     const a = api({
-      databaseGetFkLabels: vi.fn(() => new Promise((r) => (release = r)))
+      databaseGetFkLabels: vi.fn(() => new Promise<Record<string, string>[]>((r) => (release = r)))
     })
     const plain = newTableTab('users')
     plain.rows = [{ id: 1 }]
@@ -182,13 +190,13 @@ describe('tableTab', () => {
     tab.rows = [{ site_id: 12 }]
     const pending = loadFkLabels(ctx, tab)
     tab.token++ // a newer page
-    release({ '12': 'old' })
+    release([{ '12': 'old' }])
     await pending
     expect(tab.fkLabels).toEqual({})
   })
 
   it('a page load asks for its labels after the rows are set', async () => {
-    const a = api({ databaseGetFkLabels: vi.fn(async () => ({ '1': 'Sally' })) })
+    const a = api({ databaseGetFkLabels: vi.fn(async () => [{ '1': 'Sally' }]) })
     const tab = newTableTab('deployments')
     tab.loaded = true
     tab.columns = [{ name: 'id', type: 'int', nullable: false, default: null, isPrimary: true }]
