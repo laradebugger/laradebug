@@ -35,7 +35,7 @@ const title = computed(() => `Apply to ${props.file}`)
 </script>
 
 <template>
-  <BaseModal :open="true" :title="title" size="lg" @close="emit('close')" @confirm="emit('write')">
+  <BaseModal :open="true" :title="title" size="md" @close="emit('close')" @confirm="emit('write')">
     <div class="flex h-9 items-center gap-2 border-b theme-border px-3 text-[12px]">
       <FileCode class="h-3.5 w-3.5 theme-accent" />
       <span class="min-w-0 truncate font-medium theme-text-primary">{{ file }}</span>
