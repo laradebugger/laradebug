@@ -201,3 +201,35 @@ describe('ProjectMenu: this project', () => {
     expect(showInFinder).toHaveBeenCalledWith('/a')
   })
 })
+
+describe('ProjectMenu: ⌘1–9 with something on top', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('do nothing while a confirm is showing or an open is in flight', async () => {
+    setup()
+    await flushPromises()
+    const { useConfirm } = await import('../../composables/useConfirm')
+    const confirm = useConfirm()
+    void confirm.ask({ title: 'Unsaved', message: 'x' })
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', metaKey: true }))
+    expect(openProject).not.toHaveBeenCalled()
+    confirm.answer(false)
+    await flushPromises()
+    let finish: (v: boolean) => void = () => {}
+    openProject.mockImplementation(() => new Promise<boolean>((r) => (finish = r)))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', metaKey: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', metaKey: true }))
+    expect(openProject).toHaveBeenCalledTimes(1)
+    finish(true)
+    await flushPromises()
+  })
+
+  it('do nothing while the switch-to-remote confirm is up', async () => {
+    setup({ sshConfigs: [{ ...staging, id: 'r-fresh' }] })
+    targets()[1].click()
+    await flushPromises()
+    expect(q('[data-test="confirm-remote"]')).not.toBeNull()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', metaKey: true }))
+    expect(openProject).not.toHaveBeenCalled()
+  })
+})

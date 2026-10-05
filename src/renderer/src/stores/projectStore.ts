@@ -21,7 +21,8 @@ export const useProjectStore = defineStore('project', () => {
     error.value = null
 
     try {
-      projects.value = await window.electronAPI.getRecentProjects()
+      const list = await window.electronAPI.getRecentProjects()
+      projects.value = Array.isArray(list) ? list : []
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Failed to load projects'
       console.error('Failed to load projects:', e)
@@ -145,7 +146,8 @@ export const useProjectStore = defineStore('project', () => {
       }
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Failed to remove project'
-      console.error('Failed to remove project:', e)
+      // The caller says so to the user; the project stays in the list
+      throw e
     }
   }
 

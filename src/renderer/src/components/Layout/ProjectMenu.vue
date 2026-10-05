@@ -5,6 +5,7 @@ import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useFileStore } from '../../stores/fileStore'
 import { useExecutionTarget } from '../../composables/useExecutionTarget'
+import { useConfirm } from '../../composables/useConfirm'
 import BaseModal from '../UI/BaseModal.vue'
 import EnvironmentBadge from '../UI/EnvironmentBadge.vue'
 import PrefToggle from '../Settings/parts/PrefToggle.vue'
@@ -55,13 +56,22 @@ function onKeydown(e: KeyboardEvent): void {
 }
 
 // ⌘1–9 open a project, only while the menu is open
+// …and never while a confirm sits on top of it or an open is still deciding
 const switcher = ref<InstanceType<typeof ProjectSwitcher> | null>(null)
-function onShortcut(e: KeyboardEvent): void {
+const confirmQueue = useConfirm()
+let opening = false
+async function onShortcut(e: KeyboardEvent): Promise<void> {
   if (!props.open || !e.metaKey || e.shiftKey || e.altKey || !/^[1-9]$/.test(e.key)) return
+  if (opening || confirmQueue.current.value || targets.pendingConfig.value) return
   const p = switcher.value?.rows[Number(e.key) - 1]
   if (!p) return
   e.preventDefault()
-  void switcher.value?.open(p)
+  opening = true
+  try {
+    await switcher.value?.open(p)
+  } finally {
+    opening = false
+  }
 }
 watch(
   () => props.open,

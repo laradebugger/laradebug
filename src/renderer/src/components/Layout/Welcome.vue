@@ -129,7 +129,15 @@ function onDrop(e: DragEvent): void {
   if (path) void projectStore.addFolder(path)
 }
 
-onMounted(() => listEl.value?.focus())
+// The app reads the project list here at start (no project is open then), as the sidebar list did
+// Until the first read answers, neither the list nor the first-run page shows (no flash)
+const loaded = ref(projectStore.projects.length > 0)
+onMounted(async () => {
+  if (!loaded.value) await projectStore.loadProjects()
+  loaded.value = true
+  await nextTick()
+  listEl.value?.focus()
+})
 </script>
 
 <template>
@@ -141,12 +149,12 @@ onMounted(() => listEl.value?.focus())
     @drop="onDrop"
   >
     <WelcomeFirstRun
-      v-if="sorted.length === 0"
+      v-if="loaded && sorted.length === 0"
       :dragging="dragging"
       @choose="projectStore.selectProject()"
     />
     <div
-      v-else
+      v-else-if="loaded"
       class="flex h-[600px] max-h-full w-[900px] max-w-full overflow-hidden rounded-lg border"
       :class="dragging ? 'border-[var(--accent-color)]' : 'theme-border'"
     >

@@ -212,4 +212,49 @@ describe('Welcome', () => {
     await flushPromises()
     expect(addFolder).toHaveBeenCalledWith('/sites/new')
   })
+
+  it('loads the projects from disk when it shows (it replaced the sidebar list that did)', async () => {
+    document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
+    setActivePinia(createPinia())
+    const getRecentProjects = vi.fn(async () => [deployer])
+    window.electronAPI = new Proxy(
+      { ...api, getRecentProjects },
+      { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => () => {}) }
+    ) as never
+    mount(Welcome, { attachTo: '#app' })
+    await flushPromises()
+    expect(getRecentProjects).toHaveBeenCalled()
+    expect(q('[data-test="welcome-name"]')?.textContent).toBe('deployer')
+  })
+
+  it('shows no first-run page while the list is still loading', async () => {
+    document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
+    setActivePinia(createPinia())
+    let resolve: (v: Project[]) => void = () => {}
+    const getRecentProjects = vi.fn(() => new Promise<Project[]>((r) => (resolve = r)))
+    window.electronAPI = new Proxy(
+      { ...api, getRecentProjects },
+      { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => () => {}) }
+    ) as never
+    mount(Welcome, { attachTo: '#app' })
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('Open a Laravel project')
+    resolve([deployer])
+    await flushPromises()
+    expect(q('[data-test="welcome-name"]')?.textContent).toBe('deployer')
+    expect(document.activeElement).toBe(q('[role="listbox"]'))
+  })
+
+  it('a failed remove says so and keeps the project', async () => {
+    setup([deployer, P('shop', 30)])
+    await flushPromises()
+    api.removeProject.mockRejectedValueOnce(new Error('disk full'))
+    q('[data-test="welcome-remove"]')!.click()
+    await flushPromises()
+    useConfirm().answer(true)
+    await flushPromises()
+    const { useNoticeStore } = await import('../../stores/noticeStore')
+    expect(useNoticeStore().notices.at(-1)?.message).toContain('disk full')
+    expect(useProjectStore().projects.map((p) => p.id)).toContain('deployer')
+  })
 })
