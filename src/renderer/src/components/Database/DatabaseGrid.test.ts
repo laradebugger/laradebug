@@ -55,4 +55,27 @@ describe('DatabaseGrid', () => {
     cells = w.findAll('[data-test="fk-cell"]')
     expect(cells[0].text().replace(/\s+/g, ' ')).toBe('12 · tbc.rtw.dev')
   })
+
+  it('colours strings green, numbers orange and timestamps grey', () => {
+    const s = useDatabaseStore()
+    const tab = s.tableTab!
+    tab.columns = [
+      { name: 'id', type: 'int', nullable: false, default: null, isPrimary: true },
+      { name: 'name', type: 'varchar', nullable: true, default: null, isPrimary: false },
+      { name: 'created_at', type: 'datetime', nullable: true, default: null, isPrimary: false },
+      { name: 'note', type: 'text', nullable: true, default: null, isPrimary: false }
+    ]
+    tab.foreignKeys = new Map()
+    tab.pendingUpdates = new Map()
+    tab.pendingDeletes = new Set()
+    tab.rows = [
+      { id: 1, name: 'Sally', created_at: '2026-10-03 22:14:00', note: '2026-10-03 22:14' }
+    ]
+    const w = mount(DatabaseGrid)
+    const cells = w.findAll('tbody td span.truncate')
+    expect(cells[0].classes()).toContain('pv-num')
+    expect(cells[1].classes()).toContain('pv-str')
+    expect(cells[2].classes()).toContain('theme-text-secondary')
+    expect(cells[3].classes()).toContain('theme-text-secondary') // date-shaped text, grey too
+  })
 })

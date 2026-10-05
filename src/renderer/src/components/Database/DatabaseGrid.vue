@@ -134,6 +134,9 @@ function cellClass(rowKey: string, column: string): string {
   if (typeof v === 'boolean') return 'pv-kw'
   const category = getParsedType(column).category
   if (category === 'integer' || category === 'decimal') return 'pv-num'
+  // Timestamps are grey on the board, not string-green
+  if (category === 'date' || category === 'datetime' || category === 'time') return 'theme-text-secondary'
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?/.test(v)) return 'theme-text-secondary'
   if (typeof v === 'string' && !/^-?\d+(\.\d+)?$/.test(v)) return 'pv-str'
   return 'theme-text-primary'
 }
