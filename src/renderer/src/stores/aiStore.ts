@@ -9,6 +9,7 @@ import type {
   AIStreamChunk,
   AttachmentChip,
   ExecutionResult,
+  TableDescription,
   ToolActivityEvent,
   ToolRequest
 } from '@shared/types'
@@ -55,6 +56,8 @@ export const useAIStore = defineStore('ai', () => {
   const turnStartedAt = ref<number | null>(null) // for the answer's duration
   // An assistant run's code, shown read-only in a modal (from the Output header or a `line N` chip)
   const codeView = ref<{ code: string; model: string; line: number | null } | null>(null)
+  // Table descriptions read for chips, by name; per project
+  const schema = ref<Record<string, TableDescription>>({})
   const focusRequest = ref(0) // bumped by Ask and ⌘J; the panel focuses the composer
   const focusConsumed = ref(0) // the last request the panel acted on (it may mount after the bump)
 
@@ -89,6 +92,7 @@ export const useAIStore = defineStore('ai', () => {
     toolGroupOpen.value = {}
     turnStartedAt.value = null
     codeView.value = null
+    schema.value = {}
     error.value = null
     isWaiting.value = false
     isStreaming.value = false
@@ -246,6 +250,9 @@ export const useAIStore = defineStore('ai', () => {
   }
   function closeRunCode(): void {
     codeView.value = null
+  }
+  function setSchema(d: TableDescription): void {
+    schema.value = { ...schema.value, [d.table]: d }
   }
   function requestFocus(): void {
     focusRequest.value++
@@ -437,6 +444,7 @@ export const useAIStore = defineStore('ai', () => {
     toolGroupOpen,
     turnStartedAt,
     codeView,
+    schema,
     focusRequest,
     focusConsumed,
     seen,
@@ -474,6 +482,7 @@ export const useAIStore = defineStore('ai', () => {
     removeAnswer,
     showRunCode,
     closeRunCode,
+    setSchema,
     requestFocus,
     consumeFocus,
     cancelStreaming,

@@ -10,6 +10,7 @@ import {
   History,
   Plus,
   ScrollText,
+  Table2,
   TextSelect,
   TriangleAlert
 } from 'lucide-vue-next'
@@ -34,6 +35,7 @@ const ICONS: Record<AIAttachment['kind'], Component | null> = {
   warning: TriangleAlert,
   exception: TriangleAlert,
   selection: TextSelect,
+  table: Table2,
   file: FileText,
   log: ScrollText,
   dump: Bug,

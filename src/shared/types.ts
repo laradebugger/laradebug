@@ -797,6 +797,15 @@ export type AIAttachment =
   | { kind: 'exception'; runId: string; exception: NormalizedException }
   // the lines selected in the editor: the part of the code the user means
   | { kind: 'selection'; text: string; from: number; to: number }
+  // a table's shape: automatic from the open tab and its FK targets, or sticky from + table…
+  | {
+      kind: 'table'
+      table: string
+      columns: ColumnInfo[]
+      foreignKeys: ForeignKeyInfo[]
+      rowCount: number | null
+      unchanged?: true
+    }
   // sticky attachments already sent in this conversation go again as one line (`unchanged`) until they change
   | { kind: 'request'; request: HttpRequest; unchanged?: true }
   | { kind: 'warning'; runId: string; block: RunBlock }

@@ -7,6 +7,8 @@ import { useNoticeStore } from '../stores/noticeStore'
 import { useSessionStore, errorResult } from '../stores/sessionStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useUIStore } from '../stores/uiStore'
+import { useDatabaseStore } from '../stores/databaseStore'
+import { newTableTab } from '../stores/database/tabs'
 import { useConfirm } from './useConfirm'
 import { EDIT_FIRST_MESSAGE, type ToolRequest } from '@shared/types'
 
@@ -208,6 +210,64 @@ describe('useAI send pipeline', () => {
     useProjectStore().activeProjectId = null as never
     await ai.sendMessage('q')
     expect((send.aiSendMessage.mock.calls as unknown as unknown[][])[0]?.[3]).toBeUndefined()
+  })
+
+  it('shows the open table and its FK targets as chips once their descriptions are known, nothing on a SQL tab', async () => {
+    const ai = useAI()
+    const db = useDatabaseStore()
+    const aiStore = useAIStore()
+    // the drawer's own project switch (its layout load) settles first, or it resets the tabs under us
+    await new Promise((r) => setTimeout(r, 0))
+    const tab = db.openSql('select 1')
+    db.activateTab(tab.id)
+    expect(ai.chips.value.filter((c) => c.attachment.kind === 'table')).toEqual([])
+    const tableTab = newTableTab('deployments')
+    tableTab.columns = [
+      { name: 'id', type: 'int', nullable: false, default: null, isPrimary: true }
+    ]
+    tableTab.foreignKeys = new Map([
+      ['site_id', { column: 'site_id', referencedTable: 'sites', referencedColumn: 'id' }]
+    ])
+    db.tabs.push(tableTab)
+    db.activateTab(tableTab.id)
+    db.view = 'open'
+    expect(ai.schemaTables.value).toEqual(['deployments', 'sites'])
+    aiStore.setSchema({
+      table: 'deployments',
+      columns: tableTab.columns,
+      foreignKeys: [...tableTab.foreignKeys.values()],
+      rowCount: 1284,
+      timestamps: []
+    })
+    aiStore.setSchema({
+      table: 'sites',
+      columns: [],
+      foreignKeys: [],
+      rowCount: 31,
+      timestamps: []
+    })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(ai.chips.value.filter((c) => c.attachment.kind === 'table').map((c) => c.label)).toEqual(
+      ['deployments · 1,284 rows', 'sites · 31 rows']
+    )
+    db.view = 'closed'
+    expect(ai.chips.value.filter((c) => c.attachment.kind === 'table')).toEqual([])
+  })
+
+  it('attachTable reads the columns and keys and adds a sticky chip', async () => {
+    const ai = useAI()
+    const db = useDatabaseStore()
+    db.tables = [{ name: 'users', rowCount: 7 }]
+    ;(send as Record<string, unknown>).databaseGetColumns = vi.fn(async () => [
+      { name: 'id', type: 'int', nullable: false, default: null, isPrimary: true }
+    ])
+    ;(send as Record<string, unknown>).databaseGetForeignKeys = vi.fn(async () => [])
+    await ai.attachTable('users')
+    const chip = useAIStore().sticky.find((c) => c.id === 'table:users')!
+    expect(chip.attachment).toMatchObject({ kind: 'table', table: 'users', rowCount: 7 })
+    expect(useAIStore().schema.users.columns).toHaveLength(1)
+    delete (send as Record<string, unknown>).databaseGetColumns
+    delete (send as Record<string, unknown>).databaseGetForeignKeys
   })
 
   it('sends the delta as attachments, then marks it seen so the next message carries nothing', async () => {

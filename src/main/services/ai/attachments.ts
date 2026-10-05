@@ -143,6 +143,23 @@ function section(a: AIAttachment): string {
       return a.block.kind === 'warning'
         ? `## Warning on line ${a.block.line ?? '?'}\n${safe(cut(a.block.message, LINE_BYTES, '1 KB'))}`
         : ''
+    case 'table': {
+      const count = a.rowCount === null ? '' : ` (${a.rowCount} rows)`
+      if (a.unchanged)
+        return `## Table ${safe(a.table)} — unchanged since earlier in this conversation`
+      const fk = new Map(
+        a.foreignKeys.map((k) => [k.column, `${k.referencedTable}.${k.referencedColumn}`])
+      )
+      const lines = a.columns.slice(0, 60).map((c) => {
+        const parts = [c.name, c.type]
+        if (c.isPrimary) parts.push('pk')
+        if (c.nullable) parts.push('null')
+        if (fk.has(c.name)) parts.push(`→ ${fk.get(c.name)}`)
+        return `  ${safe(parts.join(' '))}`
+      })
+      if (a.columns.length > 60) lines.push(`  … ${a.columns.length - 60} more columns`)
+      return [`## Table ${safe(a.table)}${count}`, ...lines].join('\n')
+    }
     case 'selection': {
       const where = a.from === a.to ? `line ${a.from}` : `lines ${a.from}–${a.to}`
       return `## Selection (${where}) — the part of the code the user means\n${fence('php', a.text)}`

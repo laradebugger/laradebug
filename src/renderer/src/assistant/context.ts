@@ -6,7 +6,8 @@ import type {
   HttpRequest,
   PailLogEntry,
   RunBlock,
-  RunHistoryEntry
+  RunHistoryEntry,
+  TableDescription
 } from '@shared/types'
 import { chipsFor } from '../utils/ledger'
 import { toJson } from '../utils/valueTree'
@@ -35,7 +36,7 @@ export function hashCode(code: string): string {
 }
 
 const count = (n: number) => n.toLocaleString('en-US')
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+const plural = (n: number, w: string) => `${count(n)} ${w}${n === 1 ? '' : 's'}`
 const queries = (n: number) => (n === 1 ? '1 query' : `${n} queries`)
 const lineCount = (s: string) => (s.trim() ? s.trimEnd().split('\n').length : 0)
 const results = (r: ExecutionResult) => r.blocks.filter((b) => b.kind === 'expression').length
@@ -91,6 +92,17 @@ export function warningAttachment(result: ExecutionResult, block: RunBlock): AIA
 
 export function selectionAttachment(sel: { text: string; from: number; to: number }): AIAttachment {
   return { kind: 'selection', text: sel.text.replace(/\s+$/, ''), from: sel.from, to: sel.to }
+}
+
+const TABLE_COLUMNS = 60
+export function tableAttachment(d: TableDescription): AIAttachment {
+  return {
+    kind: 'table',
+    table: d.table,
+    columns: d.columns.slice(0, TABLE_COLUMNS),
+    foreignKeys: d.foreignKeys,
+    rowCount: d.rowCount
+  }
 }
 
 export function exceptionAttachment(result: ExecutionResult): AIAttachment {
@@ -178,6 +190,8 @@ export function chipId(a: AIAttachment): string {
       return `exception:${a.runId}`
     case 'selection':
       return 'selection'
+    case 'table':
+      return `table:${a.table}`
     case 'file':
       return `file:${a.path}`
     case 'log':
@@ -220,6 +234,8 @@ export function chipLabel(a: AIAttachment): string {
       return `Exception · ${a.exception.class.split('\\').pop()}`
     case 'selection':
       return a.from === a.to ? `Selection · line ${a.from}` : `Selection · lines ${a.from}–${a.to}`
+    case 'table':
+      return a.rowCount === null ? a.table : `${a.table} · ${plural(a.rowCount, 'row')}`
     case 'file':
       return a.lines < a.totalLines
         ? `${a.path} · ${count(a.lines)} of ${count(a.totalLines)} lines`
@@ -233,7 +249,7 @@ export function chipLabel(a: AIAttachment): string {
   }
 }
 
-const STICKY: AIAttachment['kind'][] = ['file', 'request', 'log', 'dump']
+const STICKY: AIAttachment['kind'][] = ['file', 'request', 'log', 'dump', 'table']
 
 export function toChip(a: AIAttachment, automatic = false): AttachmentChip {
   return {
@@ -252,6 +268,7 @@ export function contextDelta(
     code: string
     runs: ExecutionResult[]
     selection?: { text: string; from: number; to: number } | null
+    schema?: TableDescription[] // the open table and its FK targets while the drawer is open
   },
   choice: RunsChoice
 ): AttachmentChip[] {
@@ -268,6 +285,9 @@ export function contextDelta(
   // The selection is a pointer into the code, cheap and always current: it goes every time
   if (current.selection?.text.trim())
     chips.push(toChip(selectionAttachment(current.selection), true))
+  // The tables in play follow the drawer: automatic, and dismissable like the code chip
+  for (const d of current.schema ?? [])
+    chips.push({ ...toChip(tableAttachment(d), true), sticky: false })
   const seenRuns = new Set(seen.runIds)
   const fresh = current.runs.filter((r) => !seenRuns.has(r.runId))
   if (fresh.length && choice !== 'none') chips.push(toChip(runsAttachment(fresh, choice), true))

@@ -301,4 +301,37 @@ describe('formatAttachments', () => {
     expect(text).not.toContain('second line')
     expect(text).toContain('… cut at 1 KB')
   })
+  it('renders a table as its columns, keys and count, and as one line once unchanged', () => {
+    const table = {
+      kind: 'table' as const,
+      table: 'sites',
+      columns: [
+        { name: 'id', type: 'int', nullable: false, default: null, isPrimary: true },
+        { name: 'server_id', type: 'int', nullable: false, default: null, isPrimary: false },
+        { name: 'name', type: 'varchar(191)', nullable: true, default: null, isPrimary: false }
+      ],
+      foreignKeys: [{ column: 'server_id', referencedTable: 'servers', referencedColumn: 'id' }],
+      rowCount: 31
+    }
+    const text = formatAttachments([table])
+    expect(text).toContain('## Table sites (31 rows)')
+    expect(text).toContain('  id int pk')
+    expect(text).toContain('  server_id int → servers.id')
+    expect(text).toContain('  name varchar(191) null')
+    expect(formatAttachments([{ ...table, rowCount: null }])).toContain('## Table sites\n')
+    expect(formatAttachments([{ ...table, unchanged: true }])).toContain(
+      '## Table sites — unchanged since earlier in this conversation'
+    )
+    const many = {
+      ...table,
+      columns: Array.from({ length: 70 }, (_, i) => ({
+        name: `c${i}`,
+        type: 'int',
+        nullable: false,
+        default: null,
+        isPrimary: false
+      }))
+    }
+    expect(formatAttachments([many])).toContain('… 10 more columns')
+  })
 })

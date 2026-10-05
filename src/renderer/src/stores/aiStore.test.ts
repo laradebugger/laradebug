@@ -342,6 +342,24 @@ describe('aiStore', () => {
     expect(store.seen).toEqual({ codeHash: null, runIds: [] })
   })
 
+  it('keeps the table descriptions it has read, and drops them with the project', async () => {
+    const store = useAIStore()
+    store.ensureListeners()
+    const d = { table: 'sites', columns: [], foreignKeys: [], rowCount: 1, timestamps: [] }
+    store.setSchema(d)
+    expect(store.schema.sites).toEqual(d)
+    const projects = useProjectStore()
+    projects.projects = [
+      { id: 'a', name: 'A', path: '/a', lastOpened: '' },
+      { id: 'b', name: 'B', path: '/b', lastOpened: '' }
+    ]
+    projects.setActiveProject(projects.projects[0])
+    await new Promise((r) => setTimeout(r, 0))
+    projects.setActiveProject(projects.projects[1])
+    await new Promise((r) => setTimeout(r, 0))
+    expect(store.schema).toEqual({})
+  })
+
   it('starts a new conversation when the project changes, dropping chips, seen and the queue', async () => {
     const store = useAIStore()
     const projects = useProjectStore()

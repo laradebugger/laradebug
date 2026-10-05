@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useAI } from '../../composables/useAI'
 import { useFileStore } from '../../stores/fileStore'
 import { useHttpStore } from '../../stores/httpStore'
 import { usePailStore } from '../../stores/pailStore'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useHistoryStore } from '../../stores/historyStore'
+import { useDatabaseStore } from '../../stores/databaseStore'
 import { usePalette } from '../../composables/usePalette'
 import BaseModal from '../UI/BaseModal.vue'
 
@@ -19,7 +20,18 @@ const httpStore = useHttpStore()
 const pailStore = usePailStore()
 const debuggerStore = useDebuggerStore()
 const historyStore = useHistoryStore()
+const databaseStore = useDatabaseStore()
 const palette = usePalette()
+
+// + table…: the drawer's tables, filtered as you type
+const tableQuery = ref('')
+const tables = computed(() => {
+  const q = tableQuery.value.trim().toLowerCase()
+  return databaseStore.tables
+    .map((t) => t.name)
+    .filter((n) => !q || n.toLowerCase().includes(q))
+    .slice(0, 12)
+})
 
 const LAST = 10
 const requests = computed(() => [...httpStore.requests].reverse().slice(0, LAST))
@@ -102,6 +114,33 @@ const short = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n)}…` : s)
           @click="done(() => ai.attachDump(d))"
         >
           {{ short(d.label || d.type) }}
+        </button>
+      </template>
+
+      <template v-if="databaseStore.tables.length">
+        <div class="mt-1 border-t theme-border px-2 pb-1 pt-2">
+          <div
+            class="flex items-center gap-2 text-[10px] uppercase tracking-[.08em] theme-text-muted"
+          >
+            <span>Table</span>
+            <input
+              v-model="tableQuery"
+              data-test="attach-tables-filter"
+              type="text"
+              placeholder="Filter…"
+              class="input-bare h-5 min-w-0 flex-1 rounded border theme-border px-1.5 text-[11px] normal-case tracking-normal theme-bg-primary theme-text-primary"
+            />
+          </div>
+        </div>
+        <button
+          v-for="name in tables"
+          :key="name"
+          :data-test="`attach-table-${name}`"
+          type="button"
+          class="block w-full truncate rounded px-2 py-1 text-left font-mono hover:theme-bg-hover"
+          @click="done(() => ai.attachTable(name))"
+        >
+          {{ name }}
         </button>
       </template>
 

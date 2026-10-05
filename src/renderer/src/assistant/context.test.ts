@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { ExecutionResult, RunHistoryEntry } from '@shared/types'
 import {
+  tableAttachment,
   exceptionAttachment,
   contextDelta,
   hashCode,
@@ -82,6 +83,30 @@ describe('contextDelta', () => {
         'latest'
       )
     ).toEqual([])
+  })
+
+  it('attaches the tables in play as automatic chips after the code and the selection', () => {
+    const sites = {
+      table: 'sites',
+      columns: [{ name: 'id', type: 'int', nullable: false, default: null, isPrimary: true }],
+      foreignKeys: [],
+      rowCount: 31,
+      timestamps: []
+    }
+    const servers = { ...sites, table: 'servers', rowCount: null }
+    const chips = contextDelta(
+      seenNothing,
+      { code: '$a = 1;', runs: [], schema: [sites, servers] },
+      'latest'
+    )
+    expect(chips.map((c) => c.label)).toEqual(['Code · 1 line', 'sites · 31 rows', 'servers'])
+    expect(chips[1]).toMatchObject({ id: 'table:sites', automatic: true, sticky: false })
+    expect(chips[1].attachment).toMatchObject({ kind: 'table', table: 'sites', rowCount: 31 })
+    // from the + menu the same table is a sticky chip
+    const sticky = toChip(tableAttachment(sites))
+    expect(sticky).toMatchObject({ id: 'table:sites', sticky: true, automatic: false })
+    expect(chipId(sticky.attachment)).toBe('table:sites')
+    expect(contextDelta(seenNothing, { code: '', runs: [], schema: [] }, 'latest')).toEqual([])
   })
 
   it('ignores blank code and trailing whitespace', () => {

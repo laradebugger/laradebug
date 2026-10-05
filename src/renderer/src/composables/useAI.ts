@@ -1,4 +1,4 @@
-import { ref, computed, toRaw } from 'vue'
+import { ref, computed, toRaw, watch } from 'vue'
 import { useAIStore } from '../stores/aiStore'
 import { useSessionStore, errorResult } from '../stores/sessionStore'
 import { useHttpStore } from '../stores/httpStore'
@@ -15,6 +15,7 @@ import {
   EDIT_FIRST_MESSAGE,
   type AIAttachment,
   type DbToolContext,
+  type TableDescription,
   type AttachmentChip,
   type DebuggerEvent,
   type ExecutionResult,
@@ -31,7 +32,8 @@ import {
   earlierRunsAttachment,
   fileAttachment,
   logAttachment,
-  requestAttachment
+  requestAttachment,
+  tableAttachment
 } from '../assistant/context'
 
 export function useAI() {
@@ -62,12 +64,89 @@ export function useAI() {
       {
         code: session.value?.code ?? '',
         runs: session.value?.runLog ?? [],
-        selection: uiStore.selection
+        selection: uiStore.selection,
+        schema: schemaTables.value
+          .map((name) => aiStore.schema[name])
+          .filter((d): d is TableDescription => !!d)
       },
       aiStore.runsChoice
     ).filter((c) => !aiStore.dismissed.includes(c.id))
-    return [...auto, ...aiStore.focused, ...aiStore.sticky]
+    // a table pinned from + table… is not shown twice
+    const pinned = new Set(aiStore.sticky.map((c) => c.id))
+    return [...auto.filter((c) => !pinned.has(c.id)), ...aiStore.focused, ...aiStore.sticky]
   })
+
+  // The tables in play: the open table tab and the tables its foreign keys point at, while the drawer is open
+  const schemaTables = computed<string[]>(() => {
+    const tab = databaseStore.tableTab
+    if (!databaseStore.isOpen || !tab) return []
+    const out = [tab.table]
+    for (const fk of tab.foreignKeys.values()) {
+      if (!out.includes(fk.referencedTable)) out.push(fk.referencedTable)
+    }
+    return out
+  })
+
+  /** One table's description through the drawer's readers, kept in the store */
+  async function describeTable(name: string): Promise<TableDescription | null> {
+    const cached = aiStore.schema[name]
+    if (cached) return cached
+    const ctx = databaseStore.connectionContext
+    if (!ctx) return null
+    try {
+      const [columns, foreignKeys] = await Promise.all([
+        window.electronAPI.databaseGetColumns(
+          ctx.projectPath,
+          name,
+          ctx.ssh,
+          ctx.connection,
+          ctx.database
+        ),
+        window.electronAPI.databaseGetForeignKeys(
+          ctx.projectPath,
+          name,
+          ctx.ssh,
+          ctx.connection,
+          ctx.database
+        )
+      ])
+      const info = databaseStore.tables.find((t) => t.name === name)
+      const d: TableDescription = {
+        table: name,
+        columns,
+        foreignKeys,
+        rowCount: info?.rowCount ?? null,
+        timestamps: info?.timestamps ?? []
+      }
+      aiStore.setSchema(d)
+      return d
+    } catch {
+      return null
+    }
+  }
+  // Descriptions the automatic chips need, read once each
+  const describing = new Set<string>()
+  watch(
+    schemaTables,
+    (names) => {
+      for (const name of names) {
+        if (aiStore.schema[name] || describing.has(name)) continue
+        describing.add(name)
+        void describeTable(name).finally(() => describing.delete(name))
+      }
+    },
+    { immediate: true }
+  )
+
+  /** `+ table…`: a sticky chip with the table's shape */
+  async function attachTable(name: string): Promise<void> {
+    const d = await describeTable(name)
+    if (!d) {
+      notify({ kind: 'warning', scope: 'assistant', message: `${name} could not be described` })
+      return
+    }
+    aiStore.addSticky(tableAttachment(d))
+  }
 
   function toRelative(path: string): string {
     const root = projectStore.activeProject?.path
@@ -129,6 +208,8 @@ export function useAI() {
         }
       } else if (a.kind === 'result') {
         out.push({ ...a, json: boundedJson(a.block) })
+      } else if (a.kind === 'table' && chip.sticky && aiStore.sentSticky[chip.id]) {
+        out.push({ ...a, columns: [], foreignKeys: [], unchanged: true })
       } else if ((a.kind === 'request' || a.kind === 'dump') && aiStore.sentSticky[chip.id]) {
         // The model already has the body; a line is enough to keep it in mind
         out.push(
@@ -604,6 +685,9 @@ export function useAI() {
     attachLog,
     attachDump,
     attachEarlierRuns,
+    attachTable,
+    describeTable,
+    schemaTables,
     removeChip: (id: string) => aiStore.removeChip(id),
 
     // Actions
