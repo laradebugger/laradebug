@@ -153,6 +153,17 @@ describe('aiStore', () => {
     expect(store.runsByMessage.m1).toHaveLength(2)
   })
 
+  it('drops a run that lands after the turn ended (Stop, an error, /new), instead of filing it under the next answer', () => {
+    const store = useAIStore()
+    store.newConversation()
+    store.addUserMessage('q')
+    store.cancelStreaming()
+    store.recordRun({ runId: 'late', code: '1', result: {} as never })
+    expect(store.turnRuns).toEqual([])
+    store.recordRun({ runId: 'r', code: '1', result: {} as never }, 'm9')
+    expect(store.runsByMessage.m9).toHaveLength(1)
+  })
+
   it('removeAnswer drops the message, its activity, runs and open state', () => {
     const store = useAIStore()
     store.newConversation()

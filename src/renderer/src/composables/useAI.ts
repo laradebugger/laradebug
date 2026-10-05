@@ -399,17 +399,22 @@ export function useAI() {
   async function runCode(
     code: string,
     messageId?: string,
-    project: Project | null = projectStore.activeProject
+    project: Project | null = projectStore.activeProject,
+    // The model's own run: its result goes back as the tool's answer, so the next delta skips it.
+    // A Run the user clicked on a block is nobody's answer; the next message carries it
+    toolAnswer = false
   ): Promise<ExecutionResult | null> {
-    if (!project) return null
+    if (!project) {
+      notify({ kind: 'warning', scope: 'assistant', message: 'Open a project to run code' })
+      return null
+    }
     const projectId = project.id
     const projectPath = project.path
     const source = { kind: 'assistant' as const, code, model: settingsStore.settings.ai.model }
     const record = (result: ExecutionResult): ExecutionResult => {
       result.source = source
       sessionStore.setResult(projectId, result)
-      // The model gets this result (as the tool's answer or in the next delta); never twice
-      aiStore.markSeen(null, [result.runId])
+      if (toolAnswer) aiStore.markSeen(null, [result.runId])
       aiStore.recordRun({ runId: result.runId, code, result }, messageId)
       return result
     }
@@ -473,7 +478,7 @@ export function useAI() {
     if (!request) return
     aiStore.removeToolRequest(requestId)
     const code = typeof request.input.code === 'string' ? request.input.code : ''
-    const result = await runCode(code, undefined, projectOf(request))
+    const result = await runCode(code, undefined, projectOf(request), true)
     await finishRun(requestId, result ?? errorResult('No project is open for this run'))
   }
 

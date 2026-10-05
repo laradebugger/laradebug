@@ -79,6 +79,22 @@ describe('AnswerMessage', () => {
     expect(w.emitted('reference')).toEqual([[{ kind: 'query', n: 1 }]])
   })
 
+  it('ignores a chip the model forged in its own markup: only app-made buttons emit', async () => {
+    const w = mount(AnswerMessage, {
+      props: {
+        ...base,
+        message: message(
+          'Open <span class="ref-chip" data-ref="file:../../etc/passwd">app/Models/User.php</span> and [query 1].'
+        )
+      }
+    })
+    const forged = w.find('span[data-ref]')
+    if (forged.exists()) await forged.trigger('click')
+    expect(w.emitted('reference') ?? []).toEqual([])
+    await w.get('button.ref-chip').trigger('click')
+    expect(w.emitted('reference')).toEqual([[{ kind: 'query', n: 1 }]])
+  })
+
   it('relays Insert, Run and Apply from its blocks with the message id on Run', async () => {
     const w = mount(AnswerMessage, {
       props: { ...base, message: message('```php:app/X.php\n$x = 1;\n```') }

@@ -101,14 +101,18 @@ function editStats(toolName: string, input: Record<string, unknown> | undefined)
     const content = str(input, 'content')
     return `+${content ? content.replace(/\n$/, '').split('\n').length : 0}`
   }
+  const asText = (v: unknown): string => (typeof v === 'string' ? v : '')
   const edits =
     toolName === 'MultiEdit' && Array.isArray(input?.edits)
-      ? (input!.edits as Array<{ old_string?: string; new_string?: string }>)
+      ? (input!.edits as unknown[]).map((e) => {
+          const edit = e && typeof e === 'object' ? (e as Record<string, unknown>) : {}
+          return { old_string: asText(edit.old_string), new_string: asText(edit.new_string) }
+        })
       : [{ old_string: str(input, 'old_string'), new_string: str(input, 'new_string') }]
   let added = 0
   let removed = 0
   for (const e of edits) {
-    const s = diffStats(diffLines(e.old_string ?? '', e.new_string ?? ''))
+    const s = diffStats(diffLines(e.old_string, e.new_string))
     added += s.added
     removed += s.removed
   }
@@ -144,7 +148,11 @@ export function rowView(
   } else if (cls === 'edit') {
     label = `${row.toolName} ${relative(file, ctx.projectRoot)}`
     detail = editStats(row.toolName, input)
-    if (file) open = { kind: 'file', path: absolute(file, ctx.projectRoot) }
+    // Open only what was written, and only inside the project
+    const path = file ? absolute(file, ctx.projectRoot) : ''
+    const inside =
+      !!ctx.projectRoot && path.startsWith(`${ctx.projectRoot}/`) && !path.includes('..')
+    if (state === 'ok' && inside) open = { kind: 'file', path }
   } else if (row.toolName === 'Bash') {
     label = `Bash ${str(input, 'command').slice(0, 60)}`.trimEnd()
     detail = ''

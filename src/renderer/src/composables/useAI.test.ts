@@ -414,14 +414,15 @@ describe('useAI runs from an answer, Edit first, Retry', () => {
     useSessionStore().setActiveProject('p1')
   })
 
-  it('runs code as the assistant and records it under the message', async () => {
+  it('runs code as the assistant and records it under the message, unseen: the model hears of it in the next delta', async () => {
     const ai = useAI()
     const store = useAIStore()
     store.ensureConversation()
     const result = await ai.runCode('1 + 1', 'm1')
     expect(result?.source).toEqual({ kind: 'assistant', code: '1 + 1', model: 'sonnet' })
     expect(store.runsByMessage.m1?.[0]).toMatchObject({ runId: 'run_block', code: '1 + 1' })
-    expect(store.seen.runIds).toContain('run_block')
+    // nobody sent this result to the model, so it must not be marked seen (approveRun's is: see the send pipeline)
+    expect(store.seen.runIds).not.toContain('run_block')
     expect(useSessionStore().getSession('p1')?.result?.runId).toBe('run_block')
     expect(run.addRunHistory).toHaveBeenCalledWith(
       'p1',

@@ -51,4 +51,9 @@ describe('sanitizeHtml', () => {
     expect(clean).not.toMatch(/href=/i)
     expect(clean).toContain('a')
   })
+  it("drops data attributes, so nothing the model writes can pose as one of the app's own chips", () => {
+    const clean = sanitizeHtml('<span class="ref-chip" data-ref="file:../x">a</span>')
+
+    expect(clean).toBe('<span class="ref-chip">a</span>')
+  })
 })

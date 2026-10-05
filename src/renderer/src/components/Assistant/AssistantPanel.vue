@@ -23,6 +23,7 @@ const settingsStore = useSettingsStore()
 const overlays = useOverlays()
 const { show: showPermissionsModal, close: closePermissionsModal } = useClaudeCodePermissionsModal()
 
+const rootRef = ref<HTMLElement | null>(null)
 const threadRef = ref<InstanceType<typeof Thread> | null>(null)
 const composerRef = ref<InstanceType<typeof Composer> | null>(null)
 
@@ -36,9 +37,17 @@ const PROVIDER_LABELS: Record<string, string> = {
 const providerLabel = computed(() => PROVIDER_LABELS[settingsStore.settings.ai.provider] ?? '')
 const modelLabel = computed(() => shortModel(settingsStore.settings.ai.model))
 
-// ⌘↵ and ⎋ act on the first pending card — before the composer sees them, and never under a modal
+// ⌘↵ and ⎋ act on the first pending card — before the composer sees them; never under a modal,
+// never from a held key, and only while the keys come from this column (or from nowhere in
+// particular): in the editor ⌘↵ is Run and ⎋ has its own meanings, and a card is consent
 function onCardKey(e: KeyboardEvent): void {
   if (aiStore.toolRequests.length === 0 || overlays.top.value) return
+  if (e.repeat || e.isComposing || e.defaultPrevented) return
+  const active = document.activeElement
+  const inColumn = !active || active === document.body || !!rootRef.value?.contains(active)
+  if (!inColumn) return
+  // The slash menu takes Escape itself
+  if (e.key === 'Escape' && rootRef.value?.querySelector('[role="listbox"]')) return
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
     e.preventDefault()
     e.stopPropagation()
@@ -84,7 +93,11 @@ defineExpose({ focus: () => composerRef.value?.focus() })
 </script>
 
 <template>
-  <div v-if="show" class="flex h-full flex-col border-l theme-border theme-bg-secondary">
+  <div
+    v-if="show"
+    ref="rootRef"
+    class="flex h-full flex-col border-l theme-border theme-bg-secondary"
+  >
     <!-- Header: the mosaic's chrome -->
     <header
       class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border px-3 theme-bg-secondary"

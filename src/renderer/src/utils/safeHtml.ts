@@ -34,6 +34,8 @@ export function sanitizeHtml(html: string): string {
       'select'
     ],
     // Only web and mail addresses may be linked; everything else loses its href
-    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i
+    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i,
+    // No data-* from outside: the app's own chips are told apart by theirs
+    ALLOW_DATA_ATTR: false
   })
 }

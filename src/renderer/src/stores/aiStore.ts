@@ -216,11 +216,14 @@ export const useAIStore = defineStore('ai', () => {
     return message
   }
 
-  /** A run the assistant caused: under its message when known, else under the turn in progress */
+  /**
+   * A run the assistant caused: under its message when known, else under the turn in progress.
+   * One that lands after the turn ended (Stop, an error, /new) belongs to no answer and is dropped.
+   */
   function recordRun(record: RunRecord, messageId?: string): void {
     if (messageId) {
       runsByMessage.value[messageId] = [...(runsByMessage.value[messageId] ?? []), record]
-    } else {
+    } else if (isWaiting.value || isStreaming.value) {
       turnRuns.value.push(record)
     }
   }

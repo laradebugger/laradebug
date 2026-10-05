@@ -182,4 +182,21 @@ describe('ToolCard', () => {
     expect(multi.get('[data-test="card-stats"]').text()).toContain('+2')
     expect(multi.get('[data-test="card-stats"]').text()).toContain('−2')
   })
+  it('survives an edit whose strings are not strings', async () => {
+    const w = mount(ToolCard, {
+      props: {
+        request: edit({
+          toolName: 'MultiEdit',
+          input: {
+            file_path: '/proj/a.php',
+            edits: [{ old_string: null, new_string: 'b' }, 'junk']
+          }
+        }),
+        queued: 0
+      }
+    })
+    await flushPromises()
+    expect(w.get('[data-test="card-stats"]').text()).toContain('+1')
+    expect(w.find('[data-test="allow"]').exists()).toBe(true)
+  })
 })

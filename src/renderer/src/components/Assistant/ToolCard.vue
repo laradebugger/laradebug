@@ -48,10 +48,15 @@ const relativeFile = computed(() =>
     : file.value
 )
 
-// The diff: Edit and MultiEdit from their strings, Write against the file as it is on disk
+// The diff: Edit and MultiEdit from their strings, Write against the file as it is on disk.
+// The model's input is not trusted to be well-formed: anything that is not a string reads as ''
+const asText = (v: unknown): string => (typeof v === 'string' ? v : '')
 const edits = computed<{ old_string: string; new_string: string }[]>(() => {
   if (props.request.toolName === 'MultiEdit' && Array.isArray(input.value.edits)) {
-    return input.value.edits as { old_string: string; new_string: string }[]
+    return (input.value.edits as unknown[]).map((e) => {
+      const edit = e && typeof e === 'object' ? (e as Record<string, unknown>) : {}
+      return { old_string: asText(edit.old_string), new_string: asText(edit.new_string) }
+    })
   }
   if (props.request.toolName === 'Edit') {
     return [{ old_string: str('old_string'), new_string: str('new_string') }]

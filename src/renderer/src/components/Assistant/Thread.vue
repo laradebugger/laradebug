@@ -90,6 +90,8 @@ async function follow(ref: Reference): Promise<void> {
     return
   }
   if (ref.kind !== 'file') return
+  // Inside the project only, whatever produced the reference
+  if (ref.path.includes('..') || ref.path.startsWith('/') || !projectRoot.value) return
   const path = `${projectRoot.value}/${ref.path}`
   const read = await window.electronAPI.readFile(path)
   if (!read.editable) {

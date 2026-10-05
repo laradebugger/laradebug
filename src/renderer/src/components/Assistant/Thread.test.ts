@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import type { ToolRequest } from '@shared/types'
 import Thread from './Thread.vue'
+import AnswerMessage from './AnswerMessage.vue'
 import { useAIStore } from '../../stores/aiStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
@@ -36,6 +37,7 @@ describe('Thread', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     api.aiAnswerToolRequest.mockClear()
+    api.readFile.mockClear()
     window.electronAPI = new Proxy(api, {
       get: (t, k: string) =>
         k in t
@@ -125,5 +127,21 @@ describe('Thread', () => {
     expect(w.get('[data-test="tool-group"]').text()).toContain('1 tool call')
     expect(w.get('[data-test="answer"]').text()).toContain('Looking…')
     expect(w.find('[data-test="answer-footer"]').exists()).toBe(false)
+  })
+  it('never reads a file reference that leaves the project, whatever emitted it', async () => {
+    const store = useAIStore()
+    store.addUserMessage('q')
+    store.startStreaming('a1')
+    store.appendStreamContent('see')
+    store.finishStreaming()
+    const w = mount(Thread)
+    const answer = w.findComponent(AnswerMessage)
+    answer.vm.$emit('reference', { kind: 'file', path: '../../etc/passwd' })
+    answer.vm.$emit('reference', { kind: 'file', path: '/etc/passwd' })
+    await w.vm.$nextTick()
+    expect(api.readFile).not.toHaveBeenCalled()
+    answer.vm.$emit('reference', { kind: 'file', path: 'app/Models/User.php' })
+    await w.vm.$nextTick()
+    expect(api.readFile).toHaveBeenCalledWith('/sites/shop/app/Models/User.php')
   })
 })

@@ -36,6 +36,23 @@ describe('splitAnswer', () => {
     ])
   })
 
+  it('splits a fence indented inside a list item, a tilde fence, and lower-cases the language', () => {
+    const s = splitAnswer('1. Count:\n\n   ```PHP\n   User::count();\n   ```\n\n2. Done')
+    expect(s[1]).toEqual({
+      kind: 'code',
+      code: 'User::count();',
+      language: 'php',
+      file: null,
+      open: true
+    })
+    expect(s[2]).toEqual({ kind: 'text', markdown: '2. Done' })
+    expect(splitAnswer('~~~sql\nselect 1\n~~~')[0]).toMatchObject({
+      language: 'sql',
+      code: 'select 1',
+      open: true
+    })
+  })
+
   it('returns one text segment for plain text and nothing for an empty answer', () => {
     expect(splitAnswer('hello')).toEqual([{ kind: 'text', markdown: 'hello' }])
     expect(splitAnswer('')).toEqual([])

@@ -84,9 +84,12 @@ const meta = computed(() => {
   return parts.join(' · ')
 })
 
-// Chips are plain buttons inside v-html; one listener on the text finds them
+// Chips are the app's own buttons inside v-html; one listener on the text finds them. Only a
+// <button> counts: the sanitizer never lets the model write one, so nothing it says can pose as a chip
 function onTextClick(event: MouseEvent): void {
-  const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-ref]')
+  const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+    'button.ref-chip[data-ref]'
+  )
   if (!target) return
   const ref = parseRef(target.dataset.ref ?? '')
   if (ref) emit('reference', ref)
@@ -250,7 +253,7 @@ async function copyAnswer(): Promise<void> {
   font-weight: 600;
 }
 /* A reference the model made: `query 1`, `#2`, `line 5` — looks like a trace chip */
-.answer .ref-chip {
+.answer button.ref-chip {
   display: inline-flex;
   align-items: center;
   height: 18px;
@@ -264,7 +267,7 @@ async function copyAnswer(): Promise<void> {
   color: var(--accent-color);
   background: color-mix(in srgb, var(--accent-color) 15%, transparent);
 }
-.answer .ref-chip:hover {
+.answer button.ref-chip:hover {
   filter: brightness(1.25);
 }
 

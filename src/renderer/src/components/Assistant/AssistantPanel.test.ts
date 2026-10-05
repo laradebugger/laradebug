@@ -92,6 +92,33 @@ describe('AssistantPanel', () => {
     w.unmount()
   })
 
+  it('leaves the card alone when the keys come from outside the column or from a held key', async () => {
+    const store = useAIStore()
+    store.addUserMessage('do it')
+    store.addToolRequest(permission)
+    const w = mount(AssistantPanel, { props: { show: true }, attachTo: '#app' })
+    await w.vm.$nextTick()
+    // the editor (or any field) elsewhere in the app: ⌘↵ is Run there, not Allow
+    const outside = document.createElement('textarea')
+    document.getElementById('app')!.appendChild(outside)
+    outside.focus()
+    key(outside, { key: 'Enter', metaKey: true })
+    key(outside, { key: 'Escape' })
+    expect(api.aiAnswerToolRequest).not.toHaveBeenCalled()
+    expect(store.toolRequests).toHaveLength(1)
+    // a held key must not approve the next card the moment it appears
+    outside.blur()
+    key(document.body, { key: 'Enter', metaKey: true, repeat: true })
+    expect(api.aiAnswerToolRequest).not.toHaveBeenCalled()
+    // from the column itself it acts
+    const input = w.get('[data-test="composer-input"]').element as HTMLTextAreaElement
+    input.focus()
+    key(input, { key: 'Enter', metaKey: true })
+    expect(api.aiAnswerToolRequest).toHaveBeenCalledWith('p1', { behavior: 'allow' })
+    outside.remove()
+    w.unmount()
+  })
+
   it('⎋ with no card still stops the stream, and an Ask focuses the composer', async () => {
     const store = useAIStore()
     store.addUserMessage('go')

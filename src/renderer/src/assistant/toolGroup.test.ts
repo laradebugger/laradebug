@@ -232,4 +232,27 @@ describe('rowView', () => {
       ).state
     ).toBe('calling')
   })
+  it('offers Open only for an edit that happened, inside the project', () => {
+    const edit = (over: Partial<ToolActivityRow>) =>
+      rowView(
+        row({
+          toolName: 'Edit',
+          input: { file_path: '/proj/a.php', old_string: 'a', new_string: 'b' },
+          ...over
+        }),
+        ctx
+      )
+    expect(edit({}).open).toEqual({ kind: 'file', path: '/proj/a.php' })
+    expect(edit({ outcome: 'denied' }).open).toBeNull()
+    expect(edit({ outcome: 'blocked' }).open).toBeNull()
+    expect(edit({ status: 'error', outcome: 'error' }).open).toBeNull()
+    expect(edit({ status: 'calling', outcome: undefined, doneAt: undefined }).open).toBeNull()
+    expect(
+      rowView(row({ toolName: 'Write', input: { file_path: '/etc/hosts', content: 'x' } }), ctx)
+        .open
+    ).toBeNull()
+    expect(
+      rowView(row({ toolName: 'Write', input: { file_path: '../x.php', content: 'x' } }), ctx).open
+    ).toBeNull()
+  })
 })

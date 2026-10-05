@@ -13,8 +13,9 @@ export type AnswerSegment =
       open: boolean // false while the fence has not closed yet (still streaming)
     }
 
-// A fence: three or more backticks at the start of the line, a language, `:path` for a file
-const FENCE = /^(`{3,})([\w+-]*)(?::(\S+))?\s*$/
+// A fence: three or more backticks or tildes, indented or not (a list item indents its fences),
+// a language, `:path` for a file
+const FENCE = /^(\s*)(`{3,}|~{3,})([\w+-]*)(?::(\S+))?\s*$/
 
 export function splitAnswer(content: string): AnswerSegment[] {
   const out: AnswerSegment[] = []
@@ -33,9 +34,10 @@ export function splitAnswer(content: string): AnswerSegment[] {
       continue
     }
     flushText()
-    const fence = open[1]
-    const language = open[2] || 'plaintext'
-    const file = open[3] ?? null
+    const indent = open[1].length
+    const fence = open[2]
+    const language = (open[3] || 'plaintext').toLowerCase()
+    const file = open[4] ?? null
     const code: string[] = []
     let closed = false
     i++
@@ -45,7 +47,9 @@ export function splitAnswer(content: string): AnswerSegment[] {
         i++
         break
       }
-      code.push(lines[i++])
+      // The fence's own indentation is not part of the code
+      code.push(indent ? lines[i].replace(new RegExp(`^\\s{0,${indent}}`), '') : lines[i])
+      i++
     }
     out.push({ kind: 'code', code: code.join('\n'), language, file, open: closed })
   }
