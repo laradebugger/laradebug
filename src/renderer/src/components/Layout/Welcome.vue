@@ -205,7 +205,12 @@ onMounted(async () => {
             @click="select(p.id)"
             @dblclick="(select(p.id), open())"
           >
-            <ProjectAvatar :name="p.name" :src="icons[p.id]" :size="24" />
+            <ProjectAvatar
+              :name="p.name"
+              :src="icons[p.id]"
+              :size="24"
+              :active="p.id === selectedId"
+            />
             <span class="min-w-0 flex-1">
               <span class="block truncate text-[12.5px]">{{ p.name }}</span>
               <span class="block truncate font-mono text-[10px] theme-text-muted">{{
@@ -232,12 +237,13 @@ onMounted(async () => {
       </div>
 
       <div v-if="selected" class="flex min-w-0 flex-1 flex-col gap-5 px-8 py-7">
-        <div class="flex items-start gap-3">
+        <div class="flex items-center gap-3">
           <ProjectAvatar
             data-test="welcome-avatar"
             :name="selected.name"
             :src="icons[selected.id]"
             :size="36"
+            active
           />
           <div class="min-w-0">
             <div data-test="welcome-name" class="truncate text-xl font-semibold theme-text-primary">
@@ -261,9 +267,9 @@ onMounted(async () => {
         </div>
 
         <div class="grid grid-cols-4 gap-2">
-          <div data-test="tile-runs-on" class="rounded-md border theme-border p-2.5">
+          <div data-test="tile-runs-on" class="rounded-md border theme-border p-2.5 text-center">
             <div
-              class="flex items-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
+              class="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
             >
               <ModeIcon :mode="selected.docker?.executionMode ?? 'local'" :size="11" />Runs on
             </div>
@@ -271,9 +277,9 @@ onMounted(async () => {
               {{ MODE_LABEL[selected.docker?.executionMode ?? 'local'] }}
             </div>
           </div>
-          <div data-test="tile-branch" class="rounded-md border theme-border p-2.5">
+          <div data-test="tile-branch" class="rounded-md border theme-border p-2.5 text-center">
             <div
-              class="flex items-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
+              class="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
             >
               <GitBranch :size="11" />Branch
             </div>
@@ -281,21 +287,21 @@ onMounted(async () => {
               {{ detail.branch === undefined ? '…' : (detail.branch ?? '—') }}
             </div>
           </div>
-          <div data-test="tile-versions" class="rounded-md border theme-border p-2.5">
+          <div data-test="tile-versions" class="rounded-md border theme-border p-2.5 text-center">
             <div
-              class="flex items-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
+              class="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
             >
               <Code :size="11" />Laravel · PHP
             </div>
             <div class="mt-1.5 truncate font-mono text-xs theme-text-primary">{{ versions }}</div>
           </div>
-          <div data-test="tile-remotes" class="rounded-md border theme-border p-2.5">
+          <div data-test="tile-remotes" class="rounded-md border theme-border p-2.5 text-center">
             <div
-              class="flex items-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
+              class="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
             >
               <Globe :size="11" />Remotes
             </div>
-            <div class="mt-1.5 flex flex-wrap gap-1 text-xs">
+            <div class="mt-1.5 flex flex-wrap justify-center gap-1 text-xs">
               <span
                 v-for="r in selected.sshConfigs ?? []"
                 :key="r.id"

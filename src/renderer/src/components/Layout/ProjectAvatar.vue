@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-// A project's own favicon, or its initial on a tint that stays the same for that name
-const props = defineProps<{ name: string; src?: string | null; size: number }>()
+// A project's own favicon, or its initial on the chip surface; the selected one takes the accent
+const props = defineProps<{ name: string; src?: string | null; size: number; active?: boolean }>()
 
 const failed = ref(false)
 watch(
@@ -10,11 +10,6 @@ watch(
   () => (failed.value = false)
 )
 const initial = computed(() => (props.name.trim()[0] ?? '?').toUpperCase())
-const hue = computed(() => {
-  let h = 0
-  for (const c of props.name) h = (h * 31 + c.charCodeAt(0)) % 360
-  return h
-})
 </script>
 
 <template>
@@ -33,10 +28,11 @@ const hue = computed(() => {
     <span
       v-else
       data-test="avatar-initial"
-      class="flex h-full w-full items-center justify-center font-mono font-semibold theme-text-primary"
+      class="flex h-full w-full items-center justify-center font-mono font-semibold leading-none"
+      :class="active ? 'theme-accent-bg' : 'theme-bg-tertiary theme-text-secondary'"
       :style="{
-        background: `hsl(${hue} 45% 50% / 0.22)`,
-        fontSize: `${Math.round(size * 0.45)}px`
+        fontSize: `${Math.round(size * 0.45)}px`,
+        color: active ? 'var(--accent-text)' : undefined
       }"
     >
       {{ initial }}
