@@ -129,6 +129,27 @@ describe('palette providers', () => {
     ])
   })
 
+  it('commands: the assistant — toggle with its key, and Ask that opens it with the composer focused', async () => {
+    const assistant = { toggle: vi.fn(), ask: vi.fn() }
+    const p = commandsProvider({
+      clearOutput: vi.fn(),
+      clearAllPanels: vi.fn(),
+      autoLayout: vi.fn(),
+      showShortcuts: vi.fn(),
+      openPreferences: vi.fn(),
+      assistant
+    })
+    const items = await p.search('assistant', new AbortController().signal)
+    expect(items.map((i) => [i.title, i.hint])).toEqual([
+      ['Toggle assistant', '⌘J'],
+      ['Ask the assistant…', undefined]
+    ])
+    p.select(items[0], { alt: false, meta: false })
+    expect(assistant.toggle).toHaveBeenCalled()
+    p.select(items[1], { alt: false, meta: false })
+    expect(assistant.ask).toHaveBeenCalled()
+  })
+
   it('commands: the database — one Open table per table, a new SQL tab, the drawer toggle', async () => {
     const deps = {
       clearOutput: vi.fn(),

@@ -10,14 +10,20 @@ import { useFileStore } from '../../stores/fileStore'
 import { useSessionStore, errorResult } from '../../stores/sessionStore'
 import { useAIStore } from '../../stores/aiStore'
 import { useUIStore } from '../../stores/uiStore'
+import { useSettingsStore } from '../../stores/settingsStore'
 
 // Every onX listener returns an unsubscribe; every other call resolves to an empty array, which reads
 // as "nothing" for the status, env and list lookups the container makes on mount
 const resolved: Record<string, unknown> = { getEditorState: null }
+// The menu callbacks the container registers, so a test can fire them
+const menu: Record<string, (...args: unknown[]) => void> = {}
 const api = new Proxy({} as Record<string, unknown>, {
   get: (_target, name: string) =>
     name.startsWith('on')
-      ? () => () => {}
+      ? (cb: (...args: unknown[]) => void) => {
+          menu[name] = cb
+          return () => {}
+        }
       : () => Promise.resolve(name in resolved ? resolved[name] : [])
 })
 
@@ -141,5 +147,27 @@ describe('EditorContainer', () => {
     await w.vm.$nextTick()
     await w.vm.$nextTick()
     expect(replaceText).toHaveBeenCalledWith('User::all();')
+  })
+  it('⌘J from the menu opens the assistant with the composer focused, and closes it again', async () => {
+    useSettingsStore().settings.ai = {
+      enabled: true,
+      provider: 'anthropic',
+      anthropicApiKey: 'k',
+      model: 'm',
+      ollamaBaseUrl: '',
+      basePrompt: '',
+      autocomplete: {} as never,
+      claudeCodePermissions: { modalShown: true } as never
+    }
+    const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    const ai = useAIStore()
+    const before = ai.focusRequest
+    menu.onMenuAssistant('toggle')
+    await w.vm.$nextTick()
+    expect(ai.showPanel).toBe(true)
+    expect(ai.focusRequest).toBe(before + 1)
+    menu.onMenuAssistant('toggle')
+    expect(ai.showPanel).toBe(false)
   })
 })

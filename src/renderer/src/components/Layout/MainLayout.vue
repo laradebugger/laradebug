@@ -235,6 +235,10 @@ onMounted(async () => {
     autoLayout: () => editorContainerRef.value?.autoLayout(),
     showShortcuts: () => editorContainerRef.value?.showShortcuts(),
     openPreferences: () => settingsStore.openModal(),
+    assistant: {
+      toggle: () => editorContainerRef.value?.toggleAssistant(),
+      ask: () => editorContainerRef.value?.askAssistant()
+    },
     database: {
       tables: () => databaseStore.tables.map((t) => t.name),
       openTable: (name: string) => {

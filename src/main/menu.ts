@@ -207,6 +207,13 @@ export function buildMenuTemplate(): MenuItemConstructorOptions[] {
           }
         },
         {
+          label: 'Toggle Assistant',
+          accelerator: 'CmdOrCtrl+J',
+          click: () => {
+            sendToFocusedWindow('menu:assistant', 'toggle')
+          }
+        },
+        {
           label: 'Auto Layout',
           accelerator: 'CmdOrCtrl+Shift+A',
           click: () => {

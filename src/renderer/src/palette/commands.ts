@@ -5,7 +5,9 @@ import {
   Settings,
   Table2,
   Code2,
-  Database
+  Database,
+  Sparkles,
+  MessageSquare
 } from 'lucide-vue-next'
 import type { PaletteProvider, PaletteItem } from '../composables/usePalette'
 
@@ -21,6 +23,11 @@ export interface CommandDeps {
     openTable: (name: string) => void
     newSqlTab: () => void
     toggle: () => void
+  }
+  /** The assistant column: toggle it, or open it with the composer focused */
+  assistant?: {
+    toggle: () => void
+    ask: () => void
   }
 }
 
@@ -44,6 +51,20 @@ function databaseCommands(db: CommandDeps['database']): Command[] {
       icon: Database,
       run: db.toggle
     }
+  ]
+}
+
+function assistantCommands(assistant: CommandDeps['assistant']): Command[] {
+  if (!assistant) return []
+  return [
+    {
+      id: 'toggle-assistant',
+      title: 'Toggle assistant',
+      hint: '⌘J',
+      icon: Sparkles,
+      run: assistant.toggle
+    },
+    { id: 'ask-assistant', title: 'Ask the assistant…', icon: MessageSquare, run: assistant.ask }
   ]
 }
 
@@ -87,12 +108,14 @@ export function commandsProvider(deps: CommandDeps): PaletteProvider {
     emptyText: 'No command matches',
     search(query) {
       const q = query.trim().toLowerCase()
-      return [...fixed, ...databaseCommands(deps.database)]
+      return [...fixed, ...assistantCommands(deps.assistant), ...databaseCommands(deps.database)]
         .filter((c) => !q || c.title.toLowerCase().includes(q))
         .map(({ run: _run, ...item }) => item)
     },
     select(item) {
-      ;[...fixed, ...databaseCommands(deps.database)].find((c) => c.id === item.id)?.run()
+      ;[...fixed, ...assistantCommands(deps.assistant), ...databaseCommands(deps.database)]
+        .find((c) => c.id === item.id)
+        ?.run()
     }
   }
 }

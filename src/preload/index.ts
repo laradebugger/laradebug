@@ -256,6 +256,7 @@ export interface ElectronAPI {
   onMenuFocusEditor: (callback: () => void) => () => void
   onMenuFocusOutput: (callback: () => void) => () => void
   onMenuDatabase: (callback: (action: 'toggle' | 'findTable' | 'newSql') => void) => () => void
+  onMenuAssistant: (callback: (action: 'toggle') => void) => () => void
   onMenuAutoLayout: (callback: () => void) => () => void
   onMenuCommandPalette: (callback: () => void) => () => void
 
@@ -597,6 +598,11 @@ const electronAPI: ElectronAPI = {
       callback(action)
     ipcRenderer.on('menu:database', handler)
     return () => ipcRenderer.removeListener('menu:database', handler)
+  },
+  onMenuAssistant: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, action: 'toggle') => callback(action)
+    ipcRenderer.on('menu:assistant', handler)
+    return () => ipcRenderer.removeListener('menu:assistant', handler)
   },
   onMenuAutoLayout: (callback) => {
     const handler = () => callback()

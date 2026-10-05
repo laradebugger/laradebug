@@ -95,6 +95,17 @@ function toggleAIAssistant() {
   aiStore.togglePanel()
 }
 
+// ⌘J and the palette: open with the composer ready to type into, or close
+function toggleAssistant() {
+  const wasOpen = aiStore.showPanel
+  toggleAIAssistant()
+  if (!wasOpen && aiStore.showPanel) aiStore.requestFocus()
+}
+function askAssistant() {
+  if (!aiStore.showPanel) toggleAIAssistant()
+  if (aiStore.showPanel) aiStore.requestFocus()
+}
+
 // Loading overlay for project transitions
 const isLoadingProject = ref(false)
 
@@ -447,6 +458,7 @@ let unsubscribePrevTab: (() => void) | null = null
 let unsubscribeFocusEditor: (() => void) | null = null
 let unsubscribeFocusOutput: (() => void) | null = null
 let unsubscribeDatabaseMenu: (() => void) | null = null
+let unsubscribeAssistantMenu: (() => void) | null = null
 const databasePanelRef = ref<InstanceType<typeof DatabasePanel> | null>(null)
 let unsubscribeClearOutput: (() => void) | null = null
 let unsubscribeClearAllPanels: (() => void) | null = null
@@ -623,6 +635,7 @@ onMounted(() => {
     if (action === 'newSql') databaseStore.openSql()
     else nextTick(() => databasePanelRef.value?.focusFilter())
   })
+  unsubscribeAssistantMenu = window.electronAPI.onMenuAssistant(() => toggleAssistant())
   unsubscribeFocusOutput = window.electronAPI.onMenuFocusOutput(() => {
     // Save current file before switching to tinker
     if (isFileEditMode.value && fileStore.activeFileId) {
@@ -651,6 +664,7 @@ onUnmounted(() => {
   unsubscribePrevTab?.()
   unsubscribeFocusEditor?.()
   unsubscribeFocusOutput?.()
+  unsubscribeAssistantMenu?.()
   unsubscribeDatabaseMenu?.()
   unsubscribeClearOutput?.()
   unsubscribeClearAllPanels?.()
@@ -664,7 +678,9 @@ defineExpose({
   openRemoteServers: () => (showRemoteServersModal.value = true),
   clearOutput: handleClearOutput,
   clearAllPanels: handleClearAllPanels,
-  showShortcuts: () => (showInfo.value = true)
+  showShortcuts: () => (showInfo.value = true),
+  toggleAssistant,
+  askAssistant
 })
 </script>
 

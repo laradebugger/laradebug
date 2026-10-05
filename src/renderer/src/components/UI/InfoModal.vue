@@ -41,7 +41,11 @@ const shortcutGroups: ShortcutGroup[] = [
     shortcuts: [
       { keys: ['⌘', 'B'], description: 'Toggle Sidebar' },
       { keys: ['⌘', 'E'], description: 'Focus Editor' },
-      { keys: ['⌘', 'T'], description: 'Focus Tinker Output' },
+      { keys: ['⌘', '⇧', 'O'], description: 'Focus Output' },
+      { keys: ['⌘', 'J'], description: 'Toggle Assistant' },
+      { keys: ['⌘', '⇧', 'D'], description: 'Toggle Database Drawer' },
+      { keys: ['⌘', 'T'], description: 'Find Table' },
+      { keys: ['⌘', '⇧', 'T'], description: 'New SQL Tab' },
       { keys: ['⌘', '⇧', 'A'], description: 'Auto Layout Panels' },
       { keys: ['⌘', 'W'], description: 'Close Tab' },
       { keys: ['Ctrl', 'Tab'], description: 'Next Tab' },
