@@ -322,7 +322,8 @@ function tokenize(query: string): Token[] {
         />
         <button
           type="button"
-          class="flex w-full items-center gap-2 py-[7px] pl-2.5 pr-3 text-left hover:theme-bg-hover"
+          class="flex w-full items-center gap-2 py-[7px] pl-2.5 text-left hover:theme-bg-hover"
+          :class="result ? 'pr-12' : 'pr-3'"
           :aria-expanded="openRows.has(index)"
           @click="toggleRow(index)"
         >

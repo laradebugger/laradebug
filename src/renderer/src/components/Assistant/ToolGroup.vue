@@ -98,7 +98,7 @@ function openTarget(view: RowView): void {
         <span class="min-w-0 truncate theme-text-secondary">{{ view.label }}</span>
         <span
           v-if="view.detail"
-          class="min-w-0 truncate"
+          class="max-w-[55%] flex-none truncate"
           :class="{
             'theme-text-muted': view.state === 'ok' || view.state === 'calling',
             'text-warning': view.state === 'denied' || view.state === 'blocked',
