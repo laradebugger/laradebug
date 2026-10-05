@@ -288,16 +288,40 @@ describe('Remote servers page', () => {
     )
     expect(w.text()).toContain('PHP 8.2')
   })
+})
 
-  it('Escape in the form goes back to the list and keeps the dialog open', async () => {
-    setup(project({ sshConfigs: [server] }))
-    const w = mount(RemoteServersPage)
+describe('review fixes', () => {
+  it('Docker mode with no container says so straight away', async () => {
+    setup(project({ docker: { executionMode: 'docker' } }))
+    const w = mount(EnvironmentPage)
     await flushPromises()
-    await w.get('[data-test="remote-edit"]').trigger('click')
-    const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-    w.get('input[aria-label="Host"]').element.dispatchEvent(e)
+    expect(w.get('[data-pref="containerName"] [data-test="pref-error"]').text()).toContain(
+      'container name'
+    )
+  })
+
+  it('in a container, the DB overrides are named, with a warning for a host-only address', async () => {
+    setup(
+      project({ docker: { executionMode: 'docker-compose', dbHost: '127.0.0.1', dbPort: 33060 } })
+    )
+    const w = mount(EnvironmentPage)
     await flushPromises()
-    expect(e.defaultPrevented).toBe(true)
-    expect(w.find('[data-test="remote-add"]').exists()).toBe(true)
+    const note = w.get('[data-test="env-db-note"]').text()
+    expect(note).toContain('127.0.0.1:33060')
+    expect(note).toContain('inside the container')
+  })
+
+  it('locally, or without overrides, there is no DB note', async () => {
+    setup(project({ docker: { executionMode: 'local', dbHost: '127.0.0.1' } }))
+    const w = mount(EnvironmentPage)
+    await flushPromises()
+    expect(w.find('[data-test="env-db-note"]').exists()).toBe(false)
+  })
+
+  it('the Database page says the overrides go into the container, and not that Pail uses them', () => {
+    setup(project())
+    const text = mount(DatabasePage).text()
+    expect(text).toContain('inside the container')
+    expect(text).not.toContain('Pail')
   })
 })

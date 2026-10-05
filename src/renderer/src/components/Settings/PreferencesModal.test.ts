@@ -4,6 +4,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import PreferencesModal from './PreferencesModal.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useProjectStore } from '../../stores/projectStore'
+import { useConfirm } from '../../composables/useConfirm'
 
 const api = {
   getAppInfo: vi.fn(async () => ({ version: '0.0.26' })),
@@ -131,5 +132,59 @@ describe('PreferencesModal', () => {
     await flushPromises()
     expect(s.showModal).toBe(false)
     w.unmount()
+  })
+
+  describe('a remote server form being edited', () => {
+    beforeEach(() => {
+      const projects = useProjectStore()
+      projects.projects = [{ id: 'p1', name: 'D', path: '/d', lastOpened: '' }] as never
+      projects.activeProjectId = 'p1'
+    })
+    async function openForm() {
+      useSettingsStore().openModal('remotes')
+      const w = mount(PreferencesModal, { attachTo: '#app' })
+      await flushPromises()
+      q('[data-test="remote-add"]')!.click()
+      await flushPromises()
+      const host = q('input[aria-label="Host"]') as HTMLInputElement
+      host.value = 'staging.example.com'
+      host.dispatchEvent(new Event('input'))
+      await flushPromises()
+      return w
+    }
+
+    it('Escape goes back to the list wherever focus is, and keeps the dialog open', async () => {
+      const w = await openForm()
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      )
+      await flushPromises()
+      const confirm = useConfirm()
+      expect(confirm.current.value?.title).toContain('Discard')
+      confirm.answer(true)
+      await flushPromises()
+      expect(useSettingsStore().showModal).toBe(true)
+      expect(q('[data-test="remote-add"]')).not.toBeNull()
+      w.unmount()
+    })
+
+    it('Done asks before dropping the form, and stays when told no', async () => {
+      const w = await openForm()
+      const confirm = useConfirm()
+      q('[data-test="pref-done"]')!.click()
+      await flushPromises()
+      expect(confirm.current.value?.title).toContain('Discard')
+      confirm.answer(false)
+      await flushPromises()
+      expect(useSettingsStore().showModal).toBe(true)
+      expect(q('input[aria-label="Host"]')).not.toBeNull()
+      q('[data-test="pref-nav-general"]')!.click()
+      await flushPromises()
+      confirm.answer(true)
+      await flushPromises()
+      expect(useSettingsStore().page).toBe('general')
+      w.unmount()
+    })
   })
 })

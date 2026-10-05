@@ -17,6 +17,7 @@ import { useConfirm } from '../../../composables/useConfirm'
 import { notify } from '../../../stores/noticeStore'
 
 // Remote servers: the open project's SSH targets. A list, then a form; ⎋ in the form goes back
+// (through the dialog's interceptEscape, wherever focus is)
 const { project } = useProjectPrefSave()
 const confirm = useConfirm()
 
@@ -34,6 +35,8 @@ const blank = () => ({
   remotePhpPath: 'php'
 })
 const form = ref(blank())
+// The form as it opened, so leaving can tell whether anything would be lost
+let opened = JSON.stringify(blank())
 const sshHosts = ref<
   { name: string; hostname?: string; user?: string; port?: number; identityFile?: string }[]
 >([])
@@ -76,6 +79,7 @@ function startAdd(): void {
   editingId.value = null
   form.value = blank()
   testResult.value = null
+  opened = JSON.stringify(form.value)
   view.value = 'edit'
 }
 function startEdit(c: SshConfig): void {
@@ -91,6 +95,7 @@ function startEdit(c: SshConfig): void {
     remotePath: c.remotePath || '',
     remotePhpPath: c.remotePhpPath || 'php'
   }
+  opened = JSON.stringify(form.value)
   testResult.value = null
   view.value = 'edit'
 }
@@ -181,12 +186,12 @@ async function test(): Promise<void> {
   }
 }
 
-// ⎋ in the form goes back to the list; preventDefault keeps the dialog open
-function onKeydown(e: KeyboardEvent): void {
-  if (e.key !== 'Escape' || view.value !== 'edit' || e.defaultPrevented) return
-  e.preventDefault()
-  backToList()
-}
+// The dialog asks these before ⎋, Done, × or another page takes the form away
+defineExpose({
+  editing: () => view.value === 'edit',
+  changed: () => view.value === 'edit' && JSON.stringify(form.value) !== opened,
+  back: backToList
+})
 
 onMounted(async () => {
   try {
@@ -202,7 +207,7 @@ const label = 'mb-1 block text-[11px] theme-text-muted'
 </script>
 
 <template>
-  <div data-pref="remotes" @keydown="onKeydown">
+  <div data-pref="remotes">
     <template v-if="view === 'list'">
       <div class="flex items-center justify-between">
         <PrefSection title="Servers" />

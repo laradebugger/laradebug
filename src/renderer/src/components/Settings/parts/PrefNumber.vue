@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 
 // A number saved on blur or Enter only, so typing 1000 never saves 1 on the way
 const props = defineProps<{
@@ -32,6 +32,10 @@ function commit(): void {
   error.value = null
   if (n !== props.modelValue) emit('commit', n)
 }
+// The dialog can close (⎋) under a field being edited; a valid change still counts
+onBeforeUnmount(() => {
+  if (String(text.value ?? '').trim() !== String(props.modelValue)) commit()
+})
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Enter') {
     e.preventDefault()

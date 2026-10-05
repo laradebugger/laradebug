@@ -34,8 +34,9 @@ defineExpose({ reset })
   <div>
     <PrefSection title="Connection overrides" />
     <p class="m-0 py-2 text-[11px] theme-text-muted">
-      Used by Tinker runs, Pail and the database drawer, locally and inside Docker. Leave empty to
-      use the values in the project's <code class="font-mono">.env</code>.
+      Used by Tinker runs and the database drawer: on this machine, and inside the container with
+      Docker or Docker Compose (not Sail). Leave empty to use the values in the project's
+      <code class="font-mono">.env</code>.
     </p>
     <PrefRow
       title="DB host"

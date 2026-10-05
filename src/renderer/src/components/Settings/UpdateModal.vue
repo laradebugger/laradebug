@@ -26,7 +26,7 @@ const releaseNotesHtml = computed(() => {
     raw = notes
   } else if (Array.isArray(notes)) {
     raw = notes
-      .map((n) => (n.version ? `## ${n.version}\n\n${n.note ?? ''}` : n.note ?? ''))
+      .map((n) => (n.version ? `## ${n.version}\n\n${n.note ?? ''}` : (n.note ?? '')))
       .join('\n\n')
   }
   raw = raw.trim()
@@ -86,58 +86,61 @@ onUnmounted(() => {
         A new version of Laradebug is ready
       </span>
     </template>
-          <!-- Content -->
-          <div class="p-6">
-            <!-- Version info -->
-            <div class="flex items-center justify-between p-4 rounded-lg theme-bg-tertiary mb-4">
-              <div>
-                <p class="text-xs theme-text-muted uppercase tracking-wider mb-1">Current</p>
-                <p class="text-sm font-mono theme-text-secondary">v{{ appVersion }}</p>
-              </div>
-              <div class="text-2xl theme-text-muted">→</div>
-              <div>
-                <p class="text-xs theme-text-muted uppercase tracking-wider mb-1">New</p>
-                <p class="text-sm font-mono text-amber-400 font-semibold">v{{ newVersion }}</p>
-              </div>
-            </div>
+    <!-- Content -->
+    <div class="p-6">
+      <!-- Version info -->
+      <div class="flex items-center justify-between p-4 rounded-lg theme-bg-tertiary mb-4">
+        <div>
+          <p class="text-xs theme-text-muted uppercase tracking-wider mb-1">Current</p>
+          <p class="text-sm font-mono theme-text-secondary">v{{ appVersion }}</p>
+        </div>
+        <div class="text-2xl theme-text-muted">→</div>
+        <div>
+          <p class="text-xs theme-text-muted uppercase tracking-wider mb-1">New</p>
+          <p class="text-sm font-mono text-amber-400 font-semibold">v{{ newVersion }}</p>
+        </div>
+      </div>
 
-            <!-- What's new / changelog -->
-            <div class="mb-4">
-              <p class="text-xs theme-text-muted uppercase tracking-wider mb-2">What's new</p>
-              <div
-                v-if="releaseNotesHtml"
-                class="changelog max-h-48 overflow-auto p-3 rounded-lg theme-bg-tertiary text-sm theme-text-secondary"
-                v-html="releaseNotesHtml"
-              ></div>
-              <p v-else class="text-sm theme-text-muted italic">No release notes provided.</p>
-            </div>
+      <!-- What's new / changelog -->
+      <div class="mb-4">
+        <p class="text-xs theme-text-muted uppercase tracking-wider mb-2">What's new</p>
+        <div
+          v-if="releaseNotesHtml"
+          class="changelog max-h-48 overflow-auto p-3 rounded-lg theme-bg-tertiary text-sm theme-text-secondary"
+          v-html="releaseNotesHtml"
+        ></div>
+        <p v-else class="text-sm theme-text-muted italic">No release notes provided.</p>
+      </div>
 
-            <!-- Download progress -->
-            <div v-if="isDownloading" class="mb-4">
-              <div v-if="downloadProgress > 0">
-                <div class="flex items-center justify-between text-xs theme-text-muted mb-2">
-                  <span>Downloading update...</span>
-                  <span>{{ Math.round(downloadProgress) }}%</span>
-                </div>
-                <div class="w-full h-2 theme-bg-tertiary rounded-full overflow-hidden">
-                  <div
-                    class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
-                    :style="{ width: `${downloadProgress}%` }"
-                  ></div>
-                </div>
-              </div>
-              <div v-else class="flex items-center gap-2 text-xs theme-text-muted">
-                <Loader2 class="w-4 h-4 animate-spin text-amber-400" />
-                <span>Preparing download...</span>
-              </div>
-            </div>
-
-            <!-- Downloaded message -->
-            <div v-if="isDownloaded" class="flex items-center gap-2 p-3 rounded-lg bg-green-500/10 border border-green-500/30 mb-4">
-              <RotateCcw class="w-4 h-4 text-green-400" />
-              <span class="text-sm text-green-400">Download complete! Ready to install.</span>
-            </div>
+      <!-- Download progress -->
+      <div v-if="isDownloading" class="mb-4">
+        <div v-if="downloadProgress > 0">
+          <div class="flex items-center justify-between text-xs theme-text-muted mb-2">
+            <span>Downloading update...</span>
+            <span>{{ Math.round(downloadProgress) }}%</span>
           </div>
+          <div class="w-full h-2 theme-bg-tertiary rounded-full overflow-hidden">
+            <div
+              class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
+              :style="{ width: `${downloadProgress}%` }"
+            ></div>
+          </div>
+        </div>
+        <div v-else class="flex items-center gap-2 text-xs theme-text-muted">
+          <Loader2 class="w-4 h-4 animate-spin text-amber-400" />
+          <span>Preparing download...</span>
+        </div>
+      </div>
+
+      <!-- Downloaded message -->
+      <div
+        v-if="isDownloaded"
+        class="flex items-center gap-2 p-3 rounded-lg bg-green-500/10 border border-green-500/30 mb-4"
+      >
+        <RotateCcw class="w-4 h-4 text-green-400" />
+        <span class="text-sm text-green-400">Download complete! Ready to install.</span>
+      </div>
+    </div>
 
     <template #footer>
       <button

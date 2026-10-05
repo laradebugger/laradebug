@@ -11,6 +11,7 @@ import PrefRow from '../parts/PrefRow.vue'
 import PrefSection from '../parts/PrefSection.vue'
 import PrefText from '../parts/PrefText.vue'
 import { useProjectPrefSave } from './usePrefSave'
+import { useSettingsStore } from '../../../stores/settingsStore'
 
 // Environment: where the open project's PHP runs. Every field saves on its own, as a patch
 const { project, saveDocker } = useProjectPrefSave()
@@ -90,6 +91,22 @@ function field(key: keyof DockerSettings, fallback = '') {
     return saveDocker({ [key]: t === '' || t === fallback ? undefined : t })
   }
 }
+// Overrides set on Database also go into the container, where 127.0.0.1 is the container itself
+const settingsStore = useSettingsStore()
+const inContainer = computed(() => mode.value === 'docker' || mode.value === 'docker-compose')
+const dbNote = computed(() => {
+  const { dbHost, dbPort } = docker.value
+  if (!inContainer.value || (!dbHost && !dbPort)) return null
+  return {
+    target: `${dbHost ?? '.env host'}:${dbPort ?? '.env port'}`,
+    loopback: !!dbHost && /^(127\.0\.0\.1|localhost|::1)$/i.test(dbHost)
+  }
+})
+const missingContainer = computed(() =>
+  mode.value === 'docker' && !docker.value.containerName
+    ? 'A container name is needed in Docker mode'
+    : null
+)
 const requireContainer = (v: string): string | null =>
   v.trim() === '' ? 'A container name is needed in Docker mode' : null
 
@@ -230,7 +247,12 @@ defineExpose({ reset })
 
     <template v-else-if="mode === 'docker'">
       <PrefSection title="Docker" />
-      <PrefRow title="Container" description="Its name or id" pref-key="containerName">
+      <PrefRow
+        title="Container"
+        description="Its name or id"
+        pref-key="containerName"
+        :error="missingContainer"
+      >
         <PrefText
           :model-value="docker.containerName ?? ''"
           label="Container name"
@@ -262,6 +284,32 @@ defineExpose({ reset })
         />
       </PrefRow>
     </template>
+
+    <p
+      v-if="dbNote"
+      data-test="env-db-note"
+      class="m-0 mt-2 rounded-[5px] border px-2.5 py-2 text-[11px]"
+      :class="
+        dbNote.loopback
+          ? 'border-[var(--warning-color)] text-warning'
+          : 'theme-border theme-text-secondary'
+      "
+    >
+      Database overrides apply inside the container too:
+      <span class="font-mono">{{ dbNote.target }}</span
+      >.
+      <template v-if="dbNote.loopback">
+        Inside the container that address is the container itself; use host.docker.internal or the
+        database service's name.
+      </template>
+      <button
+        type="button"
+        class="ml-1 underline hover:theme-text-primary"
+        @click="settingsStore.page = 'database'"
+      >
+        Edit on Database
+      </button>
+    </p>
 
     <PrefRow
       title="Test connection"

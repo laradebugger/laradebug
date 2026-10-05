@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 
-// Text saved on blur or Enter; a secret shows its last 3 characters when not being edited
+// Text saved on blur or Enter, or when the dialog closes while it is being edited; a secret is a
+// password field, so focusing it never shows the stored key
 const props = defineProps<{
   modelValue: string
   label: string
@@ -22,16 +23,19 @@ watch(
     if (!focused.value) text.value = v
   }
 )
-const shown = computed(() =>
-  props.secret && !focused.value && text.value ? `••••${text.value.slice(-3)}` : text.value
-)
-
 function commit(): void {
+  if (text.value === props.modelValue) {
+    error.value = null
+    return
+  }
   const why = props.validate?.(text.value) ?? null
   error.value = why
   if (why) return
-  if (text.value !== props.modelValue) emit('commit', text.value)
+  emit('commit', text.value)
 }
+onBeforeUnmount(() => {
+  if (text.value !== props.modelValue) commit()
+})
 function onBlur(): void {
   focused.value = false
   commit()
@@ -47,8 +51,8 @@ function onKeydown(e: KeyboardEvent): void {
 <template>
   <span class="inline-flex flex-col items-end">
     <input
-      :value="shown"
-      type="text"
+      :value="text"
+      :type="secret ? 'password' : 'text'"
       :aria-label="label"
       :placeholder="placeholder"
       spellcheck="false"

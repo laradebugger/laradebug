@@ -56,7 +56,32 @@ function chip(id: PreferencesPage): string | null {
   return null
 }
 
-const pageRef = ref<{ reset?: () => Promise<void> } | null>(null)
+const pageRef = ref<{
+  reset?: () => Promise<void>
+  editing?: () => boolean
+  changed?: () => boolean
+  back?: () => void
+} | null>(null)
+
+// A page with a form being filled in (Remote servers) is asked before anything takes it away
+async function mayLeave(): Promise<boolean> {
+  if (!pageRef.value?.changed?.()) return true
+  return confirm.ask({
+    title: 'Discard this server?',
+    message: 'The server you are editing has not been saved.',
+    confirmLabel: 'Discard',
+    destructive: true
+  })
+}
+async function close(): Promise<void> {
+  if (await mayLeave()) settingsStore.closeModal()
+}
+// ⎋ in a form goes back to its list (after asking, when it changed) and keeps the dialog open
+function interceptEscape(): boolean {
+  if (!pageRef.value?.editing?.()) return false
+  void mayLeave().then((ok) => ok && pageRef.value?.back?.())
+  return true
+}
 async function reset(): Promise<void> {
   const ok = await confirm.ask({
     title: `Reset ${current.value.label}`,
@@ -136,14 +161,16 @@ const results = computed(() =>
     .filter((g) => g.entries.length > 0)
 )
 const navOn = (id: PreferencesPage) => !searching.value && current.value.id === id
-function showPage(id: PreferencesPage): void {
+async function showPage(id: PreferencesPage): Promise<boolean> {
+  if (id !== current.value.id && !(await mayLeave())) return false
   query.value = ''
   settingsStore.page = id
+  return true
 }
 
 let unlight: ReturnType<typeof setTimeout> | null = null
 async function openResult(entry: SettingsEntry): Promise<void> {
-  showPage(entry.page)
+  if (!(await showPage(entry.page))) return
   await nextTick()
   const row = contentEl.value?.querySelector<HTMLElement>(`[data-pref="${entry.key}"]`)
   if (!row) return
@@ -186,7 +213,8 @@ watch(
     :open="settingsStore.showModal"
     title="Preferences"
     size="prefs"
-    @close="settingsStore.closeModal()"
+    :intercept-escape="interceptEscape"
+    @close="close"
   >
     <template #header>
       <span class="truncate text-[11px] theme-text-muted">changes apply as you make them</span>
@@ -343,7 +371,7 @@ watch(
         type="button"
         class="h-6 rounded-[5px] px-3 text-[11px] font-semibold theme-accent-bg"
         :style="{ color: 'var(--accent-text)' }"
-        @click="settingsStore.closeModal()"
+        @click="close"
       >
         Done
       </button>

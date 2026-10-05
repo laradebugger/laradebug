@@ -38,7 +38,7 @@ describe('PrefText', () => {
         validate: (v: string) => (v.includes(' ') ? 'No spaces' : null)
       }
     })
-    expect((w.get('input').element as HTMLInputElement).value).toBe('••••9f2')
+    expect(w.get('input').attributes('type')).toBe('password')
     await w.get('input').trigger('focus')
     expect((w.get('input').element as HTMLInputElement).value).toBe('sk-ant-abc9f2')
     await w.get('input').setValue('bad key')
@@ -67,5 +67,36 @@ describe('PrefToggle and PrefRow', () => {
     expect(r.text()).toContain('Where ray() sends to')
     expect(r.get('[data-test="pref-error"]').text()).toBe('Out of range')
     expect(r.find('#c').exists()).toBe(true)
+  })
+})
+
+describe('review fixes', () => {
+  it('a field still being edited commits when the dialog closes under it', async () => {
+    const t = mount(PrefText, { props: { modelValue: 'a', label: 'Host' } })
+    await t.get('input').trigger('focus')
+    await t.get('input').setValue('db.local')
+    t.unmount()
+    expect(t.emitted('commit')).toEqual([['db.local']])
+    const n = mount(PrefNumber, { props: { modelValue: 10, min: 1, max: 100, label: 'N' } })
+    await n.get('input').setValue('42')
+    n.unmount()
+    expect(n.emitted('commit')).toEqual([[42]])
+  })
+
+  it('an invalid or unchanged field does not commit on close', async () => {
+    const n = mount(PrefNumber, { props: { modelValue: 10, min: 1, max: 100, label: 'N' } })
+    await n.get('input').setValue('400')
+    n.unmount()
+    expect(n.emitted('commit')).toBeUndefined()
+    const t = mount(PrefText, { props: { modelValue: 'a', label: 'Host' } })
+    t.unmount()
+    expect(t.emitted('commit')).toBeUndefined()
+  })
+
+  it('a secret is a password field, so focusing it never shows the key', async () => {
+    const t = mount(PrefText, {
+      props: { modelValue: 'sk-ant-123456', label: 'Key', secret: true }
+    })
+    expect(t.get('input').attributes('type')).toBe('password')
   })
 })

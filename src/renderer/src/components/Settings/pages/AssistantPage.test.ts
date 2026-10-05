@@ -108,4 +108,13 @@ describe('AssistantPage', () => {
     expect(api.aiTestConnection).toHaveBeenCalled()
     expect(w.get('[data-test="test-result"]').text()).toContain('Connected')
   })
+
+  it('a prompt still being edited is saved when the dialog closes under it', async () => {
+    const w = mount(AssistantPage)
+    await flushPromises()
+    await w.get('textarea[aria-label="Laravel context prompt"]').setValue('Use Pest.')
+    w.unmount()
+    await flushPromises()
+    expect(lastAi()).toMatchObject({ basePrompt: 'Use Pest.' })
+  })
 })

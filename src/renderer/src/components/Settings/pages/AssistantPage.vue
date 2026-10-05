@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RefreshCw, Loader2, Check, X, Sparkles } from 'lucide-vue-next'
 import {
   AI_MODEL_OPTIONS,
@@ -152,6 +152,8 @@ const prompt = ref(ai.value.basePrompt || DEFAULT_BASE_PROMPT)
 function savePrompt(): void {
   if (prompt.value !== ai.value.basePrompt) void saveAi({ basePrompt: prompt.value })
 }
+// ⎋ can close the dialog with the prompt still focused
+onBeforeUnmount(savePrompt)
 function resetPrompt(): void {
   prompt.value = DEFAULT_BASE_PROMPT
   void saveAi({ basePrompt: DEFAULT_BASE_PROMPT })
