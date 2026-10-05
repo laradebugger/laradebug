@@ -17,6 +17,7 @@ import AssistantPanel from '../Assistant/AssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
 import DatabasePanel from '../Database/DatabasePanel.vue'
 import RunCodeModal from '../Assistant/RunCodeModal.vue'
+import SaveSnippetPopover from './SaveSnippetPopover.vue'
 import {
   Play,
   Square,
@@ -473,6 +474,22 @@ async function insertSnippet(code: string): Promise<void> {
   if (!codeEditorRef.value?.insertSnippet(text)) insertCode(withDefaults(text))
 }
 
+// ⌘S: a file tab or a snippet tab is saved; the Tinker editor offers Save as snippet with the
+// selection, or the whole code when nothing is selected
+const snippetDraft = ref<string | null>(null)
+const saveSnippetButton = ref<HTMLElement | null>(null)
+async function saveShortcut(): Promise<void> {
+  if (fileStore.activeFileId) {
+    await fileStore.saveFile(fileStore.activeFileId)
+    return
+  }
+  const code = codeEditorRef.value?.selectedText() || activeSession.value?.code || ''
+  saveAsSnippet(code)
+}
+function saveAsSnippet(code: string): void {
+  if (code.trim()) snippetDraft.value = code
+}
+
 // A snippet from the sidebar: opened as its tab, then run with its defaults
 async function runSnippet(ref: SnippetRef): Promise<void> {
   await fileStore.openSnippet(ref)
@@ -747,6 +764,8 @@ onUnmounted(() => {
 
 defineExpose({
   insertSnippet,
+  saveShortcut,
+  saveAsSnippet,
   runSnippet,
   runSnippetCode,
   insertCode,
@@ -925,6 +944,16 @@ defineExpose({
                 </template>
                 <template v-else>
                   <button
+                    v-if="uiStore.selection"
+                    ref="saveSnippetButton"
+                    data-test="save-as-snippet"
+                    class="flex h-[22px] items-center gap-1.5 rounded-[5px] px-2 text-[11px] theme-accent bg-[color-mix(in_srgb,var(--accent-color)_12%,transparent)]"
+                    title="Save the selection as a snippet"
+                    @click="saveShortcut"
+                  >
+                    Save as snippet <span class="font-mono text-[10px] opacity-70">⌘S</span>
+                  </button>
+                  <button
                     class="w-6 h-6 flex items-center justify-center rounded transition-colors"
                     :class="
                       isFormatting
@@ -985,7 +1014,7 @@ defineExpose({
                 :fields="!!activeSnippet"
                 :disabled="activeOpenFile.readOnly"
                 @update:model-value="handleFileContentChange"
-                @save="handleFileSave"
+                @save="saveShortcut"
                 @open-file-search="emit('openFileSearch')"
                 @focus-output="previousFileId = fileStore.activeFileId; handleBackToTinker(); mosaicRef?.focusOutput()"
                 @show-shortcuts="showInfo = true"
@@ -1005,6 +1034,7 @@ defineExpose({
                 :origin-lines="hoverOriginLines"
                 @update:model-value="handleCodeChange"
                 @execute="handleExecute"
+                @save="saveShortcut"
                 @open-file-search="emit('openFileSearch')"
                 @focus-output="mosaicRef?.focusOutput()"
                 @focus-editor="previousFileId && fileStore.setActiveFile(previousFileId)"
@@ -1098,6 +1128,12 @@ defineExpose({
 
     <!-- Info Modal -->
     <InfoModal :show="showInfo" @close="showInfo = false" />
+    <SaveSnippetPopover
+      :open="snippetDraft !== null"
+      :code="snippetDraft ?? ''"
+      :anchor-el="saveSnippetButton"
+      @close="snippetDraft = null"
+    />
     <RunCodeModal
       v-if="aiStore.codeView"
       :code="aiStore.codeView.code"

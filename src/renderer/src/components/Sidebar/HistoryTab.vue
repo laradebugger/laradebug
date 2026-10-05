@@ -6,7 +6,7 @@ import { useHistoryStore } from '../../stores/historyStore'
 import { groupByDay, summaryLine, timeLabel } from '../../utils/history'
 
 // Every run of this project, newest first, each with what it came to; one click puts it back in the editor
-const emit = defineEmits<{ load: [code: string]; clear: [] }>()
+const emit = defineEmits<{ load: [code: string]; clear: []; snippet: [code: string] }>()
 const store = useHistoryStore()
 const filter = ref('')
 
@@ -83,46 +83,55 @@ function onKeydown(e: KeyboardEvent, code: string): void {
         >
           {{ g.label }}
         </div>
-        <button
-          v-for="e in g.entries"
-          :key="e.id"
-          data-test="run"
-          type="button"
-          class="group mx-1 block w-[calc(100%-8px)] rounded px-2 py-1.5 text-left hover:theme-bg-tertiary focus:theme-bg-tertiary focus:outline-none"
-          :title="e.code"
-          @click="emit('load', e.code)"
-          @keydown="onKeydown($event, e.code)"
-        >
-          <span class="flex items-center gap-1.5 font-mono text-[11.5px] theme-text-primary">
-            <span
-              class="h-1.5 w-1.5 flex-none rounded-full"
-              :class="e.source.kind === 'assistant' ? 'bg-purple-400' : 'theme-accent-bg'"
-            ></span>
-            <span class="min-w-0 truncate">{{ firstLine(e.code) }}</span>
-            <span
-              v-if="e.source.kind === 'assistant'"
-              class="flex-none text-[9px] uppercase tracking-[.06em] text-purple-400"
-              >assistant</span
-            >
-            <span
-              class="ml-auto flex-none text-[10px] theme-text-muted group-hover:hidden group-focus:hidden"
-              >{{ timeLabel(e.timestamp) }}</span
-            >
-            <span
-              class="ml-auto hidden flex-none items-center gap-1 rounded px-1.5 text-[10px] theme-bg-hover theme-text-primary group-hover:flex group-focus:flex"
-              >Load <kbd class="font-mono theme-text-muted">↵</kbd></span
-            >
-          </span>
-          <span
-            v-if="line(e)"
-            data-test="run-line"
-            class="mt-0.5 block truncate pl-3 text-[10.5px]"
-            :class="
-              e.summary?.status === 'error' ? 'text-[var(--warning-color)]' : 'theme-text-muted'
-            "
-            >{{ line(e) }}</span
+        <div v-for="e in g.entries" :key="e.id" class="group/row relative">
+          <button
+            data-test="run"
+            type="button"
+            class="group mx-1 block w-[calc(100%-8px)] rounded px-2 py-1.5 text-left hover:theme-bg-tertiary focus:theme-bg-tertiary focus:outline-none"
+            :title="e.code"
+            @click="emit('load', e.code)"
+            @keydown="onKeydown($event, e.code)"
           >
-        </button>
+            <span class="flex items-center gap-1.5 font-mono text-[11.5px] theme-text-primary">
+              <span
+                class="h-1.5 w-1.5 flex-none rounded-full"
+                :class="e.source.kind === 'assistant' ? 'bg-purple-400' : 'theme-accent-bg'"
+              ></span>
+              <span class="min-w-0 truncate">{{ firstLine(e.code) }}</span>
+              <span
+                v-if="e.source.kind === 'assistant'"
+                class="flex-none text-[9px] uppercase tracking-[.06em] text-purple-400"
+                >assistant</span
+              >
+              <span
+                class="ml-auto flex-none text-[10px] theme-text-muted group-hover:hidden group-focus:hidden"
+                >{{ timeLabel(e.timestamp) }}</span
+              >
+              <span
+                class="ml-auto hidden flex-none items-center gap-1 rounded px-1.5 text-[10px] theme-bg-hover theme-text-primary group-hover:flex group-focus:flex"
+                >Load <kbd class="font-mono theme-text-muted">↵</kbd></span
+              >
+            </span>
+            <span
+              v-if="line(e)"
+              data-test="run-line"
+              class="mt-0.5 block truncate pl-3 text-[10.5px]"
+              :class="
+                e.summary?.status === 'error' ? 'text-[var(--warning-color)]' : 'theme-text-muted'
+              "
+              >{{ line(e) }}</span
+            >
+          </button>
+          <button
+            data-test="run-snippet"
+            type="button"
+            class="absolute right-[70px] top-1.5 hidden h-[18px] items-center rounded px-1.5 text-[10px] theme-bg-hover theme-accent group-hover/row:flex group-focus-within/row:flex"
+            title="Save this run as a snippet"
+            @click.stop="emit('snippet', e.code)"
+          >
+            Snippet
+          </button>
+        </div>
       </template>
     </div>
   </div>

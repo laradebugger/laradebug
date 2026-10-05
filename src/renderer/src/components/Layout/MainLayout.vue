@@ -189,6 +189,7 @@ function handleKeydown(e: KeyboardEvent) {
 // Menu event listeners
 let cleanupSettingsListener: (() => void) | null = null
 let cleanupSnippetSearchListener: (() => void) | null = null
+let cleanupSaveSnippetListener: (() => void) | null = null
 let cleanupSearchFilesListener: (() => void) | null = null
 let cleanupSwitchProjectListener: (() => void) | null = null
 let cleanupAboutListener: (() => void) | null = null
@@ -216,6 +217,10 @@ onMounted(async () => {
   })
 
   // The palette's shortcuts come through the menu
+  // ⌘S from the menu: the editor decides (save the file or snippet tab, or Save as snippet)
+  cleanupSaveSnippetListener = window.electronAPI.onMenuSaveSnippet(() => {
+    void editorContainerRef.value?.saveShortcut()
+  })
   cleanupSnippetSearchListener = window.electronAPI.onMenuSearchSnippets(() => {
     palette.open({ group: 'snippets' })
   })
@@ -291,6 +296,7 @@ onUnmounted(() => {
   cleanupSettingsListener?.()
   cleanupConfirmCloseListener?.()
   cleanupSnippetSearchListener?.()
+  cleanupSaveSnippetListener?.()
   cleanupSearchFilesListener?.()
   cleanupSwitchProjectListener?.()
   cleanupProviders?.()
@@ -385,7 +391,12 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
             @insert="editorContainerRef?.insertSnippet($event)"
             @run="editorContainerRef?.runSnippet($event)"
           />
-          <HistoryTab v-else @load="loadHistory" @clear="clearHistory" />
+          <HistoryTab
+            v-else
+            @load="loadHistory"
+            @clear="clearHistory"
+            @snippet="editorContainerRef?.saveAsSnippet($event)"
+          />
         </div>
       </aside>
 

@@ -82,4 +82,10 @@ describe('HistoryTab', () => {
     await w.get('[data-test="clear-history"]').trigger('click')
     expect(w.emitted('clear')).toHaveLength(1)
   })
+  it('Snippet on a row saves that run as a snippet, without loading it', async () => {
+    const w = mount(HistoryTab)
+    await w.findAll('[data-test="run-snippet"]')[3].trigger('click')
+    expect(w.emitted('snippet')?.[0]).toEqual(['d;'])
+    expect(w.emitted('load')).toBeUndefined()
+  })
 })

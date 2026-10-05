@@ -37,10 +37,19 @@ const revealLine = vi.fn()
 const insertText = vi.fn(() => true)
 const replaceText = vi.fn(() => true)
 const insertSnippet = vi.fn(() => true)
+const selectedText = vi.fn(() => '')
 const CodeEditorStub = defineComponent({
   name: 'CodeEditor',
   template: '<div data-test="code-editor" />',
-  methods: { focus() {}, setRunMarkers() {}, revealLine, insertText, replaceText, insertSnippet }
+  methods: {
+    focus() {},
+    setRunMarkers() {},
+    revealLine,
+    insertText,
+    replaceText,
+    insertSnippet,
+    selectedText
+  }
 })
 
 const stubs = {
@@ -355,6 +364,66 @@ describe('EditorContainer', () => {
       await flushPromises()
       expect(useFileStore().activeFileId).toBeNull()
       expect(insertSnippet).toHaveBeenCalledWith("D::where('s', ${1:'failed'})->sub${2:Week}();")
+    })
+  })
+  describe('⌘S', () => {
+    beforeEach(() => {
+      if (!document.getElementById('overlays')) {
+        const o = document.createElement('div')
+        o.id = 'overlays'
+        document.body.appendChild(o)
+      }
+    })
+    const saveShortcut = (w: { vm: unknown }) =>
+      (w.vm as { saveShortcut: () => Promise<void> }).saveShortcut()
+
+    it('⌘S routes by the active editor', async () => {
+      resolved.snippetsList = { folders: [], snippets: [] }
+      resolved.readFile = { content: 'x', encoding: 'utf-8', size: 1, editable: true }
+      resolved.writeFile = { success: true }
+      const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+      await flushPromises()
+      const files = useFileStore()
+      const save = vi.spyOn(files, 'saveFile')
+      // a file tab: the file is saved, no popover
+      await files.openFile('/sites/shop/app/User.php')
+      await saveShortcut(w)
+      await flushPromises()
+      expect(save).toHaveBeenCalledWith(files.activeFileId)
+      expect(document.querySelector('[data-test="save-snippet"]')).toBeNull()
+      // a snippet tab: the snippet is saved
+      resolved.snippetsRead = 'y();'
+      await files.openSnippet({ scope: 'global', folder: null, slug: 'y' })
+      save.mockClear()
+      await saveShortcut(w)
+      expect(save).toHaveBeenCalledWith(files.activeFileId)
+      // the Tinker editor: Save as snippet, with the selection
+      files.clearActiveFile()
+      useSessionStore().updateCode('p1', 'a();\nb();')
+      await flushPromises()
+      selectedText.mockReturnValue('b();')
+      save.mockClear()
+      await saveShortcut(w)
+      await flushPromises()
+      expect(save).not.toHaveBeenCalled()
+      expect(document.querySelector('[data-test="save-snippet"]')).not.toBeNull()
+      expect(document.querySelector('[data-test="save-snippet-code"]')?.textContent).toBe('b();')
+    })
+
+    it('with nothing selected, the whole code is saved; the header offers it while text is selected', async () => {
+      resolved.snippetsList = { folders: [], snippets: [] }
+      const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+      await flushPromises()
+      useSessionStore().updateCode('p1', 'whole();')
+      selectedText.mockReturnValue('')
+      expect(w.find('[data-test="save-as-snippet"]').exists()).toBe(false)
+      useUIStore().setSelection({ text: 'whole', from: 1, to: 1 })
+      await flushPromises()
+      expect(w.find('[data-test="save-as-snippet"]').exists()).toBe(true)
+      await saveShortcut(w)
+      await flushPromises()
+      const codes = [...document.querySelectorAll('[data-test="save-snippet-code"]')]
+      expect(codes.at(-1)?.textContent).toBe('whole();')
     })
   })
 })
