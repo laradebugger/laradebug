@@ -1,0 +1,22 @@
+<script setup lang="ts">
+// A switch: saves on click (the parent writes it through)
+const props = defineProps<{ modelValue: boolean; label: string; disabled?: boolean }>()
+const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+</script>
+
+<template>
+  <button
+    type="button"
+    :aria-label="label"
+    :aria-pressed="modelValue ? 'true' : 'false'"
+    :disabled="disabled"
+    class="relative h-[18px] w-[30px] flex-none rounded-full transition-colors disabled:opacity-40"
+    :class="modelValue ? 'theme-accent-bg' : 'theme-bg-tertiary'"
+    @click="emit('update:modelValue', !props.modelValue)"
+  >
+    <span
+      class="absolute top-[2px] h-[14px] w-[14px] rounded-full transition-all"
+      :class="modelValue ? 'left-[14px] bg-[var(--accent-text)]' : 'left-[2px] bg-white'"
+    />
+  </button>
+</template>
