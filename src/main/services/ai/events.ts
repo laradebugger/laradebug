@@ -22,8 +22,13 @@ export interface DatabaseReaders {
     sql: string,
     expected: number | null
   ): Promise<{ affected: number; ms: number }>
+  /** Whether the connection counts as production, and whether the project lets the assistant write there */
+  environment(
+    ctx: DbToolContext
+  ): Promise<{ assessment: EnvironmentAssessment; allowWrites: boolean }>
 }
 import type { ToolRequests } from './toolRequests'
+import type { EnvironmentAssessment } from '../../../shared/environment'
 
 export interface ChatEmitter {
   streamChunk(chunk: AIStreamChunk): void

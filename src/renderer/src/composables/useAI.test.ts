@@ -687,6 +687,7 @@ describe('useAI write cards', () => {
       dryRunMs: 1,
       error: null,
       notDryRun: null,
+      production: null,
       stageable: true
     }
   })

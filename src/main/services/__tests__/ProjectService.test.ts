@@ -65,3 +65,23 @@ describe('ProjectService.addProject', () => {
     expect(stored[0].laravelVersion).toBe('12.1.0')
   })
 })
+
+describe('ProjectService production switches', () => {
+  beforeEach(() => resetStores())
+
+  it('stores the switches, keeps them when the folder is added again, and validates them', () => {
+    const service = new ProjectService()
+    service.addProject(project())
+    service.updateProjectProduction('id-1', { treatAs: true, allowWrites: false })
+    service.addProject(project({ id: 'fresh-id' }))
+    expect(service.getRecentProjects()[0].production).toEqual({ treatAs: true, allowWrites: false })
+    service.updateProjectProduction('id-1', { treatAs: 'yes', allowWrites: 1 } as never)
+    expect(service.getRecentProjects()[0].production).toEqual({
+      treatAs: false,
+      allowWrites: false
+    })
+    expect(() =>
+      service.updateProjectProduction('nope', { treatAs: true, allowWrites: true })
+    ).toThrow()
+  })
+})

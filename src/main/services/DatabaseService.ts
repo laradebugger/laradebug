@@ -71,6 +71,10 @@ export class DatabaseService {
   private labelColumns = new Map<string, string | null>()
   // The tables list for the model's describe tool: fetched at most once a minute per connection
   private tablesCache = new Map<string, { at: number; tables: TableInfo[] }>()
+  private environmentCache = new Map<
+    string,
+    { at: number; facts: { appEnv: string | null; host: string | null; database: string | null } }
+  >()
   private readonly MAX_ROWS_PER_PAGE = 1000
   /** Export CSV stops here; the notice says so */
   readonly EXPORT_MAX_ROWS = 10000
@@ -1032,7 +1036,42 @@ export class DatabaseService {
     }
   }
 
-  /** Runs one write in a transaction: rolled back (the dry run) or committed (after the user said so) */
+  /**
+   * APP_ENV and where the drawer's connection points, for the production gate. Read at most once a
+   * minute per connection; a failed read is all nulls (unknown), which the gate treats as production.
+   */
+  async environment(
+    ctx: DbToolContext
+  ): Promise<{ appEnv: string | null; host: string | null; database: string | null }> {
+    const key = `${ctx.projectPath}|${ctx.ssh?.host ?? ''}|${ctx.connection ?? ''}|${ctx.database ?? ''}`
+    const cached = this.environmentCache.get(key)
+    if (cached && Date.now() - cached.at < 60_000) return cached.facts
+    const phpCode = `
+      ${this.getDbSetupCode(ctx.connection, ctx.database)}
+      $host = $db->getConfig('host');
+      if (is_array($host)) { $host = implode(',', $host); }
+      return ['env' => (string) app()->environment(), 'host' => $host === null ? null : (string) $host,
+        'database' => (string) $db->getDatabaseName()];
+    `
+    try {
+      const r = (await this.executePHP(ctx.projectPath, phpCode, ctx.ssh)) as {
+        env?: string
+        host?: string | null
+        database?: string
+      }
+      const facts = {
+        appEnv: typeof r?.env === 'string' && r.env ? r.env : null,
+        host: r?.host || null,
+        database: r?.database || null
+      }
+      this.environmentCache.set(key, { at: Date.now(), facts })
+      return facts
+    } catch (error) {
+      logger.warn('Environment not read:', error)
+      return { appEnv: null, host: null, database: null }
+    }
+  }
+
   /**
    * Runs one write in a transaction: rolled back (the dry run) or committed (after the user said
    * so). The dry run is skipped where a rollback cannot undo it (MySQL tables that are not InnoDB,

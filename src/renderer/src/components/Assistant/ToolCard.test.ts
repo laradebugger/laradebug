@@ -217,6 +217,7 @@ describe('ToolCard', () => {
         dryRunMs: 3,
         error: null,
         notDryRun: null,
+        production: null,
         stageable: true,
         ...over
       }

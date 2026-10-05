@@ -11,6 +11,7 @@ import {
 } from '../projectTools'
 import { ToolRequests } from '../toolRequests'
 import type { ToolRequest } from '../../../../shared/types'
+import type { EnvironmentAssessment } from '../../../../shared/environment'
 import { EDIT_FIRST_MESSAGE } from '../../../../shared/types'
 import { isDeclinedText, DECLINED_TEXT, CANCELLED_TEXT, STAGED_TEXT } from '../runSummary'
 import { createMockExecutionResult } from '../../__tests__/testUtils'
@@ -185,7 +186,13 @@ describe('projectTools', () => {
             notDryRun: null
           })
         ),
-        affecting: vi.fn(async () => ({ affected: 2, ms: 12 }))
+        affecting: vi.fn(async () => ({ affected: 2, ms: 12 })),
+        environment: vi.fn(
+          async (): Promise<{ assessment: EnvironmentAssessment; allowWrites: boolean }> => ({
+            assessment: { name: 'local', production: false, reasons: [] },
+            allowWrites: false
+          })
+        )
       }
       const denied = new Set<string>()
       const staged = new Set<string>()
@@ -219,6 +226,44 @@ describe('projectTools', () => {
       expect(db.dryRun).not.toHaveBeenCalled()
     })
 
+    it('answers DDL with a migration, on every environment', async () => {
+      const { tools } = setup()
+      for (const sql of ['alter table deployments add column x int', 'drop table deployments']) {
+        expect(await call(tools, sql)).toMatch(/migration/)
+      }
+    })
+
+    it('refuses writes on production unless the project allows them, before any dry run', async () => {
+      const { tools, db, seen } = setup()
+      db.environment.mockResolvedValueOnce({
+        assessment: { name: 'production', production: true, reasons: ['APP_ENV is production'] },
+        allowWrites: false
+      })
+      const text = await call(tools, 'delete from deployments where id = 3')
+      expect(text).toMatch(/^error: .*production/)
+      expect(text).toContain('APP_ENV is production')
+      expect(db.dryRun).not.toHaveBeenCalled()
+      expect(seen).toHaveLength(0)
+    })
+
+    it('puts the production reasons on the card when the project allows writes there', async () => {
+      const { tools, db, seen, requests } = setup()
+      db.environment.mockResolvedValueOnce({
+        assessment: {
+          name: 'production',
+          production: true,
+          reasons: ['the database is shop_prod']
+        },
+        allowWrites: true
+      })
+      const pending = call(tools, 'delete from deployments where id = 3')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(seen[0].write?.production).toEqual(['the database is shop_prod'])
+      requests.answer('w1', { behavior: 'deny' })
+      await pending
+      requests.stop()
+    })
+
     it('dry-runs, asks with a write card, and commits on Commit', async () => {
       const { tools, seen, requests, db } = setup()
       const sql = "update deployments set status = 'pending' where id in (1, 2)"
@@ -237,6 +282,7 @@ describe('projectTools', () => {
           dryRunMs: 3,
           error: null,
           notDryRun: null,
+          production: null,
           stageable: true
         }
       })

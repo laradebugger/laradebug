@@ -136,6 +136,7 @@ describe('AssistantPanel', () => {
         dryRunMs: 1,
         error: null,
         notDryRun: null,
+        production: null,
         stageable: false
       }
     })

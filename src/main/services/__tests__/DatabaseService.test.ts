@@ -1109,6 +1109,39 @@ describe('DatabaseService', () => {
       }
     }
 
+    it('reads the environment of the connection the drawer uses, once a minute', async () => {
+      const php = await runWith({ env: 'production', host: 'db-1', database: 'shop' })
+      const ctx = { projectPath: '/project', connection: 'mysql', database: 'other' }
+      expect(await databaseService.environment(ctx)).toEqual({
+        appEnv: 'production',
+        host: 'db-1',
+        database: 'shop'
+      })
+      const source = php()
+      expect(source).toContain('app()->environment()')
+      // the connection the drawer reads, override included
+      expect(source).toContain('_temp_browse')
+      expect(source).toContain('getConfig(')
+      const childProcess = await import('child_process')
+      const spawns = vi.mocked(childProcess.spawn).mock.calls.length
+      await databaseService.environment(ctx)
+      expect(vi.mocked(childProcess.spawn).mock.calls.length).toBe(spawns)
+    })
+
+    it('reads an unreadable environment as unknown, not as an error', async () => {
+      const childProcess = await import('child_process')
+      vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput('', 1))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+      expect(await databaseService.environment({ projectPath: '/project' })).toEqual({
+        appEnv: null,
+        host: null,
+        database: null
+      })
+    })
+
     it('dry-runs a write in a transaction that is rolled back on success and on failure, SQL as base64', async () => {
       const php = await runWith({ affected: 7, ms: 3, notDryRun: null })
       const sql = "update t set a = 'x' where id in (1, 2)"

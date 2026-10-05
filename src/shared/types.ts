@@ -421,6 +421,13 @@ export interface Project {
   lastOpened: string
   docker?: DockerSettings
   sshConfigs?: SshConfig[]
+  production?: ProductionSettings
+}
+
+/** The project's production switches: always treat it as production; let the assistant write there */
+export interface ProductionSettings {
+  treatAs: boolean
+  allowWrites: boolean
 }
 
 export interface ValidationResult {
@@ -915,6 +922,7 @@ export interface WriteRequest {
   dryRunMs: number
   error: string | null
   notDryRun: string | null // why the statement was not dry-run (a table that cannot roll back): Commit runs it blind
+  production: string[] | null // why this database counts as production, when it does
   stageable: boolean // the statement can become pending edits in the table's tab
 }
 

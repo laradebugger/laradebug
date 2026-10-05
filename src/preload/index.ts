@@ -56,6 +56,7 @@ import type {
   DetectedPhp,
   SshSettings,
   SshConfig,
+  ProductionSettings,
   SshTestResult,
   DatabaseCommitPayload,
   DatabaseCommitResult,
@@ -115,6 +116,7 @@ export type {
   DetectedPhp,
   SshSettings,
   SshConfig,
+  ProductionSettings,
   SshTestResult,
   DatabaseCommitPayload,
   DatabaseCommitResult,
@@ -176,6 +178,7 @@ export interface ElectronAPI {
   // SSH Remote
   getSshConfigHosts: () => Promise<SshConfigHost[]>
   updateProjectSshConfigs: (projectId: string, configs: SshConfig[] | undefined) => Promise<void>
+  updateProjectProduction: (projectId: string, production: ProductionSettings) => Promise<void>
   testSshConnection: (ssh: SshSettings) => Promise<SshTestResult>
   // Docker Detection
   detectDocker: (projectPath: string) => Promise<DockerDetectionResult>
@@ -477,6 +480,8 @@ const electronAPI: ElectronAPI = {
   getSshConfigHosts: () => ipcRenderer.invoke('ssh:getConfigHosts'),
   updateProjectSshConfigs: (projectId, configs) =>
     ipcRenderer.invoke('project:updateSshConfigs', projectId, configs),
+  updateProjectProduction: (projectId, production) =>
+    ipcRenderer.invoke('project:updateProduction', projectId, production),
   testSshConnection: (ssh) => ipcRenderer.invoke('ssh:testConnection', ssh),
 
   // Docker Detection

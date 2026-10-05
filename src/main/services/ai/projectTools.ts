@@ -241,7 +241,7 @@ const QUERY_DESCRIPTION =
   'Run one read-only SQL statement (SELECT, SHOW, EXPLAIN, DESCRIBE, PRAGMA lookup) on the project database and read up to 50 rows. Aggregate or filter instead of selecting everything. Writes are not run here.'
 
 const WRITE_DESCRIPTION =
-  'Propose one UPDATE, DELETE or INSERT on the project database. It is run in a transaction and rolled back first; the user sees the statement and how many rows it changes, and commits it, stages it in the grid, or declines. Never use Tinker to change data. DDL (CREATE, ALTER, DROP, TRUNCATE) is not run here: ask the user to run it.'
+  'Propose one UPDATE, DELETE or INSERT on the project database. It is run in a transaction and rolled back first; the user sees the statement and how many rows it changes, and commits it, stages it in the grid, or declines. Never use Tinker to change data. DDL (CREATE, ALTER, DROP, TRUNCATE) is never run here: write a migration file instead, and the user runs it. On a production database writes are refused unless the user allowed them for the project.'
 
 const VERB_WORDS = { update: 'Update', delete: 'Delete', insert: 'Insert' } as const
 const PAST = { update: 'changed', delete: 'deleted', insert: 'inserted' } as const
@@ -292,7 +292,15 @@ export function createDatabaseTools(
       execute: async ({ sql }: { sql: string }, { toolCallId }: { toolCallId: string }) => {
         const kind = writeVerb(sql)
         if (!kind) {
-          return 'error: only one UPDATE, DELETE or INSERT statement runs here; ask the user to run anything else (DDL included)'
+          return statementKind(sql) === 'ddl'
+            ? 'error: only one UPDATE, DELETE or INSERT statement runs here; a schema change goes in a migration file: write one under database/migrations and let the user run php artisan migrate'
+            : 'error: only one UPDATE, DELETE or INSERT statement runs here; ask the user to run anything else'
+        }
+        // Production: refused before anything runs, unless the project allows it
+        const env = await db.environment(ctx)
+        const production = env.assessment.production ? env.assessment.reasons : null
+        if (production && !env.allowWrites) {
+          return `error: this database counts as production (${production.join('; ')}). Data changes from the assistant are off for this project; the user can allow them in the project menu, or run the statement themselves`
         }
         const table = tablesIn(sql)[0] ?? null
         // The dry run: in a transaction, rolled back — the card shows what it would do; skipped
@@ -329,7 +337,7 @@ export function createDatabaseTools(
           canAlwaysAllow: false,
           description: `${VERB_WORDS[kind]} ${table ?? 'rows'}`,
           projectPath: run.projectPath ?? ctx.projectPath,
-          write: { sql, table, kind, affected, dryRunMs, error, notDryRun, stageable }
+          write: { sql, table, kind, affected, dryRunMs, error, notDryRun, production, stageable }
         })
         if (outcome.type === 'commit') {
           // A failed commit throws, so both providers record the call as failed

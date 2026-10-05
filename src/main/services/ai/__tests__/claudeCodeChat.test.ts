@@ -304,7 +304,11 @@ describe('streamClaudeCode', () => {
       dryRun: vi.fn(async () => ({ affected: 1, ms: 1, notDryRun: null })),
       affecting: vi.fn(async () => {
         throw new Error('boom')
-      })
+      }),
+      environment: vi.fn(async () => ({
+        assessment: { name: 'local', production: false, reasons: [] },
+        allowWrites: false
+      }))
     } as never
     await h.start()
     const tool = h

@@ -51,6 +51,7 @@ import type {
   SshSettings,
   RelationLoadInput,
   SshConfig,
+  ProductionSettings,
   SshTestResult,
   ExternalEditor,
   Project,
@@ -488,6 +489,13 @@ ipcMain.handle('php:discoverVersions', async () => {
   const { discoverPhpVersions } = await import('./services/PhpDetectionService')
   return await discoverPhpVersions()
 })
+
+ipcMain.handle(
+  'project:updateProduction',
+  (_event, projectId: string, production: ProductionSettings) => {
+    projectService.updateProjectProduction(projectId, production)
+  }
+)
 
 // SSH Remote
 ipcMain.handle(

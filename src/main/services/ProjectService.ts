@@ -2,7 +2,13 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { spawn } from 'child_process'
 import Store from 'electron-store'
-import { Project, ValidationResult, DockerSettings, SshConfig } from '../../shared/types'
+import {
+  Project,
+  ValidationResult,
+  DockerSettings,
+  SshConfig,
+  ProductionSettings
+} from '../../shared/types'
 import { resolvePhpPath } from '../utils/phpResolver'
 
 interface StoreSchema {
@@ -219,6 +225,23 @@ export class ProjectService {
   /**
    * Update SSH configs for a project
    */
+  /** The production switches; anything but true is false */
+  updateProjectProduction(projectId: string, production: ProductionSettings): void {
+    const projects = this.getRecentProjects()
+    const projectIndex = projects.findIndex((p) => p.id === projectId)
+    if (projectIndex === -1) {
+      throw new Error(`Project not found: ${projectId}`)
+    }
+    projects[projectIndex] = {
+      ...projects[projectIndex],
+      production: {
+        treatAs: production?.treatAs === true,
+        allowWrites: production?.allowWrites === true
+      }
+    }
+    this.store.set('projects', projects)
+  }
+
   updateProjectSshConfigs(projectId: string, configs: SshConfig[] | undefined): void {
     const projects = this.getRecentProjects()
     const projectIndex = projects.findIndex((p) => p.id === projectId)
