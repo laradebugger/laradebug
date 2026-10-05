@@ -64,6 +64,8 @@ watch(
   }
 )
 function onKeydown(e: KeyboardEvent) {
+  // An input method is still composing: Enter picks a candidate, it does not send
+  if (e.isComposing || e.keyCode === 229) return
   if (slashOpen.value) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()

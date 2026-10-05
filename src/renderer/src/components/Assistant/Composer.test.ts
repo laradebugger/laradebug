@@ -56,6 +56,16 @@ describe('Composer', () => {
     expect((input.element as HTMLTextAreaElement).value).toBe('')
   })
 
+  it('does not send Enter while an input method is composing', async () => {
+    const w = mount(Composer, { attachTo: '#app' })
+    const input = w.get('[data-test="composer-input"]')
+    await input.setValue('日本')
+    await input.trigger('keydown', { key: 'Enter', isComposing: true })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(api.aiSendMessage).not.toHaveBeenCalled()
+    expect((input.element as HTMLTextAreaElement).value).toBe('日本')
+  })
+
   it('queues while a turn runs and says so', async () => {
     const store = useAIStore()
     const w = mount(Composer, { attachTo: '#app' })
