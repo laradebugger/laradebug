@@ -108,3 +108,31 @@ describe('ProjectMenu production switches', () => {
     expect(w.emitted('close')).toBeFalsy()
   })
 })
+
+describe('ProjectMenu break glass', () => {
+  it('opens the confirmation, ends break glass when it is on, and opens the log', async () => {
+    const breakGlassEnd = vi.fn(async () => {})
+    const w = setup()
+    window.electronAPI = new Proxy(
+      { showInFinder, breakGlassEnd, breakGlassLog: vi.fn(async () => []) },
+      { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => () => {}) }
+    ) as never
+    const row = () => document.querySelector('[data-test="break-glass"]') as HTMLElement
+    expect(row().textContent).toContain('Break glass…')
+    row().click()
+    await w.vm.$nextTick()
+    expect(document.querySelector('[data-test="bg-name"]')).not.toBeNull()
+    expect(w.emitted('close')).toBeTruthy()
+    const { useBreakGlassStore } = await import('../../stores/breakGlassStore')
+    useBreakGlassStore().until = { '/a': Date.now() + 60_000 }
+    await w.vm.$nextTick()
+    expect(row().textContent).toContain('End break glass')
+    row().click()
+    await w.vm.$nextTick()
+    expect(breakGlassEnd).toHaveBeenCalledWith('/a')
+    ;(document.querySelector('[data-test="break-glass-log"]') as HTMLElement).click()
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(document.querySelector('[data-test="bg-log-modal"]')).not.toBeNull()
+  })
+})

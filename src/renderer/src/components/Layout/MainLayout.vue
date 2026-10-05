@@ -22,6 +22,7 @@ import { registerPaletteProviders } from '../../palette'
 import type { Snippet } from '../../types'
 import AboutModal from '../UI/AboutModal.vue'
 import PortConflictModal from '../UI/PortConflictModal.vue'
+import BreakGlassBar from './BreakGlassBar.vue'
 import TopBar from './TopBar.vue'
 import StatusBar from './StatusBar.vue'
 import HistoryTab from '../Sidebar/HistoryTab.vue'
@@ -324,6 +325,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
 
 <template>
   <div class="flex flex-col h-screen overflow-hidden theme-bg-primary">
+    <BreakGlassBar />
     <TopBar
       :fullscreen="isFullscreen"
       @auto-layout="editorContainerRef?.autoLayout()"

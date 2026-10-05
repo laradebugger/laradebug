@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import {
   Check,
   Globe,
@@ -13,6 +13,9 @@ import { useProjectStore } from '../../stores/projectStore'
 import { useExecutionTarget } from '../../composables/useExecutionTarget'
 import { usePalette } from '../../composables/usePalette'
 import BaseModal from '../UI/BaseModal.vue'
+import BreakGlassModal from './BreakGlassModal.vue'
+import BreakGlassLogModal from './BreakGlassLogModal.vue'
+import { useBreakGlassStore } from '../../stores/breakGlassStore'
 
 // Under the project button: where the code runs, then the project itself
 defineProps<{ open: boolean; anchorEl: HTMLElement | null }>()
@@ -69,6 +72,24 @@ function toggleProduction(key: 'treatAs' | 'allowWrites'): void {
     ...production.value,
     [key]: !production.value[key]
   })
+}
+// Break glass: confirmed in its own dialog; the menu closes first
+const glass = useBreakGlassStore()
+const glassOn = computed(() => !!project.value && glass.left(project.value.path) > 0)
+const glassModal = ref(false)
+const glassLog = ref(false)
+function breakGlass(): void {
+  if (!project.value) return
+  if (glassOn.value) {
+    void glass.end(project.value.path)
+    return
+  }
+  emit('close')
+  glassModal.value = true
+}
+function openGlassLog(): void {
+  emit('close')
+  glassLog.value = true
 }
 function switchProject(): void {
   emit('close')
@@ -190,6 +211,24 @@ function activate(id: string): void {
           />
           <span class="pl-[18px]">Allow assistant writes</span>
         </button>
+        <button
+          data-test="break-glass"
+          type="button"
+          role="menuitem"
+          :class="[ROW, 'pl-[30px] text-error']"
+          @click="breakGlass"
+        >
+          {{ glassOn ? 'End break glass' : 'Break glass…' }}
+        </button>
+        <button
+          data-test="break-glass-log"
+          type="button"
+          role="menuitem"
+          :class="[ROW, 'pl-[30px] theme-text-secondary']"
+          @click="openGlassLog"
+        >
+          Break glass log
+        </button>
         <div class="mx-1 my-1.5 h-px theme-border-bg"></div>
         <button
           data-test="switch-project"
@@ -286,4 +325,17 @@ function activate(id: string): void {
       </button>
     </template>
   </BaseModal>
+  <BreakGlassModal
+    v-if="glassModal && project"
+    :open="glassModal"
+    :project-path="project.path"
+    :project-name="project.name"
+    @close="glassModal = false"
+  />
+  <BreakGlassLogModal
+    v-if="glassLog && project"
+    :open="glassLog"
+    :project-path="project.path"
+    @close="glassLog = false"
+  />
 </template>
