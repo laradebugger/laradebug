@@ -30,7 +30,13 @@ const sections = computed(() =>
   [
     { id: 'pinned', label: 'Pinned', tables: pinned.value },
     { id: 'recent', label: 'Recent', tables: recent.value },
-    { id: 'all', label: `All · ${databaseStore.tables.length}`, tables: all.value }
+    {
+      id: 'all',
+      label: query.value.trim()
+        ? `All · ${all.value.length} of ${databaseStore.tables.length}`
+        : `All · ${databaseStore.tables.length}`,
+      tables: all.value
+    }
   ].filter((s) => s.id === 'all' || s.tables.length > 0)
 )
 
@@ -129,7 +135,7 @@ defineExpose({ focusFilter })
         >
           <span class="truncate" data-test="table-name"
             ><template v-for="(part, k) in splitMatches(t.name, query.trim())" :key="k"
-              ><mark v-if="part.hit">{{ part.text }}</mark
+              ><span v-if="part.hit" class="table-match">{{ part.text }}</span
               ><template v-else>{{ part.text }}</template></template
             ></span
           >
@@ -160,3 +166,11 @@ defineExpose({ focusFilter })
     />
   </div>
 </template>
+
+<style scoped>
+/* The characters the filter matched, as the board colours them: accent, a little heavier */
+.table-match {
+  color: var(--accent-color);
+  font-weight: 500;
+}
+</style>

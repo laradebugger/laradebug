@@ -68,6 +68,7 @@ describe('TablesColumn', () => {
     const w = mount(TablesColumn)
     await w.get('[data-test="filter-tables"]').setValue('ploy')
     const name = w.get('[data-test="table-row"][data-table="deployments"] [data-test="table-name"]')
-    expect(name.find('mark').text()).toBe('ploy')
+    expect(name.find('.table-match').text()).toBe('ploy')
+    expect(w.findAll('[data-test="section"]').at(-1)!.text()).toContain('All · 1 of 4')
   })
 })
