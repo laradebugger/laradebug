@@ -1,138 +1,203 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import ProjectMenu from './ProjectMenu.vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
-import { usePalette } from '../../composables/usePalette'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { useBreakGlassStore } from '../../stores/breakGlassStore'
 
 const showInFinder = vi.fn()
-function setup(sshConfigs: unknown[] = []) {
-  document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
-  setActivePinia(createPinia())
-  usePalette().close()
-  window.electronAPI = new Proxy(
-    { showInFinder },
-    { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => () => {}) }
-  ) as never
-  const projects = useProjectStore()
-  projects.projects = [{ id: 'p1', name: 'Laravel', path: '/a', sshConfigs }] as never
-  projects.activeProjectId = 'p1'
-  useSessionStore().setActiveProject('p1')
-  const anchor = document.createElement('button')
-  document.body.appendChild(anchor)
-  return mount(ProjectMenu, { props: { open: true, anchorEl: anchor } })
-}
+const updateProjectProduction = vi.fn(async () => {})
+const breakGlassEnd = vi.fn(async () => {})
+let openProject: ReturnType<typeof vi.fn>
+
 const staging = {
   id: 'r1',
   label: 'deployer.rtw.dev',
-  host: 'h',
-  user: 'u',
+  host: 'staging.example.com',
+  user: 'deploy',
   environment: 'staging'
 }
-const row = (i: number) => document.querySelectorAll('[data-test="target"]')[i] as HTMLElement
-const click = (sel: string) => (document.querySelector(sel) as HTMLElement).click()
 
-describe('ProjectMenu', () => {
+function setup(opts: { sshConfigs?: unknown[]; active?: string | null; docker?: unknown } = {}) {
+  document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
+  setActivePinia(createPinia())
+  window.electronAPI = new Proxy(
+    {
+      showInFinder,
+      updateProjectProduction,
+      breakGlassEnd,
+      breakGlassLog: vi.fn(async () => [])
+    },
+    { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => () => {}) }
+  ) as never
+  const projects = useProjectStore()
+  projects.projects = [
+    {
+      id: 'p1',
+      name: 'deployer',
+      path: '/a',
+      lastOpened: '2026-10-05T10:00:00Z',
+      sshConfigs: opts.sshConfigs ?? [],
+      docker: opts.docker
+    },
+    { id: 'p2', name: 'shop-api', path: '/sites/shop-api', lastOpened: '2026-10-05T11:00:00Z' },
+    { id: 'p3', name: 'intranet', path: '/code/intranet', lastOpened: '2026-10-01T09:00:00Z' }
+  ] as never
+  projects.activeProjectId = opts.active === undefined ? 'p1' : opts.active
+  openProject = vi.fn(async () => true)
+  projects.openProject = openProject as never
+  if (projects.activeProjectId) useSessionStore().setActiveProject(projects.activeProjectId)
+  const anchor = document.createElement('button')
+  document.body.appendChild(anchor)
+  return mount(ProjectMenu, { props: { open: true, anchorEl: anchor }, attachTo: '#app' })
+}
+const q = (sel: string) => document.querySelector(sel) as HTMLElement | null
+const names = () =>
+  [...document.querySelectorAll('[data-test="switcher-row"]')].map((r) =>
+    r.querySelector('[data-test="switcher-name"]')?.textContent?.trim()
+  )
+const targets = () => [...document.querySelectorAll<HTMLElement>('[data-test="target"]')]
+async function filter(text: string) {
+  const f = q('[data-test="switcher-filter"]') as HTMLInputElement
+  f.value = text
+  f.dispatchEvent(new Event('input'))
+  await flushPromises()
+}
+
+describe('ProjectMenu: the projects column', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('lists Local and the remotes with the current one checked', () => {
-    setup([staging])
-    const rows = document.querySelectorAll('[data-test="target"]')
-    expect(rows).toHaveLength(2)
-    expect(rows[0].getAttribute('aria-checked')).toBe('true')
-    expect(rows[1].textContent).toContain('deployer.rtw.dev')
-    expect(rows[1].textContent?.toLowerCase()).toContain('stag')
+  it('lists the projects, newest first, with ⌘1–9, and focuses the filter', async () => {
+    setup()
+    await flushPromises()
+    expect(names()).toEqual(['shop-api', 'deployer', 'intranet'])
+    expect(q('[data-test="switcher-row"]')?.textContent).toContain('⌘1')
+    expect(document.activeElement).toBe(q('[data-test="switcher-filter"]'))
+  })
+
+  it('the filter narrows by name and by path', async () => {
+    setup()
+    await filter('shop')
+    expect(names()).toEqual(['shop-api'])
+    await filter('/code')
+    expect(names()).toEqual(['intranet'])
+  })
+
+  it('a row opens its project and closes the menu', async () => {
+    const w = setup()
+    ;(document.querySelectorAll('[data-test="switcher-row"]')[0] as HTMLElement).click()
+    await flushPromises()
+    expect(openProject).toHaveBeenCalledWith('p2')
+    expect(w.emitted('close')).toBeTruthy()
+  })
+
+  it('⌘1–9 work only while the menu is open', async () => {
+    const w = setup()
+    await flushPromises()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', metaKey: true }))
+    expect(openProject).toHaveBeenCalledWith('p3')
+    openProject.mockClear()
+    await w.setProps({ open: false })
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', metaKey: true }))
+    expect(openProject).not.toHaveBeenCalled()
+  })
+
+  it('Open folder asks for a folder', async () => {
+    setup()
+    const selectProject = vi.fn(async () => {})
+    useProjectStore().selectProject = selectProject as never
+    q('[data-test="switcher-open-folder"]')!.click()
+    await flushPromises()
+    expect(selectProject).toHaveBeenCalled()
+  })
+
+  it('without a project only the projects column shows', () => {
+    setup({ active: null })
+    expect(q('[data-test="this-project"]')).toBeNull()
+    expect(names()).toHaveLength(3)
+  })
+})
+
+describe('ProjectMenu: this project', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('Run on shows the mode for this machine and user@host for remotes, the current one checked', () => {
+    setup({ sshConfigs: [staging], docker: { executionMode: 'sail' } })
+    expect(targets()).toHaveLength(2)
+    expect(targets()[0].textContent).toContain('Sail')
+    expect(targets()[0].getAttribute('aria-checked')).toBe('true')
+    expect(targets()[1].textContent).toContain('deploy@staging.example.com')
+    expect(targets()[1].textContent?.toLowerCase()).toContain('stag')
   })
 
   it('asks before the first switch to a remote, then switches', async () => {
-    const w = setup([staging])
-    row(1).click()
-    await w.vm.$nextTick()
+    const w = setup({ sshConfigs: [staging] })
+    targets()[1].click()
+    await flushPromises()
     expect(useSessionStore().activeSession?.executionTarget).toBe('local')
-    click('[data-test="confirm-remote"]')
-    await w.vm.$nextTick()
+    q('[data-test="confirm-remote"]')!.click()
+    await flushPromises()
     expect(useSessionStore().activeSession?.executionTarget).toBe('r1')
     expect(w.emitted('close')).toBeTruthy()
   })
 
-  it('opens the projects palette and the Finder', async () => {
+  it('the production switches save through setProduction and keep the menu open', async () => {
     const w = setup()
-    click('[data-test="switch-project"]')
-    expect(usePalette().state.value.group).toBe('projects')
-    click('[data-test="open-finder"]')
-    expect(showInFinder).toHaveBeenCalledWith('/a')
-    expect(w.emitted('close')).toBeTruthy()
-  })
-
-  it('moves between rows with the arrow keys', async () => {
-    setup([staging])
-    const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] button')]
-    rows[0].focus()
-    rows[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
-    expect(document.activeElement).toBe(rows[1])
-    rows[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
-    expect(document.activeElement).toBe(rows[0])
-  })
-})
-
-describe('ProjectMenu production switches', () => {
-  it('toggles Treat as production and assistant writes, saved on the project, menu left open', async () => {
-    const updateProjectProduction = vi.fn(async () => {})
-    const w = setup()
-    window.electronAPI = new Proxy(
-      { showInFinder, updateProjectProduction },
-      { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => () => {}) }
-    ) as never
-    const treat = document.querySelector('[data-test="treat-as-production"]') as HTMLElement
-    const writes = document.querySelector('[data-test="allow-production-writes"]') as HTMLElement
-    expect(treat.getAttribute('aria-checked')).toBe('false')
-    expect(writes.getAttribute('aria-checked')).toBe('false')
+    const treat = q('[aria-label="Treat as production"]')!
+    expect(treat.getAttribute('aria-pressed')).toBe('false')
     treat.click()
-    await w.vm.$nextTick()
+    await flushPromises()
     expect(updateProjectProduction).toHaveBeenLastCalledWith('p1', {
       treatAs: true,
       allowWrites: false
     })
-    expect(useProjectStore().activeProject?.production).toEqual({
-      treatAs: true,
-      allowWrites: false
-    })
-    expect(treat.getAttribute('aria-checked')).toBe('true')
-    writes.click()
-    await w.vm.$nextTick()
+    expect(q('[aria-label="Treat as production"]')!.getAttribute('aria-pressed')).toBe('true')
+    q('[aria-label="Allow assistant writes"]')!.click()
+    await flushPromises()
     expect(updateProjectProduction).toHaveBeenLastCalledWith('p1', {
       treatAs: true,
       allowWrites: true
     })
     expect(w.emitted('close')).toBeFalsy()
   })
-})
 
-describe('ProjectMenu break glass', () => {
-  it('opens the confirmation, ends break glass when it is on, and opens the log', async () => {
-    const breakGlassEnd = vi.fn(async () => {})
+  it('break glass: opens the confirmation; when on, shows the time left and End; the log opens', async () => {
     const w = setup()
-    window.electronAPI = new Proxy(
-      { showInFinder, breakGlassEnd, breakGlassLog: vi.fn(async () => []) },
-      { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => () => {}) }
-    ) as never
-    const row = () => document.querySelector('[data-test="break-glass"]') as HTMLElement
-    expect(row().textContent).toContain('Break glass…')
-    row().click()
-    await w.vm.$nextTick()
-    expect(document.querySelector('[data-test="bg-name"]')).not.toBeNull()
+    q('[data-test="break-glass"]')!.click()
+    await flushPromises()
+    expect(q('[data-test="bg-name"]')).not.toBeNull()
     expect(w.emitted('close')).toBeTruthy()
-    const { useBreakGlassStore } = await import('../../stores/breakGlassStore')
-    useBreakGlassStore().until = { '/a': Date.now() + 60_000 }
-    await w.vm.$nextTick()
-    expect(row().textContent).toContain('End break glass')
-    row().click()
-    await w.vm.$nextTick()
+    const glass = useBreakGlassStore()
+    glass.now = Date.now()
+    glass.until = { '/a': glass.now + 23 * 60_000 }
+    await flushPromises()
+    expect(q('[data-test="break-glass-on"]')?.textContent).toContain('23 min')
+    q('[data-test="break-glass-end"]')!.click()
+    await flushPromises()
     expect(breakGlassEnd).toHaveBeenCalledWith('/a')
-    ;(document.querySelector('[data-test="break-glass-log"]') as HTMLElement).click()
-    await w.vm.$nextTick()
-    await w.vm.$nextTick()
-    expect(document.querySelector('[data-test="bg-log-modal"]')).not.toBeNull()
+    q('[data-test="break-glass-log"]')!.click()
+    await flushPromises()
+    expect(q('[data-test="bg-log-modal"]')).not.toBeNull()
+  })
+
+  it('Manage remotes and Project settings open their Preferences pages', async () => {
+    const w = setup()
+    const settings = useSettingsStore()
+    q('[data-test="manage-remotes"]')!.click()
+    expect(settings.showModal).toBe(true)
+    expect(settings.page).toBe('remotes')
+    settings.closeModal()
+    q('[data-test="project-settings"]')!.click()
+    expect(settings.showModal).toBe(true)
+    expect(settings.page).toBe('environment')
+    expect(w.emitted('close')).toBeTruthy()
+  })
+
+  it('opens the Finder', () => {
+    setup()
+    q('[data-test="open-finder"]')!.click()
+    expect(showInFinder).toHaveBeenCalledWith('/a')
   })
 })

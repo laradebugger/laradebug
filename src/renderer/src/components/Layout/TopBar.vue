@@ -14,7 +14,6 @@ const props = defineProps<{ fullscreen: boolean }>()
 const emit = defineEmits<{
   autoLayout: []
   preferences: []
-  manageRemotes: []
   refreshStatus: []
 }>()
 
@@ -132,11 +131,6 @@ const badge = computed(() => {
     >
       <Settings class="h-3.5 w-3.5" />
     </button>
-    <ProjectMenu
-      :open="menuOpen"
-      :anchor-el="buttonRef"
-      @close="menuOpen = false"
-      @manage-remotes="emit('manageRemotes')"
-    />
+    <ProjectMenu :open="menuOpen" :anchor-el="buttonRef" @close="menuOpen = false" />
   </div>
 </template>

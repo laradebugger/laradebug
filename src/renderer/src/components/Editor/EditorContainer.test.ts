@@ -287,13 +287,4 @@ describe('EditorContainer', () => {
     await w.vm.$nextTick()
     expect(db.isOpen).toBe(true)
   })
-
-  it('Manage remotes opens Preferences on Remote servers', async () => {
-    const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
-    await flushPromises()
-    const settings = useSettingsStore()
-    ;(w.vm as unknown as { openRemoteServers: () => void }).openRemoteServers()
-    expect(settings.showModal).toBe(true)
-    expect(settings.page).toBe('remotes')
-  })
 })

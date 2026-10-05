@@ -1,28 +1,25 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import {
-  Check,
-  Globe,
-  Monitor,
-  Settings2,
-  ArrowLeftRight,
-  FolderOpen,
-  ShieldAlert
-} from 'lucide-vue-next'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { Check, Globe, Monitor, Settings2, FolderOpen, GitBranch, Zap } from 'lucide-vue-next'
 import { useProjectStore } from '../../stores/projectStore'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { useFileStore } from '../../stores/fileStore'
 import { useExecutionTarget } from '../../composables/useExecutionTarget'
-import { usePalette } from '../../composables/usePalette'
 import BaseModal from '../UI/BaseModal.vue'
+import EnvironmentBadge from '../UI/EnvironmentBadge.vue'
+import PrefToggle from '../Settings/parts/PrefToggle.vue'
+import ProjectSwitcher from './ProjectSwitcher.vue'
 import BreakGlassModal from './BreakGlassModal.vue'
 import BreakGlassLogModal from './BreakGlassLogModal.vue'
 import { useBreakGlassStore } from '../../stores/breakGlassStore'
 
-// Under the project button: where the code runs, then the project itself
-defineProps<{ open: boolean; anchorEl: HTMLElement | null }>()
-const emit = defineEmits<{ close: []; manageRemotes: [] }>()
+// Under the project button: your projects on the left, this project on the right
+const props = defineProps<{ open: boolean; anchorEl: HTMLElement | null }>()
+const emit = defineEmits<{ close: [] }>()
 
 const projectStore = useProjectStore()
-const palette = usePalette()
+const settingsStore = useSettingsStore()
+const fileStore = useFileStore()
 const targets = useExecutionTarget()
 
 const project = computed(() => projectStore.activeProject)
@@ -34,14 +31,21 @@ const ENV_COLOR: Record<string, string> = {
   development: 'text-emerald-400 bg-emerald-500/20'
 }
 const envClass = (env?: string) => ENV_COLOR[env ?? 'staging'] ?? ENV_COLOR.staging
+const MODE_LABEL: Record<string, string> = {
+  local: 'Local',
+  sail: 'Sail',
+  'docker-compose': 'Compose',
+  docker: 'Docker'
+}
+const machine = computed(() => MODE_LABEL[project.value?.docker?.executionMode ?? 'local'])
 
 const ROW =
   'flex h-7 w-full items-center gap-2 rounded px-2.5 text-left hover:theme-bg-hover hover:theme-text-primary'
 
-// ↑↓ walk the rows; ↵ is the button's own click
+// ↑↓ walk this column's rows; ↵ is the button's own click
 function onKeydown(e: KeyboardEvent): void {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-  const rows = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('button')]
+  const rows = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[data-row]')]
   const i = rows.indexOf(document.activeElement as HTMLElement)
   const next = rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]
   if (next) {
@@ -49,6 +53,25 @@ function onKeydown(e: KeyboardEvent): void {
     next.focus()
   }
 }
+
+// ⌘1–9 open a project, only while the menu is open
+const switcher = ref<InstanceType<typeof ProjectSwitcher> | null>(null)
+function onShortcut(e: KeyboardEvent): void {
+  if (!props.open || !e.metaKey || e.shiftKey || e.altKey || !/^[1-9]$/.test(e.key)) return
+  const p = switcher.value?.rows[Number(e.key) - 1]
+  if (!p) return
+  e.preventDefault()
+  void switcher.value?.open(p)
+}
+watch(
+  () => props.open,
+  (open) => {
+    window.removeEventListener('keydown', onShortcut)
+    if (open) window.addEventListener('keydown', onShortcut)
+  },
+  { immediate: true }
+)
+onUnmounted(() => window.removeEventListener('keydown', onShortcut))
 
 function choose(id: string): void {
   targets.select(id)
@@ -58,9 +81,9 @@ function confirm(): void {
   targets.confirmPending()
   emit('close')
 }
-function manageRemotes(): void {
-  emit('manageRemotes')
+function openPreferences(page: 'remotes' | 'environment'): void {
   emit('close')
+  settingsStore.openModal(page)
 }
 // Production: the badge's own switch, and whether the assistant may change data there
 const production = computed(
@@ -75,211 +98,225 @@ function toggleProduction(key: 'treatAs' | 'allowWrites'): void {
 }
 // Break glass: confirmed in its own dialog; the menu closes first
 const glass = useBreakGlassStore()
-const glassOn = computed(() => !!project.value && glass.left(project.value.path) > 0)
+const glassLeft = computed(() => (project.value ? glass.left(project.value.path) : 0))
 const glassModal = ref(false)
 const glassLog = ref(false)
 function breakGlass(): void {
-  if (!project.value) return
-  if (glassOn.value) {
-    void glass.end(project.value.path)
-    return
-  }
   emit('close')
   glassModal.value = true
+}
+function endGlass(): void {
+  if (project.value) void glass.end(project.value.path)
 }
 function openGlassLog(): void {
   emit('close')
   glassLog.value = true
 }
-function switchProject(): void {
-  emit('close')
-  palette.open({ group: 'projects' })
-}
 function openFinder(): void {
   if (project.value) void window.electronAPI.showInFinder(project.value.path)
   emit('close')
 }
-async function openProject(): Promise<void> {
-  emit('close')
-  await projectStore.selectProject()
-}
-function activate(id: string): void {
-  const p = projectStore.projects.find((x) => x.id === id)
-  emit('close')
-  if (p) projectStore.setActiveProject(p)
-}
 </script>
 
 <template>
-  <BaseModal :open="open" title="Project" size="xs" :anchor-el="anchorEl" @close="emit('close')">
-    <div class="p-1.5 text-xs" role="menu" @keydown="onKeydown">
-      <template v-if="project">
-        <div class="px-2.5 pb-1 pt-1 text-[10px] uppercase tracking-[.1em] theme-text-muted">
+  <BaseModal
+    :open="open"
+    title="Project"
+    :size="project ? 'menu' : 'xs'"
+    :anchor-el="anchorEl"
+    @close="emit('close')"
+  >
+    <div class="flex max-h-[min(560px,80vh)] text-xs">
+      <ProjectSwitcher
+        ref="switcher"
+        :active="project?.id ?? null"
+        :class="project ? 'w-[210px] flex-none border-r theme-border' : 'w-full'"
+        @opened="emit('close')"
+      />
+      <div
+        v-if="project"
+        data-test="this-project"
+        class="min-w-0 flex-1 overflow-y-auto pb-1.5"
+        role="menu"
+        @keydown="onKeydown"
+      >
+        <div class="flex items-center gap-2 px-3.5 pb-1 pt-3">
+          <span class="truncate text-[13px] font-semibold theme-text-primary">{{
+            project.name
+          }}</span>
+          <EnvironmentBadge />
+          <span
+            v-if="fileStore.gitBranch"
+            class="ml-auto inline-flex flex-none items-center gap-1 rounded px-1.5 font-mono text-[10.5px] theme-bg-tertiary theme-text-secondary"
+          >
+            <GitBranch class="h-2.5 w-2.5" />{{ fileStore.gitBranch }}
+          </span>
+        </div>
+
+        <div class="px-4 pb-1 pt-2 text-[10px] uppercase tracking-[.1em] theme-text-muted">
           Run on
         </div>
-        <button
-          data-test="target"
-          type="button"
-          role="menuitemradio"
-          :aria-checked="targets.target.value === 'local'"
-          :class="[
-            ROW,
-            targets.target.value === 'local'
-              ? 'theme-bg-tertiary theme-text-primary'
-              : 'theme-text-secondary'
-          ]"
-          @click="choose('local')"
-        >
-          <Check
-            class="h-3 w-3 flex-none theme-accent"
-            :class="{ 'opacity-0': targets.target.value !== 'local' }"
-          />
-          <Monitor class="h-3 w-3 flex-none theme-text-muted" />
-          Local
-          <span class="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-        </button>
-        <button
-          v-for="r in remotes"
-          :key="r.id"
-          data-test="target"
-          type="button"
-          role="menuitemradio"
-          :aria-checked="targets.target.value === r.id"
-          :class="[
-            ROW,
-            targets.target.value === r.id
-              ? 'theme-bg-tertiary theme-text-primary'
-              : 'theme-text-secondary'
-          ]"
-          @click="choose(r.id)"
-        >
-          <Check
-            class="h-3 w-3 flex-none theme-accent"
-            :class="{ 'opacity-0': targets.target.value !== r.id }"
-          />
-          <Globe class="h-3 w-3 flex-none theme-text-muted" />
-          <span class="min-w-0 truncate">{{ r.label || r.host }}</span>
-          <span
-            class="ml-auto rounded px-1 text-[9px] font-bold uppercase tracking-[.06em]"
-            :class="envClass(r.environment)"
+        <div class="px-1.5">
+          <button
+            data-test="target"
+            data-row
+            type="button"
+            role="menuitemradio"
+            :aria-checked="targets.target.value === 'local'"
+            :class="[
+              ROW,
+              targets.target.value === 'local'
+                ? 'theme-bg-tertiary theme-text-primary'
+                : 'theme-text-secondary'
+            ]"
+            @click="choose('local')"
           >
-            {{ (r.environment || 'staging').slice(0, 4) }}
-          </span>
-        </button>
-        <button
-          data-test="manage-remotes"
-          type="button"
-          role="menuitem"
-          :class="[ROW, 'pl-[30px] theme-text-muted']"
-          @click="manageRemotes"
-        >
-          <Settings2 class="h-3 w-3 flex-none" />
-          {{ remotes.length ? 'Manage remotes…' : 'Add remote…' }}
-        </button>
-        <div class="mx-1 my-1.5 h-px theme-border-bg"></div>
-        <div class="px-2.5 pb-1 pt-1 text-[10px] uppercase tracking-[.1em] theme-text-muted">
+            <Check
+              class="h-3 w-3 flex-none theme-accent"
+              :class="{ 'opacity-0': targets.target.value !== 'local' }"
+            />
+            <Monitor class="h-3 w-3 flex-none theme-text-muted" />
+            {{ machine }}
+            <span class="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+          </button>
+          <button
+            v-for="r in remotes"
+            :key="r.id"
+            data-test="target"
+            data-row
+            type="button"
+            role="menuitemradio"
+            :aria-checked="targets.target.value === r.id"
+            :class="[
+              ROW,
+              targets.target.value === r.id
+                ? 'theme-bg-tertiary theme-text-primary'
+                : 'theme-text-secondary'
+            ]"
+            @click="choose(r.id)"
+          >
+            <Check
+              class="h-3 w-3 flex-none theme-accent"
+              :class="{ 'opacity-0': targets.target.value !== r.id }"
+            />
+            <Globe class="h-3 w-3 flex-none theme-text-muted" />
+            <span class="flex-none">{{ r.label || r.host }}</span>
+            <span class="min-w-0 truncate font-mono text-[10.5px] theme-text-muted"
+              >{{ r.user }}@{{ r.host }}</span
+            >
+            <span
+              class="ml-auto flex-none rounded px-1 text-[9px] font-bold uppercase tracking-[.06em]"
+              :class="envClass(r.environment)"
+            >
+              {{ (r.environment || 'staging').slice(0, 4) }}
+            </span>
+          </button>
+          <button
+            data-test="manage-remotes"
+            data-row
+            type="button"
+            role="menuitem"
+            :class="[ROW, 'theme-text-muted']"
+            @click="openPreferences('remotes')"
+          >
+            <span class="w-3 flex-none"></span>
+            <Settings2 class="h-3 w-3 flex-none" />
+            {{ remotes.length ? 'Manage remotes…' : 'Add remote…' }}
+          </button>
+        </div>
+
+        <div class="px-4 pb-1 pt-3 text-[10px] uppercase tracking-[.1em] theme-text-muted">
           Production
         </div>
-        <button
-          data-test="treat-as-production"
-          type="button"
-          role="menuitemcheckbox"
-          :aria-checked="production.treatAs"
-          :class="[ROW, 'theme-text-secondary']"
-          title="Gate this project like production, whatever APP_ENV says"
-          @click="toggleProduction('treatAs')"
-        >
-          <Check
-            class="h-3 w-3 flex-none theme-accent"
-            :class="{ 'opacity-0': !production.treatAs }"
-          />
-          <ShieldAlert class="h-3 w-3 flex-none theme-text-muted" />
-          Treat as production
-        </button>
-        <button
-          data-test="allow-production-writes"
-          type="button"
-          role="menuitemcheckbox"
-          :aria-checked="production.allowWrites"
-          :class="[ROW, 'theme-text-secondary']"
-          title="Let the assistant propose data changes on a production database; each one still asks"
-          @click="toggleProduction('allowWrites')"
-        >
-          <Check
-            class="h-3 w-3 flex-none theme-accent"
-            :class="{ 'opacity-0': !production.allowWrites }"
-          />
-          <span class="pl-[18px]">Allow assistant writes</span>
-        </button>
-        <button
-          data-test="break-glass"
-          type="button"
-          role="menuitem"
-          :class="[ROW, 'pl-[30px] text-error']"
-          @click="breakGlass"
-        >
-          {{ glassOn ? 'End break glass' : 'Break glass…' }}
-        </button>
-        <button
-          data-test="break-glass-log"
-          type="button"
-          role="menuitem"
-          :class="[ROW, 'pl-[30px] theme-text-secondary']"
-          @click="openGlassLog"
-        >
-          Break glass log
-        </button>
-        <div class="mx-1 my-1.5 h-px theme-border-bg"></div>
-        <button
-          data-test="switch-project"
-          type="button"
-          role="menuitem"
-          :class="[ROW, 'pl-[30px] theme-text-secondary']"
-          @click="switchProject"
-        >
-          <ArrowLeftRight class="h-3 w-3 flex-none theme-text-muted" />
-          Switch project…
-          <kbd class="ml-auto font-mono text-[10px] theme-text-muted">⌘P</kbd>
-        </button>
-        <button
-          data-test="open-finder"
-          type="button"
-          role="menuitem"
-          :class="[ROW, 'pl-[30px] theme-text-secondary']"
-          @click="openFinder"
-        >
-          <FolderOpen class="h-3 w-3 flex-none theme-text-muted" />
-          Open in Finder
-        </button>
-      </template>
-      <template v-else>
-        <button
-          data-test="open-project"
-          type="button"
-          role="menuitem"
-          :class="[ROW, 'theme-text-secondary']"
-          @click="openProject"
-        >
-          <FolderOpen class="h-3 w-3 flex-none theme-text-muted" />
-          Open…
-          <kbd class="ml-auto font-mono text-[10px] theme-text-muted">⌘O</kbd>
-        </button>
-        <div v-if="projectStore.projects.length" class="mx-1 my-1.5 h-px theme-border-bg"></div>
-        <button
-          v-for="p in projectStore.projects"
-          :key="p.id"
-          data-test="recent-project"
-          type="button"
-          role="menuitem"
-          :class="[ROW, 'theme-text-secondary']"
-          @click="activate(p.id)"
-        >
-          <span class="flex-none">{{ p.name }}</span>
-          <span class="ml-auto min-w-0 truncate font-mono text-[10px] theme-text-muted">{{
-            p.path
-          }}</span>
-        </button>
-      </template>
+        <div class="px-1.5">
+          <div
+            class="flex h-8 items-center gap-2 px-2.5 theme-text-secondary"
+            title="Gate this project like production, whatever APP_ENV says"
+          >
+            Treat as production
+            <PrefToggle
+              class="ml-auto"
+              data-row
+              :model-value="production.treatAs"
+              label="Treat as production"
+              @update:model-value="toggleProduction('treatAs')"
+            />
+          </div>
+          <div
+            class="flex h-8 items-center gap-2 px-2.5 theme-text-secondary"
+            title="Let the assistant propose data changes on a production database; each one still asks"
+          >
+            Allow assistant writes
+            <PrefToggle
+              class="ml-auto"
+              data-row
+              :model-value="production.allowWrites"
+              label="Allow assistant writes"
+              @update:model-value="toggleProduction('allowWrites')"
+            />
+          </div>
+          <div
+            v-if="glassLeft > 0"
+            data-test="break-glass-on"
+            class="flex h-8 items-center gap-2 rounded bg-red-500/10 px-2.5 text-error"
+          >
+            <Zap class="h-3 w-3 flex-none" />
+            Break glass · {{ Math.ceil(glassLeft / 60) }} min
+            <button
+              data-test="break-glass-end"
+              data-row
+              type="button"
+              class="ml-auto h-[22px] rounded-[5px] border border-red-500/50 px-2 text-[11px] text-error hover:bg-red-500/10"
+              @click="endGlass"
+            >
+              End
+            </button>
+          </div>
+          <div class="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5">
+            <button
+              v-if="glassLeft === 0"
+              data-test="break-glass"
+              data-row
+              type="button"
+              class="inline-flex h-[22px] items-center gap-1 rounded-[5px] border border-red-500/50 px-2 text-[11px] text-error hover:bg-red-500/10"
+              @click="breakGlass"
+            >
+              <Zap class="h-3 w-3" /> Break glass…
+            </button>
+            <button
+              data-test="break-glass-log"
+              data-row
+              type="button"
+              class="h-[22px] rounded-[5px] px-2 text-[11px] theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+              @click="openGlassLog"
+            >
+              Log
+            </button>
+          </div>
+        </div>
+
+        <div class="mx-2.5 my-1.5 h-px theme-border-bg"></div>
+        <div class="flex gap-1.5 px-4 pt-0.5">
+          <button
+            data-test="open-finder"
+            data-row
+            type="button"
+            class="inline-flex h-[22px] items-center gap-1.5 rounded-[5px] border theme-border px-2 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+            @click="openFinder"
+          >
+            <FolderOpen class="h-3 w-3" /> Open in Finder
+          </button>
+          <button
+            data-test="project-settings"
+            data-row
+            type="button"
+            class="inline-flex h-[22px] items-center gap-1.5 rounded-[5px] border theme-border px-2 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+            @click="openPreferences('environment')"
+          >
+            <Settings2 class="h-3 w-3" /> Project settings
+          </button>
+        </div>
+      </div>
     </div>
   </BaseModal>
 

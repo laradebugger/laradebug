@@ -339,7 +339,6 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
       :fullscreen="isFullscreen"
       @auto-layout="editorContainerRef?.autoLayout()"
       @preferences="settingsStore.openModal()"
-      @manage-remotes="editorContainerRef?.openRemoteServers()"
       @refresh-status="refreshServiceStatus"
     />
 

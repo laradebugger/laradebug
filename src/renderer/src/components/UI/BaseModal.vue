@@ -14,7 +14,7 @@ const props = withDefaults(
   defineProps<{
     open: boolean
     title: string
-    size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'prefs'
+    size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'prefs' | 'menu'
     closable?: boolean
     initialFocus?: string
     anchor?: 'center' | 'top'
@@ -33,7 +33,15 @@ const dialogRef = ref<HTMLElement | null>(null)
 const overlays = useOverlays()
 let unregister: (() => void) | null = null
 
-const widths = { xs: '280px', sm: '420px', md: '640px', lg: '900px', xl: '1180px', prefs: '900px' }
+const widths = {
+  xs: '280px',
+  sm: '420px',
+  md: '640px',
+  lg: '900px',
+  xl: '1180px',
+  prefs: '900px',
+  menu: '600px'
+}
 const index = computed(() => overlays.indexOf(id))
 const zIndex = computed(() => OVERLAY_Z_BASE + Math.max(index.value, 0) * 10)
 const anchored = computed(() => !!props.anchorEl)
