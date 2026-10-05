@@ -183,14 +183,17 @@ const ICONS = {
     >
       Replaced by the proposal below
     </p>
-    <div v-if="actions.length" class="flex items-center gap-1.5 border-t theme-border px-3 py-1.5">
+    <div
+      v-if="actions.length"
+      class="flex flex-wrap items-center gap-1.5 border-t theme-border px-3 py-1.5"
+    >
       <button
         v-for="a in actions"
         :key="a.id"
         :data-test="`mig-${a.id}`"
         type="button"
         :disabled="card.busy"
-        class="flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] disabled:opacity-50"
+        class="flex h-6 items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-[11px] disabled:opacity-50"
         :class="
           a.primary
             ? 'font-semibold theme-accent-bg'

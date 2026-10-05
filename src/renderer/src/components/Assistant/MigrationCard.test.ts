@@ -131,4 +131,11 @@ describe('MigrationCard', () => {
     })
     expect(empty.get('[data-test="migration-sql"]').text()).toContain('No SQL preview')
   })
+
+  it('keeps each button on one line and wraps the row in a narrow column', () => {
+    const w = mount(MigrationCard, { props: { card: card() } })
+    const button = w.get('[data-test="mig-writeAndMigrate"]')
+    expect(button.classes()).toContain('whitespace-nowrap')
+    expect(button.element.parentElement!.classList.contains('flex-wrap')).toBe(true)
+  })
 })
