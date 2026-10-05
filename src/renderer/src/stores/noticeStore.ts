@@ -42,6 +42,19 @@ export interface NoticeInput {
   timeout?: number | null
 }
 
+/** The scopes that belong to an open project; their notices go when it closes */
+export const PROJECT_SCOPES: NoticeScope[] = [
+  'editor',
+  'output',
+  'queries',
+  'requests',
+  'dumps',
+  'logs',
+  'database',
+  'assistant',
+  'sidebar'
+]
+
 const LINE_MAX = 3
 const DEFAULT_TIMEOUT = 4000
 let counter = 0
@@ -111,6 +124,10 @@ export const useNoticeStore = defineStore('notices', () => {
     return id
   }
 
+  function clearScopes(scopes: NoticeScope[]): void {
+    for (const n of notices.value.filter((n) => n.scope && scopes.includes(n.scope))) dismiss(n.id)
+  }
+
   function pause(id: string): void {
     clearTimer(id)
   }
@@ -141,7 +158,18 @@ export const useNoticeStore = defineStore('notices', () => {
 
   const forLine = computed(() => notices.value.filter(inLine).slice(-LINE_MAX).reverse())
 
-  return { notices, mountedScopes, notify, dismiss, pause, resume, claimScope, forScope, forLine }
+  return {
+    notices,
+    mountedScopes,
+    notify,
+    dismiss,
+    clearScopes,
+    pause,
+    resume,
+    claimScope,
+    forScope,
+    forLine
+  }
 })
 
 export function notify(input: NoticeInput): string {

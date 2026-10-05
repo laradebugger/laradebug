@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
+import { flushPromises } from '@vue/test-utils'
+import { useNoticeStore } from './noticeStore'
 import { useProjectStore } from './projectStore'
 import { useFileStore } from './fileStore'
 import { useConfirm } from '../composables/useConfirm'
@@ -9,7 +11,9 @@ const api = {
   selectDirectory: vi.fn(),
   validateProject: vi.fn(),
   addProject: vi.fn(),
-  readFile: vi.fn()
+  readFile: vi.fn(),
+  markProjectOpened: vi.fn(),
+  setProjectVersions: vi.fn()
 }
 const shop: Project = {
   id: 'id-shop',
@@ -128,5 +132,69 @@ describe('projectStore.updateDocker', () => {
       localPhpPath: '/x'
     })
     expect('dbHost' in (s.projects[0].docker ?? {})).toBe(false)
+  })
+})
+
+describe('projectStore.openProject, addFolder, recordVersions', () => {
+  const proj = (id: string): Project => ({
+    id,
+    name: id,
+    path: '/' + id,
+    lastOpened: '2026-01-01T00:00:00.000Z'
+  })
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    window.electronAPI = api as unknown as typeof window.electronAPI
+    api.markProjectOpened.mockResolvedValue('2026-10-05T10:00:00.000Z')
+    api.setProjectVersions.mockResolvedValue(undefined)
+  })
+
+  it('openProject asks about unsaved tabs and stays when told no', async () => {
+    const files = useFileStore()
+    vi.spyOn(files, 'confirmDiscardChanges').mockResolvedValue(false)
+    const s = useProjectStore()
+    s.projects = [proj('a'), proj('b')]
+    s.activeProjectId = 'a'
+    expect(await s.openProject('b')).toBe(false)
+    expect(s.activeProjectId).toBe('a')
+    expect(api.markProjectOpened).not.toHaveBeenCalled()
+  })
+
+  it('openProject resets the files, switches, and stamps lastOpened', async () => {
+    const files = useFileStore()
+    vi.spyOn(files, 'confirmDiscardChanges').mockResolvedValue(true)
+    const reset = vi.spyOn(files, 'reset')
+    const s = useProjectStore()
+    s.projects = [proj('a'), proj('b')]
+    s.activeProjectId = null
+    expect(await s.openProject('b')).toBe(true)
+    expect(reset).toHaveBeenCalled()
+    expect(s.activeProjectId).toBe('b')
+    await flushPromises()
+    expect(s.projects.find((p) => p.id === 'b')?.lastOpened).toBe('2026-10-05T10:00:00.000Z')
+  })
+
+  it('addFolder refuses a folder without artisan and says why', async () => {
+    api.validateProject.mockResolvedValue({ valid: false, errors: ['No artisan file'] })
+    expect(await useProjectStore().addFolder('/x')).toBe(false)
+    expect(api.addProject).not.toHaveBeenCalled()
+    expect(useNoticeStore().notices.at(-1)?.message).toContain('No artisan file')
+  })
+
+  it('addFolder adds a valid folder and opens it', async () => {
+    api.validateProject.mockResolvedValue({ valid: true, errors: [], projectInfo: { name: 'x' } })
+    api.addProject.mockResolvedValue(proj('x'))
+    const s = useProjectStore()
+    expect(await s.addFolder('/x')).toBe(true)
+    expect(s.activeProjectId).toBe('x')
+  })
+
+  it('recordVersions patches the project and saves them', () => {
+    const s = useProjectStore()
+    s.projects = [proj('a')]
+    s.recordVersions('a', '8.4.2', '12.42.0')
+    expect(s.projects[0]).toMatchObject({ phpVersion: '8.4.2', laravelVersion: '12.42.0' })
+    expect(api.setProjectVersions).toHaveBeenCalledWith('a', { php: '8.4.2', laravel: '12.42.0' })
   })
 })

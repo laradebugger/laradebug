@@ -30,53 +30,67 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
-  async function selectProject() {
+  /** The one way a project is opened: asks about unsaved tabs, then switches and stamps lastOpened */
+  async function openProject(id: string): Promise<boolean> {
+    const project = projects.value.find((p) => p.id === id)
+    if (!project) return false
+    if (id !== activeProjectId.value) {
+      const fileStore = useFileStore()
+      if (!(await fileStore.confirmDiscardChanges('switch project'))) return false
+      fileStore.reset()
+      activeProjectId.value = id
+    }
+    window.electronAPI
+      .markProjectOpened(id)
+      .then((at) => (project.lastOpened = at))
+      .catch(() => {})
+    return true
+  }
+
+  /** A folder chosen or dropped: validated, added (or found again), opened */
+  async function addFolder(path: string): Promise<boolean> {
+    const validation = await window.electronAPI.validateProject(path)
+    if (!validation.valid) {
+      error.value = validation.errors.join('\n')
+      notify({ kind: 'error', message: `Not a Laravel project: ${validation.errors.join(', ')}` })
+      return false
+    }
+    // Main keeps the existing entry (same id, Docker/SSH settings) when the folder is already listed
+    const saved = await window.electronAPI.addProject({
+      id: crypto.randomUUID(),
+      name: validation.projectInfo?.name || path.split('/').pop() || 'Unknown',
+      path,
+      laravelVersion: validation.projectInfo?.laravelVersion,
+      phpVersion: validation.projectInfo?.phpVersion,
+      lastOpened: new Date().toISOString()
+    })
+    const index = projects.value.findIndex((p) => p.id === saved.id)
+    if (index >= 0) projects.value[index] = saved
+    else projects.value.unshift(saved)
+    return openProject(saved.id)
+  }
+
+  async function selectProject(): Promise<void> {
     try {
       const path = await window.electronAPI.selectDirectory()
-
-      if (!path) return
-
-      // Validate the project
-      const validation = await window.electronAPI.validateProject(path)
-
-      if (!validation.valid) {
-        error.value = validation.errors.join('\n')
-        notify({
-          kind: 'error',
-          scope: 'sidebar',
-          message: `Not a Laravel project: ${validation.errors.join(', ')}`
-        })
-        return
-      }
-
-      // Create project entry
-      const project: Project = {
-        id: crypto.randomUUID(),
-        name: validation.projectInfo?.name || path.split('/').pop() || 'Unknown',
-        path,
-        laravelVersion: validation.projectInfo?.laravelVersion,
-        phpVersion: validation.projectInfo?.phpVersion,
-        lastOpened: new Date().toISOString()
-      }
-
-      // Main keeps the existing entry (same id, Docker/SSH settings) when the folder is already listed
-      const saved = await window.electronAPI.addProject(project)
-      const index = projects.value.findIndex((p) => p.id === saved.id)
-      if (index >= 0) {
-        projects.value[index] = saved
-      } else {
-        projects.value.unshift(saved)
-      }
-
-      if (saved.id !== activeProjectId.value) {
-        const fileStore = useFileStore()
-        if (!(await fileStore.confirmDiscardChanges('switch project'))) return
-        fileStore.reset()
-        activeProjectId.value = saved.id
-      }
+      if (path) await addFolder(path)
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Failed to add project'
       console.error('Failed to select project:', e)
+    }
+  }
+
+  /** What a project info read found, kept on the project for when it is closed */
+  function recordVersions(id: string, php?: string, laravel?: string): void {
+    const project = projects.value.find((p) => p.id === id)
+    if (!project || (!php && !laravel)) return
+    if (php) project.phpVersion = php
+    if (laravel) project.laravelVersion = laravel
+    // Keeping them is a nicety: a failed write never fails the info read that found them
+    try {
+      void window.electronAPI.setProjectVersions(id, { php, laravel }).catch(() => {})
+    } catch {
+      // no versions kept
     }
   }
 
@@ -143,6 +157,9 @@ export const useProjectStore = defineStore('project', () => {
     error,
     loadProjects,
     selectProject,
+    openProject,
+    addFolder,
+    recordVersions,
     setActiveProject,
     clearActiveProject,
     setProduction,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useNoticeStore, PROJECT_SCOPES } from '../../stores/noticeStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useDatabaseStore } from '../../stores/databaseStore'
@@ -33,6 +34,14 @@ import { useFileStore } from '../../stores/fileStore'
 import { PanelLeftClose } from 'lucide-vue-next'
 
 const projectStore = useProjectStore()
+
+// A closed project's notices go with it (a database error must not stay on the welcome page)
+watch(
+  () => projectStore.activeProjectId,
+  (next, prev) => {
+    if (prev && next !== prev) useNoticeStore().clearScopes(PROJECT_SCOPES)
+  }
+)
 const settingsStore = useSettingsStore()
 const databaseStore = useDatabaseStore()
 const serviceStatusStore = useServiceStatusStore()

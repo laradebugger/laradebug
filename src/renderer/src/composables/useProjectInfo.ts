@@ -23,6 +23,7 @@ export function useProjectInfo() {
       const info = await window.electronAPI.projectInfo(project.path, ssh ? toRaw(ssh) : undefined)
       if (latest.get(projectId) !== token) return
       sessionStore.setProjectInfo(projectId, info, 'ready')
+      if (!ssh) projectStore.recordVersions(projectId, info.php, info.laravel)
     } catch {
       if (latest.get(projectId) !== token) return
       sessionStore.setProjectInfo(projectId, null, 'failed')

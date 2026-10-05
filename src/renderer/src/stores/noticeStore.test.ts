@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { useNoticeStore, notify } from './noticeStore'
+import { useNoticeStore, notify, PROJECT_SCOPES } from './noticeStore'
 
 describe('noticeStore', () => {
   beforeEach(() => {
@@ -88,5 +88,17 @@ describe('noticeStore', () => {
     const id = notify({ kind: 'error', message: 'x' })
     s.dismiss(id)
     expect(s.notices).toHaveLength(0)
+  })
+})
+
+describe('noticeStore.clearScopes', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+  it('drops the project panels’ notices and keeps the rest', () => {
+    const n = useNoticeStore()
+    n.notify({ kind: 'error', scope: 'database', message: 'db down' })
+    n.notify({ kind: 'error', scope: 'preferences', message: 'kept' })
+    n.notify({ kind: 'error', message: 'unscoped kept' })
+    n.clearScopes(PROJECT_SCOPES)
+    expect(n.notices.map((x) => x.message)).toEqual(['kept', 'unscoped kept'])
   })
 })
