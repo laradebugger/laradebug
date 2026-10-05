@@ -74,4 +74,22 @@ describe('migrationLedger', () => {
     migrationLedger.markPath(path, 'migrated')
     expect(migrationLedger.mayReplace('c', path)).toBeNull()
   })
+
+  it('picks a restored thread back up: a written card stays the file a revision overwrites', () => {
+    migrationLedger.restore('c', [
+      { id: 'a', state: 'written', path, request: { name: 'add_x', source: 'v1' } },
+      { id: 'b', state: 'expired', path: null, request: { name: 'add_y', source: 'y1' } }
+    ])
+    expect(migrationLedger.propose('c', { id: 'n', name: 'add_x', source: 'v2' })).toEqual({
+      previous: 'v1',
+      replacesFile: path,
+      supersedes: null
+    })
+    // an expired card was never written: nothing to replace, nothing to diff
+    expect(migrationLedger.propose('c', { id: 'm', name: 'add_y', source: 'y2' })).toEqual({
+      previous: null,
+      replacesFile: null,
+      supersedes: null
+    })
+  })
 })

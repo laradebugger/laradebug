@@ -31,6 +31,48 @@ function summarized(r: ExecutionResult): ExecutionResult {
   }
 }
 
+const bytes = (s: string): number => Buffer.byteLength(s, 'utf8')
+
+/**
+ * The thread as JSON within 2 MB where it can be: run results become their summary, oldest first
+ * (each size measured once), then the run results and payloads carried in message attachments.
+ * Message text is never cut; a thread that is still over is written as it is.
+ */
+function fit(c: SavedConversation): string {
+  let text = JSON.stringify(c)
+  let total = bytes(text)
+  if (total <= MAX_BYTES) return text
+  c.runs = { ...c.runs }
+  for (const mid of c.messages.map((m) => m.id).filter((id) => c.runs[id])) {
+    c.runs[mid] = c.runs[mid].map((run) => {
+      if (total <= MAX_BYTES) return run
+      const small = summarized(run.result)
+      total -= bytes(JSON.stringify(run.result)) - bytes(JSON.stringify(small))
+      return { ...run, result: small }
+    })
+  }
+  if (total > MAX_BYTES) {
+    c.messages = c.messages.map((m) => ({
+      ...m,
+      attachments: m.attachments?.map((a) => {
+        if (a.kind === 'runs') {
+          return {
+            ...a,
+            runs: a.runs.map((r) => (r.result ? { ...r, result: summarized(r.result) } : r))
+          }
+        }
+        if (a.kind === 'result') return { ...a, json: undefined }
+        if (a.kind === 'file' && a.content.length > 64 * 1024) {
+          return { ...a, content: a.content.slice(0, 64 * 1024) }
+        }
+        return a
+      })
+    }))
+  }
+  text = JSON.stringify(c)
+  return text
+}
+
 /**
  * Assistant threads on disk: <root>/<projectId>/<id>.json plus index.json per project, newest
  * first. One write at a time, each atomic (temp file, then rename). The Claude Code session id comes
@@ -41,7 +83,9 @@ export class ConversationService {
 
   constructor(
     private root: string | (() => string),
-    private sessions: SessionStore
+    private sessions: SessionStore,
+    // Told about each thread loaded, so main's other memory (the migration ledger) catches up
+    private onLoad: (c: SavedConversation) => void = () => {}
   ) {}
 
   private dir(projectId: string): string {
@@ -85,6 +129,7 @@ export class ConversationService {
     try {
       const c = JSON.parse(await readFile(join(dir, `${id}.json`), 'utf8')) as SavedConversation
       if (c.claudeCodeSession) this.sessions.set(id, c.claudeCodeSession)
+      this.onLoad(c)
       return c
     } catch {
       // Unreadable or gone: it leaves the list
@@ -109,19 +154,7 @@ export class ConversationService {
         runs: { ...input.runs },
         claudeCodeSession: session
       }
-      let text = JSON.stringify(c)
-      // Over the cap: run results become their summary, oldest first; messages stay
-      if (text.length > MAX_BYTES) {
-        const order = c.messages.map((m) => m.id).filter((id) => c.runs[id])
-        outer: for (const mid of order) {
-          c.runs[mid] = [...c.runs[mid]]
-          for (let i = 0; i < c.runs[mid].length; i++) {
-            c.runs[mid][i] = { ...c.runs[mid][i], result: summarized(c.runs[mid][i].result) }
-            text = JSON.stringify(c)
-            if (text.length <= MAX_BYTES) break outer
-          }
-        }
-      }
+      const text = fit(c)
       await mkdir(dir, { recursive: true })
       await this.atomic(join(dir, `${c.id}.json`), text)
       const summary: ConversationSummary = {

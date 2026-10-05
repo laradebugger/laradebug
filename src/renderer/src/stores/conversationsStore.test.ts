@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { nextTick } from 'vue'
+import { nextTick, defineComponent } from 'vue'
+import { mount } from '@vue/test-utils'
 import { useConversationsStore } from './conversationsStore'
 import { useAIStore } from './aiStore'
 import { useProjectStore } from './projectStore'
@@ -166,5 +167,107 @@ describe('conversationsStore', () => {
     expect(ai.queued).toBeNull()
     expect(ai.schema).toEqual({})
     expect(api.aiClearConversation).toHaveBeenCalledWith(first)
+  })
+
+  it('keeps saving and switching after the component that started it unmounts', async () => {
+    const Host = defineComponent({
+      setup() {
+        void useConversationsStore().ensure()
+        return () => null
+      }
+    })
+    const w = mount(Host)
+    await vi.waitFor(() => expect(useConversationsStore().owner).toBe('p1'))
+    w.unmount()
+    const ai = useAIStore()
+    ai.addUserMessage('hi', [])
+    ai.isWaiting = false
+    await nextTick()
+    vi.advanceTimersByTime(500)
+    expect(api.conversationsSave).toHaveBeenCalled()
+    useProjectStore().activeProjectId = 'p2'
+    await vi.waitFor(() => expect(useConversationsStore().owner).toBe('p2'))
+  })
+
+  it('a fast A→B→A switch ends on A, whatever order the loads finish in', async () => {
+    api.conversationsList.mockImplementation(async (pid: string) => [
+      { id: `${pid}-t`, title: 't', updatedAt: '', messages: 1 }
+    ])
+    let resolveB: () => void = () => {}
+    api.conversationsLoad.mockImplementation((pid: string, id: string) =>
+      pid === 'p2'
+        ? new Promise((r) => (resolveB = () => r(saved(id, 'p2'))))
+        : Promise.resolve(saved(id, 'p1'))
+    )
+    const c = useConversationsStore()
+    await c.ensure()
+    const ai = useAIStore()
+    expect(ai.conversationId).toBe('p1-t')
+    useProjectStore().activeProjectId = 'p2'
+    await nextTick()
+    useProjectStore().activeProjectId = 'p1'
+    await vi.waitFor(() => expect(api.conversationsLoad).toHaveBeenCalledTimes(3))
+    await vi.waitFor(() => expect(ai.conversationId).toBe('p1-t'))
+    resolveB()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(ai.conversationId).toBe('p1-t')
+    expect(c.owner).toBe('p1')
+  })
+
+  it('does not save a thread that was only opened', async () => {
+    api.conversationsList.mockResolvedValue([{ id: 'c9', title: 't', updatedAt: '', messages: 1 }])
+    api.conversationsLoad.mockResolvedValue(saved('c9', 'p1'))
+    await useConversationsStore().ensure()
+    await nextTick()
+    vi.advanceTimersByTime(2000)
+    expect(api.conversationsSave).not.toHaveBeenCalled()
+    await useConversationsStore().flush(true)
+    expect(api.conversationsSave).not.toHaveBeenCalled()
+    useAIStore().addUserMessage('more', [])
+    await useConversationsStore().flush(true)
+    expect(api.conversationsSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a send wait until a switch or the start has settled', async () => {
+    let resolveLoad: () => void = () => {}
+    api.conversationsList.mockResolvedValue([{ id: 'c9', title: 't', updatedAt: '', messages: 1 }])
+    api.conversationsLoad.mockImplementation(
+      () => new Promise((r) => (resolveLoad = () => r(saved('c9', 'p1'))))
+    )
+    const c = useConversationsStore()
+    const ready = c.ensure()
+    let done = false
+    void c.settled().then(() => (done = true))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(done).toBe(false)
+    resolveLoad()
+    await ready
+    await c.settled()
+    expect(done).toBe(true)
+    expect(useAIStore().conversationId).toBe('c9')
+  })
+
+  it('deleting the open thread stops its turn first and is not saved back; a failed delete says so', async () => {
+    const c = useConversationsStore()
+    await c.ensure()
+    const ai = useAIStore()
+    ai.addUserMessage('hi', [])
+    ai.isWaiting = false
+    await nextTick() // a timed save is pending
+    const id = ai.conversationId!
+    let resolveRemove: () => void = () => {}
+    api.conversationsRemove.mockImplementation(() => new Promise<void>((r) => (resolveRemove = r)))
+    const removing = c.remove(id)
+    expect(ai.conversationId).not.toBe(id)
+    expect(api.aiClearConversation).toHaveBeenCalledWith(id)
+    vi.advanceTimersByTime(1000)
+    expect(api.conversationsSave).not.toHaveBeenCalled()
+    resolveRemove()
+    await removing
+    api.conversationsRemoveAll.mockRejectedValueOnce(new Error('EPERM'))
+    await c.removeAll()
+    expect(useNoticeStore().notices.some((n) => /not deleted/.test(n.message))).toBe(true)
   })
 })

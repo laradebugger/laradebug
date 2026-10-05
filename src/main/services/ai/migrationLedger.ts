@@ -66,6 +66,33 @@ export const migrationLedger = {
     return null
   },
 
+  /**
+   * A thread restored from disk: its written and migrated cards are the last proposal of their
+   * name again, so a revision after a restart overwrites the same file rather than adding one
+   */
+  restore(
+    conversationId: string,
+    cards: {
+      id: string
+      state: string
+      path: string | null
+      request: { name: string; source: string }
+    }[]
+  ): void {
+    for (const card of cards) {
+      if (card.state !== 'written' && card.state !== 'migrated' && card.state !== 'rolledBack')
+        continue
+      names(conversationId).set(card.request.name, {
+        id: card.id,
+        name: card.request.name,
+        source: card.request.source,
+        state: card.state,
+        path: card.path,
+        replaces: null
+      })
+    }
+  },
+
   clear(): void {
     byConversation.clear()
   }

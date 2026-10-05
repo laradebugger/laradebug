@@ -299,6 +299,8 @@ export function useAI() {
    * Send a message to the AI
    */
   async function sendMessage(content: string, prompt?: string): Promise<void> {
+    // A thread still loading (start, project switch, History) is the one this message belongs to
+    await useConversationsStore().settled()
     const provider = settingsStore.settings.ai.provider
     if (!isEnabled.value) {
       aiStore.setError({

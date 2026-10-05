@@ -41,10 +41,12 @@ describe('ConversationService', () => {
   let root: string
   let sessions: Map<string, string>
   let service: ConversationService
+  let loaded: string[]
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'ld-conv-'))
     sessions = new Map()
-    service = new ConversationService(root, sessions)
+    loaded = []
+    service = new ConversationService(root, sessions, (c) => loaded.push(c.id))
   })
 
   it('round-trips a conversation, lists it newest first, and takes the session id from main only', async () => {
@@ -144,5 +146,40 @@ describe('ConversationService', () => {
     await service.save(conv('c3'))
     await service.removeAll('p1')
     expect(await service.list('p1')).toEqual([])
+  })
+
+  it('tells main what was loaded (the migration ledger picks its cards up)', async () => {
+    await service.save(conv('c1'))
+    await service.load('p1', 'c1')
+    expect(loaded).toEqual(['c1'])
+  })
+
+  it('measures bytes, and trims run results inside message attachments too', async () => {
+    const wide = 'é'.repeat(600_000) // 1.2 MB in UTF-8, 0.6 M characters
+    await service.save(
+      conv('c1', {
+        messages: [
+          {
+            id: 'u1',
+            role: 'user',
+            content: 'why',
+            timestamp: '',
+            attachments: [
+              {
+                kind: 'runs',
+                runs: [
+                  { runId: 'r1', full: true, line: 'x', result: result(wide) },
+                  { runId: 'r2', full: true, line: 'y', result: result(wide) }
+                ]
+              }
+            ]
+          }
+        ]
+      })
+    )
+    const raw = readFileSync(join(root, 'p1', 'c1.json'))
+    expect(raw.byteLength).toBeLessThanOrEqual(2 * 1024 * 1024)
+    const loadedC = (await service.load('p1', 'c1'))!
+    expect(loadedC.messages[0].content).toBe('why')
   })
 })
