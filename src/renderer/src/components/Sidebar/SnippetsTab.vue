@@ -15,6 +15,7 @@ import { useSnippetsStore } from '../../stores/snippetsStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useFileStore } from '../../stores/fileStore'
 import { useConfirm } from '../../composables/useConfirm'
+import { useFileWatcher } from '../../composables/useFileWatcher'
 import { notify } from '../../stores/noticeStore'
 import BaseModal from '../UI/BaseModal.vue'
 
@@ -25,6 +26,9 @@ const store = useSnippetsStore()
 const projects = useProjectStore()
 const files = useFileStore()
 const confirm = useConfirm()
+// The project watcher runs while the Files tab shows; this tab keeps it running too, so a change
+// on disk (a git pull) reaches the list below
+useFileWatcher(() => projects.activeProject?.path)
 
 const query = ref('')
 const collapsed = ref(new Set<string>())
@@ -273,15 +277,15 @@ watch(
         @drop="onDrop($event, s.scope, null)"
       >
         <div
-          class="flex items-center gap-2 px-3 pb-1 pt-2.5 text-[10px] font-medium uppercase tracking-[.1em] theme-text-muted"
+          class="flex items-center gap-2 whitespace-nowrap px-3 pb-1 pt-2.5 text-[10px] font-medium uppercase tracking-[.1em] theme-text-muted"
         >
           {{ s.label }}
           <span
             v-if="s.scope === 'project'"
-            class="rounded px-1.5 font-mono normal-case tracking-normal theme-bg-tertiary theme-text-secondary"
+            class="min-w-0 truncate rounded px-1.5 font-mono normal-case tracking-normal theme-bg-tertiary theme-text-secondary"
             >.laradebug/snippets</span
           >
-          <span class="ml-auto normal-case tracking-normal opacity-70">{{
+          <span class="ml-auto flex-none normal-case tracking-normal opacity-70">{{
             s.scope === 'project' ? 'in git' : 'app data'
           }}</span>
         </div>

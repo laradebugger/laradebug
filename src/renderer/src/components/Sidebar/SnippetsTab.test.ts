@@ -45,6 +45,7 @@ const globalListing: SnippetListing = {
 }
 
 const listeners: Record<string, (...a: unknown[]) => void> = {}
+const watchers: ((...a: unknown[]) => void)[] = []
 const api = {
   snippetsList: vi.fn(),
   snippetsRead: vi.fn(),
@@ -55,8 +56,12 @@ const api = {
   snippetsTrash: vi.fn(),
   snippetsCreateFolder: vi.fn(),
   snippetsReveal: vi.fn(),
+  watcherStart: vi.fn(async () => ({ success: true })),
+  watcherStop: vi.fn(async () => ({ success: true })),
+  gitInitialize: vi.fn(async () => ({ isRepo: false, branch: null, files: {} })),
+  gitCleanup: vi.fn(async () => {}),
   onWatcherFileChange: (cb: (...a: unknown[]) => void) => {
-    listeners.watch = cb
+    watchers.push(cb)
     return () => {}
   },
   onSnippetsConverted: (cb: (...a: unknown[]) => void) => {
@@ -101,6 +106,7 @@ async function typeInto(sel: string, text: string, key = 'Enter') {
 describe('SnippetsTab', () => {
   beforeEach(() => {
     for (const k of Object.keys(listeners)) delete listeners[k]
+    watchers.length = 0
   })
 
   it('shows This project (with its folder chip) before Everywhere', async () => {
@@ -259,18 +265,27 @@ describe('SnippetsTab', () => {
     setup()
     await flushPromises()
     const n = api.snippetsList.mock.calls.length
-    listeners.watch('/sites/deployer', { type: 'change', path: '/sites/deployer/app/User.php' })
+    watchers.forEach((cb) =>
+      cb('/sites/deployer', { type: 'change', path: '/sites/deployer/app/User.php' })
+    )
     await flushPromises()
     expect(api.snippetsList.mock.calls.length).toBe(n)
-    listeners.watch('/sites/deployer', {
-      type: 'change',
-      path: '/sites/deployer/.laradebug/snippets/x.php'
-    })
+    watchers.forEach((cb) =>
+      cb('/sites/deployer', { type: 'change', path: '/sites/deployer/.laradebug/snippets/x.php' })
+    )
     await flushPromises()
     expect(api.snippetsList.mock.calls.length).toBeGreaterThan(n)
     const m = api.snippetsList.mock.calls.length
     listeners.converted(3)
     await flushPromises()
     expect(api.snippetsList.mock.calls.length).toBeGreaterThan(m)
+  })
+  it('keeps the project watched while it shows, so a change on disk reaches it', async () => {
+    const w = setup()
+    await flushPromises()
+    expect(api.watcherStart).toHaveBeenCalledWith('/sites/deployer')
+    w.unmount()
+    await flushPromises()
+    expect(api.watcherStop).toHaveBeenCalledWith('/sites/deployer')
   })
 })

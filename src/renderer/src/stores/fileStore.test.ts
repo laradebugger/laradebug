@@ -7,7 +7,8 @@ const api = {
   readFile: vi.fn(),
   writeFile: vi.fn(),
   snippetsRead: vi.fn(),
-  snippetsWrite: vi.fn()
+  snippetsWrite: vi.fn(),
+  snippetsList: vi.fn()
 }
 function textFile(content: string) {
   return { content, encoding: 'utf-8', size: content.length, editable: true }
@@ -254,6 +255,16 @@ describe('fileStore: snippet tabs', () => {
     expect(api.snippetsWrite).toHaveBeenCalledWith(ref, 'x();')
     expect(api.writeFile).not.toHaveBeenCalled()
     expect(f.activeFile?.isDirty).toBe(false)
+  })
+
+  it('saving a snippet tab refreshes the snippet listing', async () => {
+    api.snippetsList.mockResolvedValue({ folders: [], snippets: [] })
+    const f = useFileStore()
+    await f.openSnippet(ref)
+    f.updateFileContent(f.activeFileId!, 'y();')
+    await f.saveFile(f.activeFileId!)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(api.snippetsList).toHaveBeenCalled()
   })
 
   it('a dirty snippet tab counts as unsaved', async () => {

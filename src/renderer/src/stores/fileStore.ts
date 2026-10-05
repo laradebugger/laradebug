@@ -9,6 +9,7 @@ import type {
   SnippetRef
 } from '@shared/types'
 import { nameFromSlug } from '@shared/snippets'
+import { useSnippetsStore } from './snippetsStore'
 import { getLanguageFromPath } from '../utils/languageDetection'
 import { useConfirm } from '../composables/useConfirm'
 
@@ -360,6 +361,8 @@ export const useFileStore = defineStore('file', () => {
         await window.electronAPI.snippetsWrite({ ...file.snippet }, file.content)
         file.originalContent = file.content
         file.isDirty = false
+        // The sidebar's first line and field count follow the saved code
+        void useSnippetsStore().refresh()
         return true
       } catch (error) {
         console.error('Failed to save snippet:', error)
