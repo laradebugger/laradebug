@@ -9,7 +9,7 @@ import BaseModal from '../UI/BaseModal.vue'
 // cancellable, slow tables skipped with a retry; a row opens the table at that record
 const databaseStore = useDatabaseStore()
 const tab = computed(() => databaseStore.activityTab)
-const UNITS = ['minutes', 'hours', 'days'] as const
+const UNITS = ['seconds', 'minutes', 'hours', 'days'] as const
 const unitOpen = ref(false)
 const unitButton = ref<HTMLElement | null>(null)
 

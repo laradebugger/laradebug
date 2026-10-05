@@ -126,6 +126,18 @@ function fkLabel(rowKey: string, column: string): string | undefined {
   return databaseStore.tableTab?.fkLabels[column]?.[String(v)]
 }
 
+// Values coloured as the ledger colours them: strings green, numbers orange, null muted
+function cellClass(rowKey: string, column: string): string {
+  const v = databaseStore.getCellDisplayValue(rowKey, column)
+  if (v === null || v === undefined) return 'italic opacity-50'
+  if (typeof v === 'number' || typeof v === 'bigint') return 'pv-num'
+  if (typeof v === 'boolean') return 'pv-kw'
+  const category = getParsedType(column).category
+  if (category === 'integer' || category === 'decimal') return 'pv-num'
+  if (typeof v === 'string' && !/^-?\d+(\.\d+)?$/.test(v)) return 'pv-str'
+  return 'theme-text-primary'
+}
+
 function isRowEdited(rowKey: string): boolean {
   return databaseStore.pendingUpdates.has(rowKey)
 }
@@ -385,13 +397,7 @@ function handleKeydown(event: KeyboardEvent) {
               </button>
             </div>
             <div v-else class="flex items-center gap-1">
-              <span
-                class="truncate"
-                :class="{
-                  'italic opacity-50': isCellNull(getRowKey(row), col.name),
-                  'theme-text-primary': !isCellNull(getRowKey(row), col.name)
-                }"
-              >
+              <span class="truncate" :class="cellClass(getRowKey(row), col.name)">
                 {{ formatCellValue(getRowKey(row), col.name) }}
               </span>
             </div>
@@ -467,6 +473,15 @@ function handleKeydown(event: KeyboardEvent) {
 <style scoped>
 table {
   font-family: 'Geist Mono', ui-monospace, monospace;
+}
+.pv-str {
+  color: #34d399;
+}
+.pv-num {
+  color: #fb923c;
+}
+.pv-kw {
+  color: #f87171;
 }
 
 /* Row states as on the board: the marker column says what, the row shows it quietly */

@@ -63,4 +63,11 @@ describe('TablesColumn', () => {
     expect(formatCount(38000)).toBe('38k')
     expect(formatCount(1_200_000)).toBe('1.2M')
   })
+
+  it('marks the matching characters of a filtered name', async () => {
+    const w = mount(TablesColumn)
+    await w.get('[data-test="filter-tables"]').setValue('ploy')
+    const name = w.get('[data-test="table-row"][data-table="deployments"] [data-test="table-name"]')
+    expect(name.find('mark').text()).toBe('ploy')
+  })
 })

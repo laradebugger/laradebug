@@ -489,7 +489,7 @@ export class DatabaseService {
     connectionName?: string,
     databaseOverride?: string
   ): Promise<ActivityBatchResult> {
-    if (!['minutes', 'hours', 'days'].includes(request.unit)) {
+    if (!['seconds', 'minutes', 'hours', 'days'].includes(request.unit)) {
       throw new Error(`Activity: unknown unit ${String(request.unit)}`)
     }
     // The runId lands in a shell command on docker and SSH runs: only the drawer's own shape
@@ -539,7 +539,7 @@ export class DatabaseService {
       ${dbSetup}
       $req = json_decode(base64_decode('${payload}'), true);
       $amount = (int) $req['amount'];
-      $cutoff = $req['unit'] === 'minutes' ? now()->subMinutes($amount) : ($req['unit'] === 'days' ? now()->subDays($amount) : now()->subHours($amount));
+      $cutoff = $req['unit'] === 'seconds' ? now()->subSeconds($amount) : ($req['unit'] === 'minutes' ? now()->subMinutes($amount) : ($req['unit'] === 'days' ? now()->subDays($amount) : now()->subHours($amount)));
       $entries = [];
       $skipped = [];
       $limited = [];

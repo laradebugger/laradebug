@@ -1100,7 +1100,7 @@ export interface ActivityBatchRequest {
   runId: string
   tables: string[]
   amount: number
-  unit: 'minutes' | 'hours' | 'days'
+  unit: 'seconds' | 'minutes' | 'hours' | 'days'
 }
 
 export interface ActivityBatchResult {

@@ -78,4 +78,56 @@ describe('ConnectionChip', () => {
     expect(w.text()).not.toContain('/Users/me')
     expect(w.get('[data-test="connection-chip"]').attributes('title')).toContain('/Users/me')
   })
+
+  it('leaves out the stock connections that only mirror the default database, in a scrolling menu', async () => {
+    const s = useDatabaseStore()
+    s.availableConnections = [
+      {
+        name: 'mysql',
+        driver: 'mysql',
+        database: 'laravel',
+        connection: 'mysql',
+        isLaravelConnection: true
+      },
+      {
+        name: 'sqlite',
+        driver: 'sqlite',
+        database: 'laravel',
+        connection: 'sqlite',
+        isLaravelConnection: true
+      },
+      {
+        name: 'pgsql',
+        driver: 'pgsql',
+        database: 'laravel',
+        connection: 'pgsql',
+        isLaravelConnection: true
+      },
+      {
+        name: 'reporting',
+        driver: 'pgsql',
+        database: 'reports',
+        connection: 'reporting',
+        isLaravelConnection: true
+      },
+      {
+        name: 'replica',
+        driver: 'mysql',
+        database: 'laravel',
+        connection: 'replica',
+        isLaravelConnection: true
+      }
+    ]
+    s.defaultConnectionName = 'mysql'
+    const w = mount(ConnectionChip)
+    await w.get('[data-test="connection-chip"]').trigger('click')
+    await nextTick()
+    const menu = document.querySelector<HTMLElement>('#overlays [role="menu"]')!
+    const names = [...menu.querySelectorAll('[data-test^="connection-"]')].map((b) =>
+      b.getAttribute('data-test')
+    )
+    expect(names).toEqual(['connection-mysql', 'connection-reporting', 'connection-replica'])
+    expect(menu.className).toContain('overflow-y-auto')
+    w.unmount()
+  })
 })

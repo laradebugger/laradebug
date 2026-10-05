@@ -44,4 +44,12 @@ describe('DatabasePanel', () => {
     expect(s.isOpen).toBe(false)
     w.unmount()
   })
+
+  it('has an Activity button in the header that opens the tab', async () => {
+    const s = useDatabaseStore()
+    const w = mount(DatabasePanel)
+    await w.get('[data-test="open-activity"]').trigger('click')
+    expect(s.activeTab?.kind).toBe('activity')
+    w.unmount()
+  })
 })

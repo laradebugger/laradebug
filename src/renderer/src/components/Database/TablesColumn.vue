@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { Search, RefreshCw, Pin, PinOff, Code2, Copy } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { formatCount } from '../../utils/formatCount'
+import { splitMatches } from '../../utils/highlight'
 import ContextMenu, { type ContextMenuItem } from '../UI/ContextMenu.vue'
 import type { TableInfo } from '@shared/types'
 
@@ -126,7 +127,12 @@ defineExpose({ focusFilter })
           @click="databaseStore.openTable(t.name)"
           @contextmenu="openMenu($event, t.name)"
         >
-          <span class="truncate">{{ t.name }}</span>
+          <span class="truncate" data-test="table-name"
+            ><template v-for="(part, k) in splitMatches(t.name, query.trim())" :key="k"
+              ><mark v-if="part.hit">{{ part.text }}</mark
+              ><template v-else>{{ part.text }}</template></template
+            ></span
+          >
           <span
             v-if="hint(t)"
             class="truncate text-[11px] theme-text-muted"

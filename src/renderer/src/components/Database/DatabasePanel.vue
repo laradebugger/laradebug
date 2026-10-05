@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted } from 'vue'
-import { X, RefreshCw, ChevronDown, Maximize2, Minimize2 } from 'lucide-vue-next'
+import { X, RefreshCw, ChevronDown, Maximize2, Minimize2, Activity } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import ConnectionChip from './ConnectionChip.vue'
 import TablesColumn from './TablesColumn.vue'
@@ -87,6 +87,16 @@ defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
         >Database</span
       >
       <ConnectionChip />
+      <button
+        data-test="open-activity"
+        type="button"
+        class="flex h-6 items-center gap-1.5 rounded px-2 text-xs theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+        :class="{ 'theme-accent': databaseStore.activeTab?.kind === 'activity' }"
+        title="What changed across the database in a range"
+        @click="databaseStore.openActivity()"
+      >
+        <Activity class="h-3.5 w-3.5" /> Activity
+      </button>
       <span class="ml-auto flex items-center gap-0.5">
         <button
           type="button"

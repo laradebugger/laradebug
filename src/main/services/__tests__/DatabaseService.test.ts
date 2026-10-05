@@ -765,6 +765,14 @@ describe('DatabaseService', () => {
       expect(childProcess.spawn).not.toHaveBeenCalled()
     })
 
+    it('accepts seconds', async () => {
+      const fs = await import('fs/promises')
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'sqlite' }))
+      const args = await spawnOnce(empty)
+      await databaseService.activityBatch('/project', { ...request, unit: 'seconds' })
+      expect(phpSent(args())).toContain('subSeconds')
+    })
+
     it('refuses a unit outside minutes/hours/days without spawning', async () => {
       const childProcess = await import('child_process')
       await expect(

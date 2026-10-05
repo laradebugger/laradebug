@@ -13,9 +13,16 @@ const settingsStore = useSettingsStore()
 const open = ref(false)
 const button = ref<HTMLElement | null>(null)
 
-const laravel = computed(() =>
-  databaseStore.availableConnections.filter((c) => c.isLaravelConnection)
-)
+// The stock config lists every driver against the same DB_DATABASE: the default, plus any
+// connection on another database (or the same driver), is what the project actually uses
+const laravel = computed(() => {
+  const all = databaseStore.availableConnections.filter((c) => c.isLaravelConnection)
+  const def = all.find((c) => c.name === databaseStore.defaultConnectionName)
+  if (!def) return all
+  return all.filter(
+    (c) => c.name === def.name || c.database !== def.database || c.driver === def.driver
+  )
+})
 const discovered = computed(() =>
   settingsStore.settings.featureFlags?.databaseConnectionSwitcher
     ? databaseStore.availableConnections.filter((c) => !c.isLaravelConnection)
@@ -66,7 +73,7 @@ function pick(conn: AvailableConnection) {
     initial-focus="[aria-checked=true]"
     @close="open = false"
   >
-    <div class="p-1.5" role="menu">
+    <div class="max-h-72 overflow-y-auto p-1.5" role="menu">
       <button
         v-for="c in laravel"
         :key="c.name"

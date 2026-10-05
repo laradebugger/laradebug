@@ -62,7 +62,7 @@ export interface SqlTab extends TabBase {
 export interface ActivityTab extends TabBase {
   kind: 'activity'
   range: number
-  unit: 'minutes' | 'hours' | 'days'
+  unit: 'seconds' | 'minutes' | 'hours' | 'days'
   entries: ActivityTimelineEntry[]
   skipped: ActivityBatchResult['skipped']
   limited: string[]
