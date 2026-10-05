@@ -1128,6 +1128,20 @@ describe('DatabaseService', () => {
       expect(vi.mocked(childProcess.spawn).mock.calls.length).toBe(spawns)
     })
 
+    it('assesses a connection with the project switches, and forgets its tables', async () => {
+      await runWith({ env: 'local', host: '127.0.0.1', database: 'shop' })
+      const { projectService } = await import('../ProjectService')
+      // executePHP reads the project too (its Docker settings): every call gets the switches
+      vi.mocked(projectService.getProjectByPath).mockReturnValue({
+        production: { treatAs: true, allowWrites: true }
+      } as never)
+      const r = await databaseService.assess({ projectPath: '/project' })
+      vi.mocked(projectService.getProjectByPath).mockReturnValue(null as never)
+      expect(r.assessment.reasons).toEqual(['the project is marked production'])
+      expect(r.allowWrites).toBe(true)
+      expect(() => databaseService.forgetTables({ projectPath: '/project' })).not.toThrow()
+    })
+
     it('reads an unreadable environment as unknown, not as an error', async () => {
       const childProcess = await import('child_process')
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {

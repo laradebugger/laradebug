@@ -5,8 +5,6 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { logger } from './LoggerService'
 import { databaseService } from './DatabaseService'
-import { projectService } from './ProjectService'
-import { assessEnvironment } from '../../shared/environment'
 import { buildProposalMessages, parseProposal } from './ai/proposeSql'
 import { serial } from '../utils/serial'
 
@@ -143,18 +141,7 @@ export class AIService extends EventEmitter {
                 databaseReads(() => databaseService.dryRun(ctx, sql)),
               affecting: (ctx: DbToolContext, sql: string, expected: number | null) =>
                 databaseReads(() => databaseService.affecting(ctx, sql, expected)),
-              environment: async (ctx: DbToolContext) => {
-                const facts = await databaseReads(() => databaseService.environment(ctx))
-                const switches = projectService.getProjectByPath(ctx.projectPath)?.production
-                return {
-                  assessment: assessEnvironment({
-                    ...facts,
-                    sshEnvironment: ctx.ssh?.environment ?? null,
-                    treatAsProduction: !!switches?.treatAs
-                  }),
-                  allowWrites: !!switches?.allowWrites
-                }
-              }
+              environment: (ctx: DbToolContext) => databaseReads(() => databaseService.assess(ctx))
             }
           }
         : {})

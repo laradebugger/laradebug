@@ -2,6 +2,7 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { buildRunnerSource } from '../utils/runnerSource'
 import { phpRunner } from './PhpRunner'
+import { assessEnvironment, type EnvironmentAssessment } from '../../shared/environment'
 import { logger } from './LoggerService'
 import { projectService } from './ProjectService'
 import { settingsService } from './SettingsService'
@@ -1033,6 +1034,32 @@ export class DatabaseService {
       total: result.total ?? result.rows?.length ?? 0,
       truncated: !!result.truncated,
       ms: Number(result.ms ?? 0)
+    }
+  }
+
+  /** For the migration service: a closure body through the runner, what it returned */
+  runResult(projectPath: string, code: string, sshSettings?: SshSettings): Promise<unknown> {
+    return this.executePHP(projectPath, code, sshSettings)
+  }
+
+  /** A migration changed the schema: the model's describe reads the tables list again */
+  forgetTables(ctx: DbToolContext): void {
+    this.tablesCache.delete(`${ctx.projectPath}|${ctx.connection ?? ''}|${ctx.database ?? ''}`)
+  }
+
+  /** The production gate for a connection: what it reads, the SSH target and the project's switches */
+  async assess(
+    ctx: DbToolContext
+  ): Promise<{ assessment: EnvironmentAssessment; allowWrites: boolean }> {
+    const facts = await this.environment(ctx)
+    const switches = projectService.getProjectByPath(ctx.projectPath)?.production
+    return {
+      assessment: assessEnvironment({
+        ...facts,
+        sshEnvironment: ctx.ssh?.environment ?? null,
+        treatAsProduction: !!switches?.treatAs
+      }),
+      allowWrites: !!switches?.allowWrites
     }
   }
 
