@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { statementKind, isWriteKind, tablesIn } from '../sql'
+import { statementKind, isWriteKind, tablesIn, writeVerb } from '../sql'
 
 describe('statementKind', () => {
   it('names the reads, including CTEs that select, EXPLAIN and PRAGMA lookups', () => {
@@ -124,5 +124,26 @@ describe('tablesIn', () => {
     expect(tablesIn('select * from (select 1) as sub join other o on 1=1')).toEqual(['other'])
     expect(tablesIn('select 1')).toEqual([])
     expect(tablesIn("select * from t where name = 'from nowhere'")).toEqual(['t'])
+  })
+})
+
+describe('writeVerb', () => {
+  it('names one UPDATE, DELETE or INSERT, and nothing else', () => {
+    expect(writeVerb("update t set a = 'x' where id = 1")).toBe('update')
+    expect(writeVerb('delete from t where id = 1;')).toBe('delete')
+    expect(writeVerb('insert into t (a) values (1)')).toBe('insert')
+    expect(writeVerb('/* why */ update t set a = 1')).toBe('update')
+    for (const sql of [
+      'select 1',
+      'drop table t',
+      'truncate t',
+      'update t set a = 1; drop table t',
+      '/*!50000 update t set a = 1 */',
+      'replace into t values (1)',
+      'with x as (select 1) delete from t',
+      ''
+    ]) {
+      expect(writeVerb(sql), sql).toBeNull()
+    }
   })
 })

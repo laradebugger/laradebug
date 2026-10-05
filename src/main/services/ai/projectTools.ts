@@ -5,8 +5,9 @@ import type { Tool } from 'ai'
 import type { ChatRun } from './events'
 import type { ToolRequestOutcome } from './toolRequests'
 import type { ModelQueryResult, TableDescription } from '../../../shared/types'
-import { statementKind } from '../../../shared/sql'
-import { summarizeRun, DECLINED_TEXT, CANCELLED_TEXT } from './runSummary'
+import { statementKind, tablesIn, writeVerb } from '../../../shared/sql'
+import { parseStageable } from '../../../shared/sqlStage'
+import { summarizeRun, DECLINED_TEXT, CANCELLED_TEXT, STAGED_TEXT } from './runSummary'
 
 // Files the AI may never read, by exact name
 const BLACKLIST = [
@@ -239,8 +240,20 @@ const DESCRIBE_DESCRIPTION =
 const QUERY_DESCRIPTION =
   'Run one read-only SQL statement (SELECT, SHOW, EXPLAIN, DESCRIBE, PRAGMA lookup) on the project database and read up to 50 rows. Aggregate or filter instead of selecting everything. Writes are not run here.'
 
-/** The database read tools, present only while the run carries the drawer's connection */
-export function createDatabaseTools(run: ChatRun): Record<string, Tool> {
+const WRITE_DESCRIPTION =
+  'Propose one UPDATE, DELETE or INSERT on the project database. It is run in a transaction and rolled back first; the user sees the statement and how many rows it changes, and commits it, stages it in the grid, or declines. Never use Tinker to change data. DDL (CREATE, ALTER, DROP, TRUNCATE) is not run here: ask the user to run it.'
+
+const VERB_WORDS = { update: 'Update', delete: 'Delete', insert: 'Insert' } as const
+const PAST = { update: 'changed', delete: 'deleted', insert: 'inserted' } as const
+
+/**
+ * The database tools, present only while the run carries the drawer's connection. `outcomes`
+ * collects the call ids of writes the user declined or staged, for the activity row.
+ */
+export function createDatabaseTools(
+  run: ChatRun,
+  outcomes?: { denied?: Set<string>; staged?: Set<string> }
+): Record<string, Tool> {
   const ctx = run.database
   const db = run.db
   if (!ctx || !db) return {}
@@ -271,6 +284,62 @@ export function createDatabaseTools(run: ChatRun): Record<string, Tool> {
         } catch (error) {
           return `error: ${error instanceof Error ? error.message : String(error)}`
         }
+      }
+    },
+    database_write: {
+      description: WRITE_DESCRIPTION,
+      inputSchema: z.object({ sql: z.string().describe('One UPDATE, DELETE or INSERT statement') }),
+      execute: async ({ sql }: { sql: string }, { toolCallId }: { toolCallId: string }) => {
+        const kind = writeVerb(sql)
+        if (!kind) {
+          return 'error: only one UPDATE, DELETE or INSERT statement runs here; ask the user to run anything else (DDL included)'
+        }
+        const table = tablesIn(sql)[0] ?? null
+        // The dry run: in a transaction, rolled back — the card shows what it would do
+        let affected: number | null = null
+        let dryRunMs = 0
+        let error: string | null = null
+        try {
+          const dry = await db.dryRun(ctx, sql)
+          affected = dry.affected
+          dryRunMs = dry.ms
+        } catch (e) {
+          error = e instanceof Error ? e.message : String(e)
+        }
+        let stageable = false
+        if (!error && table && kind !== 'insert') {
+          try {
+            const pk = (await db.describe(ctx, table)).columns.filter((c) => c.isPrimary)
+            stageable = pk.length === 1 && !!parseStageable(sql, pk[0].name)
+          } catch {
+            stageable = false
+          }
+        }
+        const outcome = await run.requests.request({
+          id: toolCallId,
+          conversationId: run.conversationId,
+          kind: 'write',
+          toolName: 'database_write',
+          input: { sql },
+          canAlwaysAllow: false,
+          description: `${VERB_WORDS[kind]} ${table ?? 'rows'}`,
+          projectPath: run.projectPath ?? ctx.projectPath,
+          write: { sql, table, kind, affected, dryRunMs, error, stageable }
+        })
+        if (outcome.type === 'commit') {
+          try {
+            const done = await db.affecting(ctx, sql)
+            return `${PAST[kind]} ${done.affected} row${done.affected === 1 ? '' : 's'} (${done.ms} ms)`
+          } catch (e) {
+            return `error: ${e instanceof Error ? e.message : String(e)}`
+          }
+        }
+        if (outcome.type === 'stage') {
+          outcomes?.staged?.add(toolCallId)
+          return STAGED_TEXT
+        }
+        outcomes?.denied?.add(toolCallId)
+        return outcome.type === 'deny' ? (outcome.message ?? DECLINED_TEXT) : CANCELLED_TEXT
       }
     }
   }

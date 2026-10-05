@@ -13,7 +13,7 @@ import {
 } from './projectTools'
 import { buildSystemPrompt } from './systemPrompt'
 import { renderUserMessage } from './attachments'
-import { isDeclinedText } from './runSummary'
+import { isDeclinedText, STAGED_TEXT } from './runSummary'
 import { logger } from '../LoggerService'
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
@@ -356,13 +356,15 @@ export async function streamClaudeCode(
               const text = textOf(block.content)
               // The MCP run tool has no id of its own: a declined run is known by what it said
               const outcome =
-                denied.has(id) || isDeclinedText(text)
-                  ? 'denied'
-                  : blocked.has(id)
-                    ? 'blocked'
-                    : block.is_error
-                      ? 'error'
-                      : 'ok'
+                text === STAGED_TEXT
+                  ? 'staged'
+                  : denied.has(id) || isDeclinedText(text)
+                    ? 'denied'
+                    : blocked.has(id)
+                      ? 'blocked'
+                      : block.is_error
+                        ? 'error'
+                        : 'ok'
               emit.toolActivity({
                 conversationId,
                 messageId,

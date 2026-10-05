@@ -2,6 +2,8 @@ import { EDIT_FIRST_MESSAGE, type ExecutionResult } from '../../../shared/types'
 
 export const DECLINED_TEXT = 'The user declined to run this code.'
 export const CANCELLED_TEXT = 'The run was cancelled by the user.'
+export const STAGED_TEXT =
+  'The change was staged in the grid as pending edits; the user will commit or discard it there.'
 
 /** The texts a run request comes back as when nothing ran: the user said no, stopped, or took the code to the editor */
 export function isDeclinedText(text: string): boolean {

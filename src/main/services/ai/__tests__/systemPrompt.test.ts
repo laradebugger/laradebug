@@ -15,6 +15,8 @@ describe('buildSystemPrompt', () => {
       expect(prompt).toContain('database_describe')
       expect(prompt).toContain('database_query')
       expect(prompt).toMatch(/50 rows/)
+      expect(prompt).toContain('database_write')
+      expect(prompt).not.toContain('Writes are not available here yet')
     }
   })
 })

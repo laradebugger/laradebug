@@ -6,6 +6,7 @@ import {
   type AgentSdk
 } from '../claudeCodeChat'
 import { ToolRequests } from '../toolRequests'
+import { STAGED_TEXT } from '../runSummary'
 import type { ChatRun } from '../events'
 import type {
   AISettings,
@@ -138,12 +139,15 @@ describe('streamClaudeCode', () => {
     expect(h2.options().mcpServers.laradebug.tools.map((t: { name: string }) => t.name)).toEqual([
       'execute_tinker',
       'database_describe',
-      'database_query'
+      'database_query',
+      'database_write'
     ])
+    // the write tool waits on its own card, so it may be listed: nothing runs before the user answers
     expect(h2.options().allowedTools).toEqual([
       'mcp__laradebug__execute_tinker',
       'mcp__laradebug__database_describe',
-      'mcp__laradebug__database_query'
+      'mcp__laradebug__database_query',
+      'mcp__laradebug__database_write'
     ])
   })
 
@@ -283,6 +287,40 @@ describe('streamClaudeCode', () => {
       ['tu5', 'result', 'ok']
     ])
     expect(h.chunks.at(-1)).toMatchObject({ done: true, usage: { tokens: 4100 } })
+  })
+
+  it('marks a write staged in the grid as staged', async () => {
+    const h = harness([
+      init,
+      {
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'tool_use',
+              id: 'w1',
+              name: 'mcp__laradebug__database_write',
+              input: { sql: 'x' }
+            }
+          ]
+        }
+      },
+      {
+        type: 'user',
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'w1',
+              content: [{ type: 'text', text: STAGED_TEXT }]
+            }
+          ]
+        }
+      },
+      ok
+    ])
+    await h.start()
+    expect(h.activity.find((a) => a.phase !== 'call')?.outcome).toBe('staged')
   })
 
   it('asks the user through canUseTool and honours allow, always and deny', async () => {

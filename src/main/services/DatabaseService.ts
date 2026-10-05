@@ -5,7 +5,7 @@ import { phpRunner } from './PhpRunner'
 import { logger } from './LoggerService'
 import { projectService } from './ProjectService'
 import { settingsService } from './SettingsService'
-import { statementKind } from '../../shared/sql'
+import { statementKind, writeVerb } from '../../shared/sql'
 import type {
   DbToolContext,
   TableDescription,
@@ -1027,6 +1027,51 @@ export class DatabaseService {
       truncated: !!result.truncated,
       ms: Number(result.ms ?? 0)
     }
+  }
+
+  /** Runs one write in a transaction: rolled back (the dry run) or committed (after the user said so) */
+  private async runWrite(
+    ctx: DbToolContext,
+    sql: string,
+    commit: boolean
+  ): Promise<{ affected: number; ms: number }> {
+    if (!writeVerb(sql)) {
+      throw new Error(
+        'Only one UPDATE, DELETE or INSERT statement runs here; ask the user to run anything else'
+      )
+    }
+    const dbSetup = this.getDbSetupCode(ctx.connection, ctx.database)
+    const payload = Buffer.from(JSON.stringify({ sql })).toString('base64')
+    const end = commit ? '$db->commit();' : '$db->rollBack();'
+    const phpCode = `
+      ${dbSetup}
+      $req = json_decode(base64_decode('${payload}'), true);
+      $start = microtime(true);
+      $db->beginTransaction();
+      try {
+        $n = $db->affectingStatement($req['sql']);
+        ${end}
+      } catch (\\Throwable $e) {
+        try { $db->rollBack(); } catch (\\Throwable $ignored) {}
+        throw $e;
+      }
+      return ['affected' => $n, 'ms' => round((microtime(true) - $start) * 1000, 1)];
+    `
+    const result = (await this.executePHP(ctx.projectPath, phpCode, ctx.ssh)) as {
+      affected: number
+      ms: number
+    }
+    return { affected: Number(result.affected ?? 0), ms: Number(result.ms ?? 0) }
+  }
+
+  /** A write the model proposed, run and rolled back so the card can say how many rows it changes */
+  dryRun(ctx: DbToolContext, sql: string): Promise<{ affected: number; ms: number }> {
+    return this.runWrite(ctx, sql, false)
+  }
+
+  /** The same write for real, after the user pressed Commit on its card */
+  affecting(ctx: DbToolContext, sql: string): Promise<{ affected: number; ms: number }> {
+    return this.runWrite(ctx, sql, true)
   }
 
   /**

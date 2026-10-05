@@ -244,6 +244,18 @@ export function statementKind(sql: string): StatementKind {
   return 'write' // unknown verbs are treated as writes: never run them as a read
 }
 
+/**
+ * The verb of a write the assistant may propose: exactly one UPDATE, DELETE or INSERT statement,
+ * no executable comments, not wrapped in a CTE. Anything else is null and never runs as a write.
+ */
+export function writeVerb(sql: string): 'update' | 'delete' | 'insert' | null {
+  if (sql.includes('/*!')) return null
+  const parts = statements(sql)
+  if (parts.length !== 1) return null
+  const first = /^\s*([a-z]+)/i.exec(parts[0])?.[1]?.toLowerCase()
+  return first === 'update' || first === 'delete' || first === 'insert' ? first : null
+}
+
 export const isWriteKind = (k: StatementKind): boolean => k === 'write'
 
 const IDENT = /^(?:`([^`]+)`|"([^"]+)"|\[([^\]]+)\]|([a-zA-Z_][\w.]*))/

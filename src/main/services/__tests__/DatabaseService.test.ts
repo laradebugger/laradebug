@@ -1086,4 +1086,55 @@ describe('DatabaseService', () => {
       Buffer.from(JSON.stringify({ connection: 'mysql', database: hostile })).toString('base64')
     )
   })
+  describe('writes for the model', () => {
+    async function runWith(result: unknown): Promise<() => string> {
+      const childProcess = await import('child_process')
+      let args: string[] = []
+      vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+        args = a as string[]
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput(resultRecord(result), 0))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+      return () => {
+        const execute = args.find((a) => a.startsWith('--execute='))!
+        const m = /main\('([A-Za-z0-9+/=]+)'/.exec(execute)
+        return m ? Buffer.from(m[1], 'base64').toString('utf-8') : execute
+      }
+    }
+
+    it('dry-runs a write in a transaction that is rolled back on success and on failure, SQL as base64', async () => {
+      const php = await runWith({ affected: 7, ms: 3 })
+      const sql = "update t set a = 'x' where id in (1, 2)"
+      expect(await databaseService.dryRun({ projectPath: '/project' }, sql)).toEqual({
+        affected: 7,
+        ms: 3
+      })
+      const source = php()
+      expect(source).not.toContain("a = 'x'")
+      expect(source).toContain(Buffer.from(JSON.stringify({ sql })).toString('base64'))
+      expect(source).toContain('beginTransaction()')
+      expect(source).toContain('affectingStatement(')
+      expect(source.match(/rollBack\(\)/g)!.length).toBeGreaterThanOrEqual(2)
+      expect(source).not.toContain('commit()')
+    })
+
+    it('commits a write for real, in a transaction', async () => {
+      const php = await runWith({ affected: 7, ms: 4 })
+      expect(
+        await databaseService.affecting({ projectPath: '/project' }, 'delete from t where id = 1')
+      ).toEqual({ affected: 7, ms: 4 })
+      expect(php()).toContain('commit()')
+    })
+
+    it('refuses anything but one UPDATE, DELETE or INSERT before it runs', async () => {
+      const childProcess = await import('child_process')
+      vi.mocked(childProcess.spawn).mockClear()
+      for (const sql of ['drop table t', 'select 1', 'update t set a = 1; drop table t']) {
+        await expect(databaseService.dryRun({ projectPath: '/project' }, sql)).rejects.toThrow()
+        await expect(databaseService.affecting({ projectPath: '/project' }, sql)).rejects.toThrow()
+      }
+      expect(childProcess.spawn).not.toHaveBeenCalled()
+    })
+  })
 })

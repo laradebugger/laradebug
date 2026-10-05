@@ -136,7 +136,11 @@ export class AIService extends EventEmitter {
               describe: (ctx: DbToolContext, table: string) =>
                 databaseReads(() => databaseService.describeTable(ctx, table)),
               query: (ctx: DbToolContext, sql: string) =>
-                databaseReads(() => databaseService.queryForModel(ctx, sql))
+                databaseReads(() => databaseService.queryForModel(ctx, sql)),
+              dryRun: (ctx: DbToolContext, sql: string) =>
+                databaseReads(() => databaseService.dryRun(ctx, sql)),
+              affecting: (ctx: DbToolContext, sql: string) =>
+                databaseReads(() => databaseService.affecting(ctx, sql))
             }
           }
         : {})

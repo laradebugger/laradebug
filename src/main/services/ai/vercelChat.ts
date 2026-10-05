@@ -30,10 +30,14 @@ export async function streamVercel(
   const { conversationId, messageId, emit } = run
   const system = buildSystemPrompt(provider, run.settings.basePrompt || '')
   // Many Ollama models reject tool definitions
-  const denied = new Set<string>() // runs the user did not let through
+  const denied = new Set<string>() // runs and writes the user did not let through
+  const staged = new Set<string>() // writes the user staged in the grid
   const tools =
     projectPath && provider !== 'ollama'
-      ? { ...createProjectTools(run, projectPath, denied), ...createDatabaseTools(run) }
+      ? {
+          ...createProjectTools(run, projectPath, denied),
+          ...createDatabaseTools(run, { denied, staged })
+        }
       : undefined
   let failed = false
   let usage: { tokens: number } | undefined
@@ -73,7 +77,11 @@ export async function streamVercel(
           toolName: part.toolName,
           phase: 'result',
           summary: describeToolResult(part.toolName, part.output),
-          outcome: denied.has(part.toolCallId) ? 'denied' : 'ok'
+          outcome: denied.has(part.toolCallId)
+            ? 'denied'
+            : staged.has(part.toolCallId)
+              ? 'staged'
+              : 'ok'
         })
         break
       case 'tool-error':

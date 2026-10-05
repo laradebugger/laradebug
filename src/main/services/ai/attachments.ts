@@ -213,8 +213,17 @@ export function formatAttachments(attachments: AIAttachment[]): string {
 }
 
 /** What the model reads for a user message: its context, then its question (or an action's prompt) */
+const DATABASE_SCOPE = `## Scope: database drawer
+The user is working in the database drawer. Describe and query before answering a data question; prefer the database tools over Tinker; propose changes with database_write, never through Tinker.`
+
 export function renderUserMessage(m: AIMessage): string {
-  const block = formatAttachments(m.attachments ?? [])
+  const attached = formatAttachments(m.attachments ?? [])
+  const block =
+    m.scope === 'database'
+      ? attached
+        ? attached.replace('<context>\n', `<context>\n${DATABASE_SCOPE}\n\n`)
+        : `<context>\n${DATABASE_SCOPE}\n</context>`
+      : attached
   const text = m.prompt ?? m.content
   return block ? `${block}\n\n${text}` : text
 }

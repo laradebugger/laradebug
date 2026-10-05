@@ -10,8 +10,9 @@ import {
   queryResultText
 } from '../projectTools'
 import { ToolRequests } from '../toolRequests'
+import type { ToolRequest } from '../../../../shared/types'
 import { EDIT_FIRST_MESSAGE } from '../../../../shared/types'
-import { isDeclinedText, DECLINED_TEXT, CANCELLED_TEXT } from '../runSummary'
+import { isDeclinedText, DECLINED_TEXT, CANCELLED_TEXT, STAGED_TEXT } from '../runSummary'
 import { createMockExecutionResult } from '../../__tests__/testUtils'
 
 describe('projectTools', () => {
@@ -110,7 +111,8 @@ describe('projectTools', () => {
       expect(Object.keys(createDatabaseTools(run()))).toEqual([])
       expect(Object.keys(createDatabaseTools(run({ projectPath: '/proj' })))).toEqual([
         'database_describe',
-        'database_query'
+        'database_query',
+        'database_write'
       ])
     })
 
@@ -159,6 +161,116 @@ describe('projectTools', () => {
         )
       ).toBe('1 row · 3 ms')
       expect(describeToolResult('database_query', 'error: boom')).toBe('error: boom')
+    })
+  })
+  describe('database_write', () => {
+    const description = {
+      table: 'deployments',
+      columns: [{ name: 'id', type: 'int', nullable: false, default: null, isPrimary: true }],
+      foreignKeys: [],
+      rowCount: 10,
+      timestamps: []
+    }
+    function setup() {
+      const requests = new ToolRequests()
+      const seen: ToolRequest[] = []
+      requests.on('request', (r: ToolRequest) => seen.push(r))
+      const db = {
+        describe: vi.fn(async () => description),
+        query: vi.fn(),
+        dryRun: vi.fn(async () => ({ affected: 7, ms: 3 })),
+        affecting: vi.fn(async () => ({ affected: 7, ms: 12 }))
+      }
+      const denied = new Set<string>()
+      const staged = new Set<string>()
+      const tools = createDatabaseTools(
+        {
+          conversationId: 'c',
+          projectPath: '/proj',
+          database: { projectPath: '/proj' },
+          db,
+          requests
+        } as never,
+        { denied, staged }
+      )
+      return { requests, seen, db, tools, denied, staged }
+    }
+    const call = (tools: Record<string, { execute?: unknown }>, sql: string, id = 'w1') =>
+      (tools.database_write.execute as (i: unknown, o: unknown) => Promise<string>)(
+        { sql },
+        { toolCallId: id }
+      )
+
+    it('refuses DDL, reads and several statements without a dry run', async () => {
+      const { tools, db } = setup()
+      for (const sql of [
+        'drop table deployments',
+        'select 1',
+        'update t set a = 1; drop table t'
+      ]) {
+        expect(await call(tools, sql)).toMatch(/^error: .*UPDATE, DELETE or INSERT/)
+      }
+      expect(db.dryRun).not.toHaveBeenCalled()
+    })
+
+    it('dry-runs, asks with a write card, and commits on Commit', async () => {
+      const { tools, seen, requests, db } = setup()
+      const sql = "update deployments set status = 'pending' where id in (1, 2)"
+      const pending = call(tools, sql)
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(seen[0]).toMatchObject({
+        id: 'w1',
+        kind: 'write',
+        toolName: 'database_write',
+        description: 'Update deployments',
+        write: {
+          sql,
+          table: 'deployments',
+          kind: 'update',
+          affected: 7,
+          dryRunMs: 3,
+          error: null,
+          stageable: true
+        }
+      })
+      expect(db.affecting).not.toHaveBeenCalled()
+      requests.answer('w1', { behavior: 'commit' })
+      expect(await pending).toBe('changed 7 rows (12 ms)')
+      expect(db.affecting).toHaveBeenCalledWith({ projectPath: '/proj' }, sql)
+      requests.stop()
+    })
+
+    it('answers Stage and Deny with their texts and records the outcome', async () => {
+      const { tools, seen, requests, db, denied, staged } = setup()
+      const a = call(tools, 'delete from deployments where id = 3', 'w2')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(seen[0].description).toBe('Delete deployments')
+      requests.answer('w2', { behavior: 'stage' })
+      expect(await a).toBe(STAGED_TEXT)
+      expect(staged.has('w2')).toBe(true)
+      const b = call(tools, 'delete from deployments where id = 4', 'w3')
+      await vi.waitFor(() => expect(seen).toHaveLength(2))
+      requests.answer('w3', { behavior: 'deny' })
+      expect(await b).toBe(DECLINED_TEXT)
+      expect(denied.has('w3')).toBe(true)
+      expect(db.affecting).not.toHaveBeenCalled()
+      requests.stop()
+    })
+
+    it('marks an insert and a non-key WHERE not stageable, and shows a failed dry run with its error', async () => {
+      const { tools, seen, requests, db } = setup()
+      void call(tools, 'insert into deployments (id) values (9)', 'i1')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(seen[0].write).toMatchObject({ kind: 'insert', stageable: false })
+      expect(seen[0].description).toBe('Insert deployments')
+      void call(tools, 'update deployments set a = 1 where site_id = 1', 'i2')
+      await vi.waitFor(() => expect(seen).toHaveLength(2))
+      expect(seen[1].write!.stageable).toBe(false)
+      db.dryRun.mockRejectedValueOnce(new Error('no such column: nope'))
+      void call(tools, 'update deployments set nope = 1 where id = 1', 'i3')
+      await vi.waitFor(() => expect(seen).toHaveLength(3))
+      expect(seen[2].write).toMatchObject({ affected: null, error: 'no such column: nope' })
+      requests.stop()
     })
   })
 })

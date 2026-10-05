@@ -334,4 +334,19 @@ describe('formatAttachments', () => {
     }
     expect(formatAttachments([many])).toContain('… 10 more columns')
   })
+  it('starts a message sent from the drawer with the database scope', () => {
+    const scoped = renderUserMessage({
+      id: 'u',
+      role: 'user',
+      content: 'why?',
+      timestamp: '',
+      scope: 'database'
+    })
+    expect(scoped).toMatch(/^<context>\n## Scope: database drawer/)
+    expect(scoped).toContain('database_write')
+    expect(scoped.trim().endsWith('why?')).toBe(true)
+    expect(renderUserMessage({ id: 'u', role: 'user', content: 'why?', timestamp: '' })).toBe(
+      'why?'
+    )
+  })
 })

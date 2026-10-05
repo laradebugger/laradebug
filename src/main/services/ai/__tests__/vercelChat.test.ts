@@ -295,6 +295,7 @@ describe('streamVercel', () => {
     ).toEqual([
       'database_describe',
       'database_query',
+      'database_write',
       'execute_tinker',
       'find_file',
       'list_directory',

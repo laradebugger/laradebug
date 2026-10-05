@@ -749,5 +749,33 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
       const after = await databaseService.queryForModel(ctx, 'select count(*) as n from ld_members')
       expect(after.rows[0]).toEqual({ n: 1 })
     }, 90000)
+
+    it('dry-runs a write and leaves the row as it was; commits it for real; a failing write leaves no transaction open', async () => {
+      const { databaseService } = await import('../DatabaseService')
+      const ctx = { projectPath: laravel! }
+      const dry = await databaseService.dryRun(
+        ctx,
+        "update ld_members set name = 'dry' where id = 1"
+      )
+      expect(dry.affected).toBe(1)
+      expect(
+        (await databaseService.queryForModel(ctx, 'select name from ld_members where id = 1'))
+          .rows[0]
+      ).toEqual({ name: 'u' })
+      const real = await databaseService.affecting(
+        ctx,
+        "update ld_members set name = 'real' where id = 1"
+      )
+      expect(real.affected).toBe(1)
+      expect(
+        (await databaseService.queryForModel(ctx, 'select name from ld_members where id = 1'))
+          .rows[0]
+      ).toEqual({ name: 'real' })
+      await databaseService.affecting(ctx, "update ld_members set name = 'u' where id = 1")
+      await expect(databaseService.dryRun(ctx, 'update ld_nothing set a = 1')).rejects.toThrow()
+      expect(
+        (await databaseService.queryForModel(ctx, 'select count(*) as n from ld_members')).rows[0]
+      ).toEqual({ n: 1 })
+    }, 90000)
   })
 })
