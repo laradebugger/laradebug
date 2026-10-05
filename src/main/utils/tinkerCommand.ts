@@ -19,6 +19,16 @@ export function killPattern(runId: string): string {
   return `laradebug.ru[n]=${runId}`
 }
 
+/** -e pairs for the DB overrides inside the container, only when they are safe to hand to docker */
+function dbEnvArgs(s: DockerSettings): string[] {
+  const out: string[] = []
+  if (s.dbHost && /^[A-Za-z0-9._:-]{1,253}$/.test(s.dbHost)) out.push('-e', `DB_HOST=${s.dbHost}`)
+  if (s.dbPort && Number.isInteger(s.dbPort) && s.dbPort >= 1 && s.dbPort <= 65535) {
+    out.push('-e', `DB_PORT=${s.dbPort}`)
+  }
+  return out
+}
+
 /**
  * Build the command to execute artisan tinker based on execution mode
  */
@@ -86,6 +96,7 @@ export function buildTinkerCommand(
           composeFile,
           'exec',
           '-T',
+          ...dbEnvArgs(dockerSettings),
           '-w',
           workDir,
           service,
@@ -109,7 +120,16 @@ export function buildTinkerCommand(
       // Plain docker exec has no -T; that flag belongs to docker compose exec
       return {
         command: 'docker',
-        args: ['exec', '-w', workDir, containerName, phpPath, ...runIdArgs(runId), ...artisanArgs],
+        args: [
+          'exec',
+          ...dbEnvArgs(dockerSettings),
+          '-w',
+          workDir,
+          containerName,
+          phpPath,
+          ...runIdArgs(runId),
+          ...artisanArgs
+        ],
         options: { env: baseEnv }
       }
     }

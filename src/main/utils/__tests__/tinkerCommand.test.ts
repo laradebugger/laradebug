@@ -123,3 +123,41 @@ describe('buildKillCommand', () => {
     expect(cmd.args[cmd.args.length - 1]).toBe('pkill -f "laradebug.ru[n]=run-1"')
   })
 })
+
+describe('DB overrides inside Docker', () => {
+  it('passes DB_HOST and DB_PORT to docker compose exec and docker exec', () => {
+    const compose = buildTinkerCommand('/p', 'x', {
+      executionMode: 'docker-compose',
+      dbHost: 'mysql',
+      dbPort: 3307
+    })
+    expect(compose.args.slice(0, 8)).toEqual([
+      'compose',
+      '-f',
+      'docker-compose.yml',
+      'exec',
+      '-T',
+      '-e',
+      'DB_HOST=mysql',
+      '-e'
+    ])
+    expect(compose.args).toContain('DB_PORT=3307')
+    const docker = buildTinkerCommand('/p', 'x', {
+      executionMode: 'docker',
+      containerName: 'app',
+      dbHost: '10.0.0.5'
+    })
+    expect(docker.args.slice(0, 3)).toEqual(['exec', '-e', 'DB_HOST=10.0.0.5'])
+    expect(docker.args.join(' ')).not.toContain('DB_PORT')
+  })
+
+  it('drops a bad host or port', () => {
+    const c = buildTinkerCommand('/p', 'x', {
+      executionMode: 'docker',
+      containerName: 'app',
+      dbHost: 'db; rm -rf /',
+      dbPort: 70000
+    })
+    expect(c.args.join(' ')).not.toMatch(/DB_HOST|DB_PORT/)
+  })
+})
