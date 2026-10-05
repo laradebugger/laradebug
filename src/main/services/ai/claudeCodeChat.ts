@@ -12,6 +12,7 @@ import {
 } from './projectTools'
 import { buildSystemPrompt } from './systemPrompt'
 import { renderUserMessage } from './attachments'
+import { isDeclinedText } from './runSummary'
 import { logger } from '../LoggerService'
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
@@ -44,19 +45,23 @@ function commandWords(command: string): string[] {
  * Denies the same secret files `read_file` refuses, and anything outside the
  * project: file tools by path, Grep/Glob by their path and pattern, and Bash
  * by the file names in the command (read-only commands never prompt).
+ * `blocked` collects the ids of the calls it refused, for the activity row.
  */
-export function blacklistHook(projectPath: string): HookCallback {
-  return async (input) => {
+export function blacklistHook(projectPath: string, blocked?: Set<string>): HookCallback {
+  return async (input, toolUseID) => {
     if (input.hook_event_name !== 'PreToolUse') return {}
     const tool = input.tool_name
     const args = (input.tool_input ?? {}) as Record<string, unknown>
-    const deny = (reason: string) => ({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse' as const,
-        permissionDecision: 'deny' as const,
-        permissionDecisionReason: reason
+    const deny = (reason: string) => {
+      if (toolUseID) blocked?.add(toolUseID)
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse' as const,
+          permissionDecision: 'deny' as const,
+          permissionDecisionReason: reason
+        }
       }
-    })
+    }
     const checkPath = (file: string) => {
       if (isBlacklisted(file)) {
         return deny(`Laradebug blocks access to ${relative(projectPath, file) || file}`)
@@ -170,6 +175,10 @@ export async function streamClaudeCode(
   const { projectPath, sessionId } = opts
   // tool_result blocks carry only the id; remember the name from the tool_use
   const toolNames = new Map<string, string>()
+  // Calls the user denied and calls the hook blocked, so their result rows say so
+  const denied = new Set<string>()
+  const blocked = new Set<string>()
+  let usage: { tokens: number } | undefined
 
   const lastUser = [...run.messages].reverse().find((m) => m.role === 'user')
   if (!lastUser) return
@@ -187,9 +196,10 @@ export async function streamClaudeCode(
   const abortController = new AbortController()
   run.signal.addEventListener('abort', () => abortController.abort(), { once: true })
 
-  const canUseTool: CanUseTool = async (toolName, input, { signal, suggestions }) => {
+  const canUseTool: CanUseTool = async (toolName, input, { signal, suggestions, toolUseID }) => {
     // Asked after Stop: nothing to show the user
     if (signal.aborted || run.signal.aborted) {
+      denied.add(toolUseID)
       return { behavior: 'deny', message: 'The user declined.' }
     }
     const request: ToolRequest = {
@@ -211,7 +221,11 @@ export async function streamClaudeCode(
         ? { behavior: 'allow', updatedPermissions: suggestions }
         : { behavior: 'allow' }
     }
-    return { behavior: 'deny', message: 'The user declined.' }
+    denied.add(toolUseID)
+    return {
+      behavior: 'deny',
+      message: outcome.type === 'deny' && outcome.message ? outcome.message : 'The user declined.'
+    }
   }
 
   const options: Options = {
@@ -253,7 +267,7 @@ export async function streamClaudeCode(
       cwd: projectPath,
       tools: { type: 'preset', preset: 'claude_code' },
       // No matcher: the hook sees every tool and decides for itself
-      hooks: { PreToolUse: [{ hooks: [blacklistHook(projectPath)] }] },
+      hooks: { PreToolUse: [{ hooks: [blacklistHook(projectPath, blocked)] }] },
       mcpServers: {
         laradebug: agent.createSdkMcpServer({
           name: 'laradebug',
@@ -318,13 +332,25 @@ export async function streamClaudeCode(
           if (!Array.isArray(content)) break
           for (const block of content) {
             if (block.type === 'tool_result') {
+              const id = block.tool_use_id
+              const text = textOf(block.content)
+              // The MCP run tool has no id of its own: a declined run is known by what it said
+              const outcome =
+                denied.has(id) || isDeclinedText(text)
+                  ? 'denied'
+                  : blocked.has(id)
+                    ? 'blocked'
+                    : block.is_error
+                      ? 'error'
+                      : 'ok'
               emit.toolActivity({
                 conversationId,
                 messageId,
-                toolCallId: block.tool_use_id,
-                toolName: toolNames.get(block.tool_use_id) ?? 'tool',
-                phase: block.is_error ? 'error' : 'result',
-                summary: firstLine(textOf(block.content))
+                toolCallId: id,
+                toolName: toolNames.get(id) ?? 'tool',
+                phase: outcome === 'error' ? 'error' : 'result',
+                summary: firstLine(text),
+                outcome
               })
             }
           }
@@ -346,7 +372,17 @@ export async function streamClaudeCode(
         case 'auth_status':
           if (msg.error) fail(claudeCodeError('authentication_failed'))
           break
-        case 'result':
+        case 'result': {
+          const u = msg.usage
+          if (u && typeof u.input_tokens === 'number') {
+            usage = {
+              tokens:
+                u.input_tokens +
+                (u.output_tokens ?? 0) +
+                (u.cache_read_input_tokens ?? 0) +
+                (u.cache_creation_input_tokens ?? 0)
+            }
+          }
           if (msg.subtype === 'success' && !msg.is_error) break
           if (msg.subtype === 'error_max_turns') fail(claudeCodeError('max_turns'))
           else {
@@ -357,6 +393,7 @@ export async function streamClaudeCode(
             )
           }
           break
+        }
         default:
           break
       }
@@ -374,5 +411,13 @@ export async function streamClaudeCode(
 
   // Stopped: the renderer has already moved on, and a late done would end its next turn
   if (run.signal.aborted) return
-  if (!failed) emit.streamChunk({ conversationId, messageId, delta: '', done: true })
+  if (!failed) {
+    emit.streamChunk({
+      conversationId,
+      messageId,
+      delta: '',
+      done: true,
+      ...(usage ? { usage } : {})
+    })
+  }
 }

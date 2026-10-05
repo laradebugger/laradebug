@@ -34,7 +34,7 @@ const settings: AISettings = {
   }
 }
 
-function harness(messages: Array<AnyRecord | (() => void)>) {
+function harness(messages: Array<AnyRecord | (() => void | Promise<unknown>)>) {
   const chunks: AIStreamChunk[] = []
   const activity: ToolActivityEvent[] = []
   const errors: AIStreamErrorEvent[] = []
@@ -46,7 +46,7 @@ function harness(messages: Array<AnyRecord | (() => void)>) {
       captured = params
       async function* gen() {
         for (const m of messages) {
-          if (typeof m === 'function') m()
+          if (typeof m === 'function') await m()
           else yield m
         }
       }
@@ -193,6 +193,74 @@ describe('streamClaudeCode', () => {
       ['tu2', 'Bash', 'call', undefined],
       ['tu2', 'Bash', 'error', 'boom']
     ])
+  })
+
+  it('marks a result denied by the user, blocked by the hook, a declined run, an error, or ok, with usage on done', async () => {
+    const tu = (id: string, name: string, input: AnyRecord) => ({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', id, name, input }] }
+    })
+    const tr = (id: string, content: unknown, is_error = false) => ({
+      type: 'user',
+      message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] }
+    })
+    const h = harness([
+      init,
+      tu('tu1', 'Bash', { command: 'rm x' }),
+      () => {
+        // the SDK asked and the user said no
+        h.requests.once('request', (r) => h.requests.answer(r.id, { behavior: 'deny' }))
+        return h
+          .options()
+          .canUseTool(
+            'Bash',
+            { command: 'rm x' },
+            { signal: new AbortController().signal, suggestions: [], toolUseID: 'tu1' }
+          )
+      },
+      tr('tu1', 'The user declined.', true),
+      tu('tu2', 'Read', { file_path: '/proj/.env' }),
+      () =>
+        h.options().hooks.PreToolUse[0].hooks[0](
+          {
+            hook_event_name: 'PreToolUse',
+            tool_name: 'Read',
+            tool_input: { file_path: '/proj/.env' },
+            tool_use_id: 'tu2',
+            session_id: 's',
+            transcript_path: '',
+            cwd: '/proj'
+          },
+          'tu2',
+          { signal: new AbortController().signal }
+        ),
+      tr('tu2', 'blocked', true),
+      tu('tu3', 'mcp__laradebug__execute_tinker', { code: '1' }),
+      tr('tu3', [{ type: 'text', text: 'The user declined to run this code.' }]),
+      tu('tu4', 'Grep', { pattern: 'x' }),
+      tr('tu4', 'boom', true),
+      tu('tu5', 'Read', { file_path: '/proj/a.php' }),
+      tr('tu5', 'ok'),
+      {
+        ...ok,
+        usage: {
+          input_tokens: 4000,
+          output_tokens: 100,
+          cache_read_input_tokens: 0,
+          cache_creation_input_tokens: 0
+        }
+      }
+    ])
+    await h.start()
+    const settled = h.activity.filter((a) => a.phase !== 'call')
+    expect(settled.map((a) => [a.toolCallId, a.phase, a.outcome])).toEqual([
+      ['tu1', 'result', 'denied'],
+      ['tu2', 'result', 'blocked'],
+      ['tu3', 'result', 'denied'],
+      ['tu4', 'error', 'error'],
+      ['tu5', 'result', 'ok']
+    ])
+    expect(h.chunks.at(-1)).toMatchObject({ done: true, usage: { tokens: 4100 } })
   })
 
   it('asks the user through canUseTool and honours allow, always and deny', async () => {
