@@ -173,7 +173,7 @@ defineExpose({ primary })
   <div
     data-test="tool-card"
     class="tool-card rounded-lg border theme-border theme-bg-primary text-[12px] theme-text-primary"
-    :class="{ 'card-production': write?.production }"
+    :class="{ 'card-production': write?.production || write?.breakGlass }"
   >
     <div class="flex h-8 items-center gap-2 px-3">
       <component :is="icon" class="h-3.5 w-3.5 flex-none theme-accent" />
@@ -181,6 +181,12 @@ defineExpose({ primary })
         {{ title }}<span v-if="newFile" class="theme-text-muted"> · new file</span
         ><span v-if="write && !write.notDryRun" class="theme-text-muted"> · dry run</span>
       </span>
+      <span
+        v-if="write?.breakGlass"
+        data-test="card-break-glass"
+        class="flex-none rounded px-1.5 text-[10px] font-semibold uppercase tracking-[.06em] text-error"
+        >break glass</span
+      >
       <span v-if="isEdit" data-test="card-stats" class="flex-none font-mono text-[11px]">
         <span class="text-success">+{{ stats.added }}</span>
         <span class="text-error"> −{{ stats.removed }}</span>

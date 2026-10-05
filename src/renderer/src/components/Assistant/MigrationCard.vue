@@ -107,6 +107,12 @@ const ICONS = {
         >Migration · {{ req.description }}</span
       >
       <span
+        v-if="req.breakGlass"
+        data-test="migration-break-glass"
+        class="flex-none rounded px-1.5 text-[10px] font-semibold uppercase tracking-[.06em] text-error"
+        >break glass</span
+      >
+      <span
         v-if="STATE_LABEL[card.state]"
         class="ml-auto flex-none font-mono text-[11px] theme-text-muted"
         >{{ STATE_LABEL[card.state] }}</span
@@ -122,8 +128,8 @@ const ICONS = {
       data-test="migration-production"
       class="m-0 border-t theme-border px-3 py-1.5 text-[11px] text-error"
     >
-      <span class="font-semibold">Production</span> · {{ req.production.join('; ') }} · the deploy
-      runs it
+      <span class="font-semibold">Production</span> · {{ req.production.join('; ') }} ·
+      {{ req.breakGlass ? 'break glass: Migrate runs here' : 'the deploy runs it' }}
     </p>
     <p
       v-else-if="req.target === 'ssh'"

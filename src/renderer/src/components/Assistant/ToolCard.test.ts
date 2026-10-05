@@ -294,6 +294,33 @@ describe('ToolCard', () => {
       expect(local.get('[data-test="tool-card"]').classes()).not.toContain('card-production')
     })
 
+    it('tags what break glass unlocked, and shows DDL as not dry-run', () => {
+      const w = mount(ToolCard, {
+        props: {
+          request: write({
+            kind: 'ddl',
+            sql: 'drop table waitlist',
+            affected: null,
+            notDryRun: 'DDL commits on its own',
+            stageable: false,
+            breakGlass: true
+          }),
+          queued: 0
+        }
+      })
+      expect(w.get('[data-test="card-break-glass"]').text()).toBe('break glass')
+      expect(w.get('[data-test="tool-card"]').classes()).toContain('card-production')
+      expect(w.get('[data-test="card-dry-run"]').text()).toContain(
+        'not dry-run: DDL commits on its own'
+      )
+      expect(w.find('[data-test="stage"]').exists()).toBe(false)
+      expect(
+        mount(ToolCard, { props: { request: write(), queued: 0 } })
+          .find('[data-test="card-break-glass"]')
+          .exists()
+      ).toBe(false)
+    })
+
     it('shows a failed dry run with Deny only, and ⌘↵ does nothing', () => {
       const w = mount(ToolCard, {
         props: { request: write({ affected: null, error: 'no such column: nope' }), queued: 0 }

@@ -159,4 +159,15 @@ describe('MigrationCard', () => {
       'mig-deny'
     ])
   })
+
+  it('in break glass offers Write and migrate on production, and is tagged', () => {
+    const w = mount(MigrationCard, {
+      props: { card: card({}, { production: ['APP_ENV is production'], breakGlass: true }) }
+    })
+    expect(buttons(w)).toEqual(['mig-writeAndMigrate', 'mig-write', 'mig-openInEditor', 'mig-deny'])
+    expect(w.get('[data-test="migration-break-glass"]').text()).toBe('break glass')
+    expect(w.get('[data-test="migration-production"]').text()).toContain(
+      'break glass: Migrate runs here'
+    )
+  })
 })
