@@ -13,8 +13,15 @@ import type {
 export interface DatabaseReaders {
   describe(ctx: DbToolContext, table: string): Promise<TableDescription>
   query(ctx: DbToolContext, sql: string): Promise<ModelQueryResult>
-  dryRun(ctx: DbToolContext, sql: string): Promise<{ affected: number; ms: number }>
-  affecting(ctx: DbToolContext, sql: string): Promise<{ affected: number; ms: number }>
+  dryRun(
+    ctx: DbToolContext,
+    sql: string
+  ): Promise<{ affected: number | null; ms: number; notDryRun: string | null }>
+  affecting(
+    ctx: DbToolContext,
+    sql: string,
+    expected: number | null
+  ): Promise<{ affected: number; ms: number }>
 }
 import type { ToolRequests } from './toolRequests'
 

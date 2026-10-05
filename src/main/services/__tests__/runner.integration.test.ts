@@ -772,6 +772,14 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
           .rows[0]
       ).toEqual({ name: 'real' })
       await databaseService.affecting(ctx, "update ld_members set name = 'u' where id = 1")
+      // a commit that would change another number of rows than the card showed changes nothing
+      await expect(
+        databaseService.affecting(ctx, "update ld_members set name = 'many' where id = 1", 5)
+      ).rejects.toThrow(/now changes 1 rows \(the card said 5\)/)
+      expect(
+        (await databaseService.queryForModel(ctx, 'select name from ld_members where id = 1'))
+          .rows[0]
+      ).toEqual({ name: 'u' })
       await expect(databaseService.dryRun(ctx, 'update ld_nothing set a = 1')).rejects.toThrow()
       expect(
         (await databaseService.queryForModel(ctx, 'select count(*) as n from ld_members')).rows[0]

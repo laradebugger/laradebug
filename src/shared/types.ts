@@ -914,6 +914,7 @@ export interface WriteRequest {
   affected: number | null // rows the dry run changed; null when it failed
   dryRunMs: number
   error: string | null
+  notDryRun: string | null // why the statement was not dry-run (a table that cannot roll back): Commit runs it blind
   stageable: boolean // the statement can become pending edits in the table's tab
 }
 

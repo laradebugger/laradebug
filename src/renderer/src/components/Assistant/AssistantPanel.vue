@@ -51,6 +51,8 @@ function onCardKey(e: KeyboardEvent): void {
   // The slash menu takes Escape itself
   if (e.key === 'Escape' && rootRef.value?.querySelector('[role="listbox"]')) return
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    // a write changes data: its ⌘↵ needs focus in the column, not just nowhere in particular
+    if (aiStore.toolRequests[0]?.kind === 'write' && !rootRef.value?.contains(active)) return
     e.preventDefault()
     e.stopPropagation()
     threadRef.value?.primaryCard()

@@ -499,11 +499,16 @@ export const useDatabaseStore = defineStore('database', () => {
    * A write the model proposed, put in the grid as pending edits: the table's tab shows only the
    * named rows, each change sits over the loaded value, and Commit / Discard work as for hand edits.
    */
-  async function stageWrite(staged: StagedWrite): Promise<void> {
+  /**
+   * Puts a write the assistant proposed into the grid as pending edits. Each key is matched to a
+   * loaded row and keyed by that row's own value ('5' in the SQL is row 5); a key not on the page
+   * is not staged. Returns how many rows were staged
+   */
+  async function stageWrite(staged: StagedWrite): Promise<number> {
     if (!isOpen.value) openPanel()
     await openTable(staged.table)
     const tab = findTableTab(staged.table)
-    if (!tab) return
+    if (!tab) return 0
     tab.filters =
       staged.keys.length === 1
         ? [{ column: staged.keyColumn, operator: '=', value: String(staged.keys[0]) }]
@@ -512,30 +517,30 @@ export const useDatabaseStore = defineStore('database', () => {
     tab.page = 1
     const ctx = connectionContext.value
     if (ctx) await loadPage(ctx, tab)
+    let count = 0
     for (const key of staged.keys) {
-      const rowKey = JSON.stringify({ [staged.keyColumn]: key })
+      const row = tab.rows.find((r) => String(r[staged.keyColumn]) === String(key))
+      if (!row) continue
+      count++
+      const primaryKey = { [staged.keyColumn]: row[staged.keyColumn] }
+      const rowKey = JSON.stringify(primaryKey)
       if (staged.kind === 'delete') {
         tab.pendingDeletes.add(rowKey)
         continue
       }
-      // eslint-disable-next-line eqeqeq
-      const row = tab.rows.find((r) => r[staged.keyColumn] == key)
       const existing = tab.pendingUpdates.get(rowKey)
       const edits = { ...(existing?.edits ?? {}) }
       for (const [column, value] of Object.entries(staged.set)) {
         edits[column] = {
           column,
-          originalValue: row ? row[column] : null,
+          originalValue: row[column],
           newValue: value,
           isNull: value === null
         }
       }
-      tab.pendingUpdates.set(rowKey, {
-        type: 'update',
-        primaryKey: { [staged.keyColumn]: key },
-        edits
-      } as PendingUpdate)
+      tab.pendingUpdates.set(rowKey, { type: 'update', primaryKey, edits } as PendingUpdate)
     }
+    return count
   }
 
   /** After a committed write: every tab of that table loads its page again; pending edits stay */

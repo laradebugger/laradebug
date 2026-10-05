@@ -569,6 +569,27 @@ describe('databaseStore staging a write', () => {
     expect([...tab.pendingDeletes]).toEqual(['{"id":2}'])
   })
 
+  it('keys the pending edits by the loaded row, whatever the literal type, and counts what it staged', async () => {
+    const s = useDatabaseStore()
+    await flush()
+    const staged = await s.stageWrite({
+      table: 'users',
+      kind: 'update',
+      keyColumn: 'id',
+      keys: ['1', 3],
+      set: { name: 'z' }
+    })
+    const tab = s.tableTab!
+    // '1' in the statement is row id 1 in the grid; 3 is not on the page and is not staged
+    expect([...tab.pendingUpdates.keys()]).toEqual(['{"id":1}'])
+    expect(tab.pendingUpdates.get('{"id":1}')!.primaryKey).toEqual({ id: 1 })
+    expect(staged).toBe(1)
+    expect(
+      await s.stageWrite({ table: 'users', kind: 'delete', keyColumn: 'id', keys: ['2'], set: {} })
+    ).toBe(1)
+    expect([...tab.pendingDeletes]).toEqual(['{"id":2}'])
+  })
+
   it('reloads every tab of a table after a commit and keeps its pending edits', async () => {
     const a = api({ databaseGetData: vi.fn(async () => page([{ id: 1, name: 'a' }])) })
     const s = useDatabaseStore()

@@ -216,6 +216,7 @@ describe('ToolCard', () => {
         affected: 7,
         dryRunMs: 3,
         error: null,
+        notDryRun: null,
         stageable: true,
         ...over
       }
@@ -252,6 +253,25 @@ describe('ToolCard', () => {
         props: { request: write({ kind: 'insert', affected: 3, stageable: false }), queued: 0 }
       })
       expect(ins.get('[data-test="card-dry-run"]').text()).toContain('would insert 3 rows')
+    })
+
+    it('says when the statement was not dry-run, and offers Commit and Deny only', () => {
+      const w = mount(ToolCard, {
+        props: {
+          request: write({
+            affected: null,
+            notDryRun: 'deployments has triggers',
+            stageable: false
+          }),
+          queued: 0
+        }
+      })
+      const line = w.get('[data-test="card-dry-run"]').text()
+      expect(line).toContain('not dry-run: deployments has triggers')
+      expect(line).toContain('Commit runs it for real')
+      expect(w.get('[data-test="card-title"]').text()).not.toContain('dry run')
+      expect(w.find('[data-test="commit"]').exists()).toBe(true)
+      expect(w.find('[data-test="stage"]').exists()).toBe(false)
     })
 
     it('shows a failed dry run with Deny only, and ⌘↵ does nothing', () => {

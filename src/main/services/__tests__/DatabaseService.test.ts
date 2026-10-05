@@ -1110,27 +1110,67 @@ describe('DatabaseService', () => {
     }
 
     it('dry-runs a write in a transaction that is rolled back on success and on failure, SQL as base64', async () => {
-      const php = await runWith({ affected: 7, ms: 3 })
+      const php = await runWith({ affected: 7, ms: 3, notDryRun: null })
       const sql = "update t set a = 'x' where id in (1, 2)"
       expect(await databaseService.dryRun({ projectPath: '/project' }, sql)).toEqual({
         affected: 7,
-        ms: 3
+        ms: 3,
+        notDryRun: null
       })
       const source = php()
       expect(source).not.toContain("a = 'x'")
-      expect(source).toContain(Buffer.from(JSON.stringify({ sql })).toString('base64'))
+      expect(source).toContain(
+        Buffer.from(JSON.stringify({ sql, tables: ['t'], expected: null })).toString('base64')
+      )
       expect(source).toContain('beginTransaction()')
       expect(source).toContain('affectingStatement(')
       expect(source.match(/rollBack\(\)/g)!.length).toBeGreaterThanOrEqual(2)
-      expect(source).not.toContain('commit()')
+      expect(source).toContain('$commit = false;') // the shared template never commits on a dry run
     })
 
-    it('commits a write for real, in a transaction', async () => {
+    it('commits a write for real, in a transaction, held to the count the card showed', async () => {
       const php = await runWith({ affected: 7, ms: 4 })
       expect(
-        await databaseService.affecting({ projectPath: '/project' }, 'delete from t where id = 1')
+        await databaseService.affecting(
+          { projectPath: '/project' },
+          'delete from t where id = 1',
+          7
+        )
       ).toEqual({ affected: 7, ms: 4 })
-      expect(php()).toContain('commit()')
+      const source = php()
+      expect(source).toContain('$commit = true;')
+      expect(source).toContain(
+        Buffer.from(
+          JSON.stringify({ sql: 'delete from t where id = 1', tables: ['t'], expected: 7 })
+        ).toString('base64')
+      )
+      expect(source).toMatch(/expected[\s\S]*rollBack[\s\S]*now changes/)
+    })
+
+    it('never dry-runs where a rollback cannot undo it, bounds the run, and refuses a second statement in the driver', async () => {
+      const php = await runWith({
+        affected: null,
+        ms: 0,
+        notDryRun: 'users uses MyISAM, which cannot roll back'
+      })
+      const result = await databaseService.dryRun(
+        { projectPath: '/project' },
+        'update users set a = 1 where id = 1'
+      )
+      expect(result).toEqual({
+        affected: null,
+        ms: 0,
+        notDryRun: 'users uses MyISAM, which cannot roll back'
+      })
+      const source = php()
+      expect(source).toContain('ATTR_EMULATE_PREPARES, false')
+      expect(source).toContain('information_schema.TABLES')
+      expect(source).toContain('information_schema.TRIGGERS')
+      expect(source).toContain('innodb_lock_wait_timeout')
+      expect(source).toContain('SET LOCAL statement_timeout')
+      expect(source).toContain('SET LOCAL lock_timeout')
+      expect(source).toContain('busy_timeout')
+      expect(source).toContain('SHOW WARNINGS') // a rollback MySQL could not complete is reported
     })
 
     it('refuses anything but one UPDATE, DELETE or INSERT before it runs', async () => {

@@ -178,8 +178,14 @@ describe('projectTools', () => {
       const db = {
         describe: vi.fn(async () => description),
         query: vi.fn(),
-        dryRun: vi.fn(async () => ({ affected: 7, ms: 3 })),
-        affecting: vi.fn(async () => ({ affected: 7, ms: 12 }))
+        dryRun: vi.fn(
+          async (): Promise<{ affected: number | null; ms: number; notDryRun: string | null }> => ({
+            affected: 2,
+            ms: 3,
+            notDryRun: null
+          })
+        ),
+        affecting: vi.fn(async () => ({ affected: 2, ms: 12 }))
       }
       const denied = new Set<string>()
       const staged = new Set<string>()
@@ -227,16 +233,18 @@ describe('projectTools', () => {
           sql,
           table: 'deployments',
           kind: 'update',
-          affected: 7,
+          affected: 2,
           dryRunMs: 3,
           error: null,
+          notDryRun: null,
           stageable: true
         }
       })
       expect(db.affecting).not.toHaveBeenCalled()
       requests.answer('w1', { behavior: 'commit' })
-      expect(await pending).toBe('changed 7 rows (12 ms)')
-      expect(db.affecting).toHaveBeenCalledWith({ projectPath: '/proj' }, sql)
+      expect(await pending).toBe('changed 2 rows (12 ms)')
+      // Commit is held to the count the card showed
+      expect(db.affecting).toHaveBeenCalledWith({ projectPath: '/proj' }, sql, 2)
       requests.stop()
     })
 
@@ -270,6 +278,51 @@ describe('projectTools', () => {
       void call(tools, 'update deployments set nope = 1 where id = 1', 'i3')
       await vi.waitFor(() => expect(seen).toHaveLength(3))
       expect(seen[2].write).toMatchObject({ affected: null, error: 'no such column: nope' })
+      requests.stop()
+    })
+
+    it('stages only when the dry run changed exactly the rows the keys name', async () => {
+      const { tools, seen, requests, db } = setup()
+      db.dryRun.mockResolvedValueOnce({ affected: 0, ms: 1, notDryRun: null })
+      void call(tools, 'delete from deployments where id = 3', 's1')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(seen[0].write!.stageable).toBe(false)
+      requests.stop()
+    })
+
+    it('shows a write that could not be dry-run, commits it without a count, never stages it', async () => {
+      const { tools, seen, requests, db } = setup()
+      db.dryRun.mockResolvedValueOnce({
+        affected: null,
+        ms: 0,
+        notDryRun: 'deployments uses MyISAM, which cannot roll back'
+      })
+      const pending = call(tools, 'delete from deployments where id = 3', 'n1')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(seen[0].write).toMatchObject({
+        affected: null,
+        notDryRun: 'deployments uses MyISAM, which cannot roll back',
+        stageable: false
+      })
+      requests.answer('n1', { behavior: 'commit' })
+      await pending
+      expect(db.affecting).toHaveBeenCalledWith(
+        { projectPath: '/proj' },
+        'delete from deployments where id = 3',
+        null
+      )
+      requests.stop()
+    })
+
+    it('throws when a commit fails, so the row reads failed', async () => {
+      const { tools, seen, requests, db } = setup()
+      db.affecting.mockRejectedValueOnce(
+        new Error('the statement now changes 700 rows (the card said 2)')
+      )
+      const pending = call(tools, 'update deployments set a = 1 where id in (1, 2)', 'f1')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      requests.answer('f1', { behavior: 'commit' })
+      await expect(pending).rejects.toThrow('now changes 700 rows')
       requests.stop()
     })
   })

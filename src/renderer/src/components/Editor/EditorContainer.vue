@@ -86,30 +86,43 @@ const showAIAssistant = computed({
   set: (open: boolean) => (open ? aiStore.openPanel() : aiStore.closePanel())
 })
 
+// Docked in the drawer, the assistant is out of sight while the drawer is closed or collapsed
+const dockedOutOfSight = computed(
+  () =>
+    databaseStore.assistantDock === 'drawer' &&
+    databaseStore.view !== 'open' &&
+    databaseStore.view !== 'expanded'
+)
+
+// The AI button, ⌘J and the palette: open with the composer ready to type into, or close. One
+// that is open but out of sight is revealed instead of closed
 function toggleAIAssistant() {
   // If AI is not enabled or not configured, open settings instead
   if (!isAIEnabled.value || !isAIConfigured.value) {
     settingsStore.openModal('ai')
     return
   }
-  aiStore.togglePanel()
+  if (aiStore.showPanel && !dockedOutOfSight.value) {
+    aiStore.closePanel()
+    return
+  }
+  aiStore.openPanel()
+  revealDockedAssistant()
+  aiStore.requestFocus()
 }
-
-// ⌘J and the palette: open with the composer ready to type into, or close. Docked in the
-// drawer, opening means the drawer opens too (collapsed or closed, it is not visible)
 function revealDockedAssistant() {
   if (databaseStore.assistantDock !== 'drawer') return
   if (databaseStore.view === 'closed') databaseStore.openPanel()
   if (databaseStore.view === 'collapsed') databaseStore.setView('open')
 }
-function toggleAssistant() {
-  const wasOpen = aiStore.showPanel
-  toggleAIAssistant()
-  if (!wasOpen && aiStore.showPanel) {
-    revealDockedAssistant()
-    aiStore.requestFocus()
+const toggleAssistant = toggleAIAssistant
+// A card that waits for an answer must be seen
+watch(
+  () => aiStore.toolRequests.length,
+  (n, before) => {
+    if (n > before && aiStore.showPanel && dockedOutOfSight.value) revealDockedAssistant()
   }
-}
+)
 function askAssistant() {
   if (!aiStore.showPanel) toggleAIAssistant()
   if (aiStore.showPanel) {
@@ -815,6 +828,7 @@ defineExpose({
                       ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
                       : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
                   "
+                  data-test="ai-toggle"
                   @click="toggleAIAssistant"
                   title="Toggle AI Assistant"
                 >

@@ -132,7 +132,6 @@ describe('writeVerb', () => {
     expect(writeVerb("update t set a = 'x' where id = 1")).toBe('update')
     expect(writeVerb('delete from t where id = 1;')).toBe('delete')
     expect(writeVerb('insert into t (a) values (1)')).toBe('insert')
-    expect(writeVerb('/* why */ update t set a = 1')).toBe('update')
     for (const sql of [
       'select 1',
       'drop table t',
@@ -141,7 +140,13 @@ describe('writeVerb', () => {
       '/*!50000 update t set a = 1 */',
       'replace into t values (1)',
       'with x as (select 1) delete from t',
-      ''
+      '',
+      // a comment or a second statement under either quoting convention: never a write
+      'update t set a = 1--1; drop table t',
+      'update t set a = 1 # x; drop table t',
+      "update t set a = 'x\\'; drop table t; -- '",
+      '/* why */ update t set a = 1',
+      'update t set a = 1 -- trailing note'
     ]) {
       expect(writeVerb(sql), sql).toBeNull()
     }

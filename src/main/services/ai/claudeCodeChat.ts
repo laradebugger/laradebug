@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { readFile } from 'fs/promises'
 import { join, relative } from 'path'
+import { randomUUID } from 'crypto'
 import type { ToolRequest } from '../../../shared/types'
 import type { ChatRun } from './events'
 import { claudeCodeError, CLAUDE_CODE_MAX_TURNS } from './errors'
@@ -272,11 +273,20 @@ export async function streamClaudeCode(
         tool.description ?? '',
         (tool.inputSchema as z.ZodObject<z.ZodRawShape>).shape,
         async (input: Record<string, unknown>) => {
-          const text = await tool.execute!(input as never, {
-            toolCallId: `${name}-${Date.now()}`,
-            messages: []
-          })
-          return { content: [{ type: 'text', text: String(text) }] }
+          try {
+            const text = await tool.execute!(input as never, {
+              toolCallId: `${name}-${randomUUID()}`,
+              messages: []
+            })
+            return { content: [{ type: 'text', text: String(text) }] }
+          } catch (error) {
+            return {
+              content: [
+                { type: 'text', text: error instanceof Error ? error.message : String(error) }
+              ],
+              isError: true
+            }
+          }
         }
       )
     )

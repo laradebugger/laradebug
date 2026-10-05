@@ -295,22 +295,27 @@ export function createDatabaseTools(
           return 'error: only one UPDATE, DELETE or INSERT statement runs here; ask the user to run anything else (DDL included)'
         }
         const table = tablesIn(sql)[0] ?? null
-        // The dry run: in a transaction, rolled back — the card shows what it would do
+        // The dry run: in a transaction, rolled back — the card shows what it would do; skipped
+        // where a rollback cannot undo it
         let affected: number | null = null
         let dryRunMs = 0
         let error: string | null = null
+        let notDryRun: string | null = null
         try {
           const dry = await db.dryRun(ctx, sql)
           affected = dry.affected
           dryRunMs = dry.ms
+          notDryRun = dry.notDryRun
         } catch (e) {
           error = e instanceof Error ? e.message : String(e)
         }
+        // Stageable only when the dry run changed exactly the rows the statement names by key
         let stageable = false
-        if (!error && table && kind !== 'insert') {
+        if (!error && !notDryRun && table && kind !== 'insert' && affected !== null) {
           try {
             const pk = (await db.describe(ctx, table)).columns.filter((c) => c.isPrimary)
-            stageable = pk.length === 1 && !!parseStageable(sql, pk[0].name)
+            const staged = pk.length === 1 ? parseStageable(sql, pk[0].name) : null
+            stageable = !!staged && new Set(staged.keys.map(String)).size === affected
           } catch {
             stageable = false
           }
@@ -324,15 +329,12 @@ export function createDatabaseTools(
           canAlwaysAllow: false,
           description: `${VERB_WORDS[kind]} ${table ?? 'rows'}`,
           projectPath: run.projectPath ?? ctx.projectPath,
-          write: { sql, table, kind, affected, dryRunMs, error, stageable }
+          write: { sql, table, kind, affected, dryRunMs, error, notDryRun, stageable }
         })
         if (outcome.type === 'commit') {
-          try {
-            const done = await db.affecting(ctx, sql)
-            return `${PAST[kind]} ${done.affected} row${done.affected === 1 ? '' : 's'} (${done.ms} ms)`
-          } catch (e) {
-            return `error: ${e instanceof Error ? e.message : String(e)}`
-          }
+          // A failed commit throws, so both providers record the call as failed
+          const done = await db.affecting(ctx, sql, notDryRun ? null : affected)
+          return `${PAST[kind]} ${done.affected} row${done.affected === 1 ? '' : 's'} (${done.ms} ms)`
         }
         if (outcome.type === 'stage') {
           outcomes?.staged?.add(toolCallId)

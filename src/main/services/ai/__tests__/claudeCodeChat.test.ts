@@ -289,6 +289,42 @@ describe('streamClaudeCode', () => {
     expect(h.chunks.at(-1)).toMatchObject({ done: true, usage: { tokens: 4100 } })
   })
 
+  it('gives each database tool call its own request id and reports a thrown tool as an error result', async () => {
+    const h = harness([init, ok])
+    h.run.database = { projectPath: '/proj' }
+    h.run.db = {
+      describe: vi.fn(async () => ({
+        table: 't',
+        columns: [],
+        foreignKeys: [],
+        rowCount: 0,
+        timestamps: []
+      })),
+      query: vi.fn(),
+      dryRun: vi.fn(async () => ({ affected: 1, ms: 1, notDryRun: null })),
+      affecting: vi.fn(async () => {
+        throw new Error('boom')
+      })
+    } as never
+    await h.start()
+    const tool = h
+      .options()
+      .mcpServers.laradebug.tools.find((t: { name: string }) => t.name === 'database_write')
+    const seen: string[] = []
+    h.requests.on('request', (r: { id: string }) => {
+      seen.push(r.id)
+      h.requests.answer(r.id, { behavior: 'commit' })
+    })
+    const [a, b] = await Promise.all([
+      tool.handler({ sql: 'delete from t where id = 1' }),
+      tool.handler({ sql: 'delete from t where id = 2' })
+    ])
+    expect(new Set(seen).size).toBe(2)
+    expect(a.isError).toBe(true)
+    expect(a.content[0].text).toContain('boom')
+    expect(b.isError).toBe(true)
+  })
+
   it('marks a write staged in the grid as staged', async () => {
     const h = harness([
       init,

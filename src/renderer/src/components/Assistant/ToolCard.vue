@@ -46,6 +46,7 @@ const dryRunLine = computed(() => {
   const w = write.value
   if (!w) return ''
   if (w.error) return `the dry run failed: ${w.error}`
+  if (w.notDryRun) return `not dry-run: ${w.notDryRun} — Commit runs it for real`
   const verb = { update: 'change', delete: 'delete', insert: 'insert' }[w.kind]
   const n = w.affected ?? 0
   return `would ${verb} ${n} row${n === 1 ? '' : 's'} · ran in a transaction and rolled back`
@@ -177,7 +178,7 @@ defineExpose({ primary })
       <component :is="icon" class="h-3.5 w-3.5 flex-none theme-accent" />
       <span data-test="card-title" class="min-w-0 truncate font-medium">
         {{ title }}<span v-if="newFile" class="theme-text-muted"> · new file</span
-        ><span v-if="write" class="theme-text-muted"> · dry run</span>
+        ><span v-if="write && !write.notDryRun" class="theme-text-muted"> · dry run</span>
       </span>
       <span v-if="isEdit" data-test="card-stats" class="flex-none font-mono text-[11px]">
         <span class="text-success">+{{ stats.added }}</span>
@@ -203,7 +204,9 @@ defineExpose({ primary })
         <p
           data-test="card-dry-run"
           class="m-0 border-t theme-border px-3 py-1.5 text-[11px]"
-          :class="write.error ? 'text-error' : 'theme-text-muted'"
+          :class="
+            write.error ? 'text-error' : write.notDryRun ? 'text-warning' : 'theme-text-muted'
+          "
         >
           {{ dryRunLine }}
         </p>

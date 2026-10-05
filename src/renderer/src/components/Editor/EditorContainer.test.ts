@@ -232,4 +232,60 @@ describe('EditorContainer', () => {
     await w.vm.$nextTick()
     expect(db.view).toBe('open')
   })
+  it('docked and out of sight (drawer closed or collapsed): ⌘J and the AI button reveal it instead of closing it', async () => {
+    useSettingsStore().settings.ai = {
+      enabled: true,
+      provider: 'anthropic',
+      anthropicApiKey: 'k',
+      model: 'm',
+      ollamaBaseUrl: '',
+      basePrompt: '',
+      autocomplete: {} as never,
+      claudeCodePermissions: { modalShown: true } as never
+    }
+    const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    const db = useDatabaseStore()
+    const ai = useAIStore()
+    db.setAssistantDock('drawer')
+    ai.openPanel()
+    db.closePanel()
+    const before = ai.focusRequest
+    menu.onMenuAssistant('toggle')
+    await w.vm.$nextTick()
+    expect(ai.showPanel).toBe(true)
+    expect(db.isOpen).toBe(true)
+    expect(ai.focusRequest).toBe(before + 1)
+    // visible now: ⌘J closes it
+    menu.onMenuAssistant('toggle')
+    await w.vm.$nextTick()
+    expect(ai.showPanel).toBe(false)
+    // the AI button does the same
+    ai.openPanel()
+    db.setView('collapsed')
+    await w.get('[data-test="ai-toggle"]').trigger('click')
+    expect(ai.showPanel).toBe(true)
+    expect(db.view).toBe('open')
+  })
+  it('docked and out of sight: a tool request arriving reveals the drawer', async () => {
+    const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    const db = useDatabaseStore()
+    const ai = useAIStore()
+    db.setAssistantDock('drawer')
+    ai.openPanel()
+    db.closePanel()
+    ai.toolRequests.push({
+      id: 'w1',
+      conversationId: 'c',
+      kind: 'write',
+      toolName: 'database_write',
+      input: {},
+      canAlwaysAllow: false,
+      description: 'Update t',
+      projectPath: '/p'
+    })
+    await w.vm.$nextTick()
+    expect(db.isOpen).toBe(true)
+  })
 })

@@ -120,6 +120,36 @@ describe('AssistantPanel', () => {
     w.unmount()
   })
 
+  it('commits a write card from ⌘↵ only with focus in the column, not from the page body', async () => {
+    const store = useAIStore()
+    store.addUserMessage('change it')
+    store.addToolRequest({
+      ...permission,
+      id: 'w1',
+      kind: 'write',
+      toolName: 'database_write',
+      write: {
+        sql: 'delete from t where id = 1',
+        table: 't',
+        kind: 'delete',
+        affected: 1,
+        dryRunMs: 1,
+        error: null,
+        notDryRun: null,
+        stageable: false
+      }
+    })
+    const w = mount(AssistantPanel, { props: { show: true }, attachTo: '#app' })
+    await w.vm.$nextTick()
+    key(document.body, { key: 'Enter', metaKey: true })
+    expect(api.aiAnswerToolRequest).not.toHaveBeenCalled()
+    const input = w.get('[data-test="composer-input"]').element as HTMLTextAreaElement
+    input.focus()
+    key(input, { key: 'Enter', metaKey: true })
+    expect(api.aiAnswerToolRequest).toHaveBeenCalledWith('w1', { behavior: 'commit' })
+    w.unmount()
+  })
+
   it('⎋ with no card still stops the stream, and an Ask focuses the composer', async () => {
     const store = useAIStore()
     store.addUserMessage('go')

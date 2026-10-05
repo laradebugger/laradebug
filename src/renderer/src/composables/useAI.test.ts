@@ -686,6 +686,7 @@ describe('useAI write cards', () => {
       affected: 2,
       dryRunMs: 1,
       error: null,
+      notDryRun: null,
       stageable: true
     }
   })
@@ -711,7 +712,7 @@ describe('useAI write cards', () => {
     const db = useDatabaseStore()
     await new Promise((r) => setTimeout(r, 0))
     db.setProjectPath('/sites/shop')
-    const stage = vi.spyOn(db, 'stageWrite').mockResolvedValue()
+    const stage = vi.spyOn(db, 'stageWrite').mockResolvedValue(2)
     store.conversationId = 'c1'
     store.isWaiting = true
     store.addToolRequest(request("update users set name = 'z' where id in (1, 2)"))
@@ -725,6 +726,49 @@ describe('useAI write cards', () => {
     })
     expect(w.aiAnswerToolRequest).toHaveBeenCalledWith('w1', { behavior: 'stage' })
     expect(store.toolRequests).toHaveLength(0)
+  })
+
+  it('refuses to stage when the keys do not match the rows the dry run changed', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    const db = useDatabaseStore()
+    const stage = vi.spyOn(db, 'stageWrite').mockResolvedValue(1)
+    store.conversationId = 'c1'
+    store.isWaiting = true
+    // the dry run changed 2 rows; the statement names one key
+    store.addToolRequest(request("update users set name = 'z' where id = 1"))
+    await ai.answerWrite('w1', 'stage')
+    expect(stage).not.toHaveBeenCalled()
+    expect(w.aiAnswerToolRequest).not.toHaveBeenCalled()
+    expect(store.toolRequests).toHaveLength(1)
+    expect(useNoticeStore().notices.at(-1)?.message).toContain('cannot be staged')
+  })
+
+  it('says so when fewer rows than the dry run changed were staged', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    const db = useDatabaseStore()
+    vi.spyOn(db, 'stageWrite').mockResolvedValue(1)
+    store.conversationId = 'c1'
+    store.isWaiting = true
+    store.addToolRequest(request("update users set name = 'z' where id in (1, 2)"))
+    await ai.answerWrite('w1', 'stage')
+    expect(w.aiAnswerToolRequest).toHaveBeenCalledWith('w1', { behavior: 'stage' })
+    expect(useNoticeStore().notices.at(-1)?.message).toContain('1 of 2 rows')
+  })
+
+  it('answers a card once when Stage is pressed twice while it loads', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    const db = useDatabaseStore()
+    const stage = vi.spyOn(db, 'stageWrite').mockResolvedValue(2)
+    store.conversationId = 'c1'
+    store.isWaiting = true
+    store.addToolRequest(request("update users set name = 'z' where id in (1, 2)"))
+    await Promise.all([ai.answerWrite('w1', 'stage'), ai.answerWrite('w1', 'commit')])
+    expect(stage).toHaveBeenCalledTimes(1)
+    expect(w.aiAnswerToolRequest).toHaveBeenCalledTimes(1)
+    expect(w.aiAnswerToolRequest).toHaveBeenCalledWith('w1', { behavior: 'stage' })
   })
 
   it('commits, and reloads the table once the write reports back', async () => {

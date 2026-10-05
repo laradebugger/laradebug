@@ -23,7 +23,8 @@ import {
   type HttpRequest,
   type PailLogEntry,
   type Project,
-  type ToolAnswer
+  type ToolAnswer,
+  type WriteRequest
 } from '@shared/types'
 import {
   boundedJson,
@@ -39,6 +40,8 @@ import {
 
 // One queue for the whole app: every useAI() caller describes through it
 let describeQueue: Promise<unknown> = Promise.resolve()
+// Write cards being answered (Stage loads the grid first)
+const answering = new Set<string>()
 
 export function useAI() {
   const aiStore = useAIStore()
@@ -686,27 +689,46 @@ export function useAI() {
   ): Promise<void> {
     const request = aiStore.toolRequests.find((r) => r.id === requestId)
     const write = request?.write
-    if (!request || !write) return
+    // a card is answered once: a second press while Stage loads the grid does nothing
+    if (!request || !write || answering.has(requestId)) return
     if (answer === 'deny') return denyRequest(requestId)
     if (answer === 'stage') {
-      const table = write.table
-      const description = table ? await describeTable(table) : null
-      const pk = description?.columns.filter((c) => c.isPrimary) ?? []
-      const staged = pk.length === 1 ? parseStageable(write.sql, pk[0].name) : null
-      if (!staged) {
-        notify({
-          kind: 'warning',
-          scope: 'assistant',
-          message: 'This change cannot be staged in the grid'
-        })
-        return
+      answering.add(requestId)
+      try {
+        await stageWrite(requestId, write)
+      } finally {
+        answering.delete(requestId)
       }
-      await databaseStore.stageWrite(staged)
-      answerPermission(requestId, { behavior: 'stage' })
       return
     }
     if (write.table) aiStore.expectReload(write.table)
     answerPermission(requestId, { behavior: 'commit' })
+  }
+
+  async function stageWrite(requestId: string, write: WriteRequest): Promise<void> {
+    const table = write.table
+    const description = table ? await describeTable(table) : null
+    const pk = description?.columns.filter((c) => c.isPrimary) ?? []
+    const staged = pk.length === 1 ? parseStageable(write.sql, pk[0].name) : null
+    // the grid shows what the statement names; that must be what the dry run changed
+    const keys = staged ? new Set(staged.keys.map(String)).size : 0
+    if (!staged || keys !== write.affected) {
+      notify({
+        kind: 'warning',
+        scope: 'assistant',
+        message: 'This change cannot be staged in the grid'
+      })
+      return
+    }
+    const count = await databaseStore.stageWrite(staged)
+    answerPermission(requestId, { behavior: 'stage' })
+    if (count < keys) {
+      notify({
+        kind: 'warning',
+        scope: 'database',
+        message: `Staged ${count} of ${keys} rows; the rest are not on the page`
+      })
+    }
   }
 
   function answerPermission(requestId: string, answer: ToolAnswer): void {

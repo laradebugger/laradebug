@@ -198,6 +198,7 @@ describe('Thread', () => {
         affected: 1,
         dryRunMs: 1,
         error: null,
+        notDryRun: null,
         stageable: false
       }
     })

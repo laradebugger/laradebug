@@ -250,6 +250,14 @@ export function statementKind(sql: string): StatementKind {
  */
 export function writeVerb(sql: string): 'update' | 'delete' | 'insert' | null {
   if (sql.includes('/*!')) return null
+  // Under either quoting convention: no comment of any kind and no second statement — a dialect
+  // may read a comment or a string end where another does not, and a write is never ambiguous
+  for (const escapes of [true, false]) {
+    const text = blankStringsIn(sql, escapes)
+    if (/--|#|\/\*/.test(text)) return null
+    const semi = text.indexOf(';')
+    if (semi !== -1 && text.slice(semi + 1).trim() !== '') return null
+  }
   const parts = statements(sql)
   if (parts.length !== 1) return null
   const first = /^\s*([a-z]+)/i.exec(parts[0])?.[1]?.toLowerCase()

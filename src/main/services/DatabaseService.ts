@@ -5,7 +5,7 @@ import { phpRunner } from './PhpRunner'
 import { logger } from './LoggerService'
 import { projectService } from './ProjectService'
 import { settingsService } from './SettingsService'
-import { statementKind, writeVerb } from '../../shared/sql'
+import { statementKind, writeVerb, tablesIn } from '../../shared/sql'
 import type {
   DbToolContext,
   TableDescription,
@@ -1033,48 +1033,107 @@ export class DatabaseService {
   }
 
   /** Runs one write in a transaction: rolled back (the dry run) or committed (after the user said so) */
+  /**
+   * Runs one write in a transaction: rolled back (the dry run) or committed (after the user said
+   * so). The dry run is skipped where a rollback cannot undo it (MySQL tables that are not InnoDB,
+   * tables with triggers), and a MySQL rollback that warns it could not undo everything is
+   * reported. The driver refuses a second statement (no emulated prepares), every driver gets a
+   * statement and lock timeout, and a commit that would change another number of rows than the
+   * card showed is rolled back.
+   */
   private async runWrite(
     ctx: DbToolContext,
     sql: string,
-    commit: boolean
-  ): Promise<{ affected: number; ms: number }> {
+    commit: boolean,
+    expected: number | null
+  ): Promise<{ affected: number | null; ms: number; notDryRun: string | null }> {
     if (!writeVerb(sql)) {
       throw new Error(
         'Only one UPDATE, DELETE or INSERT statement runs here; ask the user to run anything else'
       )
     }
     const dbSetup = this.getDbSetupCode(ctx.connection, ctx.database)
-    const payload = Buffer.from(JSON.stringify({ sql })).toString('base64')
-    const end = commit ? '$db->commit();' : '$db->rollBack();'
+    const payload = Buffer.from(JSON.stringify({ sql, tables: tablesIn(sql), expected })).toString(
+      'base64'
+    )
     const phpCode = `
       ${dbSetup}
       $req = json_decode(base64_decode('${payload}'), true);
+      $commit = ${commit ? 'true' : 'false'};
+      $pdo = $db->getPdo();
+      $driver = $db->getDriverName();
+      try { $pdo->setAttribute(\\PDO::ATTR_EMULATE_PREPARES, false); } catch (\\Throwable $e) {}
+      if ($driver === 'mysql') {
+        $schema = $db->getDatabaseName();
+        foreach ($req['tables'] as $t) {
+          $name = strpos($t, '.') !== false ? substr($t, strrpos($t, '.') + 1) : $t;
+          $engine = $db->selectOne('select ENGINE as e from information_schema.TABLES where TABLE_SCHEMA = ? and TABLE_NAME = ?', [$schema, $name]);
+          $triggers = $db->selectOne('select count(*) as n from information_schema.TRIGGERS where EVENT_OBJECT_SCHEMA = ? and EVENT_OBJECT_TABLE = ?', [$schema, $name]);
+          if (!$commit && $engine && strtoupper((string) $engine->e) !== 'INNODB') {
+            return ['affected' => null, 'ms' => 0, 'notDryRun' => $name . ' uses ' . $engine->e . ', which cannot roll back'];
+          }
+          if (!$commit && $triggers && (int) $triggers->n > 0) {
+            return ['affected' => null, 'ms' => 0, 'notDryRun' => $name . ' has triggers that might write where a rollback cannot reach'];
+          }
+        }
+        try { $pdo->exec('SET SESSION innodb_lock_wait_timeout = 5'); } catch (\\Throwable $e) {}
+      } elseif ($driver === 'sqlite') {
+        try { $pdo->exec('PRAGMA busy_timeout = 3000'); } catch (\\Throwable $e) {}
+      }
       $start = microtime(true);
       $db->beginTransaction();
       try {
+        if ($driver === 'pgsql') {
+          $pdo->exec('SET LOCAL statement_timeout = 5000');
+          $pdo->exec('SET LOCAL lock_timeout = 3000');
+        }
         $n = $db->affectingStatement($req['sql']);
-        ${end}
+        if ($commit && $req['expected'] !== null && $n !== $req['expected']) {
+          $db->rollBack();
+          throw new \\RuntimeException('the statement now changes ' . $n . ' rows (the card said ' . $req['expected'] . '); nothing was changed — propose it again');
+        }
+        if ($commit) { $db->commit(); } else { $db->rollBack(); }
       } catch (\\Throwable $e) {
-        try { $db->rollBack(); } catch (\\Throwable $ignored) {}
+        try { if ($db->transactionLevel() > 0) { $db->rollBack(); } } catch (\\Throwable $ignored) {}
         throw $e;
       }
-      return ['affected' => $n, 'ms' => round((microtime(true) - $start) * 1000, 1)];
+      $notDryRun = null;
+      if (!$commit && $driver === 'mysql') {
+        foreach ($db->select('SHOW WARNINGS') as $w) {
+          if ((int) $w->Code === 1196) { $notDryRun = 'the rollback could not undo everything: the change may already be in the database'; }
+        }
+      }
+      return ['affected' => $n, 'ms' => round((microtime(true) - $start) * 1000, 1), 'notDryRun' => $notDryRun];
     `
     const result = (await this.executePHP(ctx.projectPath, phpCode, ctx.ssh)) as {
-      affected: number
+      affected: number | null
       ms: number
+      notDryRun?: string | null
     }
-    return { affected: Number(result.affected ?? 0), ms: Number(result.ms ?? 0) }
+    return {
+      affected:
+        result.affected === null || result.affected === undefined ? null : Number(result.affected),
+      ms: Number(result.ms ?? 0),
+      notDryRun: result.notDryRun ?? null
+    }
   }
 
   /** A write the model proposed, run and rolled back so the card can say how many rows it changes */
-  dryRun(ctx: DbToolContext, sql: string): Promise<{ affected: number; ms: number }> {
-    return this.runWrite(ctx, sql, false)
+  dryRun(
+    ctx: DbToolContext,
+    sql: string
+  ): Promise<{ affected: number | null; ms: number; notDryRun: string | null }> {
+    return this.runWrite(ctx, sql, false, null)
   }
 
-  /** The same write for real, after the user pressed Commit on its card */
-  affecting(ctx: DbToolContext, sql: string): Promise<{ affected: number; ms: number }> {
-    return this.runWrite(ctx, sql, true)
+  /** The same write for real, after Commit — held to the count the card showed when there was one */
+  async affecting(
+    ctx: DbToolContext,
+    sql: string,
+    expected: number | null = null
+  ): Promise<{ affected: number; ms: number }> {
+    const r = await this.runWrite(ctx, sql, true, expected)
+    return { affected: r.affected ?? 0, ms: r.ms }
   }
 
   /**
