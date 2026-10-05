@@ -787,5 +787,58 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
         (await databaseService.queryForModel(ctx, 'select count(*) as n from ld_members')).rows[0]
       ).toEqual({ n: 1 })
     }, 90000)
+
+    it('previews, migrates and rolls back one migration file, and leaves nothing behind', async () => {
+      const { migrationService } = await import('../MigrationService')
+      const { databaseService } = await import('../DatabaseService')
+      const { readdirSync, rmSync, existsSync } = await import('fs')
+      const ctx = { projectPath: laravel! }
+      const source = `<?php
+use Illuminate\\Database\\Migrations\\Migration;
+use Illuminate\\Database\\Schema\\Blueprint;
+use Illuminate\\Support\\Facades\\Schema;
+return new class extends Migration {
+    public function up(): void { Schema::table('ld_members', function (Blueprint $table) { $table->string('ld_nick')->nullable(); }); }
+    public function down(): void { Schema::table('ld_members', function (Blueprint $table) { $table->dropColumn('ld_nick'); }); }
+};
+`
+      // without a migrations table the preview is skipped and none is created
+      await run(`Schema::dropIfExists('migrations');`)
+      const skipped = await migrationService.pretend(ctx, source)
+      expect(skipped.sql).toEqual([])
+      expect(
+        await databaseService.queryForModel(
+          ctx,
+          "select count(*) as n from sqlite_master where name = 'migrations'"
+        )
+      ).toMatchObject({ rows: [{ n: 0 }] })
+      await run(`Artisan::call('migrate:install');`)
+
+      const preview = await migrationService.pretend(ctx, source)
+      expect(preview.sql.join('\n')).toMatch(/alter table "ld_members" add column "ld_nick"/)
+      expect(
+        readdirSync(`${laravel}/storage/framework`).filter((f) =>
+          f.startsWith('laradebug_pretend_')
+        )
+      ).toEqual([])
+
+      const path = await migrationService.write(laravel!, 'ld_add_nick', source, null)
+      try {
+        expect(await migrationService.migrate(ctx, path, source)).toMatchObject({
+          status: 'migrated'
+        })
+        const cols = (await databaseService.describeTable(ctx, 'ld_members')).columns.map(
+          (c) => c.name
+        )
+        expect(cols).toContain('ld_nick')
+        expect(await migrationService.rollback(ctx, path)).toMatchObject({ status: 'rolledBack' })
+        const after = (await databaseService.describeTable(ctx, 'ld_members')).columns.map(
+          (c) => c.name
+        )
+        expect(after).not.toContain('ld_nick')
+      } finally {
+        if (existsSync(`${laravel}/${path}`)) rmSync(`${laravel}/${path}`)
+      }
+    }, 120000)
   })
 })
