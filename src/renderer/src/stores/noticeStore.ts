@@ -17,6 +17,7 @@ export type NoticeScope =
   | 'database'
   | 'assistant'
   | 'sidebar'
+  | 'preferences'
 
 export interface NoticeAction {
   label: string

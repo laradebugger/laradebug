@@ -1,6 +1,9 @@
 import type { Component } from 'vue'
 import type { PreferencesPage } from '../../../stores/settingsStore'
 import PlaceholderPage from './PlaceholderPage.vue'
+import GeneralPage from './GeneralPage.vue'
+import EditorPage from './EditorPage.vue'
+import CapturePage from './CapturePage.vue'
 
 export interface PageInfo {
   id: PreferencesPage
@@ -12,8 +15,8 @@ export interface PageInfo {
 
 // The sidebar's pages, in order: the app's first, then the open project's
 export const PAGES: PageInfo[] = [
-  { id: 'general', label: 'General', group: 'app', component: PlaceholderPage, resettable: true },
-  { id: 'editor', label: 'Editor', group: 'app', component: PlaceholderPage, resettable: true },
+  { id: 'general', label: 'General', group: 'app', component: GeneralPage, resettable: true },
+  { id: 'editor', label: 'Editor', group: 'app', component: EditorPage, resettable: true },
   {
     id: 'assistant',
     label: 'Assistant',
@@ -21,7 +24,7 @@ export const PAGES: PageInfo[] = [
     component: PlaceholderPage,
     resettable: true
   },
-  { id: 'capture', label: 'Capture', group: 'app', component: PlaceholderPage, resettable: true },
+  { id: 'capture', label: 'Capture', group: 'app', component: CapturePage, resettable: true },
   {
     id: 'environment',
     label: 'Environment',

@@ -12,6 +12,7 @@ import {
   Loader2
 } from 'lucide-vue-next'
 import BaseModal from '../UI/BaseModal.vue'
+import NoticeBar from '../UI/NoticeBar.vue'
 import { useSettingsStore, type PreferencesPage } from '../../stores/settingsStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useConfirm } from '../../composables/useConfirm'
@@ -243,6 +244,7 @@ watch(
         </div>
       </nav>
       <section class="min-w-0 flex-1 overflow-auto px-5 pb-4 pt-1" :aria-label="current.label">
+        <NoticeBar scope="preferences" />
         <component :is="current.component" ref="pageRef" :key="current.id" />
       </section>
     </div>
