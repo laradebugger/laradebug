@@ -13,6 +13,10 @@ export interface PaletteItem {
   subtitle?: string
   hint?: string
   icon?: Component
+  /** A heading inside the group, shown where it changes (snippets: This project · Deployments) */
+  section?: string
+  /** A few lines shown under the selected row (snippets: the code) */
+  preview?: string
 }
 
 export interface PaletteProvider {

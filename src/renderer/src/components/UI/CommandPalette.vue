@@ -3,6 +3,7 @@ import { computed, watch, nextTick } from 'vue'
 import { Search } from 'lucide-vue-next'
 import BaseModal from './BaseModal.vue'
 import { usePalette, type GroupId } from '../../composables/usePalette'
+import { fieldRanges } from '../../utils/snippetDecorations'
 
 // One search window for files, snippets, projects, history and captures.
 // Opened pinned to a group by its shortcut; Backspace on an empty query unpins.
@@ -67,6 +68,39 @@ watch(
 function groupStart(i: number): boolean {
   return i === 0 || rows.value[i - 1].group !== rows.value[i].group
 }
+
+// A heading inside a group where an item's section changes (snippets: This project · Deployments)
+function sectionAt(i: number): string | null {
+  const row = rows.value[i]
+  if ('more' in row || !row.item.section) return null
+  const prev = rows.value[i - 1]
+  const same =
+    i > 0 && !('more' in prev) && prev.group === row.group && prev.item.section === row.item.section
+  return same ? null : row.item.section
+}
+
+// The selected row's preview, its snippet fields marked
+function previewParts(text: string): { text: string; field: boolean }[] {
+  const parts: { text: string; field: boolean }[] = []
+  let at = 0
+  for (const r of fieldRanges(text)) {
+    if (r.start > at) parts.push({ text: text.slice(at, r.start), field: false })
+    parts.push({ text: text.slice(r.start, r.end), field: true })
+    at = r.end
+  }
+  if (at < text.length) parts.push({ text: text.slice(at), field: false })
+  return parts
+}
+
+const selectedGroup = computed(() => {
+  const row = rows.value[state.value.selected]
+  return row ? row.group : (state.value.group ?? null)
+})
+const footerHint = computed(() =>
+  selectedGroup.value === 'snippets'
+    ? '↵ insert, then Tab through the fields · ⌘↵ insert and run · ⌥↵ open as a tab · ⌫ all groups'
+    : '↵ open · ⌥↵ secondary · ⌫ all groups'
+)
 </script>
 
 <template>
@@ -119,6 +153,14 @@ function groupStart(i: number): boolean {
           {{ label(row.group) }}
         </div>
         <div
+          v-if="sectionAt(i)"
+          data-test="palette-section"
+          role="presentation"
+          class="px-3 pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-[.1em] theme-text-muted"
+        >
+          {{ sectionAt(i) }}
+        </div>
+        <div
           :id="optionId(i)"
           role="option"
           :aria-selected="i === state.selected"
@@ -149,12 +191,21 @@ function groupStart(i: number): boolean {
             </span>
           </template>
         </div>
+        <pre
+          v-if="i === state.selected && !('more' in row) && row.item.preview"
+          data-test="palette-preview"
+          role="presentation"
+          class="m-0 overflow-hidden whitespace-pre px-3 pb-1.5 pl-[34px] font-mono text-[11px] leading-[17px] theme-bg-tertiary theme-text-secondary"
+        ><template v-for="(part, k) in previewParts(row.item.preview)" :key="k"><span
+          v-if="part.field"
+          class="snippet-field rounded-sm bg-[color-mix(in_srgb,var(--accent-color)_18%,transparent)] theme-text-primary"
+        >{{ part.text }}</span><template v-else>{{ part.text }}</template></template></pre>
       </template>
       <div v-if="empty" class="px-3 py-6 text-center text-xs theme-text-muted">{{ empty }}</div>
     </div>
 
     <template #footer>
-      <span class="mr-auto text-[11px] theme-text-muted">↵ open · ⌥↵ secondary · ⌫ all groups</span>
+      <span class="mr-auto text-[11px] theme-text-muted">{{ footerHint }}</span>
     </template>
   </BaseModal>
 </template>
