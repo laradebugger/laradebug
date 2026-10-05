@@ -499,6 +499,37 @@ export interface Snippet {
   createdAt: string
 }
 
+// ============ Snippets ============
+
+/** Where a snippet lives: the project's .laradebug/snippets (in git) or the app's data */
+export type SnippetScope = 'project' | 'global'
+
+/** A snippet by name, never by path: main resolves and checks it */
+export interface SnippetRef {
+  scope: SnippetScope
+  projectId?: string
+  folder: string | null
+  slug: string
+}
+
+export interface SnippetEntry extends SnippetRef {
+  name: string
+  firstLine: string
+  fields: number
+  unreadable?: boolean
+}
+
+export interface SnippetFolderEntry {
+  scope: SnippetScope
+  slug: string
+  name: string
+}
+
+export interface SnippetListing {
+  folders: SnippetFolderEntry[]
+  snippets: SnippetEntry[]
+}
+
 // ============ Debugger Types ============
 
 export interface DebuggerPayload {
