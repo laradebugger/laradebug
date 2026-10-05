@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { FolderOpen, GitBranch, Code, Globe, Check, X } from 'lucide-vue-next'
+import { FolderOpen } from 'lucide-vue-next'
 import { useProjectStore } from '../../stores/projectStore'
 import { useConfirm } from '../../composables/useConfirm'
 import { notify } from '../../stores/noticeStore'
@@ -8,7 +8,9 @@ import { relativeTime } from '../../utils/relativeTime'
 import WelcomeFirstRun from './WelcomeFirstRun.vue'
 import ProjectAvatar from './ProjectAvatar.vue'
 import ModeIcon from './ModeIcon.vue'
-import type { Project, RunHistoryEntry } from '@shared/types'
+import ProjectPreview from './ProjectPreview.vue'
+import { useProjectDetail } from '../../composables/useProjectDetail'
+import type { Project } from '@shared/types'
 
 // No project open: recent projects on the left, the selected one in detail on the right
 const projectStore = useProjectStore()
@@ -23,32 +25,9 @@ watch(sorted, (list) => {
   if (!list.some((p) => p.id === selectedId.value)) selectedId.value = list[0]?.id ?? null
 })
 
-// Looked up for the selected project only; an overtaken answer is dropped
-const detail = reactive({
-  branch: undefined as string | null | undefined,
-  exists: true,
-  runs: [] as RunHistoryEntry[]
-})
-let token = 0
-async function load(id: string | null): Promise<void> {
-  const mine = ++token
-  detail.branch = undefined
-  detail.exists = true
-  detail.runs = []
-  const p = sorted.value.find((x) => x.id === id)
-  if (!p) return
-  const [branch, exists, runs] = await Promise.allSettled([
-    window.electronAPI.gitBranch(p.path),
-    window.electronAPI.projectExists(p.id),
-    window.electronAPI.getRunHistory(p.id)
-  ])
-  if (mine !== token) return
-  detail.branch = branch.status === 'fulfilled' ? branch.value : null
-  detail.exists = exists.status === 'fulfilled' ? exists.value : true
-  detail.runs =
-    runs.status === 'fulfilled' && Array.isArray(runs.value) ? runs.value.slice(0, 3) : []
-}
-watch(selectedId, load, { immediate: true })
+// Looked up for the selected project only (its favicon is already read with its row)
+const { detail, load } = useProjectDetail()
+watch(selected, (p) => load(p, false), { immediate: true })
 
 // Each project's favicon, read once per project as its row appears
 const icons = reactive<Record<string, string | null>>({})
@@ -66,26 +45,6 @@ watch(
   },
   { immediate: true }
 )
-
-const MODE_LABEL: Record<string, string> = {
-  local: 'Local',
-  sail: 'Sail',
-  'docker-compose': 'Compose',
-  docker: 'Docker'
-}
-const ENV_COLOR: Record<string, string> = {
-  production: 'text-red-400 bg-red-500/20',
-  staging: 'text-orange-400 bg-orange-500/20',
-  testing: 'text-blue-400 bg-blue-500/20',
-  development: 'text-emerald-400 bg-emerald-500/20'
-}
-const envClass = (env?: string) => ENV_COLOR[env ?? 'staging'] ?? ENV_COLOR.staging
-const versions = computed(() => {
-  const p = selected.value
-  if (!p?.laravelVersion && !p?.phpVersion) return '—'
-  return [p.laravelVersion, p.phpVersion ? `PHP ${p.phpVersion}` : ''].filter(Boolean).join(' · ')
-})
-const firstLine = (code: string) => code.split('\n').find((l) => l.trim()) ?? ''
 
 function open(): void {
   if (selected.value && detail.exists) void projectStore.openProject(selected.value.id)
@@ -236,133 +195,45 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div v-if="selected" class="flex min-w-0 flex-1 flex-col gap-5 px-8 py-7">
-        <div class="flex items-center gap-3">
-          <ProjectAvatar
-            data-test="welcome-avatar"
-            :name="selected.name"
-            :src="icons[selected.id]"
-            :size="36"
-            active
-          />
-          <div class="min-w-0">
-            <div data-test="welcome-name" class="truncate text-xl font-semibold theme-text-primary">
-              {{ selected.name }}
-            </div>
-            <div class="mt-0.5 truncate font-mono text-[11px] theme-text-muted">
-              {{ selected.path }}
-            </div>
-            <div v-if="!detail.exists" class="mt-1 text-[11px] text-error">folder not found</div>
-          </div>
+      <ProjectPreview
+        v-if="selected"
+        class="flex-1 px-8 py-7"
+        :project="selected"
+        :detail="detail"
+        :icon="icons[selected.id]"
+      >
+        <template #action>
           <button
             data-test="welcome-open"
             type="button"
-            class="ml-auto inline-flex h-[28px] flex-none items-center gap-1.5 rounded-[5px] px-3.5 text-xs font-semibold theme-accent-bg disabled:opacity-40"
+            class="inline-flex h-[28px] items-center gap-1.5 rounded-[5px] px-3.5 text-xs font-semibold theme-accent-bg disabled:opacity-40"
             :style="{ color: 'var(--accent-text)' }"
             :disabled="!detail.exists"
             @click="open"
           >
             Open <span class="font-mono opacity-60">↵</span>
           </button>
-        </div>
-
-        <div class="grid grid-cols-4 gap-2">
-          <div data-test="tile-runs-on" class="rounded-md border theme-border p-2.5 text-center">
-            <div
-              class="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
+        </template>
+        <template #footer>
+          <div class="mt-auto flex gap-2">
+            <button
+              type="button"
+              class="inline-flex h-[22px] items-center gap-1.5 rounded-[5px] border theme-border px-2 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+              @click="showInFinder"
             >
-              <ModeIcon :mode="selected.docker?.executionMode ?? 'local'" :size="11" />Runs on
-            </div>
-            <div class="mt-1.5 text-xs theme-text-primary">
-              {{ MODE_LABEL[selected.docker?.executionMode ?? 'local'] }}
-            </div>
-          </div>
-          <div data-test="tile-branch" class="rounded-md border theme-border p-2.5 text-center">
-            <div
-              class="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
+              <FolderOpen class="h-3 w-3" /> Show in Finder
+            </button>
+            <button
+              data-test="welcome-remove"
+              type="button"
+              class="h-[22px] rounded-[5px] px-2 text-[11px] theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+              @click="remove"
             >
-              <GitBranch :size="11" />Branch
-            </div>
-            <div class="mt-1.5 truncate font-mono text-xs theme-text-primary">
-              {{ detail.branch === undefined ? '…' : (detail.branch ?? '—') }}
-            </div>
+              Remove from list
+            </button>
           </div>
-          <div data-test="tile-versions" class="rounded-md border theme-border p-2.5 text-center">
-            <div
-              class="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
-            >
-              <Code :size="11" />Laravel · PHP
-            </div>
-            <div class="mt-1.5 truncate font-mono text-xs theme-text-primary">{{ versions }}</div>
-          </div>
-          <div data-test="tile-remotes" class="rounded-md border theme-border p-2.5 text-center">
-            <div
-              class="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
-            >
-              <Globe :size="11" />Remotes
-            </div>
-            <div class="mt-1.5 flex flex-wrap justify-center gap-1 text-xs">
-              <span
-                v-for="r in selected.sshConfigs ?? []"
-                :key="r.id"
-                class="rounded px-1 text-[9px] font-bold uppercase tracking-[.06em]"
-                :class="envClass(r.environment)"
-                >{{ (r.environment || 'staging').slice(0, 4) }}</span
-              >
-              <span v-if="!selected.sshConfigs?.length" class="theme-text-muted">none</span>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <div class="mb-2 text-[10px] uppercase tracking-[.1em] theme-text-muted">Last runs</div>
-          <div class="overflow-hidden rounded-md border theme-border">
-            <div
-              v-for="r in detail.runs"
-              :key="r.id"
-              data-test="last-run"
-              class="flex items-center gap-2.5 border-b theme-border px-3 py-2 last:border-b-0"
-            >
-              <X
-                v-if="r.summary?.status === 'error'"
-                data-test="run-error"
-                :size="12"
-                class="flex-none text-error"
-              />
-              <Check v-else data-test="run-ok" :size="12" class="flex-none theme-text-muted" />
-              <span
-                class="min-w-0 flex-1 truncate font-mono text-[11.5px]"
-                :class="r.summary?.status === 'error' ? 'text-error' : 'theme-text-secondary'"
-                >{{ firstLine(r.code) }}</span
-              >
-              <span class="flex-none text-[10.5px] theme-text-muted">{{
-                relativeTime(r.timestamp)
-              }}</span>
-            </div>
-            <div v-if="detail.runs.length === 0" class="px-3 py-2 text-[11.5px] theme-text-muted">
-              No runs yet
-            </div>
-          </div>
-        </div>
-
-        <div class="mt-auto flex gap-2">
-          <button
-            type="button"
-            class="inline-flex h-[22px] items-center gap-1.5 rounded-[5px] border theme-border px-2 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
-            @click="showInFinder"
-          >
-            <FolderOpen class="h-3 w-3" /> Show in Finder
-          </button>
-          <button
-            data-test="welcome-remove"
-            type="button"
-            class="h-[22px] rounded-[5px] px-2 text-[11px] theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
-            @click="remove"
-          >
-            Remove from list
-          </button>
-        </div>
-      </div>
+        </template>
+      </ProjectPreview>
     </div>
   </div>
 </template>

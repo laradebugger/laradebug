@@ -10,6 +10,8 @@ import BaseModal from '../UI/BaseModal.vue'
 import EnvironmentBadge from '../UI/EnvironmentBadge.vue'
 import PrefToggle from '../Settings/parts/PrefToggle.vue'
 import ProjectSwitcher from './ProjectSwitcher.vue'
+import ProjectPreview from './ProjectPreview.vue'
+import { useProjectDetail } from '../../composables/useProjectDetail'
 import BreakGlassModal from './BreakGlassModal.vue'
 import BreakGlassLogModal from './BreakGlassLogModal.vue'
 import { useBreakGlassStore } from '../../stores/breakGlassStore'
@@ -83,6 +85,36 @@ watch(
 )
 onUnmounted(() => window.removeEventListener('keydown', onShortcut))
 
+// Hovering (or ↑↓ onto) another project shows it read-only in place of this project's controls,
+// after a short pause so a sweep across the list looks up only where the pointer stops
+const previewId = ref<string | null>(null)
+let previewTimer: ReturnType<typeof setTimeout> | null = null
+function onPreview(id: string | null): void {
+  if (previewTimer) clearTimeout(previewTimer)
+  previewTimer = setTimeout(() => (previewId.value = id), 120)
+}
+function keepPreview(): void {
+  if (previewTimer) clearTimeout(previewTimer)
+}
+const previewed = computed(() =>
+  previewId.value && previewId.value !== project.value?.id
+    ? (projectStore.projects.find((p) => p.id === previewId.value) ?? null)
+    : null
+)
+const previewKey = computed(() => {
+  const i = switcher.value?.rows.findIndex((p) => p.id === previewed.value?.id) ?? -1
+  return i >= 0 && i < 9 ? `⌘${i + 1}` : null
+})
+const { detail: previewDetail, load: loadPreview } = useProjectDetail()
+watch(previewed, (p) => void loadPreview(p))
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) previewId.value = null
+  }
+)
+onUnmounted(() => previewTimer && clearTimeout(previewTimer))
+
 function choose(id: string): void {
   targets.select(id)
   if (!targets.pendingConfig.value) emit('close')
@@ -142,9 +174,24 @@ function openFinder(): void {
         :active="project?.id ?? null"
         :class="project ? 'w-[210px] flex-none border-r theme-border' : 'w-full'"
         @opened="emit('close')"
+        @preview="onPreview"
       />
       <div
-        v-if="project"
+        v-if="project && previewed"
+        class="min-w-0 flex-1 overflow-y-auto p-3.5"
+        @mouseenter="keepPreview"
+        @mouseleave="onPreview(null)"
+      >
+        <ProjectPreview :project="previewed" :detail="previewDetail" compact>
+          <template #footer>
+            <p class="m-0 text-[11px] theme-text-muted">
+              Click to open<template v-if="previewKey"> · {{ previewKey }}</template>
+            </p>
+          </template>
+        </ProjectPreview>
+      </div>
+      <div
+        v-else-if="project"
         data-test="this-project"
         class="min-w-0 flex-1 overflow-y-auto pb-1.5"
         role="menu"

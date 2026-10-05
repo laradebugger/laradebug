@@ -92,7 +92,7 @@ describe('Welcome', () => {
     await flushPromises()
     expect(options().map((o) => o.textContent?.includes('deployer'))).toEqual([true, false, false])
     expect(options()[0].getAttribute('aria-selected')).toBe('true')
-    expect(q('[data-test="welcome-name"]')?.textContent).toBe('deployer')
+    expect(q('[data-test="preview-name"]')?.textContent).toBe('deployer')
     expect(q('[data-test="tile-runs-on"]')?.textContent).toContain('Sail')
     expect(q('[data-test="tile-versions"]')?.textContent).toContain('12.42.0 · PHP 8.4.22')
     const remotes = q('[data-test="tile-remotes"]')?.textContent?.toLowerCase() ?? ''
@@ -226,7 +226,7 @@ describe('Welcome', () => {
     mount(Welcome, { attachTo: '#app' })
     await flushPromises()
     expect(getRecentProjects).toHaveBeenCalled()
-    expect(q('[data-test="welcome-name"]')?.textContent).toBe('deployer')
+    expect(q('[data-test="preview-name"]')?.textContent).toBe('deployer')
   })
 
   it('shows no first-run page while the list is still loading', async () => {
@@ -243,7 +243,7 @@ describe('Welcome', () => {
     expect(document.body.textContent).not.toContain('Open a Laravel project')
     resolve([deployer])
     await flushPromises()
-    expect(q('[data-test="welcome-name"]')?.textContent).toBe('deployer')
+    expect(q('[data-test="preview-name"]')?.textContent).toBe('deployer')
     expect(document.activeElement).toBe(q('[role="listbox"]'))
   })
 
@@ -272,7 +272,7 @@ describe('Welcome', () => {
         'data:image/png;base64,AAAA'
       )
       expect(second.querySelector('[data-test="avatar-initial"]')?.textContent?.trim()).toBe('S')
-      expect(q('[data-test="welcome-avatar"] img[data-test="avatar-img"]')).not.toBeNull()
+      expect(q('[data-test="preview-avatar"] img[data-test="avatar-img"]')).not.toBeNull()
       expect(api.projectIcon).toHaveBeenCalledTimes(2)
     })
 

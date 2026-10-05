@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import ProjectMenu from './ProjectMenu.vue'
@@ -10,6 +10,7 @@ import { useBreakGlassStore } from '../../stores/breakGlassStore'
 const showInFinder = vi.fn()
 const updateProjectProduction = vi.fn(async () => {})
 const breakGlassEnd = vi.fn(async () => {})
+const gitBranch = vi.fn(async () => 'main')
 let openProject: ReturnType<typeof vi.fn>
 
 const staging = {
@@ -28,7 +29,11 @@ function setup(opts: { sshConfigs?: unknown[]; active?: string | null; docker?: 
       showInFinder,
       updateProjectProduction,
       breakGlassEnd,
-      breakGlassLog: vi.fn(async () => [])
+      breakGlassLog: vi.fn(async () => []),
+      gitBranch,
+      projectExists: vi.fn(async () => true),
+      getRunHistory: vi.fn(async () => []),
+      projectIcon: vi.fn(async () => null)
     },
     { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => () => {}) }
   ) as never
@@ -231,5 +236,65 @@ describe('ProjectMenu: ⌘1–9 with something on top', () => {
     expect(q('[data-test="confirm-remote"]')).not.toBeNull()
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', metaKey: true }))
     expect(openProject).not.toHaveBeenCalled()
+  })
+})
+
+describe('ProjectMenu: hovering a project previews it', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+  })
+  afterEach(() => vi.useRealTimers())
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-test="switcher-row"]')]
+  const enter = (el: HTMLElement) => el.dispatchEvent(new MouseEvent('mouseenter'))
+  async function settle() {
+    vi.advanceTimersByTime(150)
+    await flushPromises()
+  }
+
+  it('shows the hovered project read-only, and the controls come back on leave', async () => {
+    setup()
+    await flushPromises()
+    enter(rows()[0]) // shop-api
+    await settle()
+    expect(q('[data-test="project-preview"] [data-test="preview-name"]')?.textContent?.trim()).toBe(
+      'shop-api'
+    )
+    expect(q('[aria-label="Treat as production"]')).toBeNull()
+    expect(q('[data-test="project-preview"]')?.textContent).toContain('⌘1')
+    q('[data-test="switcher-list"]')!.dispatchEvent(new MouseEvent('mouseleave'))
+    await settle()
+    expect(q('[data-test="project-preview"]')).toBeNull()
+    expect(q('[aria-label="Treat as production"]')).not.toBeNull()
+  })
+
+  it('hovering the open project keeps its controls', async () => {
+    setup()
+    await flushPromises()
+    enter(rows()[1]) // deployer, the open one
+    await settle()
+    expect(q('[data-test="project-preview"]')).toBeNull()
+    expect(q('[aria-label="Treat as production"]')).not.toBeNull()
+  })
+
+  it('moving with the keyboard previews too', async () => {
+    setup()
+    await flushPromises()
+    rows()[2].dispatchEvent(new FocusEvent('focus'))
+    await settle()
+    expect(q('[data-test="preview-name"]')?.textContent?.trim()).toBe('intranet')
+  })
+
+  it('sweeping across rows looks up only where the pointer stops', async () => {
+    setup()
+    await flushPromises()
+    enter(rows()[0])
+    vi.advanceTimersByTime(40)
+    enter(rows()[2])
+    vi.advanceTimersByTime(40)
+    enter(rows()[0])
+    await settle()
+    expect(gitBranch).toHaveBeenCalledTimes(1)
+    expect(gitBranch).toHaveBeenCalledWith('/sites/shop-api')
   })
 })

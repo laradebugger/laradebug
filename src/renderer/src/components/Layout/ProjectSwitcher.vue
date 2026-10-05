@@ -6,7 +6,8 @@ import type { Project } from '@shared/types'
 
 // The project menu's left column: every project, newest first, filtered as you type
 defineProps<{ active: string | null }>()
-const emit = defineEmits<{ opened: [] }>()
+// preview: the project under the pointer or keyboard focus, null when it leaves the list
+const emit = defineEmits<{ opened: []; preview: [id: string | null] }>()
 
 const projectStore = useProjectStore()
 const query = ref('')
@@ -62,7 +63,13 @@ defineExpose({ rows, open })
         />
       </label>
     </div>
-    <div class="min-h-0 flex-1 overflow-y-auto px-1.5" role="menu" aria-label="Projects">
+    <div
+      data-test="switcher-list"
+      class="min-h-0 flex-1 overflow-y-auto px-1.5"
+      role="menu"
+      aria-label="Projects"
+      @mouseleave="emit('preview', null)"
+    >
       <button
         v-for="(p, i) in rows"
         :key="p.id"
@@ -73,6 +80,8 @@ defineExpose({ rows, open })
         class="flex w-full flex-col rounded px-2.5 py-1.5 text-left text-xs hover:theme-bg-hover"
         :class="p.id === active ? 'theme-bg-tertiary theme-text-primary' : 'theme-text-secondary'"
         @click="open(p)"
+        @mouseenter="emit('preview', p.id)"
+        @focus="emit('preview', p.id)"
       >
         <span class="flex w-full items-center gap-2">
           <span data-test="switcher-name" class="min-w-0 truncate">{{ p.name }}</span>
