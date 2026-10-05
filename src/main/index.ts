@@ -20,6 +20,8 @@ import type { ExecuteOptions } from './services/TinkerService'
 import { dockerDetectionService } from './services/DockerDetectionService'
 import { AutocompleteService } from './services/AutocompleteService'
 import { SnippetsService } from './services/SnippetsService'
+import { SnippetFiles, type SnippetFolderRef } from './services/SnippetFiles'
+import type { SnippetRef, SnippetScope } from '../shared/types'
 import { DebuggerService } from './services/DebuggerService'
 import { PailService } from './services/PailService'
 import { SshTunnelService } from './services/SshTunnelService'
@@ -74,6 +76,12 @@ import { EXTERNAL_EDITOR_OPTIONS, isMosaicLayout, isDatabaseLayout } from '../sh
 // Initialize services
 const autocompleteService = new AutocompleteService()
 const snippetsService = new SnippetsService()
+// Snippet files by ref: the project's .laradebug/snippets and <userData>/snippets
+const snippetFiles = new SnippetFiles({
+  userData: app.getPath('userData'),
+  projectPath: (id) => projectService.getProjectById(id)?.path ?? null,
+  trash: (p) => shell.trashItem(p)
+})
 const debuggerService = new DebuggerService()
 const pailService = new PailService()
 const sshTunnelService = new SshTunnelService()
@@ -752,6 +760,38 @@ ipcMain.handle(
     return await autocompleteService.getModelProperties(modelClass, projectPath)
   }
 )
+
+// Snippet files (R6): by ref only; main resolves and checks every path
+ipcMain.handle('snippets:list', (_e, scope: SnippetScope, projectId?: string) =>
+  snippetFiles.list(scope, projectId)
+)
+ipcMain.handle('snippets:read', (_e, ref: SnippetRef) => snippetFiles.read(ref))
+ipcMain.handle('snippets:write', (_e, ref: SnippetRef, code: string, create?: boolean) =>
+  snippetFiles.write(ref, code, { create: !!create })
+)
+ipcMain.handle('snippets:rename', (_e, ref: SnippetRef, slug: string) =>
+  snippetFiles.rename(ref, slug)
+)
+ipcMain.handle('snippets:move', (_e, ref: SnippetRef, folder: string | null) =>
+  snippetFiles.move(ref, folder)
+)
+ipcMain.handle('snippets:copy', (_e, ref: SnippetRef, toScope: SnippetScope, projectId?: string) =>
+  snippetFiles.copy(ref, toScope, projectId)
+)
+ipcMain.handle('snippets:createFolder', (_e, scope: SnippetScope, slug: string, projectId?: string) =>
+  snippetFiles.createFolder(scope, slug, projectId)
+)
+ipcMain.handle(
+  'snippets:renameFolder',
+  (_e, scope: SnippetScope, slug: string, newSlug: string, projectId?: string) =>
+    snippetFiles.renameFolder(scope, slug, newSlug, projectId)
+)
+ipcMain.handle('snippets:trash', (_e, target: SnippetRef | SnippetFolderRef) =>
+  snippetFiles.trash(target)
+)
+ipcMain.handle('snippets:reveal', async (_e, ref: SnippetRef) => {
+  shell.showItemInFolder(await snippetFiles.pathOf(ref))
+})
 
 // Snippets
 ipcMain.handle('snippets:getAll', () => {
@@ -1602,6 +1642,14 @@ app.whenReady().then(() => {
   createTray()
   createWindow()
   createMenu()
+
+  // The old snippets.json becomes files under everywhere, once; the window refreshes its list
+  void snippetFiles
+    .convertLegacy(join(app.getPath('userData'), 'snippets.json'))
+    .then((done) => {
+      if (done) mainWindow?.webContents.send('snippets:converted', done.converted)
+    })
+    .catch((e) => logger.warn('Snippet conversion failed; will retry next start:', e))
 
   // Register global shortcut Cmd+Shift+L to show/focus the app
   globalShortcut.register('CommandOrControl+Shift+L', () => {

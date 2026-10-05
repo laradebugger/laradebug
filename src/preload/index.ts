@@ -73,7 +73,10 @@ import type {
   FolderAccessStatus,
   RelationLoadInput,
   ProjectInfo,
-  ValueNode
+  ValueNode,
+  SnippetRef,
+  SnippetScope,
+  SnippetListing
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -285,6 +288,24 @@ export interface ElectronAPI {
   onMenuClearOutput: (callback: () => void) => () => void
   onMenuClearAllPanels: (callback: () => void) => () => void
   onMenuSaveSnippet: (callback: () => void) => () => void
+  snippetsList: (scope: SnippetScope, projectId?: string) => Promise<SnippetListing>
+  snippetsRead: (ref: SnippetRef) => Promise<string>
+  snippetsWrite: (ref: SnippetRef, code: string, create?: boolean) => Promise<void>
+  snippetsRename: (ref: SnippetRef, slug: string) => Promise<SnippetRef>
+  snippetsMove: (ref: SnippetRef, folder: string | null) => Promise<SnippetRef>
+  snippetsCopy: (ref: SnippetRef, toScope: SnippetScope, projectId?: string) => Promise<SnippetRef>
+  snippetsCreateFolder: (scope: SnippetScope, slug: string, projectId?: string) => Promise<void>
+  snippetsRenameFolder: (
+    scope: SnippetScope,
+    slug: string,
+    newSlug: string,
+    projectId?: string
+  ) => Promise<void>
+  snippetsTrash: (
+    target: SnippetRef | { scope: SnippetScope; projectId?: string; folder: string }
+  ) => Promise<void>
+  snippetsReveal: (ref: SnippetRef) => Promise<void>
+  onSnippetsConverted: (callback: (count: number) => void) => () => void
   onMenuSearchSnippets: (callback: () => void) => () => void
   onMenuSearchFiles: (callback: () => void) => () => void
   onMenuSwitchProject: (callback: () => void) => () => void
@@ -622,6 +643,24 @@ const electronAPI: ElectronAPI = {
     const handler = () => callback()
     ipcRenderer.on('menu:clearAllPanels', handler)
     return () => ipcRenderer.removeListener('menu:clearAllPanels', handler)
+  },
+  snippetsList: (scope, projectId) => ipcRenderer.invoke('snippets:list', scope, projectId),
+  snippetsRead: (ref) => ipcRenderer.invoke('snippets:read', ref),
+  snippetsWrite: (ref, code, create) => ipcRenderer.invoke('snippets:write', ref, code, create),
+  snippetsRename: (ref, slug) => ipcRenderer.invoke('snippets:rename', ref, slug),
+  snippetsMove: (ref, folder) => ipcRenderer.invoke('snippets:move', ref, folder),
+  snippetsCopy: (ref, toScope, projectId) =>
+    ipcRenderer.invoke('snippets:copy', ref, toScope, projectId),
+  snippetsCreateFolder: (scope, slug, projectId) =>
+    ipcRenderer.invoke('snippets:createFolder', scope, slug, projectId),
+  snippetsRenameFolder: (scope, slug, newSlug, projectId) =>
+    ipcRenderer.invoke('snippets:renameFolder', scope, slug, newSlug, projectId),
+  snippetsTrash: (target) => ipcRenderer.invoke('snippets:trash', target),
+  snippetsReveal: (ref) => ipcRenderer.invoke('snippets:reveal', ref),
+  onSnippetsConverted: (callback) => {
+    const handler = (_e: Electron.IpcRendererEvent, count: number) => callback(count)
+    ipcRenderer.on('snippets:converted', handler)
+    return () => ipcRenderer.removeListener('snippets:converted', handler)
   },
   onMenuSaveSnippet: (callback) => {
     const handler = () => callback()
