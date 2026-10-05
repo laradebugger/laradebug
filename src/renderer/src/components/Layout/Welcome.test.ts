@@ -12,7 +12,8 @@ const api = {
   getRunHistory: vi.fn(),
   showInFinder: vi.fn(),
   getPathForFile: vi.fn(),
-  removeProject: vi.fn()
+  removeProject: vi.fn(),
+  projectIcon: vi.fn()
 }
 let openProject: ReturnType<typeof vi.fn>
 let addFolder: ReturnType<typeof vi.fn>
@@ -83,6 +84,7 @@ describe('Welcome', () => {
     api.gitBranch.mockResolvedValue('main')
     api.projectExists.mockResolvedValue(true)
     api.getRunHistory.mockResolvedValue([])
+    api.projectIcon.mockResolvedValue(null)
   })
 
   it('selects the newest project and shows its detail', async () => {
@@ -256,5 +258,57 @@ describe('Welcome', () => {
     const { useNoticeStore } = await import('../../stores/noticeStore')
     expect(useNoticeStore().notices.at(-1)?.message).toContain('disk full')
     expect(useProjectStore().projects.map((p) => p.id)).toContain('deployer')
+  })
+
+  describe('icons', () => {
+    it('a project with a favicon shows it; one without shows its initial', async () => {
+      api.projectIcon.mockImplementation(async (id: string) =>
+        id === 'deployer' ? 'data:image/png;base64,AAAA' : null
+      )
+      setup([deployer, P('shop', 30)])
+      await flushPromises()
+      const [first, second] = options()
+      expect(first.querySelector('img[data-test="avatar-img"]')?.getAttribute('src')).toBe(
+        'data:image/png;base64,AAAA'
+      )
+      expect(second.querySelector('[data-test="avatar-initial"]')?.textContent?.trim()).toBe('S')
+      expect(q('[data-test="welcome-avatar"] img[data-test="avatar-img"]')).not.toBeNull()
+      expect(api.projectIcon).toHaveBeenCalledTimes(2)
+    })
+
+    it('a favicon that fails to load falls back to the initial', async () => {
+      api.projectIcon.mockResolvedValue('data:image/png;base64,broken')
+      setup([deployer])
+      await flushPromises()
+      options()[0].querySelector('img[data-test="avatar-img"]')!.dispatchEvent(new Event('error'))
+      await flushPromises()
+      expect(options()[0].querySelector('[data-test="avatar-initial"]')?.textContent?.trim()).toBe(
+        'D'
+      )
+    })
+
+    it('rows and the Runs on tile show the mode icon', async () => {
+      setup([deployer, P('shop', 30, { docker: { executionMode: 'docker' } }), P('intra', 40)])
+      await flushPromises()
+      const modes = options().map((o) =>
+        o.querySelector('[data-test="mode-icon"]')?.getAttribute('data-mode')
+      )
+      expect(modes).toEqual(['sail', 'docker', 'local'])
+      expect(
+        q('[data-test="tile-runs-on"] [data-test="mode-icon"]')?.getAttribute('data-mode')
+      ).toBe('sail')
+    })
+
+    it('every tile has an icon, and last runs show ✓ or ✕', async () => {
+      api.getRunHistory.mockResolvedValue([run('ok()'), run('fail()', true)])
+      setup([deployer])
+      await flushPromises()
+      for (const t of ['tile-runs-on', 'tile-branch', 'tile-versions', 'tile-remotes']) {
+        expect(q(`[data-test="${t}"] svg, [data-test="${t}"] img`)).not.toBeNull()
+      }
+      const rows = [...document.querySelectorAll<HTMLElement>('[data-test="last-run"]')]
+      expect(rows[0].querySelector('[data-test="run-ok"]')).not.toBeNull()
+      expect(rows[1].querySelector('[data-test="run-error"]')).not.toBeNull()
+    })
   })
 })

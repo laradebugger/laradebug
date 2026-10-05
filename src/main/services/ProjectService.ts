@@ -293,6 +293,33 @@ export class ProjectService {
     if (Object.keys(updates).length) this.updateProject(projectId, updates)
   }
 
+  /**
+   * The project's own favicon as a data URL, for the welcome page: public/favicon.svg, .png or
+   * .ico, whichever comes first; null when there is none or it is over 256 KB. Only these three
+   * fixed files are read, by id.
+   */
+  async icon(projectId: string): Promise<string | null> {
+    const p = this.getProjectById(projectId)
+    if (!p) return null
+    const kinds: [string, string][] = [
+      ['favicon.svg', 'image/svg+xml'],
+      ['favicon.png', 'image/png'],
+      ['favicon.ico', 'image/x-icon']
+    ]
+    for (const [name, mime] of kinds) {
+      const file = path.join(p.path, 'public', name)
+      try {
+        const stat = await fs.stat(file)
+        if (!stat.isFile()) continue
+        if (stat.size > 256 * 1024) return null
+        return `data:${mime};base64,${(await fs.readFile(file)).toString('base64')}`
+      } catch {
+        // not there: try the next
+      }
+    }
+    return null
+  }
+
   /** Whether the stored project's folder is still there (by id: no path from the renderer) */
   exists(projectId: string): boolean {
     const p = this.getProjectById(projectId)

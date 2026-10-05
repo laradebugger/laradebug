@@ -182,6 +182,7 @@ export interface ElectronAPI {
   getProjectById: (id: string) => Promise<Project | null>
   getProjectByPath: (path: string) => Promise<Project | null>
   projectExists: (id: string) => Promise<boolean>
+  projectIcon: (id: string) => Promise<string | null>
   markProjectOpened: (id: string) => Promise<string>
   setProjectVersions: (id: string, v: { php?: string; laravel?: string }) => Promise<void>
   gitBranch: (projectPath: string) => Promise<string | null>
@@ -515,6 +516,7 @@ const electronAPI: ElectronAPI = {
   getProjectById: (id) => ipcRenderer.invoke('project:getById', id),
   getProjectByPath: (path) => ipcRenderer.invoke('project:getByPath', path),
   projectExists: (id) => ipcRenderer.invoke('project:exists', id),
+  projectIcon: (id) => ipcRenderer.invoke('project:icon', id),
   markProjectOpened: (id) => ipcRenderer.invoke('project:markOpened', id),
   setProjectVersions: (id, v) => ipcRenderer.invoke('project:setVersions', id, v),
   gitBranch: (projectPath) => ipcRenderer.invoke('git:branch', projectPath),

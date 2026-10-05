@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { FolderOpen } from 'lucide-vue-next'
+import { FolderOpen, GitBranch, Code, Globe, Check, X } from 'lucide-vue-next'
 import { useProjectStore } from '../../stores/projectStore'
 import { useConfirm } from '../../composables/useConfirm'
 import { notify } from '../../stores/noticeStore'
 import { relativeTime } from '../../utils/relativeTime'
 import WelcomeFirstRun from './WelcomeFirstRun.vue'
+import ProjectAvatar from './ProjectAvatar.vue'
+import ModeIcon from './ModeIcon.vue'
 import type { Project, RunHistoryEntry } from '@shared/types'
 
 // No project open: recent projects on the left, the selected one in detail on the right
@@ -47,6 +49,23 @@ async function load(id: string | null): Promise<void> {
     runs.status === 'fulfilled' && Array.isArray(runs.value) ? runs.value.slice(0, 3) : []
 }
 watch(selectedId, load, { immediate: true })
+
+// Each project's favicon, read once per project as its row appears
+const icons = reactive<Record<string, string | null>>({})
+watch(
+  sorted,
+  (list) => {
+    for (const p of list) {
+      if (p.id in icons) continue
+      icons[p.id] = null
+      window.electronAPI
+        .projectIcon(p.id)
+        .then((url) => (icons[p.id] = url))
+        .catch(() => {})
+    }
+  },
+  { immediate: true }
+)
 
 const MODE_LABEL: Record<string, string> = {
   local: 'Local',
@@ -186,12 +205,14 @@ onMounted(async () => {
             @click="select(p.id)"
             @dblclick="(select(p.id), open())"
           >
+            <ProjectAvatar :name="p.name" :src="icons[p.id]" :size="24" />
             <span class="min-w-0 flex-1">
               <span class="block truncate text-[12.5px]">{{ p.name }}</span>
               <span class="block truncate font-mono text-[10px] theme-text-muted">{{
                 p.path
               }}</span>
             </span>
+            <ModeIcon :mode="p.docker?.executionMode ?? 'local'" />
             <span class="flex-none text-[10.5px] theme-text-muted">{{
               relativeTime(p.lastOpened)
             }}</span>
@@ -212,6 +233,12 @@ onMounted(async () => {
 
       <div v-if="selected" class="flex min-w-0 flex-1 flex-col gap-5 px-8 py-7">
         <div class="flex items-start gap-3">
+          <ProjectAvatar
+            data-test="welcome-avatar"
+            :name="selected.name"
+            :src="icons[selected.id]"
+            :size="36"
+          />
           <div class="min-w-0">
             <div data-test="welcome-name" class="truncate text-xl font-semibold theme-text-primary">
               {{ selected.name }}
@@ -235,23 +262,39 @@ onMounted(async () => {
 
         <div class="grid grid-cols-4 gap-2">
           <div data-test="tile-runs-on" class="rounded-md border theme-border p-2.5">
-            <div class="text-[10px] uppercase tracking-[.1em] theme-text-muted">Runs on</div>
+            <div
+              class="flex items-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
+            >
+              <ModeIcon :mode="selected.docker?.executionMode ?? 'local'" :size="11" />Runs on
+            </div>
             <div class="mt-1.5 text-xs theme-text-primary">
               {{ MODE_LABEL[selected.docker?.executionMode ?? 'local'] }}
             </div>
           </div>
           <div data-test="tile-branch" class="rounded-md border theme-border p-2.5">
-            <div class="text-[10px] uppercase tracking-[.1em] theme-text-muted">Branch</div>
+            <div
+              class="flex items-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
+            >
+              <GitBranch :size="11" />Branch
+            </div>
             <div class="mt-1.5 truncate font-mono text-xs theme-text-primary">
               {{ detail.branch === undefined ? '…' : (detail.branch ?? '—') }}
             </div>
           </div>
           <div data-test="tile-versions" class="rounded-md border theme-border p-2.5">
-            <div class="text-[10px] uppercase tracking-[.1em] theme-text-muted">Laravel · PHP</div>
+            <div
+              class="flex items-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
+            >
+              <Code :size="11" />Laravel · PHP
+            </div>
             <div class="mt-1.5 truncate font-mono text-xs theme-text-primary">{{ versions }}</div>
           </div>
           <div data-test="tile-remotes" class="rounded-md border theme-border p-2.5">
-            <div class="text-[10px] uppercase tracking-[.1em] theme-text-muted">Remotes</div>
+            <div
+              class="flex items-center gap-1.5 text-[10px] uppercase tracking-[.1em] theme-text-muted"
+            >
+              <Globe :size="11" />Remotes
+            </div>
             <div class="mt-1.5 flex flex-wrap gap-1 text-xs">
               <span
                 v-for="r in selected.sshConfigs ?? []"
@@ -272,8 +315,15 @@ onMounted(async () => {
               v-for="r in detail.runs"
               :key="r.id"
               data-test="last-run"
-              class="flex items-center gap-3 border-b theme-border px-3 py-2 last:border-b-0"
+              class="flex items-center gap-2.5 border-b theme-border px-3 py-2 last:border-b-0"
             >
+              <X
+                v-if="r.summary?.status === 'error'"
+                data-test="run-error"
+                :size="12"
+                class="flex-none text-error"
+              />
+              <Check v-else data-test="run-ok" :size="12" class="flex-none theme-text-muted" />
               <span
                 class="min-w-0 flex-1 truncate font-mono text-[11.5px]"
                 :class="r.summary?.status === 'error' ? 'text-error' : 'theme-text-secondary'"

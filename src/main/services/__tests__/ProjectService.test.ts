@@ -112,3 +112,46 @@ describe('ProjectService opened, versions, exists', () => {
     expect(service.exists('nope')).toBe(false)
   })
 })
+
+describe('ProjectService.icon', () => {
+  let service: ProjectService
+  let dir: string
+
+  beforeEach(async () => {
+    resetStores()
+    service = new ProjectService()
+    const { mkdtempSync, mkdirSync } = await import('fs')
+    const { tmpdir } = await import('os')
+    const { join } = await import('path')
+    dir = mkdtempSync(join(tmpdir(), 'ld-icon-'))
+    mkdirSync(join(dir, 'public'))
+    service.addProject(project({ path: dir }))
+  })
+
+  async function put(name: string, data: string | Buffer): Promise<void> {
+    const { writeFileSync } = await import('fs')
+    const { join } = await import('path')
+    writeFileSync(join(dir, 'public', name), data)
+  }
+
+  it('returns the svg first, as a data URL', async () => {
+    await put('favicon.ico', Buffer.from([0, 0, 1, 0]))
+    await put('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+    const url = await service.icon('id-1')
+    expect(url?.startsWith('data:image/svg+xml;base64,')).toBe(true)
+  })
+
+  it('falls back to png, then ico', async () => {
+    await put('favicon.ico', Buffer.from([0, 0, 1, 0]))
+    expect((await service.icon('id-1'))?.startsWith('data:image/x-icon;base64,')).toBe(true)
+    await put('favicon.png', Buffer.from([137, 80, 78, 71]))
+    expect((await service.icon('id-1'))?.startsWith('data:image/png;base64,')).toBe(true)
+  })
+
+  it('returns null with no favicon, an unknown id, or a file over 256 KB', async () => {
+    expect(await service.icon('id-1')).toBeNull()
+    expect(await service.icon('nope')).toBeNull()
+    await put('favicon.ico', Buffer.alloc(300 * 1024))
+    expect(await service.icon('id-1')).toBeNull()
+  })
+})

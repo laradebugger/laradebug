@@ -477,6 +477,7 @@ ipcMain.handle('project:getByPath', (_event, path: string) => {
 })
 
 ipcMain.handle('project:exists', (_event, id: string) => projectService.exists(id))
+ipcMain.handle('project:icon', (_event, id: string) => projectService.icon(id))
 ipcMain.handle('project:markOpened', (_event, id: string) => projectService.markOpened(id))
 ipcMain.handle('project:setVersions', (_event, id: string, v: { php?: string; laravel?: string }) =>
   projectService.setVersions(id, v)
