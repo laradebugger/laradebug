@@ -319,6 +319,17 @@ describe('useAI send pipeline', () => {
     delete (send as Record<string, unknown>).databaseGetForeignKeys
   })
 
+  it('marks a message sent while docked in the drawer with the database scope', async () => {
+    const ai = useAI()
+    const db = useDatabaseStore()
+    await new Promise((r) => setTimeout(r, 0))
+    await ai.sendMessage('beside the code')
+    db.setAssistantDock('drawer')
+    await ai.sendMessage('in the drawer')
+    const messages = useAIStore().messages.filter((m) => m.role === 'user')
+    expect(messages.map((m) => m.scope)).toEqual([undefined, 'database'])
+  })
+
   it('sends the delta as attachments, then marks it seen so the next message carries nothing', async () => {
     const ai = useAI()
     expect(ai.chips.value.map((c) => c.id)).toEqual(['code', 'runs'])

@@ -118,7 +118,8 @@ export const useAIStore = defineStore('ai', () => {
   function addUserMessage(
     content: string,
     attachments?: AIMessage['attachments'],
-    prompt?: string
+    prompt?: string,
+    scope?: AIMessage['scope']
   ): AIMessage {
     const message: AIMessage = {
       id: newId('msg'),
@@ -126,7 +127,8 @@ export const useAIStore = defineStore('ai', () => {
       content,
       timestamp: new Date().toISOString(),
       attachments,
-      ...(prompt ? { prompt } : {})
+      ...(prompt ? { prompt } : {}),
+      ...(scope ? { scope } : {})
     }
     messages.value.push(message)
     isWaiting.value = true

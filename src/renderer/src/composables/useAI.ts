@@ -321,7 +321,9 @@ export function useAI() {
 
     const conversationId = aiStore.ensureConversation()
     const attachments = await freshen(chips.value)
-    aiStore.addUserMessage(content, attachments, prompt)
+    // Docked in the drawer: the model reads this message in the database scope
+    const scope = databaseStore.assistantDock === 'drawer' ? ('database' as const) : undefined
+    aiStore.addUserMessage(content, attachments, prompt, scope)
     loginCommand.value = null
     // The model sees this code and these runs with this message, so the next one carries only what
     // is new — marked now, not when the turn ends: ai:sendMessage resolves only when the whole
