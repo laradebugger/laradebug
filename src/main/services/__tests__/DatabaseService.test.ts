@@ -965,7 +965,7 @@ describe('DatabaseService', () => {
       expect(childProcess.spawn).not.toHaveBeenCalled()
     })
 
-    it('sends the SQL and the limit as base64 JSON, reads through a cursor and reports the cut', async () => {
+    it('sends the SQL (capped in the database) and the limit as base64 JSON, and reports the cut', async () => {
       const rows = Array.from({ length: 51 }, (_, i) => ({ id: i + 1 }))
       const args = await spawnWith({
         columns: ['id'],
@@ -981,10 +981,12 @@ describe('DatabaseService', () => {
       expect(php).not.toContain("name = 'x'")
       expect(php).toContain(
         Buffer.from(
-          JSON.stringify({ sql: "select id from t where name = 'x'", limit: 50 })
+          JSON.stringify({
+            sql: "select * from (select id from t where name = 'x') laradebug_q limit 51",
+            limit: 50
+          })
         ).toString('base64')
       )
-      expect(php).toContain('->cursor(')
       expect(result).toMatchObject({ columns: ['id'], truncated: true, ms: 4 })
       expect(result.rows).toHaveLength(50)
     })
@@ -1015,5 +1017,73 @@ describe('DatabaseService', () => {
         databaseService.describeTable({ projectPath: '/project' }, 'nope')
       ).rejects.toThrow(/No table named nope/)
     })
+  })
+  describe('the read guard', () => {
+    async function phpFor(sql: string): Promise<string> {
+      const childProcess = await import('child_process')
+      let args: string[] = []
+      vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+        args = a as string[]
+        const proc = new MockChildProcess()
+        setImmediate(() =>
+          proc.simulateOutput(resultRecord({ columns: [], rows: [], truncated: false, ms: 1 }), 0)
+        )
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+      await databaseService.queryForModel({ projectPath: '/project' }, sql)
+      const execute = args.find((a) => a.startsWith('--execute='))!
+      const m = /main\('([A-Za-z0-9+/=]+)'/.exec(execute)
+      return m ? Buffer.from(m[1], 'base64').toString('utf-8') : execute
+    }
+
+    it('makes the database itself refuse writes on every driver, always rolls back, and spawns once', async () => {
+      const childProcess = await import('child_process')
+      vi.mocked(childProcess.spawn).mockClear()
+      const php = await phpFor('select 1')
+      expect(childProcess.spawn).toHaveBeenCalledTimes(1) // no separate connection-info run
+      expect(php).toContain('getDriverName()')
+      expect(php).toContain('START TRANSACTION READ ONLY')
+      expect(php).toContain('SET TRANSACTION READ ONLY')
+      expect(php).toContain('PRAGMA query_only = ON')
+      expect(php).toContain('PRAGMA query_only = OFF')
+      expect(php).toMatch(/finally[\s\S]*ROLLBACK/)
+      expect(php).toContain('MYSQL_ATTR_USE_BUFFERED_QUERY')
+      expect(php).toContain('closeCursor()')
+    })
+
+    it('caps rows in the database for selects, and leaves SHOW / EXPLAIN / PRAGMA as written', async () => {
+      const decode = (php: string) =>
+        JSON.parse(Buffer.from(/base64_decode\('([^']+)'\)/.exec(php)![1], 'base64').toString())
+      expect(decode(await phpFor('select * from t order by id;')).sql).toBe(
+        'select * from (select * from t order by id) laradebug_q limit 51'
+      )
+      expect(decode(await phpFor('with x as (select 1) select * from x')).sql).toContain('limit 51')
+      expect(decode(await phpFor('explain select 1')).sql).toBe('explain select 1')
+      expect(decode(await phpFor('pragma table_info(users)')).sql).toBe('pragma table_info(users)')
+    })
+  })
+  it('never puts a database override into the PHP source: it travels as base64 JSON', async () => {
+    const childProcess = await import('child_process')
+    let args: string[] = []
+    vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+      args = a as string[]
+      const proc = new MockChildProcess()
+      setImmediate(() =>
+        proc.simulateOutput(resultRecord({ columns: [], rows: [], truncated: false, ms: 1 }), 0)
+      )
+      return proc as unknown as ReturnType<typeof childProcess.spawn>
+    })
+    const hostile = "x\\'; system('id'); //"
+    await databaseService.queryForModel(
+      { projectPath: '/project', connection: 'mysql', database: hostile },
+      'select 1'
+    )
+    const execute = args.find((a) => a.startsWith('--execute='))!
+    const m = /main\('([A-Za-z0-9+/=]+)'/.exec(execute)
+    const php = m ? Buffer.from(m[1], 'base64').toString('utf-8') : execute
+    expect(php).not.toContain('system(')
+    expect(php).toContain(
+      Buffer.from(JSON.stringify({ connection: 'mysql', database: hostile })).toString('base64')
+    )
   })
 })

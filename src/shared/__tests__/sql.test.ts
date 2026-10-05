@@ -66,6 +66,48 @@ describe('statementKind', () => {
   })
 })
 
+describe('statementKind refuses writes dressed as reads', () => {
+  it.each([
+    [
+      'a data-modifying CTE (Postgres)',
+      'with d as (delete from users returning *) select * from d'
+    ],
+    ['an update inside a CTE', 'with u as (update t set a = 1 returning id) select * from u'],
+    ['EXPLAIN ANALYZE of a delete', 'explain analyze delete from users'],
+    ['EXPLAIN (ANALYZE) of a delete', 'explain (analyze) delete from users'],
+    ['EXPLAIN ANALYZE of a select (it runs, but reads)', null],
+    ['SELECT INTO a table', 'select * into evil from users'],
+    ['SELECT INTO OUTFILE', "select * from users into outfile '/tmp/x'"],
+    ['SELECT INTO DUMPFILE', "select 1 into dumpfile '/tmp/x'"],
+    ['a PRAGMA in call form that sets', 'pragma user_version(5)'],
+    ['journal_mode in call form', 'pragma journal_mode(wal)'],
+    [
+      'a MySQL executable comment',
+      '/*!DELETE FROM users WHERE id IN (*/ select id from teams /*!)*/'
+    ],
+    ['a versioned executable comment', 'select 1 /*!50000 , (delete from t) */'],
+    [
+      'a backslash the next dialect does not escape',
+      "with x as (select '\\') delete from t returning 1 --') select 1"
+    ],
+    ['a dash comment MySQL does not take', 'select 1 --1; delete from t'],
+    ['a hash Postgres does not take', 'select 1 # 1; delete from t'],
+    ['a backslash quote hiding a semicolon', "select '\\' ; delete from t; -- '"]
+  ])('%s', (_name, sql) => {
+    if (sql === null) return
+    expect(statementKind(sql)).not.toBe('read')
+  })
+
+  it('still reads the ordinary forms', () => {
+    expect(statementKind('explain analyze select * from users')).toBe('read')
+    expect(statementKind('pragma table_info(users)')).toBe('read')
+    expect(statementKind('pragma foreign_key_list(users)')).toBe('read')
+    expect(statementKind("select 'a -- b' as c")).toBe('read')
+    expect(statementKind('select * from t -- a comment')).toBe('read')
+    expect(statementKind('with x as (select 1) select * from x')).toBe('read')
+  })
+})
+
 describe('tablesIn', () => {
   it('lists the tables a query names, de-quoted, in order, once each', () => {
     expect(

@@ -6,6 +6,10 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { logger } from './LoggerService'
 import { databaseService } from './DatabaseService'
 import { buildProposalMessages, parseProposal } from './ai/proposeSql'
+import { serial } from '../utils/serial'
+
+// The model's database reads, one at a time across every conversation
+const databaseReads = serial()
 import { settingsService } from './SettingsService'
 import { ToolRequests } from './ai/toolRequests'
 import { streamVercel } from './ai/vercelChat'
@@ -127,10 +131,12 @@ export class AIService extends EventEmitter {
       ...(database
         ? {
             database,
+            // one reader at a time: the runner refuses past five per pool
             db: {
               describe: (ctx: DbToolContext, table: string) =>
-                databaseService.describeTable(ctx, table),
-              query: (ctx: DbToolContext, sql: string) => databaseService.queryForModel(ctx, sql)
+                databaseReads(() => databaseService.describeTable(ctx, table)),
+              query: (ctx: DbToolContext, sql: string) =>
+                databaseReads(() => databaseService.queryForModel(ctx, sql))
             }
           }
         : {})

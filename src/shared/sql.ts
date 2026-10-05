@@ -121,14 +121,124 @@ function verbOf(statement: string): string {
   return first
 }
 
+// Words that never belong in a read, wherever they appear (CTE bodies, EXPLAIN ANALYZE, comments)
+const NEVER_IN_READ = new Set([
+  ...WRITE,
+  ...DDL,
+  'into',
+  'call',
+  'exec',
+  'execute',
+  'copy',
+  'lock',
+  'attach',
+  'detach',
+  'vacuum',
+  'reindex',
+  'load',
+  'handler'
+])
+// Functions with these names are harmless reads: `replace(name, 'a', 'b')`, MySQL's `insert(str, …)`
+const FUNCTION_OK = new Set(['replace', 'insert'])
+// PRAGMAs that only report
+const READ_PRAGMAS = new Set([
+  'table_info',
+  'table_xinfo',
+  'table_list',
+  'index_list',
+  'index_info',
+  'index_xinfo',
+  'foreign_key_list',
+  'database_list',
+  'collation_list',
+  'function_list',
+  'pragma_list',
+  'compile_options',
+  'integrity_check',
+  'quick_check'
+])
+
+/**
+ * String contents blanked under one quoting convention: `escapes` treats a backslash as an
+ * escape (MySQL), without it a backslash is a plain character (Postgres, SQLite). Comments are
+ * left in place on purpose — a dialect may not see them as comments.
+ */
+function blankStringsIn(text: string, escapes: boolean): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === "'" || c === '"') {
+      let j = i + 1
+      while (j < text.length) {
+        if (escapes && text[j] === '\\') {
+          j += 2
+          continue
+        }
+        if (text[j] === c) {
+          if (text[j + 1] === c) {
+            j += 2
+            continue
+          }
+          break
+        }
+        j++
+      }
+      out +=
+        c + ' '.repeat(Math.max(0, Math.min(j, text.length) - i - 1)) + (j < text.length ? c : '')
+      i = j + 1
+      continue
+    }
+    out += c
+    i++
+  }
+  return out
+}
+
+/** A read is only a read if neither quoting convention reveals a second statement or a write word */
+function looksLikeAWrite(sql: string): boolean {
+  if (sql.includes('/*!')) return true // MySQL runs the inside of an executable comment
+  for (const escapes of [true, false]) {
+    const text = blankStringsIn(sql, escapes).toLowerCase()
+    // a `;` with anything after it, comments included
+    const semi = text.indexOf(';')
+    if (
+      semi !== -1 &&
+      text
+        .slice(semi + 1)
+        .replace(/;/g, '')
+        .trim() !== ''
+    )
+      return true
+    const words = /[a-z_][a-z0-9_]*/g
+    let m: RegExpExecArray | null
+    while ((m = words.exec(text))) {
+      const w = m[0]
+      if (!NEVER_IN_READ.has(w)) continue
+      if (FUNCTION_OK.has(w) && /^\s*\(/.test(text.slice(m.index + w.length))) continue
+      // a word preceded by `.` is a column (`t.update`), quoted names are already blank
+      if (text[m.index - 1] === '.') continue
+      return true
+    }
+  }
+  return false
+}
+
+function pragmaKind(body: string): StatementKind {
+  const m = /^\s*pragma\s+(?:[a-z_][\w]*\.)?([a-z_][\w]*)\s*(\(\s*[\w"'`]*\s*\))?\s*$/i.exec(body)
+  return m && READ_PRAGMAS.has(m[1].toLowerCase()) ? 'read' : 'ddl'
+}
+
 export function statementKind(sql: string): StatementKind {
   const parts = statements(sql)
   if (parts.length === 0) return 'empty'
   if (parts.length > 1) return 'multi'
   const body = parts[0]
   const verb = verbOf(body)
-  if (verb === 'pragma') return /=/.test(body) ? 'ddl' : 'read'
-  if (READ.has(verb)) return 'read'
+  if (verb === 'pragma') return pragmaKind(body)
+  if (READ.has(verb)) {
+    return looksLikeAWrite(sql) ? 'write' : 'read'
+  }
   if (WRITE.has(verb)) return 'write'
   if (DDL.has(verb)) return 'ddl'
   return 'write' // unknown verbs are treated as writes: never run them as a read

@@ -136,11 +136,15 @@ export class DatabaseService {
     if (!connectionName) return '$db = DB::getFacadeRoot();'
     const safeName = connectionName.replace(/[^a-zA-Z0-9_]/g, '')
     if (databaseOverride) {
-      const safeDb = databaseOverride.replace(/'/g, "\\'")
+      // The names travel as base64 JSON: values never go into the PHP source
+      const target = Buffer.from(
+        JSON.stringify({ connection: connectionName, database: databaseOverride })
+      ).toString('base64')
       return `
+        $__target = json_decode(base64_decode('${target}'), true);
         config(['database.connections._temp_browse' => array_merge(
-          config('database.connections.${safeName}'),
-          ['database' => '${safeDb}']
+          config('database.connections.' . preg_replace('/[^a-zA-Z0-9_]/', '', $__target['connection'])),
+          ['database' => $__target['database']]
         )]);
         DB::purge('_temp_browse');
         $db = DB::connection('_temp_browse');
@@ -914,24 +918,6 @@ export class DatabaseService {
     return result
   }
 
-  /** The per-driver statement timeout the drawer uses, as PHP to run before a read; '' when the driver has none */
-  private timeoutStatements(driver: string): { on: string; off: string } {
-    switch (driver) {
-      case 'mysql':
-        return {
-          on: "try { $db->statement('SET SESSION MAX_EXECUTION_TIME = 5000'); } catch (\\Throwable $e) {}",
-          off: "try { $db->statement('SET SESSION MAX_EXECUTION_TIME = 0'); } catch (\\Throwable $e) {}"
-        }
-      case 'pgsql':
-        return {
-          on: "try { $db->statement('SET statement_timeout = 5000'); } catch (\\Throwable $e) {}",
-          off: "try { $db->statement('SET statement_timeout = 0'); } catch (\\Throwable $e) {}"
-        }
-      default:
-        return { on: '', off: '' }
-    }
-  }
-
   /**
    * One table as the model reads it: columns, foreign keys, the approximate row count and
    * timestamp columns — from the drawer's readers. A table that is not in the list is an error
@@ -977,34 +963,54 @@ export class DatabaseService {
           : 'Only SELECT, SHOW, EXPLAIN, DESCRIBE and PRAGMA reads run here; writes go through database_write'
       )
     }
-    const connectionInfo = await this.getConnectionInfo(
-      ctx.projectPath,
-      ctx.ssh,
-      ctx.connection,
-      ctx.database
-    )
-    const timeout = this.timeoutStatements(connectionInfo.driver)
     const dbSetup = this.getDbSetupCode(ctx.connection, ctx.database)
-    const payload = Buffer.from(JSON.stringify({ sql, limit })).toString('base64')
+    // SELECT / WITH / VALUES are capped by the database itself; SHOW, EXPLAIN, PRAGMA are short
+    const body = sql.trim().replace(/;\s*$/, '')
+    const capped = /^(?:\s|\/\*[\s\S]*?\*\/|--[^\n]*\n)*(select|with|values)\b/i.test(body)
+      ? `select * from (${body}) laradebug_q limit ${limit + 1}`
+      : body
+    const payload = Buffer.from(JSON.stringify({ sql: capped, limit })).toString('base64')
+    // The database refuses writes, whatever the classifier missed: a read-only transaction that
+    // is always rolled back (MySQL, Postgres), query_only (SQLite). Plain PDO so the cursor is
+    // closed before the rollback and MySQL does not buffer the whole result.
     const phpCode = `
       ${dbSetup}
       $req = json_decode(base64_decode('${payload}'), true);
-      ${timeout.on}
+      $driver = $db->getDriverName();
+      $pdo = $db->getPdo();
       $start = microtime(true);
       $rows = [];
       $truncated = false;
-      $i = 0;
+      $stmt = null;
       try {
-        foreach ($db->cursor($req['sql']) as $row) {
+        if ($driver === 'mysql') {
+          $pdo->setAttribute(\\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+          try { $pdo->exec('SET SESSION MAX_EXECUTION_TIME = 5000'); } catch (\\Throwable $e) {}
+          $pdo->exec('START TRANSACTION READ ONLY');
+        } elseif ($driver === 'pgsql') {
+          $pdo->exec('BEGIN');
+          $pdo->exec('SET TRANSACTION READ ONLY');
+          $pdo->exec('SET LOCAL statement_timeout = 5000');
+        } elseif ($driver === 'sqlite') {
+          $pdo->exec('PRAGMA query_only = ON');
+        } else {
+          throw new \\RuntimeException('Reads for the assistant are not supported on ' . $driver);
+        }
+        $stmt = $pdo->prepare($req['sql']);
+        $stmt->execute();
+        $i = 0;
+        while (($row = $stmt->fetch(\\PDO::FETCH_ASSOC)) !== false) {
           if (++$i > $req['limit']) { $truncated = true; break; }
-          $r = (array) $row;
-          foreach ($r as $k => $v) {
-            if (is_string($v) && strlen($v) > 200) { $r[$k] = substr($v, 0, 200) . '…'; }
+          foreach ($row as $k => $v) {
+            if (is_string($v) && strlen($v) > 200) { $row[$k] = substr($v, 0, 200) . '…'; }
           }
-          $rows[] = $r;
+          $rows[] = $row;
         }
       } finally {
-        ${timeout.off}
+        if ($stmt) { try { $stmt->closeCursor(); } catch (\\Throwable $e) {} }
+        if ($driver === 'mysql' || $driver === 'pgsql') { try { $pdo->exec('ROLLBACK'); } catch (\\Throwable $e) {} }
+        if ($driver === 'mysql') { try { $pdo->exec('SET SESSION MAX_EXECUTION_TIME = 0'); } catch (\\Throwable $e) {} }
+        if ($driver === 'sqlite') { try { $pdo->exec('PRAGMA query_only = OFF'); } catch (\\Throwable $e) {} }
       }
       $ms = round((microtime(true) - $start) * 1000, 1);
       $columns = count($rows) ? array_keys($rows[0]) : [];
