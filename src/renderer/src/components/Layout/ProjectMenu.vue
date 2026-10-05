@@ -188,7 +188,7 @@ function activate(id: string): void {
             class="h-3 w-3 flex-none theme-accent"
             :class="{ 'opacity-0': !production.allowWrites }"
           />
-          <span class="pl-[18px]">Assistant may change data on production</span>
+          <span class="pl-[18px]">Allow assistant writes</span>
         </button>
         <div class="mx-1 my-1.5 h-px theme-border-bg"></div>
         <button
