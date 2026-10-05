@@ -23,6 +23,8 @@ import {
   type HttpRequest,
   type PailLogEntry,
   type Project,
+  type MigrationAnswer,
+  type MigrationRunResult,
   type ToolAnswer,
   type WriteRequest
 } from '@shared/types'
@@ -35,8 +37,11 @@ import {
   fileAttachment,
   logAttachment,
   requestAttachment,
-  tableAttachment
+  tableAttachment,
+  toChip
 } from '../assistant/context'
+import { tablesIn } from '@shared/sql'
+import { migrationGated } from '@shared/migration'
 
 // One queue for the whole app: every useAI() caller describes through it
 let describeQueue: Promise<unknown> = Promise.resolve()
@@ -79,6 +84,10 @@ export function useAI() {
       aiStore.runsChoice
     ).filter((c) => !aiStore.dismissed.includes(c.id))
     // a table pinned from + table… is not shown twice
+    // what was done on migration cards since the last message
+    if (aiStore.migrationNotes.length && !aiStore.dismissed.includes('migrations')) {
+      auto.push(toChip({ kind: 'migrations', lines: [...aiStore.migrationNotes] }, true))
+    }
     const pinned = new Set(aiStore.sticky.map((c) => c.id))
     return [...auto.filter((c) => !pinned.has(c.id)), ...aiStore.focused, ...aiStore.sticky]
   })
@@ -327,6 +336,7 @@ export function useAI() {
     // Docked in the drawer: the model reads this message in the database scope
     const scope = databaseStore.assistantDock === 'drawer' ? ('database' as const) : undefined
     aiStore.addUserMessage(content, attachments, prompt, scope)
+    if (attachments.some((a) => a.kind === 'migrations')) aiStore.clearMigrationNotes()
     loginCommand.value = null
     // The model sees this code and these runs with this message, so the next one carries only what
     // is new — marked now, not when the turn ends: ai:sendMessage resolves only when the whole
@@ -736,11 +746,139 @@ export function useAI() {
     window.electronAPI.aiAnswerToolRequest(requestId, answer)
   }
 
+  // Migration cards: the pending one answers its tool call; Migrate and Roll back work after it
+  async function answerMigration(
+    id: string,
+    action: 'writeAndMigrate' | 'write' | 'openInEditor' | 'deny'
+  ): Promise<void> {
+    const card = aiStore.migrations[id]
+    if (!card || card.state !== 'pending' || card.busy) return
+    if (action === 'deny') {
+      aiStore.updateMigration(id, { state: 'denied' })
+      return denyRequest(id)
+    }
+    aiStore.updateMigration(id, { busy: true, error: null })
+    let path: string
+    try {
+      path = await window.electronAPI.migrationWrite({
+        conversationId: card.conversationId,
+        projectPath: card.projectPath,
+        name: card.request.name,
+        source: card.request.source,
+        replaces: card.request.replacesFile
+      })
+    } catch (e) {
+      aiStore.updateMigration(id, {
+        busy: false,
+        error: e instanceof Error ? e.message : String(e)
+      })
+      return
+    }
+    aiStore.updateMigration(id, { state: 'written', path })
+    if (action === 'openInEditor') {
+      void fileStore.openFile(`${card.projectPath}/${path}`)
+      aiStore.updateMigration(id, { busy: false, result: 'open in the editor' })
+      return answerPermission(id, { behavior: 'migration', answer: { outcome: 'editing', path } })
+    }
+    if (action === 'write') {
+      aiStore.updateMigration(id, { busy: false, result: 'written' })
+      return answerPermission(id, { behavior: 'migration', answer: { outcome: 'written', path } })
+    }
+    const r = await runMigrate(id)
+    aiStore.updateMigration(id, { busy: false })
+    const answer: MigrationAnswer =
+      r?.status === 'migrated'
+        ? { outcome: 'migrated', path, ms: r.ms }
+        : r?.status === 'failed'
+          ? { outcome: 'migrateFailed', path, error: r.error, output: r.output }
+          : { outcome: 'written', path }
+    answerPermission(id, { behavior: 'migration', answer })
+  }
+
+  /** ⌘↵ on a pending card: write and run where that is allowed, else write */
+  function migrationPrimary(id: string): Promise<void> {
+    const card = aiStore.migrations[id]
+    if (!card) return Promise.resolve()
+    return answerMigration(id, migrationGated(card.request) ? 'write' : 'writeAndMigrate')
+  }
+
+  async function runMigrate(id: string): Promise<MigrationRunResult | null> {
+    const card = aiStore.migrations[id]
+    if (!card?.path) return null
+    const ctx = databaseContext() ?? { projectPath: card.projectPath }
+    const r = await window.electronAPI.migrationMigrate(ctx, card.path, card.request.source)
+    if (r.status === 'migrated') {
+      aiStore.updateMigration(id, {
+        state: 'migrated',
+        result: `migrated in ${r.ms} ms`,
+        error: null,
+        output: null
+      })
+      afterSchemaChange(card.request.sql)
+    } else if (r.status === 'changed') {
+      aiStore.updateMigration(id, {
+        request: { ...card.request, source: r.source, sql: r.sql, previewNote: r.previewNote },
+        result: 'the file changed in the editor; this is its SQL now. Migrate again to run it',
+        error: null
+      })
+    } else if (r.status === 'failed') {
+      aiStore.updateMigration(id, { error: r.error, output: r.output })
+    } else if (r.status === 'refused') {
+      aiStore.updateMigration(id, { error: r.reason })
+    }
+    return r
+  }
+
+  async function migrateCard(id: string): Promise<void> {
+    const card = aiStore.migrations[id]
+    if (!card || card.busy || (card.state !== 'written' && card.state !== 'rolledBack')) return
+    aiStore.updateMigration(id, { busy: true, error: null, output: null })
+    const r = await runMigrate(id)
+    aiStore.updateMigration(id, { busy: false })
+    if (r?.status === 'migrated') aiStore.addMigrationNote(`${card.path} migrated`)
+  }
+
+  async function rollbackCard(id: string): Promise<void> {
+    const card = aiStore.migrations[id]
+    if (!card?.path || card.busy || card.state !== 'migrated') return
+    aiStore.updateMigration(id, { busy: true, error: null, output: null })
+    const ctx = databaseContext() ?? { projectPath: card.projectPath }
+    const r = await window.electronAPI.migrationRollback(ctx, card.path)
+    if (r.status === 'rolledBack') {
+      aiStore.updateMigration(id, { state: 'rolledBack', result: `rolled back in ${r.ms} ms` })
+      aiStore.addMigrationNote(`${card.path} rolled back`)
+      afterSchemaChange(card.request.sql)
+    } else if (r.status === 'failed') {
+      aiStore.updateMigration(id, { error: r.error, output: r.output })
+    } else if (r.status === 'refused') {
+      aiStore.updateMigration(id, { error: r.reason })
+    }
+    aiStore.updateMigration(id, { busy: false })
+  }
+
+  function openMigration(id: string): void {
+    const card = aiStore.migrations[id]
+    if (card?.path) void fileStore.openFile(`${card.projectPath}/${card.path}`)
+  }
+
+  /** The tables the SQL names: the drawer reads them again and the model's descriptions go */
+  function afterSchemaChange(sql: string[]): void {
+    const tables = [...new Set(sql.flatMap((s) => tablesIn(s)))]
+    aiStore.dropSchema(tables)
+    void databaseStore.loadTables()
+    for (const t of tables) void databaseStore.reloadTable(t)
+  }
+
   function denyRequest(requestId: string): void {
     answerPermission(requestId, { behavior: 'deny' })
   }
 
   return {
+    answerMigration,
+    migrationPrimary,
+    migrateCard,
+    rollbackCard,
+    openMigration,
     // State from store
     messages: computed(() => aiStore.messages),
     isWaiting: computed(() => aiStore.isWaiting),

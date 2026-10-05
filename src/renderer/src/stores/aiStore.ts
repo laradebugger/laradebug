@@ -4,6 +4,7 @@ import { useProjectStore } from './projectStore'
 import { useSettingsStore } from './settingsStore'
 import { useDatabaseStore } from './databaseStore'
 import type {
+  MigrationRequest,
   AIAttachment,
   AIErrorInfo,
   AIMessage,
@@ -38,6 +39,19 @@ function newId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
 }
 
+export interface MigrationCardState {
+  id: string // the tool call id
+  conversationId: string
+  projectPath: string
+  request: MigrationRequest
+  state: 'pending' | 'written' | 'migrated' | 'rolledBack' | 'denied' | 'replaced'
+  path: string | null
+  busy: boolean
+  result: string | null // the last action's line, e.g. "migrated in 12 ms"
+  error: string | null
+  output: string | null
+}
+
 export const useAIStore = defineStore('ai', () => {
   const messages = ref<AIMessage[]>([])
   const isWaiting = ref(false) // sent, nothing back yet
@@ -50,6 +64,11 @@ export const useAIStore = defineStore('ai', () => {
   const showPanel = ref(false)
   const error = ref<AIErrorInfo | null>(null)
   const toolRequests = ref<ToolRequest[]>([]) // cards waiting for the user
+  // Migration cards outlive their tool call: Migrate and Roll back come later
+  const migrations = ref<Record<string, MigrationCardState>>({})
+  const turnMigrations = ref<string[]>([])
+  const migrationsByMessage = ref<Record<string, string[]>>({})
+  const migrationNotes = ref<string[]>([]) // what the user did on cards after their call returned
   // What each answer did: the runs of its turn (and later Run clicks), the tool group's open state
   const runsByMessage = ref<Record<string, RunRecord[]>>({})
   const turnRuns = ref<RunRecord[]>([]) // runs of the turn in progress, filed under the answer when it ends
@@ -91,6 +110,10 @@ export const useAIStore = defineStore('ai', () => {
     toolRequests.value = []
     runsByMessage.value = {}
     turnRuns.value = []
+    migrations.value = {}
+    turnMigrations.value = []
+    migrationsByMessage.value = {}
+    migrationNotes.value = []
     toolGroupOpen.value = {}
     turnStartedAt.value = null
     codeView.value = null
@@ -207,6 +230,7 @@ export const useAIStore = defineStore('ai', () => {
 
   function finishStreaming(usage?: { tokens: number }): AIMessage | null {
     const id = streamingMessageId.value
+    fileTurnMigrations(id)
     if (!id) {
       // a turn of tool calls only still ends the waiting state
       isWaiting.value = false
@@ -344,6 +368,7 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function cancelStreaming(): void {
+    fileTurnMigrations(null)
     isStreaming.value = false
     isWaiting.value = false
     streamingContent.value = ''
@@ -355,6 +380,7 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function setError(info: AIErrorInfo): void {
+    fileTurnMigrations(null)
     error.value = info
     isWaiting.value = false
     isStreaming.value = false
@@ -368,6 +394,7 @@ export const useAIStore = defineStore('ai', () => {
 
   // Before a retry: forget the failed assistant turn, keep the user's message
   function dropFailedTurn(): void {
+    fileTurnMigrations(null)
     error.value = null
     streamingContent.value = ''
     streamingMessageId.value = null
@@ -387,6 +414,61 @@ export const useAIStore = defineStore('ai', () => {
     // A request that arrives after Stop or an error has nobody waiting for its answer
     if (!isWaiting.value && !isStreaming.value) return
     toolRequests.value.push(request)
+    if (request.kind === 'migration' && request.migration) trackMigration(request)
+  }
+
+  const migrationsInTurn = computed(() => turnMigrations.value.map((id) => migrations.value[id]))
+  function migrationsFor(messageId: string): MigrationCardState[] {
+    return (migrationsByMessage.value[messageId] ?? []).map((id) => migrations.value[id])
+  }
+  function trackMigration(request: ToolRequest): void {
+    for (const m of Object.values(migrations.value)) {
+      if (
+        m.conversationId === request.conversationId &&
+        (m.state === 'pending' || m.state === 'denied' || m.state === 'written')
+      ) {
+        m.state = 'replaced'
+      }
+    }
+    migrations.value[request.id] = {
+      id: request.id,
+      conversationId: request.conversationId,
+      projectPath: request.projectPath ?? '',
+      request: request.migration!,
+      state: 'pending',
+      path: null,
+      busy: false,
+      result: null,
+      error: null,
+      output: null
+    }
+    turnMigrations.value.push(request.id)
+  }
+  /** The turn's cards go under its answer, or under the last message when it had no text */
+  function fileTurnMigrations(messageId: string | null): void {
+    const target = messageId ?? messages.value.at(-1)?.id ?? null
+    if (target && turnMigrations.value.length) {
+      migrationsByMessage.value[target] = [
+        ...(migrationsByMessage.value[target] ?? []),
+        ...turnMigrations.value
+      ]
+    }
+    turnMigrations.value = []
+  }
+  function updateMigration(id: string, patch: Partial<MigrationCardState>): void {
+    const m = migrations.value[id]
+    if (m) Object.assign(m, patch)
+  }
+  const addMigrationNote = (line: string): void => {
+    migrationNotes.value.push(line)
+  }
+  const clearMigrationNotes = (): void => {
+    migrationNotes.value = []
+  }
+  function dropSchema(tables: string[]): void {
+    schema.value = Object.fromEntries(
+      Object.entries(schema.value).filter(([k]) => !tables.includes(k))
+    )
   }
 
   function removeToolRequest(id: string): void {
@@ -458,6 +540,14 @@ export const useAIStore = defineStore('ai', () => {
     error,
     toolRequests,
     runsByMessage,
+    migrations,
+    migrationsInTurn,
+    migrationsFor,
+    updateMigration,
+    migrationNotes,
+    addMigrationNote,
+    clearMigrationNotes,
+    dropSchema,
     turnRuns,
     toolGroupOpen,
     turnStartedAt,

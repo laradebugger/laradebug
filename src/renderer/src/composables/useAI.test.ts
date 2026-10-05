@@ -10,7 +10,12 @@ import { useUIStore } from '../stores/uiStore'
 import { useDatabaseStore } from '../stores/databaseStore'
 import { newTableTab } from '../stores/database/tabs'
 import { useConfirm } from './useConfirm'
-import { EDIT_FIRST_MESSAGE, type ToolRequest } from '@shared/types'
+import {
+  EDIT_FIRST_MESSAGE,
+  type MigrationRequest,
+  type MigrationRunResult,
+  type ToolRequest
+} from '@shared/types'
 
 const api = {
   onAIStreamChunk: vi.fn(() => () => {}),
@@ -811,5 +816,189 @@ describe('useAI write cards', () => {
     store.addToolRequest(request('update users set name = 1 where id = 1'))
     await ai.answerWrite('w1', 'deny')
     expect(w.aiAnswerToolRequest).toHaveBeenCalledWith('w1', { behavior: 'deny' })
+  })
+})
+
+describe('useAI migration cards', () => {
+  const path = 'database/migrations/2026_10_05_101500_add_x.php'
+  const m = {
+    aiAnswerToolRequest: vi.fn(async () => {}),
+    migrationWrite: vi.fn(async () => path),
+    migrationMigrate: vi.fn(
+      async (): Promise<MigrationRunResult> => ({ status: 'migrated', ms: 12, output: '' })
+    ),
+    migrationRollback: vi.fn(
+      async (): Promise<MigrationRunResult> => ({ status: 'rolledBack', ms: 5, output: '' })
+    ),
+    platform: 'linux'
+  }
+  const request = (over: Partial<MigrationRequest> = {}): ToolRequest => ({
+    id: 'm1',
+    conversationId: 'c1',
+    kind: 'migration',
+    toolName: 'propose_migration',
+    input: {},
+    canAlwaysAllow: false,
+    description: 'Add x',
+    projectPath: '/sites/shop',
+    migration: {
+      description: 'Add x',
+      name: 'add_x',
+      source: '<?php // v1',
+      previous: null,
+      replacesFile: null,
+      sql: ['alter table users add x int'],
+      previewMs: 3,
+      previewNote: null,
+      production: null,
+      target: 'local',
+      driver: 'mysql',
+      ...over
+    }
+  })
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    Object.values(m).forEach(
+      (f) => typeof f === 'function' && (f as ReturnType<typeof vi.fn>).mockClear()
+    )
+    window.electronAPI = new Proxy(m, {
+      get: (t, k: string) =>
+        k in t
+          ? t[k as keyof typeof t]
+          : k.startsWith('on')
+            ? () => () => {}
+            : vi.fn(async () => null)
+    }) as never
+    useProjectStore().projects = [{ id: 'p1', name: 'Shop', path: '/sites/shop' }] as never
+    useProjectStore().activeProjectId = 'p1'
+    const store = useAIStore()
+    store.conversationId = 'c1'
+    store.isWaiting = true
+  })
+
+  it('Write and migrate writes, runs, answers the model once and reloads the tables the SQL names', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    const db = useDatabaseStore()
+    const reload = vi.spyOn(db, 'reloadTable').mockResolvedValue()
+    vi.spyOn(db, 'loadTables').mockResolvedValue()
+    store.addToolRequest(request())
+    await Promise.all([
+      ai.answerMigration('m1', 'writeAndMigrate'),
+      ai.answerMigration('m1', 'write')
+    ])
+    expect(m.migrationWrite).toHaveBeenCalledTimes(1)
+    expect(m.migrationWrite).toHaveBeenCalledWith({
+      conversationId: 'c1',
+      projectPath: '/sites/shop',
+      name: 'add_x',
+      source: '<?php // v1',
+      replaces: null
+    })
+    expect(m.migrationMigrate).toHaveBeenCalledWith(
+      { projectPath: '/sites/shop' },
+      path,
+      '<?php // v1'
+    )
+    expect(m.aiAnswerToolRequest).toHaveBeenCalledTimes(1)
+    expect(m.aiAnswerToolRequest).toHaveBeenCalledWith('m1', {
+      behavior: 'migration',
+      answer: { outcome: 'migrated', path, ms: 12 }
+    })
+    expect(store.migrations.m1).toMatchObject({
+      state: 'migrated',
+      path,
+      busy: false,
+      result: 'migrated in 12 ms'
+    })
+    expect(reload).toHaveBeenCalledWith('users')
+  })
+
+  it('Write answers written; a failed write keeps the card pending with the error', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    store.addToolRequest(request())
+    m.migrationWrite.mockRejectedValueOnce(new Error('EACCES'))
+    await ai.answerMigration('m1', 'write')
+    expect(store.migrations.m1).toMatchObject({ state: 'pending', error: 'EACCES', busy: false })
+    expect(m.aiAnswerToolRequest).not.toHaveBeenCalled()
+    await ai.answerMigration('m1', 'write')
+    expect(m.aiAnswerToolRequest).toHaveBeenCalledWith('m1', {
+      behavior: 'migration',
+      answer: { outcome: 'written', path }
+    })
+  })
+
+  it('on production ⌘↵ only writes; Deny declines', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    store.addToolRequest(request({ production: ['APP_ENV is production'] }))
+    await ai.migrationPrimary('m1')
+    expect(m.migrationMigrate).not.toHaveBeenCalled()
+    expect(m.aiAnswerToolRequest).toHaveBeenCalledWith('m1', {
+      behavior: 'migration',
+      answer: { outcome: 'written', path }
+    })
+    store.addToolRequest({ ...request(), id: 'm2' })
+    await ai.answerMigration('m2', 'deny')
+    expect(store.migrations.m2.state).toBe('denied')
+    expect(m.aiAnswerToolRequest).toHaveBeenLastCalledWith('m2', { behavior: 'deny' })
+  })
+
+  it('Migrate later shows a changed file instead of running it, then runs it, and notes it for the next message', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    store.addToolRequest(request())
+    await ai.answerMigration('m1', 'write')
+    m.migrationMigrate.mockResolvedValueOnce({
+      status: 'changed',
+      source: '<?php // v2',
+      sql: ['alter table users add y int'],
+      previewNote: null
+    })
+    await ai.migrateCard('m1')
+    expect(store.migrations.m1).toMatchObject({ state: 'written' })
+    expect(store.migrations.m1.request.source).toBe('<?php // v2')
+    expect(store.migrations.m1.request.sql).toEqual(['alter table users add y int'])
+    expect(store.migrations.m1.result).toMatch(/changed in the editor/)
+    await ai.migrateCard('m1')
+    expect(m.migrationMigrate).toHaveBeenLastCalledWith(
+      { projectPath: '/sites/shop' },
+      path,
+      '<?php // v2'
+    )
+    expect(store.migrations.m1.state).toBe('migrated')
+    expect(store.migrationNotes).toEqual([`${path} migrated`])
+    expect(ai.chips.value.find((c) => c.id === 'migrations')?.label).toBe('Migrations · 1')
+    await ai.rollbackCard('m1')
+    expect(store.migrations.m1).toMatchObject({
+      state: 'rolledBack',
+      result: 'rolled back in 5 ms'
+    })
+    expect(store.migrationNotes).toEqual([`${path} migrated`, `${path} rolled back`])
+  })
+
+  it('shows a refusal or a failure on the card and keeps the state', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    store.addToolRequest(request())
+    await ai.answerMigration('m1', 'write')
+    m.migrationMigrate.mockResolvedValueOnce({
+      status: 'failed',
+      error: 'Duplicate column',
+      output: 'SQLSTATE…'
+    })
+    await ai.migrateCard('m1')
+    expect(store.migrations.m1).toMatchObject({
+      state: 'written',
+      error: 'Duplicate column',
+      output: 'SQLSTATE…'
+    })
+    m.migrationMigrate.mockResolvedValueOnce({
+      status: 'refused',
+      reason: 'this database counts as production'
+    })
+    await ai.migrateCard('m1')
+    expect(store.migrations.m1.error).toBe('this database counts as production')
   })
 })

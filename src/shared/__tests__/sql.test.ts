@@ -120,6 +120,14 @@ describe('tablesIn', () => {
     expect(tablesIn('delete from [users] where id = 1')).toEqual(['users'])
   })
 
+  it('reads the tables DDL names, as migrate --pretend prints them', () => {
+    expect(tablesIn('alter table "users" add column "x" varchar')).toEqual(['users'])
+    expect(tablesIn('create table if not exists `ld_teams` (id int)')).toEqual(['ld_teams'])
+    expect(tablesIn('drop table if exists old_imports')).toEqual(['old_imports'])
+    expect(tablesIn('create index "users_x_index" on "users" ("x")')).toEqual(['users'])
+    expect(tablesIn('create unique index ux on teams (name)')).toEqual(['teams'])
+  })
+
   it('skips subqueries after FROM and returns nothing for no table', () => {
     expect(tablesIn('select * from (select 1) as sub join other o on 1=1')).toEqual(['other'])
     expect(tablesIn('select 1')).toEqual([])

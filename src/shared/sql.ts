@@ -273,7 +273,9 @@ export function tablesIn(sql: string): string[] {
   const parts = statements(sql)
   const text = blankStrings(parts.join(' '))
   const out: string[] = []
-  const re = /\b(from|join|update|into)\b\s*/gi
+  // DML, and the DDL migrate --pretend prints: alter/create/drop table, create index … on
+  const re =
+    /\b(?:from|join|update|into|(?:alter|create|drop)\s+table(?:\s+if\s+(?:not\s+)?exists)?|create\s+(?:unique\s+)?index\s+(?:if\s+not\s+exists\s+)?\S+\s+on)\b\s*/gi
   let m: RegExpExecArray | null
   while ((m = re.exec(text))) {
     const rest = text.slice(m.index + m[0].length)

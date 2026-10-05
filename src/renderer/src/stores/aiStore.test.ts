@@ -388,3 +388,68 @@ describe('aiStore', () => {
     expect(cleared).toContain(first)
   })
 })
+
+describe('aiStore migration cards', () => {
+  const request = (id: string): ToolRequest => ({
+    id,
+    conversationId: 'c1',
+    kind: 'migration',
+    toolName: 'propose_migration',
+    input: {},
+    canAlwaysAllow: false,
+    description: 'Add x',
+    projectPath: '/p',
+    migration: {
+      description: 'Add x',
+      name: 'add_x',
+      source: '<?php',
+      previous: null,
+      replacesFile: null,
+      sql: [],
+      previewMs: 1,
+      previewNote: null,
+      production: null,
+      target: 'local',
+      driver: 'sqlite'
+    }
+  })
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    window.electronAPI = api as unknown as typeof window.electronAPI
+  })
+
+  it('keeps a card per proposal, files it under the answer, and replaces an open earlier one', () => {
+    const s = useAIStore()
+    s.conversationId = 'c1'
+    s.isWaiting = true
+    s.addToolRequest(request('m1'))
+    expect(s.migrationsInTurn.map((m) => m.id)).toEqual(['m1'])
+    expect(s.migrations.m1).toMatchObject({ state: 'pending', projectPath: '/p', busy: false })
+    s.updateMigration('m1', { state: 'written', path: 'database/migrations/a.php' })
+    s.addToolRequest(request('m2'))
+    expect(s.migrations.m1.state).toBe('replaced')
+    s.startStreaming('a1')
+    s.finishStreaming()
+    expect(s.migrationsFor('a1').map((m) => m.id)).toEqual(['m1', 'm2'])
+    expect(s.migrationsInTurn).toEqual([])
+  })
+
+  it('keeps a migrated card when a new proposal arrives, files a tool-only turn under the last message, and clears on a new conversation', () => {
+    const s = useAIStore()
+    s.conversationId = 'c1'
+    s.addUserMessage('add x', [])
+    const userId = s.messages[0].id
+    s.isWaiting = true
+    s.addToolRequest(request('m1'))
+    s.updateMigration('m1', { state: 'migrated' })
+    s.addToolRequest(request('m2'))
+    expect(s.migrations.m1.state).toBe('migrated')
+    s.finishStreaming() // no answer text
+    expect(s.migrationsFor(userId).map((m) => m.id)).toEqual(['m1', 'm2'])
+    s.addMigrationNote('a.php migrated')
+    expect(s.migrationNotes).toEqual(['a.php migrated'])
+    s.newConversation()
+    expect(s.migrations).toEqual({})
+    expect(s.migrationNotes).toEqual([])
+  })
+})
