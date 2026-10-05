@@ -785,6 +785,7 @@ export interface AIMessage {
   toolCalls?: AIToolCall[]
   meta?: { model: string; ms: number; tokens?: number } // an answer's footer, filled by the renderer when the turn ends
   scope?: 'database' // sent while the assistant was docked in the database drawer
+  breakGlassUntil?: string // HH:MM, set by main when the project is in break glass
 }
 
 /** What a result row can point at: the captures its statement made (computed by the ledger) */
@@ -921,13 +922,31 @@ export type ToolRequestKind = 'run' | 'permission' | 'write' | 'migration'
 export interface WriteRequest {
   sql: string
   table: string | null
-  kind: 'update' | 'delete' | 'insert'
+  kind: 'update' | 'delete' | 'insert' | 'ddl'
   affected: number | null // rows the dry run changed; null when it failed
   dryRunMs: number
   error: string | null
   notDryRun: string | null // why the statement was not dry-run (a table that cannot roll back): Commit runs it blind
   production: string[] | null // why this database counts as production, when it does
   stageable: boolean // the statement can become pending edits in the table's tab
+  breakGlass: boolean // break glass unlocked it: production, or DDL
+}
+
+/** One line of the break-glass log */
+export interface BreakGlassEntry {
+  at: string // ISO
+  project: string // projectPath
+  kind: 'start' | 'extend' | 'end' | 'expire' | 'write' | 'ddl' | 'migrate' | 'rollback'
+  connection?: string | null
+  database?: string | null
+  sql?: string
+  path?: string
+  affected?: number | null
+  ok?: boolean
+  error?: string | null
+  ms?: number
+  conversationId?: string
+  until?: number // on start and extend
 }
 
 /** A migration the model proposed, previewed with migrate --pretend, waiting for the user */
@@ -945,6 +964,7 @@ export interface MigrationRequest {
   driver: string | null // mysql, pgsql, sqlite…
   held: string | null // why the preview did not run on its own: it would run the migration's PHP
   context: DbToolContext // the connection it was proposed for: Migrate and Roll back use it
+  breakGlass: boolean // proposed on production during break glass: Migrate is allowed there
 }
 
 /** What the card did with a pending proposal; main turns it into the model's text */

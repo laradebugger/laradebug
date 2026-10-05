@@ -47,7 +47,7 @@ const dryRunLine = computed(() => {
   if (!w) return ''
   if (w.error) return `the dry run failed: ${w.error}`
   if (w.notDryRun) return `not dry-run: ${w.notDryRun} — Commit runs it for real`
-  const verb = { update: 'change', delete: 'delete', insert: 'insert' }[w.kind]
+  const verb = { update: 'change', delete: 'delete', insert: 'insert', ddl: 'run' }[w.kind]
   const n = w.affected ?? 0
   return `would ${verb} ${n} row${n === 1 ? '' : 's'} · ran in a transaction and rolled back`
 })

@@ -137,7 +137,8 @@ describe('AssistantPanel', () => {
         error: null,
         notDryRun: null,
         production: null,
-        stageable: false
+        stageable: false,
+        breakGlass: false
       }
     })
     const w = mount(AssistantPanel, { props: { show: true }, attachTo: '#app' })

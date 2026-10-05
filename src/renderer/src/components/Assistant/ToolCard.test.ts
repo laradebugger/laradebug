@@ -219,6 +219,7 @@ describe('ToolCard', () => {
         notDryRun: null,
         production: null,
         stageable: true,
+        breakGlass: false,
         ...over
       }
     })
@@ -262,7 +263,8 @@ describe('ToolCard', () => {
           request: write({
             affected: null,
             notDryRun: 'deployments has triggers',
-            stageable: false
+            stageable: false,
+            breakGlass: false
           }),
           queued: 0
         }

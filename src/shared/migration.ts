@@ -96,6 +96,8 @@ export function migrationAnswerText(a: MigrationAnswer): string {
 }
 
 /** Production or an SSH target: the card writes the file, nothing runs */
-export function migrationGated(r: Pick<MigrationRequest, 'production' | 'target'>): boolean {
-  return !!r.production || r.target === 'ssh'
+export function migrationGated(
+  r: Pick<MigrationRequest, 'production' | 'target'> & { breakGlass?: boolean }
+): boolean {
+  return (!!r.production && !r.breakGlass) || r.target === 'ssh'
 }

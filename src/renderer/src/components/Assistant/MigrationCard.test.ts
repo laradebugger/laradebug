@@ -31,6 +31,7 @@ const card = (
     driver: 'mysql',
     held: null,
     context: { projectPath: '/p' },
+    breakGlass: false,
     ...req
   }
 })

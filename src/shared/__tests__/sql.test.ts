@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { statementKind, isWriteKind, tablesIn, writeVerb } from '../sql'
+import { statementKind, isWriteKind, tablesIn, writeVerb, singleDdl } from '../sql'
 
 describe('statementKind', () => {
   it('names the reads, including CTEs that select, EXPLAIN and PRAGMA lookups', () => {
@@ -157,6 +157,27 @@ describe('writeVerb', () => {
       'update t set a = 1 -- trailing note'
     ]) {
       expect(writeVerb(sql), sql).toBeNull()
+    }
+  })
+})
+
+describe('singleDdl', () => {
+  it('names one DDL statement and nothing else', () => {
+    expect(singleDdl('drop table waitlist')).toBe('drop')
+    expect(singleDdl('ALTER TABLE users ADD x int;')).toBe('alter')
+    expect(singleDdl('truncate table sessions')).toBe('truncate')
+    for (const sql of [
+      'drop table a; drop table b',
+      'drop table a -- why',
+      'drop table a # x; drop table b',
+      '/* note */ drop table a',
+      '/*!50000 drop table a */',
+      "alter table a comment = 'x'; drop table b",
+      'update t set a = 1',
+      'select 1',
+      ''
+    ]) {
+      expect(singleDdl(sql), sql).toBeNull()
     }
   })
 })

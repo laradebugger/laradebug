@@ -209,7 +209,8 @@ describe('Thread', () => {
         error: null,
         notDryRun: null,
         production: null,
-        stageable: false
+        stageable: false,
+        breakGlass: false
       }
     })
     const w = mount(Thread)
@@ -244,7 +245,8 @@ describe('Thread', () => {
         target: 'local',
         driver: 'sqlite',
         held: null,
-        context: { projectPath: '/sites/shop' }
+        context: { projectPath: '/sites/shop' },
+        breakGlass: false
       }
     })
     const w = mount(Thread)
@@ -289,7 +291,8 @@ describe('Thread', () => {
         target: 'local',
         driver: 'sqlite',
         held: 'up() does more than Schema calls on literal values',
-        context: { projectPath: '/sites/shop' }
+        context: { projectPath: '/sites/shop' },
+        breakGlass: false
       }
     })
     const w = mount(Thread)

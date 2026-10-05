@@ -412,7 +412,8 @@ describe('aiStore migration cards', () => {
       target: 'local',
       driver: 'sqlite',
       held: null,
-      context: { projectPath: '/p' }
+      context: { projectPath: '/p' },
+      breakGlass: false
     }
   })
   beforeEach(() => {

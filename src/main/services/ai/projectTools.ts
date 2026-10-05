@@ -261,8 +261,8 @@ const SUPERSEDED_TEXT = 'superseded by a later proposal with the same name'
 const MIGRATION_DESCRIPTION =
   'Propose a schema change as a Laravel migration: the whole file, an anonymous class that extends Migration with up() and down(), where down() undoes up(). One change per migration. Describe the table first. It is previewed with migrate --pretend and shown to the user, who writes it, writes and runs it, opens it in the editor, or declines. A proposal with the same name revises the last one; use a new name for a separate change. A migration that has run is never edited: propose a follow-up migration instead. Never change the schema with SQL.'
 
-const VERB_WORDS = { update: 'Update', delete: 'Delete', insert: 'Insert' } as const
-const PAST = { update: 'changed', delete: 'deleted', insert: 'inserted' } as const
+const VERB_WORDS = { update: 'Update', delete: 'Delete', insert: 'Insert', ddl: 'Run' } as const
+const PAST = { update: 'changed', delete: 'deleted', insert: 'inserted', ddl: 'ran' } as const
 
 /**
  * The database tools, present only while the run carries the drawer's connection. `outcomes`
@@ -355,7 +355,18 @@ export function createDatabaseTools(
           canAlwaysAllow: false,
           description: `${VERB_WORDS[kind]} ${table ?? 'rows'}`,
           projectPath: run.projectPath ?? ctx.projectPath,
-          write: { sql, table, kind, affected, dryRunMs, error, notDryRun, production, stageable }
+          write: {
+            sql,
+            table,
+            kind,
+            affected,
+            dryRunMs,
+            error,
+            notDryRun,
+            production,
+            stageable,
+            breakGlass: false
+          }
         })
         if (outcome.type === 'commit') {
           // A failed commit throws, so both providers record the call as failed
@@ -443,7 +454,8 @@ export function createDatabaseTools(
             target: ctx.ssh ? 'ssh' : 'local',
             driver: preview.driver,
             held: preview.held,
-            context: ctx
+            context: ctx,
+            breakGlass: false
           }
         })
         if (outcome.type === 'migration') {

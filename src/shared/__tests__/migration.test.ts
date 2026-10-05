@@ -153,6 +153,10 @@ describe('migrationGated and MIGRATION_PATH', () => {
     expect(migrationGated({ production: ['APP_ENV is production'], target: 'local' })).toBe(true)
     expect(migrationGated({ production: null, target: 'ssh' })).toBe(true)
   })
+  it('lets break glass through production, never through SSH', () => {
+    expect(migrationGated({ production: ['x'], target: 'local', breakGlass: true })).toBe(false)
+    expect(migrationGated({ production: null, target: 'ssh', breakGlass: true })).toBe(true)
+  })
   it('matches only files in database/migrations', () => {
     expect(MIGRATION_PATH.test('database/migrations/2026_10_05_101500_add_x.php')).toBe(true)
     expect(MIGRATION_PATH.test('database/migrations/../../.env')).toBe(false)

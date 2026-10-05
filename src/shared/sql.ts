@@ -248,7 +248,8 @@ export function statementKind(sql: string): StatementKind {
  * The verb of a write the assistant may propose: exactly one UPDATE, DELETE or INSERT statement,
  * no executable comments, not wrapped in a CTE. Anything else is null and never runs as a write.
  */
-export function writeVerb(sql: string): 'update' | 'delete' | 'insert' | null {
+/** No executable comment, no comment of any kind, one statement — under both quoting conventions */
+function oneStatement(sql: string): string | null {
   if (sql.includes('/*!')) return null
   // Under either quoting convention: no comment of any kind and no second statement — a dialect
   // may read a comment or a string end where another does not, and a write is never ambiguous
@@ -259,9 +260,20 @@ export function writeVerb(sql: string): 'update' | 'delete' | 'insert' | null {
     if (semi !== -1 && text.slice(semi + 1).trim() !== '') return null
   }
   const parts = statements(sql)
-  if (parts.length !== 1) return null
-  const first = /^\s*([a-z]+)/i.exec(parts[0])?.[1]?.toLowerCase()
+  return parts.length === 1 ? parts[0] : null
+}
+
+export function writeVerb(sql: string): 'update' | 'delete' | 'insert' | null {
+  const one = oneStatement(sql)
+  const first = one ? /^\s*([a-z]+)/i.exec(one)?.[1]?.toLowerCase() : undefined
   return first === 'update' || first === 'delete' || first === 'insert' ? first : null
+}
+
+/** One DDL statement (drop, alter, create, truncate, rename…), checked like a write; its verb */
+export function singleDdl(sql: string): string | null {
+  const one = oneStatement(sql)
+  if (!one || statementKind(one) !== 'ddl') return null
+  return /^\s*([a-z]+)/i.exec(one)?.[1]?.toLowerCase() ?? null
 }
 
 export const isWriteKind = (k: StatementKind): boolean => k === 'write'

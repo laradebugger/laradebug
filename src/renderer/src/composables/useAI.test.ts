@@ -693,7 +693,8 @@ describe('useAI write cards', () => {
       error: null,
       notDryRun: null,
       production: null,
-      stageable: true
+      stageable: true,
+      breakGlass: false
     }
   })
 
@@ -863,6 +864,7 @@ describe('useAI migration cards', () => {
       driver: 'mysql',
       held: null,
       context: { projectPath: '/sites/shop' },
+      breakGlass: false,
       ...over
     }
   })
