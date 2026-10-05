@@ -788,6 +788,27 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
       ).toEqual({ n: 1 })
     }, 90000)
 
+    it('runs one DDL statement for real and refuses a second statement', async () => {
+      const { databaseService } = await import('../DatabaseService')
+      const ctx = { projectPath: laravel! }
+      await databaseService.runDdl(ctx, 'create table ld_glass (id integer primary key)')
+      expect(
+        (
+          await databaseService.queryForModel(
+            ctx,
+            "select count(*) as n from sqlite_master where name = 'ld_glass'"
+          )
+        ).rows[0]
+      ).toEqual({ n: 1 })
+      await expect(
+        databaseService.runDdl(ctx, 'drop table ld_glass; drop table ld_members')
+      ).rejects.toThrow()
+      await databaseService.runDdl(ctx, 'drop table ld_glass')
+      expect(
+        (await databaseService.queryForModel(ctx, 'select count(*) as n from ld_members')).rows[0]
+      ).toEqual({ n: 1 })
+    }, 60000)
+
     it('previews, migrates and rolls back one migration file, and leaves nothing behind', async () => {
       const { migrationService } = await import('../MigrationService')
       const { databaseService } = await import('../DatabaseService')
