@@ -292,4 +292,40 @@ describe('rowView', () => {
     ).toBe('Queried the database')
     expect(classify('mcp__laradebug__database_describe')).toBe('read')
   })
+  it('shows a database write by what it did', () => {
+    const w = (over: Partial<ToolActivityRow>) =>
+      rowView(
+        row({
+          toolName: 'mcp__laradebug__database_write',
+          input: { sql: 'update deployments set a = 1 where id = 1' },
+          ...over
+        }),
+        ctx
+      )
+    expect(w({ summary: 'changed 7 rows (12 ms)' })).toMatchObject({
+      cls: 'edit',
+      label: 'Update deployments',
+      detail: '7 rows',
+      state: 'ok',
+      open: null
+    })
+    expect(w({ outcome: 'staged' })).toMatchObject({
+      detail: 'staged in the grid',
+      state: 'staged'
+    })
+    expect(w({ outcome: 'denied' }).detail).toBe('denied by you')
+    expect(
+      rowView(
+        row({
+          toolName: 'database_write',
+          input: { sql: 'delete from t where id = 1' },
+          summary: 'deleted 1 row (2 ms)'
+        }),
+        ctx
+      )
+    ).toMatchObject({ label: 'Delete t', detail: '1 row' })
+    expect(
+      groupSummary([row({ toolName: 'database_write', outcome: 'staged', at: 0, doneAt: 1000 })])
+    ).toBe('1 tool call · edited 1, 1 staged · 1.0 s')
+  })
 })

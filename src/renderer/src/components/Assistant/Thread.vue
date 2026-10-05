@@ -64,7 +64,9 @@ function toggleGroup(id: string, fallback: boolean): void {
 function primaryCard(): void {
   const card = firstCard.value
   if (!card) return
-  if (card.kind === 'run') void ai.approveRun(card.id)
+  if (card.kind === 'write') {
+    if (!card.write?.error) void ai.answerWrite(card.id, 'commit')
+  } else if (card.kind === 'run') void ai.approveRun(card.id)
   else ai.answerPermission(card.id, { behavior: 'allow' })
 }
 function denyCard(): void {
@@ -287,6 +289,8 @@ watch(
         @allow="(always) => ai.answerPermission(firstCard!.id, { behavior: 'allow', always })"
         @deny="denyCard"
         @edit-first="void ai.editFirst(firstCard!.id)"
+        @commit="void ai.answerWrite(firstCard!.id, 'commit')"
+        @stage="void ai.answerWrite(firstCard!.id, 'stage')"
       />
 
       <ApplyFileModal

@@ -9,6 +9,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { useUIStore } from '../stores/uiStore'
 import { useDatabaseStore } from '../stores/databaseStore'
+import { parseStageable } from '@shared/sqlStage'
 import { useClaudeCodePermissionsModal } from './useClaudeCodePermissionsModal'
 import { useConfirm } from './useConfirm'
 import {
@@ -673,6 +674,39 @@ export function useAI() {
     return window.electronAPI.aiResolveToolResult(requestId, JSON.parse(JSON.stringify(result)))
   }
 
+  /**
+   * A write card's answer. Stage puts the statement in the table's tab as pending edits first;
+   * Commit lets main run it, and the table reloads when the write reports back.
+   */
+  async function answerWrite(
+    requestId: string,
+    answer: 'commit' | 'stage' | 'deny'
+  ): Promise<void> {
+    const request = aiStore.toolRequests.find((r) => r.id === requestId)
+    const write = request?.write
+    if (!request || !write) return
+    if (answer === 'deny') return denyRequest(requestId)
+    if (answer === 'stage') {
+      const table = write.table
+      const description = table ? await describeTable(table) : null
+      const pk = description?.columns.filter((c) => c.isPrimary) ?? []
+      const staged = pk.length === 1 ? parseStageable(write.sql, pk[0].name) : null
+      if (!staged) {
+        notify({
+          kind: 'warning',
+          scope: 'assistant',
+          message: 'This change cannot be staged in the grid'
+        })
+        return
+      }
+      await databaseStore.stageWrite(staged)
+      answerPermission(requestId, { behavior: 'stage' })
+      return
+    }
+    if (write.table) aiStore.expectReload(write.table)
+    answerPermission(requestId, { behavior: 'commit' })
+  }
+
   function answerPermission(requestId: string, answer: ToolAnswer): void {
     aiStore.removeToolRequest(requestId)
     window.electronAPI.aiAnswerToolRequest(requestId, answer)
@@ -722,6 +756,7 @@ export function useAI() {
     newConversation,
     clearMessages,
     approveRun,
+    answerWrite,
     runCode,
     editFirst,
     retryAnswer,

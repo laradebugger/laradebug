@@ -26,6 +26,7 @@ const EDIT = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 export function classify(toolName: string): ToolClass {
   if (READ.has(toolName)) return 'read'
   if (toolName.endsWith('database_describe') || toolName.endsWith('database_query')) return 'read'
+  if (toolName.endsWith('database_write')) return 'edit'
   if (EDIT.has(toolName)) return 'edit'
   if (toolName === 'Bash' || toolName.endsWith('execute_tinker')) return 'run'
   return 'other'
@@ -40,11 +41,13 @@ export function groupSummary(rows: ToolActivityRow[], now = Date.now()): string 
   if (rows.length === 0) return ''
   const by: Record<ToolClass, number> = { read: 0, edit: 0, run: 0, other: 0 }
   let denied = 0
+  let staged = 0
   let blocked = 0
   let failed = 0
   for (const r of rows) {
     by[classify(r.toolName)]++
-    if (r.outcome === 'denied') denied++
+    if (r.outcome === 'staged') staged++
+    else if (r.outcome === 'denied') denied++
     else if (r.outcome === 'blocked') blocked++
     else if (r.outcome === 'error' || (r.status === 'error' && !r.outcome)) failed++
   }
@@ -53,6 +56,7 @@ export function groupSummary(rows: ToolActivityRow[], now = Date.now()): string 
   if (by.edit) parts.push(`edited ${by.edit}`)
   if (by.run) parts.push(`ran ${by.run}`)
   if (by.other) parts.push(`other ${by.other}`)
+  if (staged) parts.push(`${staged} staged`)
   if (denied) parts.push(`${denied} denied`)
   if (blocked) parts.push(`${blocked} blocked`)
   if (failed) parts.push(`${failed} failed`)
@@ -136,7 +140,13 @@ export function rowView(
   let detail = row.summary ?? ''
   let open: RowView['open'] = null
 
-  if (row.toolName.endsWith('database_describe')) {
+  if (row.toolName.endsWith('database_write')) {
+    const sql = str(input, 'sql')
+    const verb = (/^\s*(update|delete|insert)/i.exec(sql)?.[1] ?? 'write').toLowerCase()
+    label = `${verb[0].toUpperCase()}${verb.slice(1)} ${tablesIn(sql)[0] ?? 'rows'}`
+    const n = /(\d+) rows?/.exec(row.summary ?? '')
+    detail = n ? `${n[1]} row${n[1] === '1' ? '' : 's'}` : (row.summary ?? '')
+  } else if (row.toolName.endsWith('database_describe')) {
     label = `Described ${str(input, 'table')}`.trimEnd()
   } else if (row.toolName.endsWith('database_query')) {
     const first = tablesIn(str(input, 'sql'))[0]
@@ -174,7 +184,8 @@ export function rowView(
     detail = row.toolName === 'Read' || row.toolName === 'list_directory' ? '' : detail
   }
 
-  if (state === 'denied') detail = 'denied by you'
+  if (state === 'staged') detail = 'staged in the grid'
+  else if (state === 'denied') detail = 'denied by you'
   else if (state === 'blocked') detail = 'blocked by Laradebug'
   else if (state === 'error') detail = `failed: ${row.summary ?? ''}`.trimEnd()
   return { cls, label, detail, state, open }

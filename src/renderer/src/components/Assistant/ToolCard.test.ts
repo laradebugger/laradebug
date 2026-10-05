@@ -199,4 +199,68 @@ describe('ToolCard', () => {
     expect(w.get('[data-test="card-stats"]').text()).toContain('+1')
     expect(w.find('[data-test="allow"]').exists()).toBe(true)
   })
+  describe('a write', () => {
+    const write = (over: Partial<NonNullable<ToolRequest['write']>> = {}): ToolRequest => ({
+      id: 'w1',
+      conversationId: 'c',
+      kind: 'write',
+      toolName: 'database_write',
+      input: {},
+      canAlwaysAllow: false,
+      description: 'Update deployments',
+      projectPath: '/proj',
+      write: {
+        sql: "update deployments set status = 'pending' where id in (1, 2)",
+        table: 'deployments',
+        kind: 'update',
+        affected: 7,
+        dryRunMs: 3,
+        error: null,
+        stageable: true,
+        ...over
+      }
+    })
+
+    it('shows the statement, what the dry run changed, and Commit · Stage in grid · Deny', async () => {
+      const w = mount(ToolCard, { props: { request: write(), queued: 0 } })
+      expect(w.get('[data-test="card-title"]').text()).toContain('Update deployments')
+      expect(w.get('[data-test="card-title"]').text()).toContain('dry run')
+      expect(w.get('[data-test="card-code"]').text()).toContain("set status = 'pending'")
+      expect(w.get('[data-test="card-dry-run"]').text()).toBe(
+        'would change 7 rows · ran in a transaction and rolled back'
+      )
+      await w.get('[data-test="commit"]').trigger('click')
+      expect(w.emitted('commit')).toHaveLength(1)
+      await w.get('[data-test="stage"]').trigger('click')
+      expect(w.emitted('stage')).toHaveLength(1)
+      await w.get('[data-test="deny"]').trigger('click')
+      expect(w.emitted('deny')).toHaveLength(1)
+      ;(w.vm as unknown as Exposed).primary()
+      expect(w.emitted('commit')).toHaveLength(2)
+    })
+
+    it('names deletes and inserts, hides Stage when the statement cannot be staged', () => {
+      const del = mount(ToolCard, {
+        props: { request: write({ kind: 'delete', affected: 1, stageable: false }), queued: 0 }
+      })
+      expect(del.get('[data-test="card-dry-run"]').text()).toContain('would delete 1 row')
+      expect(del.find('[data-test="stage"]').exists()).toBe(false)
+      const ins = mount(ToolCard, {
+        props: { request: write({ kind: 'insert', affected: 3, stageable: false }), queued: 0 }
+      })
+      expect(ins.get('[data-test="card-dry-run"]').text()).toContain('would insert 3 rows')
+    })
+
+    it('shows a failed dry run with Deny only, and ⌘↵ does nothing', () => {
+      const w = mount(ToolCard, {
+        props: { request: write({ affected: null, error: 'no such column: nope' }), queued: 0 }
+      })
+      expect(w.get('[data-test="card-dry-run"]').text()).toContain('no such column: nope')
+      expect(w.find('[data-test="commit"]').exists()).toBe(false)
+      expect(w.find('[data-test="stage"]').exists()).toBe(false)
+      expect(w.find('[data-test="deny"]').exists()).toBe(true)
+      ;(w.vm as unknown as Exposed).primary()
+      expect(w.emitted('commit')).toBeUndefined()
+    })
+  })
 })

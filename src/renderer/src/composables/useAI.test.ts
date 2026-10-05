@@ -649,3 +649,111 @@ describe('useAI runs from an answer, Edit first, Retry', () => {
     expect(useUIStore().insertRequest).toMatchObject({ code: 'User::all();', mode: 'all' })
   })
 })
+
+describe('useAI write cards', () => {
+  const w = {
+    aiAnswerToolRequest: vi.fn(async () => {}),
+    databaseGetColumns: vi.fn(async () => [
+      { name: 'id', type: 'int', nullable: false, default: null, isPrimary: true }
+    ]),
+    databaseGetForeignKeys: vi.fn(async () => []),
+    platform: 'linux'
+  }
+  const request = (sql: string) => ({
+    id: 'w1',
+    conversationId: 'c1',
+    kind: 'write' as const,
+    toolName: 'database_write',
+    input: { sql },
+    canAlwaysAllow: false,
+    description: 'Update users',
+    projectPath: '/sites/shop',
+    write: {
+      sql,
+      table: 'users',
+      kind: 'update' as const,
+      affected: 2,
+      dryRunMs: 1,
+      error: null,
+      stageable: true
+    }
+  })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    w.aiAnswerToolRequest.mockClear()
+    window.electronAPI = new Proxy(w, {
+      get: (t, k: string) =>
+        k in t
+          ? t[k as keyof typeof t]
+          : k.startsWith('on')
+            ? () => () => {}
+            : vi.fn(async () => null)
+    }) as never
+    useProjectStore().projects = [{ id: 'p1', name: 'Shop', path: '/sites/shop' }] as never
+    useProjectStore().activeProjectId = 'p1'
+  })
+
+  it('stages a write in the grid and tells the model so', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    const db = useDatabaseStore()
+    await new Promise((r) => setTimeout(r, 0))
+    db.setProjectPath('/sites/shop')
+    const stage = vi.spyOn(db, 'stageWrite').mockResolvedValue()
+    store.conversationId = 'c1'
+    store.isWaiting = true
+    store.addToolRequest(request("update users set name = 'z' where id in (1, 2)"))
+    await ai.answerWrite('w1', 'stage')
+    expect(stage).toHaveBeenCalledWith({
+      table: 'users',
+      kind: 'update',
+      keyColumn: 'id',
+      keys: [1, 2],
+      set: { name: 'z' }
+    })
+    expect(w.aiAnswerToolRequest).toHaveBeenCalledWith('w1', { behavior: 'stage' })
+    expect(store.toolRequests).toHaveLength(0)
+  })
+
+  it('commits, and reloads the table once the write reports back', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    const db = useDatabaseStore()
+    const reload = vi.spyOn(db, 'reloadTable').mockResolvedValue()
+    store.conversationId = 'c1'
+    store.isWaiting = true
+    store.addToolRequest(request('update users set name = 1 where id = 1'))
+    await ai.answerWrite('w1', 'commit')
+    expect(w.aiAnswerToolRequest).toHaveBeenCalledWith('w1', { behavior: 'commit' })
+    expect(reload).not.toHaveBeenCalled()
+    store.applyActivity({
+      conversationId: 'c1',
+      messageId: 'm',
+      toolCallId: 'x',
+      toolName: 'mcp__laradebug__database_write',
+      phase: 'call'
+    })
+    store.applyActivity({
+      conversationId: 'c1',
+      messageId: 'm',
+      toolCallId: 'x',
+      toolName: 'mcp__laradebug__database_write',
+      phase: 'result',
+      outcome: 'ok',
+      summary: 'changed 1 row (2 ms)'
+    })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(reload).toHaveBeenCalledWith('users')
+  })
+
+  it('denies a write like any card', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    store.conversationId = 'c1'
+    store.isWaiting = true
+    store.addToolRequest(request('update users set name = 1 where id = 1'))
+    await ai.answerWrite('w1', 'deny')
+    expect(w.aiAnswerToolRequest).toHaveBeenCalledWith('w1', { behavior: 'deny' })
+  })
+})

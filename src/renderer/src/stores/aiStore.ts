@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { useProjectStore } from './projectStore'
 import { useSettingsStore } from './settingsStore'
+import { useDatabaseStore } from './databaseStore'
 import type {
   AIAttachment,
   AIErrorInfo,
@@ -146,8 +147,22 @@ export const useAIStore = defineStore('ai', () => {
     streamingContent.value += delta
   }
 
+  // Tables a committed write touched: they reload when the write reports back as done
+  const pendingReloads = new Set<string>()
+  function expectReload(table: string): void {
+    pendingReloads.add(table)
+  }
+  function reloadAfterWrite(event: ToolActivityEvent): void {
+    if (event.phase === 'call' || !event.toolName.endsWith('database_write')) return
+    if (event.outcome !== 'ok' || pendingReloads.size === 0) return
+    const db = useDatabaseStore()
+    for (const table of pendingReloads) void db.reloadTable(table)
+    pendingReloads.clear()
+  }
+
   // One row per tool call; later phases update the row
   function applyActivity(event: ToolActivityEvent): void {
+    reloadAfterWrite(event)
     const row = streamingActivity.value.find((r) => r.toolCallId === event.toolCallId)
     const now = Date.now()
     if (event.phase === 'call') {
@@ -483,6 +498,7 @@ export const useAIStore = defineStore('ai', () => {
     showRunCode,
     closeRunCode,
     setSchema,
+    expectReload,
     requestFocus,
     consumeFocus,
     cancelStreaming,

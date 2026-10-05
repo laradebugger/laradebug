@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Terminal, Play, FileCode, Globe, Wrench, Check, Pencil, X } from 'lucide-vue-next'
+import {
+  Terminal,
+  Play,
+  FileCode,
+  Globe,
+  Wrench,
+  Check,
+  Pencil,
+  X,
+  Database,
+  Rows3
+} from 'lucide-vue-next'
 import type { ToolRequest } from '@shared/types'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
@@ -18,6 +29,8 @@ const emit = defineEmits<{
   deny: []
   run: []
   editFirst: []
+  commit: []
+  stage: []
 }>()
 
 const projectStore = useProjectStore()
@@ -28,6 +41,16 @@ const input = computed(() => props.request.input)
 const str = (key: string): string =>
   typeof input.value[key] === 'string' ? (input.value[key] as string) : ''
 const isRun = computed(() => props.request.kind === 'run')
+const write = computed(() => (props.request.kind === 'write' ? props.request.write : undefined))
+const dryRunLine = computed(() => {
+  const w = write.value
+  if (!w) return ''
+  if (w.error) return `the dry run failed: ${w.error}`
+  const verb = { update: 'change', delete: 'delete', insert: 'insert' }[w.kind]
+  const n = w.affected ?? 0
+  return `would ${verb} ${n} row${n === 1 ? '' : 's'} · ran in a transaction and rolled back`
+})
+const writeHtml = computed(() => (write.value ? highlightCode(write.value.sql, 'sql') : ''))
 const isEdit = computed(() => classify(props.request.toolName) === 'edit')
 const isBash = computed(() => props.request.toolName === 'Bash')
 const isFetch = computed(
@@ -35,6 +58,7 @@ const isFetch = computed(
 )
 
 const icon = computed(() => {
+  if (write.value) return Database
   if (isRun.value || isBash.value) return Terminal
   if (isEdit.value) return FileCode
   if (isFetch.value) return Globe
@@ -124,6 +148,7 @@ const captures = computed(() => {
 const code = computed(() => highlightCode(str('code'), 'php'))
 
 const title = computed(() => {
+  if (write.value) return props.request.description
   if (isRun.value) return 'Run in Tinker'
   if (isEdit.value) return `${props.request.toolName} ${relativeFile.value}`
   return props.request.description
@@ -133,7 +158,9 @@ const other = computed(() => JSON.stringify(input.value, null, 2))
 
 /** ⌘↵: what the accent button does */
 function primary(): void {
-  if (isRun.value) emit('run')
+  if (write.value) {
+    if (!write.value.error) emit('commit')
+  } else if (isRun.value) emit('run')
   else emit('allow', false)
 }
 defineExpose({ primary })
@@ -147,7 +174,8 @@ defineExpose({ primary })
     <div class="flex h-8 items-center gap-2 px-3">
       <component :is="icon" class="h-3.5 w-3.5 flex-none theme-accent" />
       <span data-test="card-title" class="min-w-0 truncate font-medium">
-        {{ title }}<span v-if="newFile" class="theme-text-muted"> · new file</span>
+        {{ title }}<span v-if="newFile" class="theme-text-muted"> · new file</span
+        ><span v-if="write" class="theme-text-muted"> · dry run</span>
       </span>
       <span v-if="isEdit" data-test="card-stats" class="flex-none font-mono text-[11px]">
         <span class="text-success">+{{ stats.added }}</span>
@@ -165,8 +193,21 @@ defineExpose({ primary })
 
     <!-- What the model wants to do -->
     <div class="border-t theme-border">
+      <template v-if="write">
+        <pre
+          data-test="card-code"
+          class="m-0 max-h-64 overflow-auto px-3 py-2 font-mono text-[11.5px] leading-[18px]"
+        ><code class="hljs" v-html="writeHtml"></code></pre>
+        <p
+          data-test="card-dry-run"
+          class="m-0 border-t theme-border px-3 py-1.5 text-[11px]"
+          :class="write.error ? 'text-error' : 'theme-text-muted'"
+        >
+          {{ dryRunLine }}
+        </p>
+      </template>
       <pre
-        v-if="isRun"
+        v-else-if="isRun"
         data-test="card-code"
         class="m-0 max-h-64 overflow-auto px-3 py-2 font-mono text-[11.5px] leading-[18px]"
       ><code class="hljs" v-html="code"></code></pre>
@@ -194,8 +235,30 @@ defineExpose({ primary })
     </div>
 
     <div class="flex flex-wrap items-center gap-1.5 border-t theme-border px-3 py-2">
+      <template v-if="write">
+        <button
+          v-if="!write.error"
+          data-test="commit"
+          type="button"
+          class="flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold theme-accent-bg"
+          :style="{ color: 'var(--accent-text)' }"
+          @click="emit('commit')"
+        >
+          <Check class="h-3 w-3" /> Commit <kbd class="font-mono text-[10px] opacity-60">⌘↵</kbd>
+        </button>
+        <button
+          v-if="!write.error && write.stageable"
+          data-test="stage"
+          type="button"
+          class="flex h-6 items-center gap-1.5 rounded border theme-border px-2.5 text-[11px] theme-text-secondary hover:theme-text-primary"
+          title="Put the change in the grid as pending edits; commit or discard it there"
+          @click="emit('stage')"
+        >
+          <Rows3 class="h-3 w-3" /> Stage in grid
+        </button>
+      </template>
       <button
-        v-if="isRun"
+        v-else-if="isRun"
         data-test="run"
         type="button"
         class="flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold theme-accent-bg"
@@ -215,7 +278,7 @@ defineExpose({ primary })
         <Check class="h-3 w-3" /> Allow <kbd class="font-mono text-[10px] opacity-60">⌘↵</kbd>
       </button>
       <button
-        v-if="isRun"
+        v-if="isRun && !write"
         data-test="edit-first"
         type="button"
         class="flex h-6 items-center gap-1.5 rounded border theme-border px-2.5 text-[11px] theme-text-secondary hover:theme-text-primary"
@@ -225,7 +288,7 @@ defineExpose({ primary })
         <Pencil class="h-3 w-3" /> Edit first
       </button>
       <button
-        v-if="!isRun && request.canAlwaysAllow"
+        v-if="!isRun && !write && request.canAlwaysAllow"
         data-test="always"
         type="button"
         class="flex h-6 items-center rounded border theme-border px-2.5 text-[11px] theme-text-secondary hover:theme-text-primary"

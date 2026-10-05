@@ -184,4 +184,27 @@ describe('Thread', () => {
     expect(api.readFile).not.toHaveBeenCalled()
     expect(useNoticeStore().notices.some((n) => /outside the project/.test(n.message))).toBe(true)
   })
+  it('commits a write card with primaryCard', async () => {
+    const store = useAIStore()
+    store.addUserMessage('do it')
+    store.addToolRequest({
+      ...permission('w1'),
+      kind: 'write',
+      toolName: 'database_write',
+      write: {
+        sql: 'delete from t where id = 1',
+        table: 't',
+        kind: 'delete',
+        affected: 1,
+        dryRunMs: 1,
+        error: null,
+        stageable: false
+      }
+    })
+    const w = mount(Thread)
+    expect(w.get('[data-test="tool-card"]').text()).toContain('would delete 1 row')
+    ;(w.vm as unknown as Exposed).primaryCard()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(api.aiAnswerToolRequest).toHaveBeenCalledWith('w1', { behavior: 'commit' })
+  })
 })
