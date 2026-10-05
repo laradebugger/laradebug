@@ -242,4 +242,25 @@ describe('formatAttachments', () => {
     )
     expect(text).not.toContain('```')
   })
+  it('renders a focused exception with its message and the user frames first', () => {
+    const text = formatAttachments([
+      {
+        kind: 'exception',
+        runId: 'run_1',
+        exception: {
+          class: 'Illuminate\\Database\\QueryException',
+          message: 'no such table: posts',
+          line: 2,
+          frames: [
+            { file: 'vendor/laravel/framework/Connection.php', line: 760, isVendor: true },
+            { file: 'eval()', line: 2, call: 'User::first()', isVendor: false, isUser: true }
+          ]
+        }
+      }
+    ])
+    expect(text).toContain(
+      '## Exception — Illuminate\\Database\\QueryException: no such table: posts (line 2)'
+    )
+    expect(text.indexOf('eval():2 User::first()')).toBeLessThan(text.indexOf('Connection.php:760'))
+  })
 })

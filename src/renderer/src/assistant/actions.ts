@@ -43,8 +43,17 @@ export function slashActions(chips: AttachmentChip[]): SlashAction[] {
       : 'What this code does'
 
   const warning = run?.blocks.find((b) => b.kind === 'warning')
-  const fix = run?.exception
-    ? `Fix the ${run.exception.class.split('\\').pop()} and run again`
+  const exception =
+    chips.find((c) => c.attachment.kind === 'exception')?.attachment.kind === 'exception'
+      ? (
+          chips.find((c) => c.attachment.kind === 'exception')!.attachment as Extract<
+            AIAttachment,
+            { kind: 'exception' }
+          >
+        ).exception
+      : run?.exception
+  const fix = exception
+    ? `Fix the ${exception.class.split('\\').pop()} and run again`
     : warning && warning.kind === 'warning'
       ? `Fix the warning on line ${warning.line ?? '?'} and run again`
       : 'Fix what went wrong'

@@ -3,6 +3,8 @@ import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import LogsPanel from './LogsPanel.vue'
 import { usePailStore } from '../../stores/pailStore'
+import { useAIStore } from '../../stores/aiStore'
+import { useModalStack } from '../../composables/useModalStack'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { useProjectStore } from '../../stores/projectStore'
 
@@ -56,5 +58,14 @@ describe('LogsPanel', () => {
     expect(row.get('[data-test="log-context"]').text()).toBe(
       "id: 1 · user: array ( 'name' => 'Sally', )"
     )
+  })
+  it('gives a row an Ask that attaches the log entry, without opening the row', async () => {
+    const store = usePailStore()
+    store.addLog({ id: '7', timestamp: '14:02:11', level: 'error', message: 'boom' } as never)
+    const w = mount(LogsPanel)
+    const pushed = useModalStack().modalStack.value.length
+    await w.get('[data-test="log-row"] [data-test="ask"]').trigger('click')
+    expect(useAIStore().sticky[0].attachment).toMatchObject({ kind: 'log', entry: { id: '7' } })
+    expect(useModalStack().modalStack.value).toHaveLength(pushed)
   })
 })

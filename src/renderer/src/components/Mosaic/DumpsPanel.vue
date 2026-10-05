@@ -18,6 +18,8 @@ import { useModalStack } from '../../composables/useModalStack'
 import { usePalette } from '../../composables/usePalette'
 import { parseExceptionDump } from '../../utils/exceptionDump'
 import MosaicPanel from './MosaicPanel.vue'
+import AskButton from '../Assistant/AskButton.vue'
+import { dumpAttachment } from '../../assistant/context'
 
 const debuggerStore = useDebuggerStore()
 const { pushDetailModal } = useModalStack()
@@ -208,7 +210,8 @@ function openDetailModal(event: DebuggerEvent) {
         <div
           v-for="event in events"
           :key="event.id"
-          class="rounded-lg border theme-border overflow-hidden theme-bg-secondary cursor-pointer hover:border-accent/50 transition-colors"
+          data-test="dump-row"
+          class="group rounded-lg border theme-border overflow-hidden theme-bg-secondary cursor-pointer hover:border-accent/50 transition-colors"
           @click="openDetailModal(event)"
         >
           <!-- Event Header -->
@@ -231,8 +234,9 @@ function openDetailModal(event: DebuggerEvent) {
                 {{ event.label }}
               </span>
             </div>
-            <span class="text-[10px] theme-text-muted font-mono">
+            <span class="flex items-center gap-2 text-[10px] theme-text-muted font-mono">
               {{ formatTimestamp(event.timestamp) }}
+              <AskButton :attachment="() => dumpAttachment(event)" />
             </span>
           </div>
 

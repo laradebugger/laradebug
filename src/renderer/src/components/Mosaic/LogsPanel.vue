@@ -5,6 +5,8 @@ import { usePailStore, type PailLogEntry } from '../../stores/pailStore'
 import { useModalStack } from '../../composables/useModalStack'
 import { usePalette } from '../../composables/usePalette'
 import MosaicPanel from './MosaicPanel.vue'
+import AskButton from '../Assistant/AskButton.vue'
+import { logAttachment } from '../../assistant/context'
 
 // Pail's live log stream; the chrome says whether pail runs, the body filters by level
 const pailStore = usePailStore()
@@ -268,10 +270,11 @@ function openDetailModal(log: PailLogEntry) {
           v-for="log in filteredLogs"
           :key="log.id"
           data-test="log-row"
-          class="cursor-pointer border-b theme-border py-[6px] pl-2.5 pr-3 font-mono text-[11px] transition-colors hover:theme-bg-hover"
+          class="group cursor-pointer border-b theme-border py-[6px] pl-2.5 pr-3 font-mono text-[11px] transition-colors hover:theme-bg-hover"
           @click="openDetailModal(log)"
         >
           <div class="flex items-center gap-2">
+            <AskButton :attachment="() => logAttachment(log)" class="order-last" />
             <span
               class="flex-shrink-0 text-[10px] font-semibold uppercase"
               :class="getLevelColor(log.level)"

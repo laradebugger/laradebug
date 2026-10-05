@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { slashActions } from './actions'
 import { toChip } from './context'
-import type { AIAttachment } from '@shared/types'
+import type { AIAttachment, AttachmentChip } from '@shared/types'
 
 const code: AIAttachment = { kind: 'code', text: '1;', lines: 1, hash: 'h' }
 const focused: AIAttachment = {
@@ -61,5 +61,22 @@ describe('slashActions', () => {
     const ids = slashActions([toChip(code)]).map((a) => a.id)
     expect(ids).toEqual(['explain', 'fix', 'test', 'new'])
     expect(slashActions([toChip(code)])[0].description).toBe('What this code does')
+  })
+  it('describes /fix from a focused exception chip', () => {
+    const chips: AttachmentChip[] = [
+      {
+        id: 'exception:r',
+        automatic: false,
+        sticky: false,
+        label: 'Exception · QueryException',
+        attachment: {
+          kind: 'exception',
+          runId: 'r',
+          exception: { class: 'Illuminate\\Database\\QueryException', message: 'x', frames: [] }
+        }
+      }
+    ]
+    const fix = slashActions(chips).find((a) => a.id === 'fix')!
+    expect(fix.description).toBe('Fix the QueryException and run again')
   })
 })

@@ -139,4 +139,24 @@ describe('OutputPanel', () => {
     const user = mount(OutputPanel, { props: { result, isExecuting: false, startedAt: null } })
     expect(user.find('[data-test="assistant-marker"]').exists()).toBe(false)
   })
+  it('gives the exception an Ask that attaches it', async () => {
+    const failed: ExecutionResult = {
+      ...result,
+      status: 'error',
+      blocks: [],
+      exception: {
+        class: 'Illuminate\\Database\\QueryException',
+        message: 'no such table: posts',
+        line: 2,
+        frames: []
+      }
+    }
+    const w = mount(OutputPanel, { props: { result: failed, isExecuting: false, startedAt: null } })
+    await w.get('[data-test="exception-ask"] [data-test="ask"]').trigger('click')
+    expect(useAIStore().focused[0].attachment).toMatchObject({
+      kind: 'exception',
+      runId: 'run_test',
+      exception: { class: 'Illuminate\\Database\\QueryException' }
+    })
+  })
 })

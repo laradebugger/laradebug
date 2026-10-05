@@ -793,6 +793,7 @@ export type AIAttachment =
       json?: string // the bounded value, filled by the renderer at send time
     }
   | { kind: 'query'; runId: string; index: number; query: SQLQuery }
+  | { kind: 'exception'; runId: string; exception: NormalizedException }
   // sticky attachments already sent in this conversation go again as one line (`unchanged`) until they change
   | { kind: 'request'; request: HttpRequest; unchanged?: true }
   | { kind: 'warning'; runId: string; block: RunBlock }

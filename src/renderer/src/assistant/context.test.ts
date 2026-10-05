@@ -1,13 +1,15 @@
 import { describe, it, expect } from 'vitest'
 import type { ExecutionResult, RunHistoryEntry } from '@shared/types'
 import {
+  exceptionAttachment,
   contextDelta,
   hashCode,
   chipLabel,
   fileAttachment,
   resultAttachment,
   earlierRunsAttachment,
-  chipId
+  chipId,
+  toChip
 } from './context'
 
 function run(id: string, partial: Partial<ExecutionResult> = {}): ExecutionResult {
@@ -229,5 +231,24 @@ describe('runLine', () => {
     expect((chip.attachment as { runs: { line: string }[] }).runs[0].line).toBe(
       'error · first line'
     )
+  })
+  it('focuses the exception of a run with its class, message and user frames', () => {
+    const result = run('run_x', {
+      status: 'error',
+      exception: {
+        class: 'Illuminate\\Database\\QueryException',
+        message: 'no such table: posts (Connection: sqlite, SQL: select * from posts)',
+        line: 2,
+        frames: [
+          { file: 'eval()', line: 2, isVendor: false, isUser: true },
+          { file: 'vendor/laravel/framework/x.php', line: 9, isVendor: true }
+        ]
+      }
+    })
+    const a = exceptionAttachment(result)
+    expect(a).toMatchObject({ kind: 'exception', runId: result.runId })
+    expect(chipId(a)).toBe(`exception:${result.runId}`)
+    expect(chipLabel(a)).toBe('Exception · QueryException')
+    expect(toChip(a).sticky).toBe(false)
   })
 })

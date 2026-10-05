@@ -89,6 +89,10 @@ export function warningAttachment(result: ExecutionResult, block: RunBlock): AIA
   return { kind: 'warning', runId: result.runId, block }
 }
 
+export function exceptionAttachment(result: ExecutionResult): AIAttachment {
+  return { kind: 'exception', runId: result.runId, exception: result.exception! }
+}
+
 export function fileAttachment(path: string, content: string): AIAttachment {
   const all = content.split('\n')
   const kept = all.slice(0, FILE_LINES)
@@ -166,6 +170,8 @@ export function chipId(a: AIAttachment): string {
       return `request:${a.request.id}`
     case 'warning':
       return `warning:${a.runId}:${a.block.kind === 'warning' ? a.block.line : 0}`
+    case 'exception':
+      return `exception:${a.runId}`
     case 'file':
       return `file:${a.path}`
     case 'log':
@@ -204,6 +210,8 @@ export function chipLabel(a: AIAttachment): string {
       return `${a.request.method} ${a.request.url.replace(/^https?:\/\//, '').slice(0, 40)}`
     case 'warning':
       return a.block.kind === 'warning' ? `Warning · line ${a.block.line ?? '?'}` : 'Warning'
+    case 'exception':
+      return `Exception · ${a.exception.class.split('\\').pop()}`
     case 'file':
       return a.lines < a.totalLines
         ? `${a.path} · ${count(a.lines)} of ${count(a.totalLines)} lines`

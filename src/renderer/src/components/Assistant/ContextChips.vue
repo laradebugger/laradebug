@@ -31,6 +31,7 @@ const ICONS: Record<AIAttachment['kind'], Component | null> = {
   query: Database,
   request: Globe,
   warning: TriangleAlert,
+  exception: TriangleAlert,
   file: FileText,
   log: ScrollText,
   dump: Bug,

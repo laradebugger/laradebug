@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import DumpsPanel from './DumpsPanel.vue'
 import { useDebuggerStore } from '../../stores/debuggerStore'
+import { useAIStore } from '../../stores/aiStore'
 import { useProjectStore } from '../../stores/projectStore'
 
 describe('DumpsPanel', () => {
@@ -21,5 +22,13 @@ describe('DumpsPanel', () => {
     store.setListening(true)
     store.setPorts([23517, 9191])
     expect(mount(DumpsPanel).text()).toContain('listening on 23517 · 9191')
+  })
+  it('gives a dump an Ask that attaches it, without opening the detail', async () => {
+    const store = useDebuggerStore()
+    store.setListening(true)
+    store.addEvent({ id: 'd1', timestamp: '14:02:11', type: 'log', content: { id: 1 } })
+    const w = mount(DumpsPanel)
+    await w.get('[data-test="dump-row"] [data-test="ask"]').trigger('click')
+    expect(useAIStore().sticky[0].attachment).toMatchObject({ kind: 'dump', event: { id: 'd1' } })
   })
 })

@@ -18,6 +18,8 @@ import { useModalStack } from '../../composables/useModalStack'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useAIStore } from '../../stores/aiStore'
 import { shortModel } from '../../assistant/answer'
+import { exceptionAttachment } from '../../assistant/context'
+import AskButton from '../Assistant/AskButton.vue'
 import type { ExecutionResult, ResultMode } from '@shared/types'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
 import { viewBlocks, headline, type ViewBlock } from '../../utils/resultView'
@@ -403,7 +405,13 @@ defineExpose({ focus })
           >
             {{ result.parseError.message }}
           </p>
-          <ExceptionView v-else-if="result?.exception" :exception="result.exception" class="mt-2" />
+          <div v-else-if="result?.exception" data-test="exception-ask" class="group relative mt-2">
+            <ExceptionView :exception="result.exception" />
+            <AskButton
+              :attachment="() => exceptionAttachment(result!)"
+              class="absolute right-2 top-2"
+            />
+          </div>
           <p
             v-else-if="result?.stderr"
             class="mt-1 whitespace-pre-wrap break-words font-mono text-sm theme-text-primary"

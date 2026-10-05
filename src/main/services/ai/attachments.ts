@@ -143,6 +143,23 @@ function section(a: AIAttachment): string {
       return a.block.kind === 'warning'
         ? `## Warning on line ${a.block.line ?? '?'}\n${safe(cut(a.block.message, LINE_BYTES, '1 KB'))}`
         : ''
+    case 'exception': {
+      const e = a.exception
+      const where = e.line ? ` (line ${e.line})` : ''
+      const head = `## Exception — ${safe(e.class)}: ${safe(cut(e.message.split('\n')[0], LINE_BYTES, '1 KB'))}${where}`
+      // The user's frames first, then a few of the framework's
+      const frames = [
+        ...e.frames.filter((f) => f.isUser),
+        ...e.frames.filter((f) => !f.isUser).slice(0, 5)
+      ]
+      const lines = frames.map(
+        (f) => `  ${safe(f.file)}:${f.line}${f.call ? ` ${safe(f.call)}` : ''}`
+      )
+      const previous = e.previous
+        ? `\nprevious: ${safe(e.previous.class)}: ${safe(e.previous.message)}`
+        : ''
+      return [head, ...lines].join('\n') + previous
+    }
     case 'log':
       return `## Log [${a.entry.level.toUpperCase()} ${a.entry.timestamp}] ${safe(cut(a.entry.message, LINE_BYTES, '1 KB'))}`
     case 'dump': {
