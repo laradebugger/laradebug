@@ -101,6 +101,8 @@ describe('AnswerMessage', () => {
     })
     await w.get('[data-test="block-insert"]').trigger('click')
     expect(w.emitted('insert')).toEqual([['$x = 1;']])
+    await w.get('[data-test="block-replace"]').trigger('click')
+    expect(w.emitted('replace')).toEqual([['$x = 1;']])
     await w.get('[data-test="block-run"]').trigger('click')
     expect(w.emitted('run')).toEqual([['$x = 1;', 'a1']])
     await w.get('[data-test="block-apply"]').trigger('click')

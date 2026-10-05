@@ -497,9 +497,11 @@ describe('useAI runs from an answer, Edit first, Retry', () => {
     expect(run.aiSendMessage).toHaveBeenCalledTimes(1)
   })
 
-  it('insertCode hands the code to the editor through the ui store', () => {
+  it('insertCode and replaceCode hand the code to the editor through the ui store', () => {
     const ai = useAI()
     ai.insertCode('User::count();')
-    expect(useUIStore().insertRequest).toMatchObject({ code: 'User::count();' })
+    expect(useUIStore().insertRequest).toMatchObject({ code: 'User::count();', mode: 'cursor' })
+    ai.replaceCode('User::all();')
+    expect(useUIStore().insertRequest).toMatchObject({ code: 'User::all();', mode: 'all' })
   })
 })

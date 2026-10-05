@@ -23,10 +23,11 @@ const api = new Proxy({} as Record<string, unknown>, {
 
 const revealLine = vi.fn()
 const insertText = vi.fn()
+const replaceText = vi.fn()
 const CodeEditorStub = defineComponent({
   name: 'CodeEditor',
   template: '<div data-test="code-editor" />',
-  methods: { focus() {}, setRunMarkers() {}, revealLine, insertText }
+  methods: { focus() {}, setRunMarkers() {}, revealLine, insertText, replaceText }
 })
 
 const stubs = {
@@ -136,5 +137,9 @@ describe('EditorContainer', () => {
     await w.vm.$nextTick()
     expect(insertText).toHaveBeenCalledWith('User::count();')
     expect(useUIStore().insertRequest).toBeNull()
+    useUIStore().requestInsert('User::all();', 'all')
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(replaceText).toHaveBeenCalledWith('User::all();')
   })
 })

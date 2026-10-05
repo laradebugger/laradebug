@@ -11,6 +11,7 @@ import { monacoThemes } from '@renderer/themes'
 import { addEditorCommands, scratchEditorCommands } from '@renderer/utils/editorKeybindings'
 import { runLineDecorations, type RunMarker } from '@renderer/utils/runMarkers'
 import { hoverLineDecorations, statementAt } from '@renderer/utils/hoverTrace'
+import { insertPlacement } from '@renderer/utils/insertPlacement'
 import { useMosaicStore } from '@renderer/stores/mosaicStore'
 
 const props = withDefaults(
@@ -627,17 +628,51 @@ function revealLine(line: number): void {
   editor.focus()
 }
 
-// Insert from an answer: at the cursor, in place of a selection, then the editor has focus
+// Insert from an answer: in place of a selection, at the cursor on a line boundary, or on its own
+// line below a statement the cursor is inside — then the editor has focus
 function insertText(code: string): void {
   const editor = editorRef.value
-  if (!editor) return
-  const selection = editor.getSelection()
-  if (!selection) return
-  editor.executeEdits('assistant', [{ range: selection, text: code, forceMoveMarkers: true }])
+  const model = editor?.getModel()
+  const selection = editor?.getSelection()
+  if (!editor || !model || !selection) return
+  const line = selection.positionLineNumber
+  const placement = insertPlacement(
+    {
+      hasSelection: !selection.isEmpty(),
+      column: selection.positionColumn,
+      lineLength: model.getLineLength(line)
+    },
+    code
+  )
+  const range =
+    placement.where === 'lineEnd'
+      ? new monacoRef.value!.Range(
+          line,
+          model.getLineMaxColumn(line),
+          line,
+          model.getLineMaxColumn(line)
+        )
+      : selection
+  editor.executeEdits('assistant', [{ range, text: placement.text, forceMoveMarkers: true }])
   editor.focus()
 }
 
-defineExpose({ focus, setRunMarkers, revealLine, insertText })
+// Replace from an answer: the whole code, as one edit so ⌘Z brings the old code back
+function replaceText(code: string): void {
+  const editor = editorRef.value
+  const model = editor?.getModel()
+  if (!editor || !model) return
+  editor.executeEdits('assistant', [
+    { range: model.getFullModelRange(), text: code, forceMoveMarkers: true }
+  ])
+  editor.setPosition({
+    lineNumber: model.getLineCount(),
+    column: model.getLineMaxColumn(model.getLineCount())
+  })
+  editor.focus()
+}
+
+defineExpose({ focus, setRunMarkers, revealLine, insertText, replaceText })
 </script>
 
 <template>

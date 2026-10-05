@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Copy, Check, Play, FileCode, ArrowDownToLine, ArrowUpRight } from 'lucide-vue-next'
+import {
+  Copy,
+  Check,
+  Play,
+  FileCode,
+  ArrowDownToLine,
+  ArrowUpRight,
+  Replace as ReplaceIcon
+} from 'lucide-vue-next'
 import type { RunRecord } from '../../stores/aiStore'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { highlightCode } from '../../assistant/markdown'
@@ -20,6 +28,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   insert: [code: string]
+  replace: [code: string]
   run: [code: string]
   apply: [file: string, code: string]
 }>()
@@ -74,6 +83,16 @@ async function copy(): Promise<void> {
           @click="emit('insert', code)"
         >
           <ArrowDownToLine class="h-3 w-3" /> Insert
+        </button>
+        <button
+          v-if="canRun"
+          data-test="block-replace"
+          type="button"
+          class="flex h-5 items-center gap-1 rounded px-1.5 theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          title="Replace the code in the editor with this block (⌘Z brings the old code back)"
+          @click="emit('replace', code)"
+        >
+          <ReplaceIcon class="h-3 w-3" /> Replace
         </button>
         <button
           v-if="file"

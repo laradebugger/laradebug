@@ -490,11 +490,12 @@ watch(
       await nextTick()
     }
     if (codeEditorRef.value) {
-      codeEditorRef.value.insertText(request.code)
+      if (request.mode === 'all') codeEditorRef.value.replaceText(request.code)
+      else codeEditorRef.value.insertText(request.code)
     } else if (projectStore.activeProject) {
       sessionStore.updateCode(
         projectStore.activeProject.id,
-        (activeSession.value?.code ?? '') + request.code
+        request.mode === 'all' ? request.code : (activeSession.value?.code ?? '') + request.code
       )
     }
   }

@@ -25,6 +25,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   insert: [code: string]
+  replace: [code: string]
   run: [code: string, messageId: string]
   apply: [file: string, code: string]
   retry: []
@@ -130,6 +131,7 @@ async function copyAnswer(): Promise<void> {
           :ledger-run-id="ledgerRunId"
           :busy="busy ?? false"
           @insert="(code) => emit('insert', code)"
+          @replace="(code) => emit('replace', code)"
           @run="(code) => emit('run', code, message.id)"
           @apply="(file, code) => emit('apply', file, code)"
         />

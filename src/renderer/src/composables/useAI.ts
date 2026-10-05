@@ -520,7 +520,12 @@ export function useAI() {
 
   /** Insert from an answer: the editor puts it at the cursor */
   function insertCode(code: string): void {
-    useUIStore().requestInsert(code)
+    useUIStore().requestInsert(code, 'cursor')
+  }
+
+  /** Replace from an answer: the block becomes the editor's code (one undoable edit) */
+  function replaceCode(code: string): void {
+    useUIStore().requestInsert(code, 'all')
   }
 
   function finishRun(requestId: string, result: ExecutionResult): Promise<void> {
@@ -577,6 +582,7 @@ export function useAI() {
     editFirst,
     retryAnswer,
     insertCode,
+    replaceCode,
     answerPermission,
     denyRequest,
     retry,

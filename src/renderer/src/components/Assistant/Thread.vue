@@ -192,6 +192,7 @@ watch(
             :scope="scope"
             :busy="session?.isExecuting ?? false"
             @insert="ai.insertCode"
+            @replace="ai.replaceCode"
             @run="(code, id) => void ai.runCode(code, id)"
             @apply="(file, code) => void ai.applyToFile(file, code)"
             @retry="void ai.retryAnswer(message.id)"

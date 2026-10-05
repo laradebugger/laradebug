@@ -1,0 +1,12 @@
+import { describe, it, expect } from 'vitest'
+import { buildSystemPrompt } from '../systemPrompt'
+
+describe('buildSystemPrompt', () => {
+  it('tells the model what the user can do with a php block, and to return whole code for a change', () => {
+    for (const provider of ['anthropic', 'claude-code'] as const) {
+      const prompt = buildSystemPrompt(provider, '')
+      expect(prompt).toMatch(/Insert.*Replace.*Run/s)
+      expect(prompt).toMatch(/complete updated code/i)
+    }
+  })
+})

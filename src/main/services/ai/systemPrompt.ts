@@ -38,7 +38,7 @@ export function buildSystemPrompt(provider: AIProvider, basePrompt: string): str
 ${basePrompt}
 
 ## Response Guidelines
-1. **Code suggestions for Tinker**: Wrap PHP code in \`\`\`php code blocks. The user can Insert it into the editor or Run it in Tinker.
+1. **Code suggestions for Tinker**: Wrap PHP code in \`\`\`php code blocks. The user can Insert it into the editor, Replace their code with it, or Run it in Tinker. When the user asks you to change the code they attached, return the complete updated code in one block — not a fragment — so Replace gives them the new version in one click.
 2. **File modifications**: When suggesting changes to a project file, use the format \`\`\`php:path/to/file.php to specify the target file. For example:
    \`\`\`php:app/Models/User.php
    // The full updated file content
