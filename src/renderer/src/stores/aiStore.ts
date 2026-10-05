@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed, watch, toRaw } from 'vue'
-import { useProjectStore } from './projectStore'
+import { ref, computed, toRaw } from 'vue'
 import { useSettingsStore } from './settingsStore'
 import { useDatabaseStore } from './databaseStore'
 import type {
@@ -509,21 +508,7 @@ export const useAIStore = defineStore('ai', () => {
   let unsubscribe: Array<() => void> | null = null
   function ensureListeners(): void {
     if (unsubscribe) return
-    // Another project is another conversation: its chips, seen runs and queue mean nothing here
-    const projectStore = useProjectStore()
-    const stopProjectWatch = watch(
-      () => projectStore.activeProjectId,
-      (id, old) => {
-        if (old === undefined || id === old) return
-        const previous = conversationId.value
-        newConversation()
-        if (previous) {
-          window.electronAPI.aiClearConversation(previous).catch(() => {})
-        }
-      }
-    )
     unsubscribe = [
-      stopProjectWatch,
       window.electronAPI.onAIStreamChunk((chunk: AIStreamChunk) => {
         if (chunk.conversationId !== conversationId.value) return
         if (!isStreaming.value && !chunk.done) startStreaming(chunk.messageId)

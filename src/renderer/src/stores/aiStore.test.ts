@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAIStore } from './aiStore'
-import { useProjectStore } from './projectStore'
 import type {
   AIStreamChunk,
   AIStreamErrorEvent,
@@ -340,52 +339,6 @@ describe('aiStore', () => {
     expect(store.seen).toEqual({ codeHash: 'h2', runIds: ['r1', 'r2'] })
     store.newConversation()
     expect(store.seen).toEqual({ codeHash: null, runIds: [] })
-  })
-
-  it('keeps the table descriptions it has read, and drops them with the project', async () => {
-    const store = useAIStore()
-    store.ensureListeners()
-    const d = { table: 'sites', columns: [], foreignKeys: [], rowCount: 1, timestamps: [] }
-    store.setSchema(d)
-    expect(store.schema.sites).toEqual(d)
-    const projects = useProjectStore()
-    projects.projects = [
-      { id: 'a', name: 'A', path: '/a', lastOpened: '' },
-      { id: 'b', name: 'B', path: '/b', lastOpened: '' }
-    ]
-    projects.setActiveProject(projects.projects[0])
-    await new Promise((r) => setTimeout(r, 0))
-    projects.setActiveProject(projects.projects[1])
-    await new Promise((r) => setTimeout(r, 0))
-    expect(store.schema).toEqual({})
-  })
-
-  it('starts a new conversation when the project changes, dropping chips, seen and the queue', async () => {
-    const store = useAIStore()
-    const projects = useProjectStore()
-    projects.projects = [
-      { id: 'p1', name: 'A', path: '/a' },
-      { id: 'p2', name: 'B', path: '/b' }
-    ] as never
-    projects.activeProjectId = 'p1'
-    store.ensureListeners()
-    const first = store.ensureConversation()
-    store.addSticky({
-      kind: 'file',
-      path: 'app/Models/User.php',
-      content: '',
-      lines: 0,
-      totalLines: 0
-    })
-    store.markSeen('h', ['r1'])
-    store.setQueued({ text: 'later' })
-    projects.activeProjectId = 'p2'
-    await new Promise((r) => setTimeout(r, 0))
-    expect(store.conversationId).not.toBe(first)
-    expect(store.sticky).toEqual([])
-    expect(store.seen).toEqual({ codeHash: null, runIds: [] })
-    expect(store.queued).toBeNull()
-    expect(cleared).toContain(first)
   })
 })
 

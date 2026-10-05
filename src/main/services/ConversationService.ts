@@ -101,11 +101,13 @@ export class ConversationService {
   async save(input: SavedConversation): Promise<void> {
     checkId(input.id)
     const dir = this.dir(input.projectId)
+    // Read now, as the save arrives: a clear sent right after it must not empty it first
+    const session = this.sessions.get(input.id) ?? null
     return this.serial(async () => {
       const c: SavedConversation = {
         ...input,
         runs: { ...input.runs },
-        claudeCodeSession: this.sessions.get(input.id) ?? null
+        claudeCodeSession: session
       }
       let text = JSON.stringify(c)
       // Over the cap: run results become their summary, oldest first; messages stay

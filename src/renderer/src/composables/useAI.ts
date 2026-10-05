@@ -1,5 +1,6 @@
 import { ref, computed, toRaw, watch } from 'vue'
 import { useAIStore } from '../stores/aiStore'
+import { useConversationsStore } from '../stores/conversationsStore'
 import { useSessionStore, errorResult } from '../stores/sessionStore'
 import { useHttpStore } from '../stores/httpStore'
 import { useFileStore } from '../stores/fileStore'
@@ -62,6 +63,8 @@ export function useAI() {
 
   // The store keeps the IPC listeners for the app's lifetime; several components call useAI()
   aiStore.ensureListeners()
+  // Threads per project: saved after each turn, the project's latest back on open
+  void useConversationsStore().ensure()
   // The queued follow-up is sent by the store when a turn ends; every caller sends the same way
   aiStore.setQueueSender((text, prompt) => void sendMessage(text, prompt))
 
@@ -535,9 +538,9 @@ export function useAI() {
   /**
    * Start a new conversation
    */
+  /** The current thread is saved first; it stays in History */
   function newConversation(): void {
-    clearBackendConversation()
-    aiStore.newConversation()
+    void useConversationsStore().startNew()
   }
 
   /**
