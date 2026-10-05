@@ -219,6 +219,31 @@ describe('streamVercel', () => {
     )
   })
 
+  it('marks tool results ok, a denied run denied, a bad input an error, and puts usage on the done chunk', async () => {
+    const h = harness([
+      toolStep([
+        { id: 'r1', name: 'read_file', input: { path: 'app/Models/User.php' } },
+        { id: 'run-1', name: 'execute_tinker', input: { code: '1 + 1' } },
+        { id: 'bad', name: 'find_file', input: { nope: 1 } }
+      ]),
+      textStep('done')
+    ])
+    const seen = vi.fn()
+    h.requests.on('request', seen)
+    const pending = streamVercel(h.run, h.model, 'anthropic', project())
+    await vi.waitFor(() => expect(seen).toHaveBeenCalled())
+    h.requests.answer('run-1', { behavior: 'deny' })
+    await pending
+
+    const settled = h.activity.filter((a) => a.phase !== 'call')
+    expect(settled.map((a) => [a.toolCallId, a.outcome]).sort()).toEqual([
+      ['bad', 'error'],
+      ['r1', 'ok'],
+      ['run-1', 'denied']
+    ])
+    expect(h.chunks.at(-1)).toMatchObject({ done: true, usage: { tokens: 4 } })
+  })
+
   it('withdraws a pending run request when the stream fails', async () => {
     const h = harness([
       {

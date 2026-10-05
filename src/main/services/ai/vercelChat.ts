@@ -30,9 +30,11 @@ export async function streamVercel(
   const { conversationId, messageId, emit } = run
   const system = buildSystemPrompt(provider, run.settings.basePrompt || '')
   // Many Ollama models reject tool definitions
+  const denied = new Set<string>() // runs the user did not let through
   const tools =
-    projectPath && provider !== 'ollama' ? createProjectTools(run, projectPath) : undefined
+    projectPath && provider !== 'ollama' ? createProjectTools(run, projectPath, denied) : undefined
   let failed = false
+  let usage: { tokens: number } | undefined
 
   const result = streamText({
     model,
@@ -68,7 +70,8 @@ export async function streamVercel(
           toolCallId: part.toolCallId,
           toolName: part.toolName,
           phase: 'result',
-          summary: describeToolResult(part.toolName, part.output)
+          summary: describeToolResult(part.toolName, part.output),
+          outcome: denied.has(part.toolCallId) ? 'denied' : 'ok'
         })
         break
       case 'tool-error':
@@ -78,9 +81,16 @@ export async function streamVercel(
           toolCallId: part.toolCallId,
           toolName: part.toolName,
           phase: 'error',
-          summary: part.error instanceof Error ? part.error.message : String(part.error)
+          summary: part.error instanceof Error ? part.error.message : String(part.error),
+          outcome: 'error'
         })
         break
+      case 'finish': {
+        // The whole turn's tokens, for the answer's footer
+        const total = part.totalUsage?.totalTokens
+        if (typeof total === 'number') usage = { tokens: total }
+        break
+      }
       case 'error': {
         const info = describeAIError(part.error, provider)
         if (info.kind !== 'cancelled') {
@@ -102,5 +112,11 @@ export async function streamVercel(
   }
   // Stopped: the renderer has already moved on, and a late done would end its next turn
   if (run.signal.aborted) return
-  emit.streamChunk({ conversationId, messageId, delta: '', done: true })
+  emit.streamChunk({
+    conversationId,
+    messageId,
+    delta: '',
+    done: true,
+    ...(usage ? { usage } : {})
+  })
 }
