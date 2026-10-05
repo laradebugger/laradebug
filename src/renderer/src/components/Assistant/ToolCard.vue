@@ -8,6 +8,7 @@ import { useHttpStore } from '../../stores/httpStore'
 import { diffLines, hunks, diffStats, type Hunk } from '../../utils/diff'
 import { highlightCode } from '../../assistant/markdown'
 import { classify } from '../../assistant/toolGroup'
+import DiffView from './DiffView.vue'
 
 // One tool call waiting for the user: an edit as a diff, a run as its code, Allow / Deny — the
 // first card of the queue; ⌘↵ and ⎋ reach it through `primary()` and the panel
@@ -179,38 +180,8 @@ defineExpose({ primary })
           >{{ str('command') }}</pre
         >
       </template>
-      <div v-else-if="isEdit" class="max-h-80 overflow-auto font-mono text-[11px] leading-[18px]">
-        <template v-for="(fileHunks, e) in diffs" :key="e">
-          <div v-for="(hunk, h) in fileHunks" :key="h">
-            <div
-              v-if="hunk.header"
-              data-test="diff-hunk"
-              class="px-3 py-0.5 theme-text-muted theme-bg-secondary"
-            >
-              {{ hunk.header }}
-            </div>
-            <div
-              v-for="(line, l) in hunk.lines"
-              :key="l"
-              class="flex whitespace-pre"
-              :class="{ 'diff-add': line.kind === 'add', 'diff-del': line.kind === 'del' }"
-            >
-              <span class="w-6 flex-none select-none text-center theme-text-muted">{{
-                line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ''
-              }}</span>
-              <span
-                :data-test="
-                  line.kind === 'add' ? 'diff-add' : line.kind === 'del' ? 'diff-del' : 'diff-same'
-                "
-                class="min-w-0 flex-1 pr-3"
-                >{{ line.text }}</span
-              >
-            </div>
-          </div>
-        </template>
-        <p v-if="diffs.every((d) => d.length === 0)" class="px-3 py-2 theme-text-muted">
-          No change
-        </p>
+      <div v-else-if="isEdit" class="max-h-80 overflow-auto">
+        <DiffView :hunks="diffs.flat()" />
       </div>
       <p v-else-if="isFetch" class="break-all px-3 py-2 font-mono text-[11px] theme-text-secondary">
         {{ str('url') || str('query') }}
@@ -276,14 +247,3 @@ defineExpose({ primary })
     </div>
   </div>
 </template>
-
-<style>
-.tool-card .diff-add {
-  background: color-mix(in srgb, var(--success-color) 10%, transparent);
-  color: var(--success-color);
-}
-.tool-card .diff-del {
-  background: color-mix(in srgb, var(--error-color) 10%, transparent);
-  color: var(--error-color);
-}
-</style>

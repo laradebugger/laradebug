@@ -36,6 +36,7 @@ type Exposed = { primaryCard: () => void; denyCard: () => void }
 describe('Thread', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
     api.aiAnswerToolRequest.mockClear()
     api.readFile.mockClear()
     window.electronAPI = new Proxy(api, {
@@ -143,5 +144,27 @@ describe('Thread', () => {
     answer.vm.$emit('reference', { kind: 'file', path: 'app/Models/User.php' })
     await w.vm.$nextTick()
     expect(api.readFile).toHaveBeenCalledWith('/sites/shop/app/Models/User.php')
+  })
+  it('Apply to file opens the diff first and writes only on Write', async () => {
+    const store = useAIStore()
+    store.addUserMessage('q')
+    store.startStreaming('a1')
+    store.appendStreamContent('```php:app/X.php\n$x = 1;\n```')
+    store.finishStreaming()
+    const writeFile = vi.fn(async () => ({ success: true }))
+    ;(api as Record<string, unknown>).writeFile = writeFile
+    const w = mount(Thread, { attachTo: '#app' })
+    await w.get('[data-test="block-apply"]').trigger('click')
+    await w.vm.$nextTick()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(writeFile).not.toHaveBeenCalled()
+    const overlay = document.getElementById('overlays')!
+    expect(overlay.querySelector('[data-test="apply-write"]')).not.toBeNull()
+    ;(overlay.querySelector('[data-test="apply-write"]') as HTMLButtonElement).click()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(writeFile).toHaveBeenCalledWith('/sites/shop/app/X.php', '$x = 1;')
+    await w.vm.$nextTick()
+    expect(overlay.querySelector('[data-test="apply-write"]')).toBeNull()
+    delete (api as Record<string, unknown>).writeFile
   })
 })

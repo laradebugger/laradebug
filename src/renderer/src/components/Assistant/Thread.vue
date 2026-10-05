@@ -17,6 +17,7 @@ import AnswerMessage from './AnswerMessage.vue'
 import ToolGroup from './ToolGroup.vue'
 import ToolCard from './ToolCard.vue'
 import AIErrorCard from './AIErrorCard.vue'
+import ApplyFileModal from './ApplyFileModal.vue'
 
 // The conversation: user bubbles, answers with their tool groups, the live turn, the first
 // pending card, the error card — and what each of them can do
@@ -71,6 +72,14 @@ function denyCard(): void {
   if (card) ai.denyRequest(card.id)
 }
 defineExpose({ primaryCard, denyCard })
+
+// Apply to file: the diff first, the write on Write
+const applying = ref<{ file: string; content: string } | null>(null)
+async function writeApplied(): Promise<void> {
+  const pending = applying.value
+  applying.value = null
+  if (pending) await ai.applyToFile(pending.file, pending.content)
+}
 
 // A reference in an answer, against the ledger's run
 async function follow(ref: Reference): Promise<void> {
@@ -194,7 +203,7 @@ watch(
             @insert="ai.insertCode"
             @replace="ai.replaceCode"
             @run="(code, id) => void ai.runCode(code, id)"
-            @apply="(file, code) => void ai.applyToFile(file, code)"
+            @apply="(file, code) => (applying = { file, content: code })"
             @retry="void ai.retryAnswer(message.id)"
             @reference="follow"
           />
@@ -270,6 +279,15 @@ watch(
         @allow="(always) => ai.answerPermission(firstCard!.id, { behavior: 'allow', always })"
         @deny="denyCard"
         @edit-first="void ai.editFirst(firstCard!.id)"
+      />
+
+      <ApplyFileModal
+        v-if="applying"
+        :file="applying.file"
+        :root="projectRoot"
+        :content="applying.content"
+        @close="applying = null"
+        @write="writeApplied"
       />
 
       <AIErrorCard
