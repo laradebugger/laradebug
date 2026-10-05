@@ -5,6 +5,7 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { logger } from './LoggerService'
 import { databaseService } from './DatabaseService'
+import { migrationService } from './MigrationService'
 import { buildProposalMessages, parseProposal } from './ai/proposeSql'
 import { serial } from '../utils/serial'
 
@@ -142,6 +143,11 @@ export class AIService extends EventEmitter {
               affecting: (ctx: DbToolContext, sql: string, expected: number | null) =>
                 databaseReads(() => databaseService.affecting(ctx, sql, expected)),
               environment: (ctx: DbToolContext) => databaseReads(() => databaseService.assess(ctx))
+            },
+            migrations: {
+              pretend: (ctx: DbToolContext, source: string) =>
+                databaseReads(() => migrationService.pretend(ctx, source)),
+              existing: (projectPath: string) => migrationService.existing(projectPath)
             }
           }
         : {})

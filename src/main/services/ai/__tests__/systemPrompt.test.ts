@@ -19,4 +19,12 @@ describe('buildSystemPrompt', () => {
       expect(prompt).not.toContain('Writes are not available here yet')
     }
   })
+
+  it('sends schema changes to propose_migration on every provider', () => {
+    for (const provider of ['anthropic', 'claude-code'] as const) {
+      const prompt = buildSystemPrompt(provider, '')
+      expect(prompt).toContain('propose_migration')
+      expect(prompt).not.toContain('Schema changes go in a migration file, never in SQL.')
+    }
+  })
 })

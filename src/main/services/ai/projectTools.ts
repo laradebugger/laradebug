@@ -4,7 +4,13 @@ import { join, relative, resolve, isAbsolute } from 'path'
 import type { Tool } from 'ai'
 import type { ChatRun } from './events'
 import type { ToolRequestOutcome } from './toolRequests'
-import type { ModelQueryResult, TableDescription } from '../../../shared/types'
+import type { ModelQueryResult, PretendResult, TableDescription } from '../../../shared/types'
+import {
+  migrationInputError,
+  migrationAnswerText,
+  type MigrationInput
+} from '../../../shared/migration'
+import { migrationLedger } from './migrationLedger'
 import { statementKind, tablesIn, writeVerb } from '../../../shared/sql'
 import { parseStageable } from '../../../shared/sqlStage'
 import { summarizeRun, DECLINED_TEXT, CANCELLED_TEXT, STAGED_TEXT } from './runSummary'
@@ -62,6 +68,13 @@ export function describeToolResult(toolName: string, output: unknown): string {
     if (toolName === 'database_query' && !first.startsWith('error:')) {
       const m = /^(\d+) rows? \(([\d.]+) ms\)/.exec(first)
       return m ? `${m[1]} row${m[1] === '1' ? '' : 's'} · ${m[2]} ms` : first
+    }
+    if (toolName.endsWith('propose_migration') && !first.startsWith('error:')) {
+      return / and migrated/.test(first)
+        ? 'migrated'
+        : first.startsWith('written')
+          ? 'written'
+          : first
     }
     return first
   }
@@ -241,7 +254,10 @@ const QUERY_DESCRIPTION =
   'Run one read-only SQL statement (SELECT, SHOW, EXPLAIN, DESCRIBE, PRAGMA lookup) on the project database and read up to 50 rows. Aggregate or filter instead of selecting everything. Writes are not run here.'
 
 const WRITE_DESCRIPTION =
-  'Propose one UPDATE, DELETE or INSERT on the project database. It is run in a transaction and rolled back first; the user sees the statement and how many rows it changes, and commits it, stages it in the grid, or declines. Never use Tinker to change data. DDL (CREATE, ALTER, DROP, TRUNCATE) is never run here: write a migration file instead, and the user runs it. On a production database writes are refused unless the user allowed them for the project.'
+  'Propose one UPDATE, DELETE or INSERT on the project database. It is run in a transaction and rolled back first; the user sees the statement and how many rows it changes, and commits it, stages it in the grid, or declines. Never use Tinker to change data. DDL (CREATE, ALTER, DROP, TRUNCATE) is never run here: propose a migration with propose_migration. On a production database writes are refused unless the user allowed them for the project.'
+
+const MIGRATION_DESCRIPTION =
+  'Propose a schema change as a Laravel migration: the whole file, an anonymous class that extends Migration with up() and down(), where down() undoes up(). One change per migration. Describe the table first. It is previewed with migrate --pretend and shown to the user, who writes it, writes and runs it, opens it in the editor, or declines. A migration that has run is never edited: propose a follow-up migration instead. Never change the schema with SQL.'
 
 const VERB_WORDS = { update: 'Update', delete: 'Delete', insert: 'Insert' } as const
 const PAST = { update: 'changed', delete: 'deleted', insert: 'inserted' } as const
@@ -257,7 +273,7 @@ export function createDatabaseTools(
   const ctx = run.database
   const db = run.db
   if (!ctx || !db) return {}
-  return {
+  const tools: Record<string, Tool> = {
     database_describe: {
       description: DESCRIBE_DESCRIPTION,
       inputSchema: z.object({ table: z.string().describe('The table name, e.g. "users"') }),
@@ -293,7 +309,7 @@ export function createDatabaseTools(
         const kind = writeVerb(sql)
         if (!kind) {
           return statementKind(sql) === 'ddl'
-            ? 'error: only one UPDATE, DELETE or INSERT statement runs here; a schema change goes in a migration file: write one under database/migrations and let the user run php artisan migrate'
+            ? 'error: only one UPDATE, DELETE or INSERT statement runs here; a schema change is a migration: call propose_migration with the whole migration file'
             : 'error: only one UPDATE, DELETE or INSERT statement runs here; ask the user to run anything else'
         }
         // Production: refused before anything runs, unless the project allows it
@@ -353,4 +369,78 @@ export function createDatabaseTools(
       }
     }
   }
+  const migrations = run.migrations
+  if (migrations) {
+    tools.propose_migration = {
+      description: MIGRATION_DESCRIPTION,
+      inputSchema: z.object({
+        description: z.string().describe('One line, e.g. "Add last_seen_at to users"'),
+        name: z.string().describe('snake_case, e.g. "add_last_seen_at_to_users"'),
+        source: z.string().describe('The whole migration file, starting with <?php')
+      }),
+      execute: async (input: MigrationInput, { toolCallId }: { toolCallId: string }) => {
+        const bad = migrationInputError(input)
+        if (bad) return `error: ${bad}`
+        const projectPath = ctx.projectPath
+        // The file a written proposal left is the one this one replaces, so its name is free
+        const last = migrationLedger.last(run.conversationId)
+        const replaceable = last?.state === 'written' ? last.path : null
+        const clash = (await migrations.existing(projectPath)).find(
+          (f) => f.endsWith(`_${input.name}.php`) && `database/migrations/${f}` !== replaceable
+        )
+        if (clash) {
+          return `error: database/migrations/${clash} already exists; pick another name, or propose a follow-up migration`
+        }
+        let preview: PretendResult
+        try {
+          preview = await migrations.pretend(ctx, input.source)
+        } catch (e) {
+          return `error: the SQL preview failed: ${e instanceof Error ? e.message : String(e)}`
+        }
+        const env = await db.environment(ctx)
+        const { previous, replacesFile } = migrationLedger.propose(run.conversationId, {
+          id: toolCallId,
+          name: input.name,
+          source: input.source
+        })
+        const outcome = await run.requests.request({
+          id: toolCallId,
+          conversationId: run.conversationId,
+          kind: 'migration',
+          toolName: 'propose_migration',
+          input: { name: input.name, description: input.description },
+          canAlwaysAllow: false,
+          description: input.description,
+          projectPath: run.projectPath ?? projectPath,
+          migration: {
+            description: input.description,
+            name: input.name,
+            source: input.source,
+            previous,
+            replacesFile,
+            sql: preview.sql,
+            previewMs: preview.ms,
+            previewNote: preview.note,
+            production: env.assessment.production ? env.assessment.reasons : null,
+            target: ctx.ssh ? 'ssh' : 'local',
+            driver: preview.driver
+          }
+        })
+        if (outcome.type === 'migration') {
+          const a = outcome.answer
+          migrationLedger.settle(
+            run.conversationId,
+            toolCallId,
+            a.outcome === 'migrated' ? 'migrated' : 'written',
+            a.path
+          )
+          return migrationAnswerText(a)
+        }
+        migrationLedger.settle(run.conversationId, toolCallId, 'denied', null)
+        outcomes?.denied?.add(toolCallId)
+        return outcome.type === 'deny' ? (outcome.message ?? DECLINED_TEXT) : CANCELLED_TEXT
+      }
+    }
+  }
+  return tools
 }

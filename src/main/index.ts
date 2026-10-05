@@ -31,6 +31,9 @@ import { permissionsService } from './services/PermissionsService'
 import { fileWatcherService } from './services/FileWatcherService'
 import { gitService } from './services/GitService'
 import { databaseService, DRAWER_RUN_ID } from './services/DatabaseService'
+import { migrationService } from './services/MigrationService'
+import { migrationLedger } from './services/ai/migrationLedger'
+import { migrationInputError } from '../shared/migration'
 import { phpRunner } from './services/PhpRunner'
 import { logger } from './services/LoggerService'
 import { settingsService } from './services/SettingsService'
@@ -158,6 +161,8 @@ const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   'autocomplete:modelProperties': { limit: 60, windowMs: 60000 },
   'ai:chat': { limit: 20, windowMs: 60000 }, // 20 per minute
   'ai:proposeSql': { limit: 20, windowMs: 60000 },
+  'migration:migrate': { limit: 20, windowMs: 60000 },
+  'migration:rollback': { limit: 20, windowMs: 60000 },
   'ai:complete': { limit: 30, windowMs: 60000 }, // 30 per minute
   'database:getData': { limit: 60, windowMs: 60000 },
   'database:getFkLabels': { limit: 240, windowMs: 60000 }, // a few per page
@@ -488,6 +493,50 @@ ipcMain.handle(
 ipcMain.handle('php:discoverVersions', async () => {
   const { discoverPhpVersions } = await import('./services/PhpDetectionService')
   return await discoverPhpVersions()
+})
+
+// Migration cards: write the file, run it, roll it back. Main refuses migrate and rollback on
+// production and SSH, and re-previews a file that changed since the card showed it
+ipcMain.handle(
+  'migration:write',
+  async (
+    _event,
+    req: {
+      conversationId: string
+      projectPath: string
+      name: string
+      source: string
+      replaces: string | null
+    }
+  ) => {
+    validatePathWithinProject(req.projectPath)
+    const bad = migrationInputError({ description: 'x', name: req.name, source: req.source })
+    if (bad) throw new Error(bad)
+    // The one overwrite: the file the replaced proposal of this conversation wrote
+    if (req.replaces !== null && !migrationLedger.mayReplace(req.conversationId, req.replaces)) {
+      throw new Error(`${req.replaces} is not the file this proposal replaces`)
+    }
+    return migrationService.write(req.projectPath, req.name, req.source, req.replaces)
+  }
+)
+
+ipcMain.handle(
+  'migration:migrate',
+  async (_event, ctx: DbToolContext, path: string, previewed: string) => {
+    checkRateLimit('migration:migrate')
+    validatePathWithinProject(ctx.projectPath)
+    const result = await migrationService.migrate(ctx, path, previewed)
+    if (result.status === 'migrated') migrationLedger.markPath(path, 'migrated')
+    return result
+  }
+)
+
+ipcMain.handle('migration:rollback', async (_event, ctx: DbToolContext, path: string) => {
+  checkRateLimit('migration:rollback')
+  validatePathWithinProject(ctx.projectPath)
+  const result = await migrationService.rollback(ctx, path)
+  if (result.status === 'rolledBack') migrationLedger.markPath(path, 'rolledBack')
+  return result
 })
 
 ipcMain.handle(

@@ -10,6 +10,7 @@ import {
   queryResultText
 } from '../projectTools'
 import { ToolRequests } from '../toolRequests'
+import { migrationLedger } from '../migrationLedger'
 import type { ToolRequest } from '../../../../shared/types'
 import type { EnvironmentAssessment } from '../../../../shared/environment'
 import { EDIT_FIRST_MESSAGE } from '../../../../shared/types'
@@ -370,6 +371,167 @@ describe('projectTools', () => {
       requests.answer('f1', { behavior: 'commit' })
       await expect(pending).rejects.toThrow('now changes 700 rows')
       requests.stop()
+    })
+  })
+
+  describe('propose_migration', () => {
+    const SOURCE = `<?php
+use Illuminate\\Database\\Migrations\\Migration;
+return new class extends Migration {
+    public function up(): void { Schema::table('users', function ($t) { $t->string('x'); }); }
+    public function down(): void {}
+};
+`
+    function setup() {
+      migrationLedger.clear()
+      const requests = new ToolRequests()
+      const seen: ToolRequest[] = []
+      requests.on('request', (r: ToolRequest) => seen.push(r))
+      const db = {
+        describe: vi.fn(),
+        query: vi.fn(),
+        dryRun: vi.fn(),
+        affecting: vi.fn(),
+        environment: vi.fn(async () => ({
+          assessment: { name: 'local', production: false, reasons: [] as string[] },
+          allowWrites: false
+        }))
+      }
+      const migrations = {
+        pretend: vi.fn(async () => ({
+          sql: ['alter table users add x varchar'],
+          output: '',
+          ms: 4,
+          note: null,
+          driver: 'mysql'
+        })),
+        existing: vi.fn(async (): Promise<string[]> => [])
+      }
+      const denied = new Set<string>()
+      const tools = createDatabaseTools(
+        {
+          conversationId: 'c',
+          projectPath: '/proj',
+          database: { projectPath: '/proj' },
+          db,
+          migrations,
+          requests
+        } as never,
+        { denied }
+      )
+      const call = (input: Record<string, string>, id = 'm1') =>
+        (tools.propose_migration.execute as (i: unknown, o: unknown) => Promise<string>)(input, {
+          toolCallId: id
+        })
+      return { requests, seen, db, migrations, tools, denied, call }
+    }
+    const input = { description: 'Add x to users', name: 'add_x_to_users', source: SOURCE }
+    const path = 'database/migrations/2026_10_05_101500_add_x_to_users.php'
+
+    it('refuses a bad input and a name already taken, before any preview', async () => {
+      const { call, migrations } = setup()
+      expect(await call({ ...input, name: 'Bad' })).toMatch(/^error: .*snake_case/)
+      migrations.existing.mockResolvedValueOnce(['2026_01_01_000000_add_x_to_users.php'])
+      expect(await call(input)).toMatch(
+        /^error: database\/migrations\/2026_01_01_000000_add_x_to_users\.php already exists/
+      )
+      expect(migrations.pretend).not.toHaveBeenCalled()
+    })
+
+    it('hands a failed preview back to the model without a card', async () => {
+      const { call, migrations, seen } = setup()
+      migrations.pretend.mockRejectedValueOnce(new Error('Class "Blueprint" not found'))
+      expect(await call(input)).toBe('error: the SQL preview failed: Class "Blueprint" not found')
+      expect(seen).toHaveLength(0)
+    })
+
+    it('previews, asks with a migration card, and answers with what the card did', async () => {
+      const { call, seen, requests } = setup()
+      const pending = call(input)
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(seen[0]).toMatchObject({
+        id: 'm1',
+        kind: 'migration',
+        toolName: 'propose_migration',
+        description: 'Add x to users',
+        migration: {
+          name: 'add_x_to_users',
+          source: SOURCE,
+          previous: null,
+          replacesFile: null,
+          sql: ['alter table users add x varchar'],
+          previewMs: 4,
+          previewNote: null,
+          production: null,
+          target: 'local',
+          driver: 'mysql'
+        }
+      })
+      // the card's input row carries no source: it would fill the activity record
+      expect(seen[0].input).toEqual({ name: 'add_x_to_users', description: 'Add x to users' })
+      requests.answer('m1', {
+        behavior: 'migration',
+        answer: { outcome: 'migrated', path, ms: 12 }
+      })
+      expect(await pending).toBe(`written ${path} and migrated (12 ms)`)
+      expect(migrationLedger.last('c')).toMatchObject({ state: 'migrated', path })
+      requests.stop()
+    })
+
+    it('a second proposal after Write diffs against the first and replaces its file', async () => {
+      const { call, seen, requests, migrations } = setup()
+      const first = call(input, 'm1')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      requests.answer('m1', { behavior: 'migration', answer: { outcome: 'written', path } })
+      await first
+      // the written file is the one this proposal replaces, so its name is not taken
+      migrations.existing.mockResolvedValueOnce(['2026_10_05_101500_add_x_to_users.php'])
+      const second = call({ ...input, source: SOURCE.replace("'x'", "'y'") }, 'm2')
+      await vi.waitFor(() => expect(seen).toHaveLength(2))
+      expect(seen[1].migration).toMatchObject({ previous: SOURCE, replacesFile: path })
+      requests.answer('m2', { behavior: 'deny' })
+      expect(await second).toBe(DECLINED_TEXT)
+      requests.stop()
+    })
+
+    it('marks production and SSH on the card', async () => {
+      const { call, seen, requests, db } = setup()
+      db.environment.mockResolvedValueOnce({
+        assessment: { name: 'production', production: true, reasons: ['APP_ENV is production'] },
+        allowWrites: false
+      })
+      const pending = call(input)
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(seen[0].migration?.production).toEqual(['APP_ENV is production'])
+      requests.answer('m1', { behavior: 'deny' })
+      await pending
+      requests.stop()
+    })
+
+    it('records a declined proposal as denied for the activity row', async () => {
+      const { call, seen, requests, denied } = setup()
+      const pending = call(input)
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      requests.answer('m1', { behavior: 'deny', message: 'use a timestamp column' })
+      expect(await pending).toBe('use a timestamp column')
+      expect(denied.has('m1')).toBe(true)
+      requests.stop()
+    })
+
+    it('exists only with the migration ops, and database_write sends DDL to it', async () => {
+      const { db } = setup()
+      const without = createDatabaseTools({
+        conversationId: 'c',
+        projectPath: '/proj',
+        database: { projectPath: '/proj' },
+        db,
+        requests: new ToolRequests()
+      } as never)
+      expect(without.propose_migration).toBeUndefined()
+      const text = await (
+        without.database_write.execute as (i: unknown, o: unknown) => Promise<string>
+      )({ sql: 'alter table users add x int' }, { toolCallId: 'w' })
+      expect(text).toMatch(/propose_migration/)
     })
   })
 })

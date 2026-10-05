@@ -5,6 +5,7 @@ import type {
   AIStreamErrorEvent,
   DbToolContext,
   ModelQueryResult,
+  PretendResult,
   TableDescription,
   ToolActivityEvent
 } from '../../../shared/types'
@@ -49,4 +50,11 @@ export interface ChatRun {
   /** The drawer's connection, when the renderer has one: the database tools exist only then */
   database?: DbToolContext
   db?: DatabaseReaders
+  migrations?: MigrationOps
+}
+
+/** The migration preview and the folder listing, for propose_migration */
+export interface MigrationOps {
+  pretend(ctx: DbToolContext, source: string): Promise<PretendResult>
+  existing(projectPath: string): Promise<string[]>
 }
