@@ -19,7 +19,6 @@ import { tinkerService } from './services/TinkerService'
 import type { ExecuteOptions } from './services/TinkerService'
 import { dockerDetectionService } from './services/DockerDetectionService'
 import { AutocompleteService } from './services/AutocompleteService'
-import { SnippetsService } from './services/SnippetsService'
 import { SnippetFiles, type SnippetFolderRef } from './services/SnippetFiles'
 import type { SnippetRef, SnippetScope } from '../shared/types'
 import { DebuggerService } from './services/DebuggerService'
@@ -75,7 +74,6 @@ import { EXTERNAL_EDITOR_OPTIONS, isMosaicLayout, isDatabaseLayout } from '../sh
 
 // Initialize services
 const autocompleteService = new AutocompleteService()
-const snippetsService = new SnippetsService()
 // Snippet files by ref: the project's .laradebug/snippets and <userData>/snippets
 const snippetFiles = new SnippetFiles({
   userData: app.getPath('userData'),
@@ -793,47 +791,6 @@ ipcMain.handle('snippets:reveal', async (_e, ref: SnippetRef) => {
   shell.showItemInFolder(await snippetFiles.pathOf(ref))
 })
 
-// Snippets
-ipcMain.handle('snippets:getAll', () => {
-  return snippetsService.getAll()
-})
-
-ipcMain.handle('snippets:save', (_event, snippet) => {
-  return snippetsService.save(snippet)
-})
-
-ipcMain.handle('snippets:update', (_event, id: number, snippet) => {
-  return snippetsService.update(id, snippet)
-})
-
-ipcMain.handle('snippets:delete', (_event, id: number) => {
-  snippetsService.delete(id)
-})
-
-ipcMain.handle('snippets:search', (_event, query: string) => {
-  return snippetsService.search(query)
-})
-
-ipcMain.handle('snippets:moveSnippet', (_event, snippetId: number, folderId: string | null) => {
-  return snippetsService.moveSnippet(snippetId, folderId)
-})
-
-// Snippet Folders
-ipcMain.handle('snippets:getFolders', () => {
-  return snippetsService.getFolders()
-})
-
-ipcMain.handle('snippets:createFolder', (_event, name: string) => {
-  return snippetsService.createFolder(name)
-})
-
-ipcMain.handle('snippets:renameFolder', (_event, id: string, name: string) => {
-  return snippetsService.renameFolder(id, name)
-})
-
-ipcMain.handle('snippets:deleteFolder', (_event, id: string) => {
-  snippetsService.deleteFolder(id)
-})
 
 // Debugger Server
 ipcMain.handle('ray:start', async (_event, port?: number) => {

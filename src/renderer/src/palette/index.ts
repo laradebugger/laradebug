@@ -5,12 +5,13 @@ import { projectsProvider } from './projects'
 import { historyProvider } from './history'
 import { capturesProvider } from './captures'
 import { commandsProvider, type CommandDeps } from './commands'
-import type { Snippet } from '../types'
+import type { SnippetRef } from '../types'
 
 export function registerPaletteProviders(
   deps: {
-    insertCode: (code: string) => void
-    openSnippetForEdit: (snippet: Snippet) => void
+    insertSnippet: (code: string) => void
+    runSnippetCode: (code: string, name: string) => void
+    openSnippet: (ref: SnippetRef) => void
     loadHistory: (code: string) => void
     clearHistory: () => void | Promise<void>
   } & CommandDeps

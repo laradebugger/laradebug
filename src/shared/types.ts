@@ -487,20 +487,9 @@ export interface ModelPropertyInfo {
 
 // ============ Snippet Types ============
 
-export interface SnippetFolder {
-  id: string
-  name: string
-  order: number
-  createdAt: string
-}
 
-export interface Snippet {
-  id: number
-  title: string
-  code: string
-  folderId: string | null
-  createdAt: string
-}
+
+
 
 // ============ Snippets ============
 

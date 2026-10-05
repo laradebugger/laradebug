@@ -6,6 +6,7 @@ import { useSessionStore } from '../../stores/sessionStore'
 import { useFileStore } from '../../stores/fileStore'
 import { useTinker } from '../../composables/useTinker'
 import CodeEditor, { type RunMarker } from './CodeEditor.vue'
+import type { SnippetRef } from '@shared/types'
 import { originLines } from '@renderer/utils/hoverTrace'
 import Mosaic from '../Mosaic/Mosaic.vue'
 import DebuggerInstallModal from './DebuggerInstallModal.vue'
@@ -472,6 +473,24 @@ async function insertSnippet(code: string): Promise<void> {
   if (!codeEditorRef.value?.insertSnippet(text)) insertCode(withDefaults(text))
 }
 
+// A snippet from the sidebar: opened as its tab, then run with its defaults
+async function runSnippet(ref: SnippetRef): Promise<void> {
+  await fileStore.openSnippet(ref)
+  await nextTick()
+  await runActiveSnippet()
+}
+
+// Snippet code run straight from the palette (⌘↵), every field at its default
+async function runSnippetCode(code: string, name: string): Promise<void> {
+  const projectId = projectStore.activeProject?.id
+  if (!projectId) return
+  if (isFileEditMode.value) fileStore.clearActiveFile()
+  await execute(projectId, {
+    code: withDefaults(stripOpenTag(code)),
+    source: { kind: 'snippet', name }
+  })
+}
+
 // The open snippet tab, run with every field at its default
 async function runActiveSnippet(): Promise<void> {
   const file = activeOpenFile.value
@@ -728,6 +747,8 @@ onUnmounted(() => {
 
 defineExpose({
   insertSnippet,
+  runSnippet,
+  runSnippetCode,
   insertCode,
   autoLayout,
   clearOutput: handleClearOutput,

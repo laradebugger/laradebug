@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useNoticeStore, PROJECT_SCOPES } from '../../stores/noticeStore'
 import { useProjectStore } from '../../stores/projectStore'
@@ -13,14 +13,14 @@ import { useConfirm } from '../../composables/useConfirm'
 import { useTheme } from '../../composables/useTheme'
 import type { SshSettings } from '../../../../shared/types'
 import Welcome from './Welcome.vue'
-import SnippetsList from '../Sidebar/SnippetsList.vue'
+import SnippetsTab from '../Sidebar/SnippetsTab.vue'
 import FileBrowser from '../Sidebar/FileBrowser.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
 import PreferencesModal from '../Settings/PreferencesModal.vue'
 import CommandPalette from '../UI/CommandPalette.vue'
 import { usePalette } from '../../composables/usePalette'
 import { registerPaletteProviders } from '../../palette'
-import type { Snippet } from '../../types'
+import type { SnippetRef } from '../../types'
 import AboutModal from '../UI/AboutModal.vue'
 import PortConflictModal from '../UI/PortConflictModal.vue'
 import BreakGlassBar from './BreakGlassBar.vue'
@@ -146,10 +146,6 @@ function loadHistory(code: string): void {
 
 const editorContainerRef = ref<InstanceType<typeof EditorContainer> | null>(null)
 
-function handleSnippetInsert(code: string): void {
-  editorContainerRef.value?.insertCode(code)
-}
-
 // Handle going back from file browser to project list
 function handleFileBrowserBack(): void {
   fileStore.reset()
@@ -158,7 +154,6 @@ function handleFileBrowserBack(): void {
 
 // One palette for files (⌘⇧F), snippets (⌘⇧S), projects (⌘P), history and captures
 const palette = usePalette()
-const snippetsListRef = ref<InstanceType<typeof SnippetsList> | null>(null)
 let cleanupProviders: (() => void) | null = null
 
 // Onboarding modal
@@ -231,13 +226,10 @@ onMounted(async () => {
     palette.open({ group: 'projects' })
   })
   cleanupProviders = registerPaletteProviders({
-    insertCode: (code: string) => editorContainerRef.value?.insertCode(code),
-    openSnippetForEdit: async (snippet: Snippet) => {
-      // The list (and its edit dialog) only exists while the Snippets tab shows
-      activeTab.value = 'snippets'
-      await nextTick()
-      snippetsListRef.value?.openEditSnippetModal(snippet)
-    },
+    insertSnippet: (code: string) => void editorContainerRef.value?.insertSnippet(code),
+    runSnippetCode: (code: string, name: string) =>
+      void editorContainerRef.value?.runSnippetCode(code, name),
+    openSnippet: (ref: SnippetRef) => void fileStore.openSnippet(ref),
     loadHistory,
     clearHistory,
     clearOutput: () => editorContainerRef.value?.clearOutput(),
@@ -388,10 +380,10 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
           <template v-if="activeTab === 'files'">
             <FileBrowser @back="handleFileBrowserBack" />
           </template>
-          <SnippetsList
+          <SnippetsTab
             v-else-if="activeTab === 'snippets'"
-            ref="snippetsListRef"
-            @insert="handleSnippetInsert"
+            @insert="editorContainerRef?.insertSnippet($event)"
+            @run="editorContainerRef?.runSnippet($event)"
           />
           <HistoryTab v-else @load="loadHistory" @clear="clearHistory" />
         </div>

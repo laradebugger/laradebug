@@ -19,8 +19,6 @@ import type {
   MethodInfo,
   FunctionInfo,
   FacadeInfo,
-  Snippet,
-  SnippetFolder,
   DebuggerEvent,
   PailLogEntry,
   EditorState,
@@ -90,8 +88,6 @@ export type {
   MethodInfo,
   FunctionInfo,
   FacadeInfo,
-  Snippet,
-  SnippetFolder,
   DebuggerEvent,
   PailLogEntry,
   EditorState,
@@ -261,23 +257,6 @@ export interface ElectronAPI {
   getProjectFacades: (projectPath: string) => Promise<FacadeInfo[]>
   getEloquentMethods: (projectPath: string) => Promise<MethodInfo[]>
   getModelProperties: (modelClass: string, projectPath: string) => Promise<ModelPropertyInfo[]>
-
-  // Snippets
-  getSnippets: () => Promise<Snippet[]>
-  saveSnippet: (snippet: Omit<Snippet, 'id' | 'createdAt'>) => Promise<Snippet>
-  updateSnippet: (
-    id: number,
-    snippet: Partial<Omit<Snippet, 'id' | 'createdAt'>>
-  ) => Promise<Snippet | null>
-  deleteSnippet: (id: number) => Promise<void>
-  searchSnippets: (query: string) => Promise<Snippet[]>
-  moveSnippet: (snippetId: number, folderId: string | null) => Promise<Snippet | null>
-
-  // Snippet Folders
-  getSnippetFolders: () => Promise<SnippetFolder[]>
-  createSnippetFolder: (name: string) => Promise<SnippetFolder>
-  renameSnippetFolder: (id: string, name: string) => Promise<SnippetFolder | null>
-  deleteSnippetFolder: (id: string) => Promise<void>
 
   // Menu Events
   onMenuOpenProject: (callback: () => void) => () => void
@@ -592,20 +571,6 @@ const electronAPI: ElectronAPI = {
   getModelProperties: (modelClass, projectPath) =>
     ipcRenderer.invoke('autocomplete:modelProperties', modelClass, projectPath),
 
-  // Snippets
-  getSnippets: () => ipcRenderer.invoke('snippets:getAll'),
-  saveSnippet: (snippet) => ipcRenderer.invoke('snippets:save', snippet),
-  updateSnippet: (id, snippet) => ipcRenderer.invoke('snippets:update', id, snippet),
-  deleteSnippet: (id) => ipcRenderer.invoke('snippets:delete', id),
-  searchSnippets: (query) => ipcRenderer.invoke('snippets:search', query),
-  moveSnippet: (snippetId, folderId) =>
-    ipcRenderer.invoke('snippets:moveSnippet', snippetId, folderId),
-
-  // Snippet Folders
-  getSnippetFolders: () => ipcRenderer.invoke('snippets:getFolders'),
-  createSnippetFolder: (name) => ipcRenderer.invoke('snippets:createFolder', name),
-  renameSnippetFolder: (id, name) => ipcRenderer.invoke('snippets:renameFolder', id, name),
-  deleteSnippetFolder: (id) => ipcRenderer.invoke('snippets:deleteFolder', id),
 
 
   // Menu Events
