@@ -16,6 +16,7 @@ const api = {
   aiSendMessage: vi.fn(async () => {}),
   aiGetModels: vi.fn(async () => ({ available: true, models: [] })),
   readFile: vi.fn(async () => ({ content: '', editable: false })),
+  migrationWrite: vi.fn(async () => 'database/migrations/2026_10_05_101500_add_x.php'),
   platform: 'linux'
 }
 
@@ -208,5 +209,48 @@ describe('Thread', () => {
     ;(w.vm as unknown as Exposed).primaryCard()
     await new Promise((r) => setTimeout(r, 0))
     expect(api.aiAnswerToolRequest).toHaveBeenCalledWith('w1', { behavior: 'commit' })
+  })
+
+  it('shows a pending migration as its card, not as a tool card; ⌘↵ acts on it; the card stays under the answer', async () => {
+    const store = useAIStore()
+    store.addUserMessage('add x')
+    store.addToolRequest({
+      id: 'm1',
+      conversationId: 'c',
+      kind: 'migration',
+      toolName: 'propose_migration',
+      input: {},
+      canAlwaysAllow: false,
+      description: 'Add x',
+      projectPath: '/sites/shop',
+      migration: {
+        description: 'Add x',
+        name: 'add_x',
+        source: '<?php',
+        previous: null,
+        replacesFile: null,
+        sql: ['alter table users add x int'],
+        previewMs: 1,
+        previewNote: null,
+        production: ['APP_ENV is production'],
+        target: 'local',
+        driver: 'sqlite'
+      }
+    })
+    const w = mount(Thread)
+    await w.vm.$nextTick()
+    expect(w.find('[data-test="tool-card"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="migration-card"]')).toHaveLength(1)
+    ;(w.vm as unknown as Exposed).primaryCard()
+    await vi.waitFor(() =>
+      expect(api.aiAnswerToolRequest).toHaveBeenCalledWith('m1', {
+        behavior: 'migration',
+        answer: { outcome: 'written', path: 'database/migrations/2026_10_05_101500_add_x.php' }
+      })
+    )
+    store.startStreaming('a1')
+    store.finishStreaming()
+    await w.vm.$nextTick()
+    expect(w.findAll('[data-test="migration-card"]')).toHaveLength(1)
   })
 })

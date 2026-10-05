@@ -329,3 +329,20 @@ describe('rowView', () => {
     ).toBe('1 tool call · edited 1, 1 staged · 1.0 s')
   })
 })
+
+describe('a migration row', () => {
+  it('is named after the migration and counts as an edit', () => {
+    expect(classify('mcp__laradebug__propose_migration')).toBe('edit')
+    const view = rowView(
+      row({
+        toolName: 'mcp__laradebug__propose_migration',
+        input: { name: 'add_x', description: 'Add x' },
+        summary: 'migrated'
+      }),
+      { projectRoot: '/proj', runs: [], ledgerRunId: null }
+    )
+    expect(view.label).toBe('Migration add_x')
+    expect(view.detail).toBe('migrated')
+    expect(view.open).toBeNull()
+  })
+})

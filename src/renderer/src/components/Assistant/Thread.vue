@@ -16,6 +16,7 @@ import UserMessage from './UserMessage.vue'
 import AnswerMessage from './AnswerMessage.vue'
 import ToolGroup from './ToolGroup.vue'
 import ToolCard from './ToolCard.vue'
+import MigrationCard from './MigrationCard.vue'
 import AIErrorCard from './AIErrorCard.vue'
 import ApplyFileModal from './ApplyFileModal.vue'
 
@@ -64,6 +65,7 @@ function toggleGroup(id: string, fallback: boolean): void {
 function primaryCard(): void {
   const card = firstCard.value
   if (!card) return
+  if (card.kind === 'migration') return void ai.migrationPrimary(card.id)
   if (card.kind === 'write') {
     if (!card.write?.error) void ai.answerWrite(card.id, 'commit')
   } else if (card.kind === 'run') void ai.approveRun(card.id)
@@ -71,9 +73,28 @@ function primaryCard(): void {
 }
 function denyCard(): void {
   const card = firstCard.value
+  if (card?.kind === 'migration') return void ai.answerMigration(card.id, 'deny')
   if (card) ai.denyRequest(card.id)
 }
 defineExpose({ primaryCard, denyCard })
+
+// A migration card's buttons: answer its pending call, or act on the written file later
+type MigrationAction =
+  | 'writeAndMigrate'
+  | 'write'
+  | 'openInEditor'
+  | 'deny'
+  | 'migrate'
+  | 'rollback'
+function onMigration(id: string, action: MigrationAction): void {
+  const card = aiStore.migrations[id]
+  if (!card) return
+  if (action === 'migrate') void ai.migrateCard(id)
+  else if (action === 'rollback') void ai.rollbackCard(id)
+  else if (card.state !== 'pending') {
+    if (action === 'openInEditor') ai.openMigration(id)
+  } else void ai.answerMigration(id, action)
+}
 
 // Apply to file: the diff first, the write on Write — and only inside the project, whatever the
 // model wrote after `php:`
@@ -200,7 +221,15 @@ watch(
 
     <div v-else data-test="thread" class="flex flex-col gap-3">
       <template v-for="message in aiStore.messages" :key="message.id">
-        <UserMessage v-if="message.role === 'user'" :message="message" />
+        <template v-if="message.role === 'user'">
+          <UserMessage :message="message" />
+          <MigrationCard
+            v-for="m in aiStore.migrationsFor(message.id)"
+            :key="m.id"
+            :card="m"
+            @action="(a) => onMigration(m.id, a)"
+          />
+        </template>
         <template v-else-if="message.role === 'assistant'">
           <AnswerMessage
             :message="message"
@@ -225,6 +254,12 @@ watch(
             :runs="aiStore.runsByMessage[message.id] ?? []"
             :ledger-run-id="ledgerRunId"
             @toggle="toggleGroup(message.id, false)"
+          />
+          <MigrationCard
+            v-for="m in aiStore.migrationsFor(message.id)"
+            :key="m.id"
+            :card="m"
+            @action="(a) => onMigration(m.id, a)"
           />
         </template>
       </template>
@@ -279,9 +314,17 @@ watch(
         />
       </template>
 
+      <!-- This turn's migration cards: the pending one answers with its own buttons -->
+      <MigrationCard
+        v-for="m in aiStore.migrationsInTurn"
+        :key="m.id"
+        :card="m"
+        @action="(a) => onMigration(m.id, a)"
+      />
+
       <!-- The first tool waiting for the user; the rest queue behind it -->
       <ToolCard
-        v-if="firstCard"
+        v-if="firstCard && firstCard.kind !== 'migration'"
         :key="firstCard.id"
         :request="firstCard"
         :queued="aiStore.toolRequests.length - 1"

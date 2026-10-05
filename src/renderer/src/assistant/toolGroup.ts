@@ -27,6 +27,7 @@ export function classify(toolName: string): ToolClass {
   if (READ.has(toolName)) return 'read'
   if (toolName.endsWith('database_describe') || toolName.endsWith('database_query')) return 'read'
   if (toolName.endsWith('database_write')) return 'edit'
+  if (toolName.endsWith('propose_migration')) return 'edit'
   if (EDIT.has(toolName)) return 'edit'
   if (toolName === 'Bash' || toolName.endsWith('execute_tinker')) return 'run'
   return 'other'
@@ -140,7 +141,10 @@ export function rowView(
   let detail = row.summary ?? ''
   let open: RowView['open'] = null
 
-  if (row.toolName.endsWith('database_write')) {
+  if (row.toolName.endsWith('propose_migration')) {
+    label = `Migration ${str(input, 'name')}`.trimEnd()
+    detail = row.summary ?? ''
+  } else if (row.toolName.endsWith('database_write')) {
     const sql = str(input, 'sql')
     const verb = (/^\s*(update|delete|insert)/i.exec(sql)?.[1] ?? 'write').toLowerCase()
     label = `${verb[0].toUpperCase()}${verb.slice(1)} ${tablesIn(sql)[0] ?? 'rows'}`
