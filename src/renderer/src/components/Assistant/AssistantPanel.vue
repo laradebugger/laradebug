@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import ConversationList from './ConversationList.vue'
+import { useConversationsStore } from '../../stores/conversationsStore'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { X, Settings, Trash2, ArrowUpFromLine } from 'lucide-vue-next'
+import { X, Settings, SquarePen, History, ArrowUpFromLine } from 'lucide-vue-next'
 import { useAI } from '../../composables/useAI'
 import { useAIStore } from '../../stores/aiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
@@ -105,6 +107,15 @@ function undock(): void {
 }
 
 defineExpose({ focus: () => composerRef.value?.focus() })
+
+// The project's earlier threads, anchored to the header button
+const historyButton = ref<HTMLElement | null>(null)
+const historyOpen = ref(false)
+const conversations = useConversationsStore()
+function openHistory(): void {
+  historyOpen.value = true
+  void conversations.refresh()
+}
 </script>
 
 <template>
@@ -141,13 +152,23 @@ defineExpose({ focus: () => composerRef.value?.focus() })
           <ArrowUpFromLine class="h-3 w-3" /> beside code
         </button>
         <button
+          ref="historyButton"
+          data-test="conv-history"
+          class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          title="Conversations"
+          aria-label="Conversations"
+          @click="openHistory"
+        >
+          <History class="h-3 w-3" />
+        </button>
+        <button
           v-if="aiStore.hasMessages"
           class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
-          title="New conversation"
+          title="New conversation (this one stays in History)"
           aria-label="New conversation"
           @click="ai.newConversation()"
         >
-          <Trash2 class="h-3 w-3" />
+          <SquarePen class="h-3 w-3" />
         </button>
         <button
           class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
@@ -173,6 +194,12 @@ defineExpose({ focus: () => composerRef.value?.focus() })
 
     <StatusLine />
     <Composer ref="composerRef" />
+    <ConversationList
+      v-if="historyOpen"
+      :open="historyOpen"
+      :anchor-el="historyButton"
+      @close="historyOpen = false"
+    />
   </div>
 
   <ClaudeCodePermissionsModal :show="showPermissionsModal" @close="closePermissionsModal" />

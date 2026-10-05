@@ -238,4 +238,15 @@ describe('AssistantPanel', () => {
     docked.unmount()
     beside.unmount()
   })
+
+  it('opens the History list from its header', async () => {
+    const w = mount(AssistantPanel, { props: { show: true }, attachTo: '#app' })
+    await w.get('[data-test="conv-history"]').trigger('click')
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(
+      document.querySelector('[data-test="conv-empty"], [data-test="conv-row"]')
+    ).not.toBeNull()
+    w.unmount()
+  })
 })
