@@ -502,3 +502,85 @@ describe('databaseStore review fixes', () => {
     expect(a.databaseExecuteRaw).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('databaseStore staging a write', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    confirm.answer = true
+    useProjectStore().activeProjectId = 'p1'
+    api({
+      databaseGetData: vi.fn(async () =>
+        page([
+          { id: 1, name: 'a' },
+          { id: 2, name: 'b' }
+        ])
+      )
+    })
+    useDatabaseStore().setProjectPath('/p')
+  })
+
+  it('opens the table, shows only the named rows, and puts the change in as pending edits over the loaded values', async () => {
+    const s = useDatabaseStore()
+    await flush()
+    await s.stageWrite({
+      table: 'users',
+      kind: 'update',
+      keyColumn: 'id',
+      keys: [1, 2],
+      set: { name: 'z' }
+    })
+    const tab = s.tableTab!
+    expect(tab.table).toBe('users')
+    expect(tab.filters).toEqual([{ column: 'id', operator: 'in', value: '1,2' }])
+    expect(tab.pendingUpdates.get('{"id":1}')).toEqual({
+      type: 'update',
+      primaryKey: { id: 1 },
+      edits: { name: { column: 'name', originalValue: 'a', newValue: 'z', isNull: false } }
+    })
+    expect(tab.pendingUpdates.get('{"id":2}')?.edits.name.originalValue).toBe('b')
+    expect(s.isOpen).toBe(true)
+  })
+
+  it('stages a delete, one key with =, and keeps a hand edit on the same row', async () => {
+    const s = useDatabaseStore()
+    await flush()
+    await s.openTable('users')
+    await flush()
+    s.tableTab!.pendingUpdates.set('{"id":1}', {
+      type: 'update',
+      primaryKey: { id: 1 },
+      edits: { other: { column: 'other', originalValue: 'x', newValue: 'y', isNull: false } }
+    })
+    await s.stageWrite({
+      table: 'users',
+      kind: 'update',
+      keyColumn: 'id',
+      keys: [1],
+      set: { name: null }
+    })
+    const tab = s.tableTab!
+    expect(tab.filters).toEqual([{ column: 'id', operator: '=', value: '1' }])
+    expect(Object.keys(tab.pendingUpdates.get('{"id":1}')!.edits).sort()).toEqual(['name', 'other'])
+    expect(tab.pendingUpdates.get('{"id":1}')!.edits.name).toMatchObject({
+      newValue: null,
+      isNull: true
+    })
+    await s.stageWrite({ table: 'users', kind: 'delete', keyColumn: 'id', keys: [2], set: {} })
+    expect([...tab.pendingDeletes]).toEqual(['{"id":2}'])
+  })
+
+  it('reloads every tab of a table after a commit and keeps its pending edits', async () => {
+    const a = api({ databaseGetData: vi.fn(async () => page([{ id: 1, name: 'a' }])) })
+    const s = useDatabaseStore()
+    await flush()
+    await s.openTable('users')
+    await flush()
+    s.tableTab!.pendingDeletes.add('{"id":9}')
+    const before = a.databaseGetData.mock.calls.length
+    await s.reloadTable('users')
+    expect(a.databaseGetData.mock.calls.length).toBe(before + 1)
+    expect(s.tableTab!.pendingDeletes.has('{"id":9}')).toBe(true)
+    await s.reloadTable('sites')
+    expect(a.databaseGetData.mock.calls.length).toBe(before + 1)
+  })
+})

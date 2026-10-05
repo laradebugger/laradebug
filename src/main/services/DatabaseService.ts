@@ -47,7 +47,8 @@ const FILTER_OPERATORS = new Set<string>([
   '>=',
   '<=',
   'is null',
-  'is not null'
+  'is not null',
+  'in' // comma-separated values, applied with whereIn
 ])
 
 /**
@@ -840,6 +841,8 @@ export class DatabaseService {
           $query->whereNull($filter['column']);
         } elseif ($filter['operator'] === 'is not null') {
           $query->whereNotNull($filter['column']);
+        } elseif ($filter['operator'] === 'in') {
+          $query->whereIn($filter['column'], array_map('trim', explode(',', $filter['value'])));
         } elseif ($filter['operator'] === 'like') {
           $query->where($filter['column'], 'like', '%' . $filter['value'] . '%');
         } else {

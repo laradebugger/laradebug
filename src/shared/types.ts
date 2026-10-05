@@ -1152,6 +1152,7 @@ export type FilterOperator =
   | '<='
   | 'is null'
   | 'is not null'
+  | 'in' // comma-separated values; set by Stage in grid
 
 export interface FilterCondition {
   column: string

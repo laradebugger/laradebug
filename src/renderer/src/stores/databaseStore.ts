@@ -9,6 +9,7 @@ import type {
   SshSettings,
   PrimaryKeyValue,
   PendingUpdate,
+  StagedWrite,
   PendingInsert,
   ForeignKeyInfo,
   AvailableConnection,
@@ -485,6 +486,58 @@ export const useDatabaseStore = defineStore('database', () => {
         !tab.loading || Date.now() - started > 10_000 ? resolve() : setTimeout(tick, 50)
       tick()
     })
+  }
+
+  /**
+   * A write the model proposed, put in the grid as pending edits: the table's tab shows only the
+   * named rows, each change sits over the loaded value, and Commit / Discard work as for hand edits.
+   */
+  async function stageWrite(staged: StagedWrite): Promise<void> {
+    if (!isOpen.value) openPanel()
+    await openTable(staged.table)
+    const tab = findTableTab(staged.table)
+    if (!tab) return
+    tab.filters =
+      staged.keys.length === 1
+        ? [{ column: staged.keyColumn, operator: '=', value: String(staged.keys[0]) }]
+        : [{ column: staged.keyColumn, operator: 'in', value: staged.keys.join(',') }]
+    tab.showFilters = true
+    tab.page = 1
+    const ctx = connectionContext.value
+    if (ctx) await loadPage(ctx, tab)
+    for (const key of staged.keys) {
+      const rowKey = JSON.stringify({ [staged.keyColumn]: key })
+      if (staged.kind === 'delete') {
+        tab.pendingDeletes.add(rowKey)
+        continue
+      }
+      // eslint-disable-next-line eqeqeq
+      const row = tab.rows.find((r) => r[staged.keyColumn] == key)
+      const existing = tab.pendingUpdates.get(rowKey)
+      const edits = { ...(existing?.edits ?? {}) }
+      for (const [column, value] of Object.entries(staged.set)) {
+        edits[column] = {
+          column,
+          originalValue: row ? row[column] : null,
+          newValue: value,
+          isNull: value === null
+        }
+      }
+      tab.pendingUpdates.set(rowKey, {
+        type: 'update',
+        primaryKey: { [staged.keyColumn]: key },
+        edits
+      } as PendingUpdate)
+    }
+  }
+
+  /** After a committed write: every tab of that table loads its page again; pending edits stay */
+  async function reloadTable(table: string): Promise<void> {
+    const ctx = connectionContext.value
+    if (!ctx) return
+    for (const tab of tabs.value) {
+      if (tab.kind === 'table' && tab.table === table && tab.loaded) await loadPage(ctx, tab)
+    }
   }
 
   function findTableTab(table: string): TableTab | undefined {
@@ -1135,6 +1188,8 @@ export const useDatabaseStore = defineStore('database', () => {
     sqlTab,
     activityTab,
     openTable,
+    stageWrite,
+    reloadTable,
     openSql,
     openActivity,
     activateTab,

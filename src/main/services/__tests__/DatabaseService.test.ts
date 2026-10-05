@@ -489,6 +489,12 @@ describe('DatabaseService', () => {
       ])
     })
 
+    it('handles an in filter as data, applied with whereIn', async () => {
+      const php = await phpSentFor([{ column: 'id', operator: 'in', value: '1281,1279' }])
+      expect(filtersInPhp(php)).toEqual([{ column: 'id', operator: 'in', value: '1281,1279' }])
+      expect(php).toContain('whereIn(')
+    })
+
     it('should handle is null filter', async () => {
       const php = await phpSentFor([{ column: 'deleted_at', operator: 'is null', value: '' }])
 
