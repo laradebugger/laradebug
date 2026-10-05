@@ -142,4 +142,14 @@ describe('AssistantPanel', () => {
     expect(header).toContain('sonnet')
     w.unmount()
   })
+  it('focuses the composer when the column opens on a request made before it existed (⌘J, Ask)', async () => {
+    const store = useAIStore()
+    store.requestFocus()
+    const w = mount(AssistantPanel, { props: { show: true }, attachTo: '#app' })
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    const input = w.get('[data-test="composer-input"]').element
+    expect(document.activeElement).toBe(input)
+    w.unmount()
+  })
 })

@@ -94,11 +94,13 @@ export class FileService {
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
+      const missing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
       return {
         content: `[Error reading file: ${message}]`,
         encoding: 'utf-8',
         size: 0,
-        editable: false
+        editable: false,
+        ...(missing ? { missing: true as const } : {})
       }
     }
   }

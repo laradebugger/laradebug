@@ -22,6 +22,8 @@ const props = withDefaults(
     language?: string
     /** The lines the last run reported something on; a mouse line resolves to one of them */
     originLines?: number[]
+    /** The Tinker editor publishes its selection for the assistant's Selection chip; a file tab never does */
+    publishSelection?: boolean
   }>(),
   {
     language: 'php',
@@ -47,6 +49,7 @@ const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
 const mosaicStore = useMosaicStore()
 const uiStore = useUIStore()
+let selectionTimer: ReturnType<typeof setTimeout> | null = null
 const { settings } = storeToRefs(settingsStore)
 const projectPath = computed(() => projectStore.activeProject?.path)
 const {
@@ -465,25 +468,26 @@ function handleEditorMount(editor: any, monaco: any) {
   editor.onMouseMove((e: any) => hoverStatementAt(e.target?.position?.lineNumber ?? null))
   editor.onMouseLeave(() => hoverStatementAt(null))
 
-  // The selection, for the assistant's Selection chip: the lines the user means
-  let selectionTimer: ReturnType<typeof setTimeout> | null = null
-  editor.onDidChangeCursorSelection(() => {
-    if (selectionTimer) clearTimeout(selectionTimer)
-    selectionTimer = setTimeout(() => {
-      const sel = editor.getSelection()
-      const m = editor.getModel()
-      if (!sel || !m || sel.isEmpty()) return uiStore.setSelection(null)
-      uiStore.setSelection({
-        text: m.getValueInRange(sel),
-        from: sel.startLineNumber,
-        // a selection that ends at column 1 of the next line does not include that line
-        to:
-          sel.endColumn === 1 && sel.endLineNumber > sel.startLineNumber
-            ? sel.endLineNumber - 1
-            : sel.endLineNumber
-      })
-    }, 120)
-  })
+  // The selection, for the assistant's Selection chip: the lines the user means — the Tinker
+  // code only, never a file tab's (its lines are not the code, and .env is not the model's)
+  if (props.publishSelection)
+    editor.onDidChangeCursorSelection(() => {
+      if (selectionTimer) clearTimeout(selectionTimer)
+      selectionTimer = setTimeout(() => {
+        const sel = editor.getSelection()
+        const m = editor.getModel()
+        if (!sel || !m || sel.isEmpty()) return uiStore.setSelection(null)
+        uiStore.setSelection({
+          text: m.getValueInRange(sel),
+          from: sel.startLineNumber,
+          // a selection that ends at column 1 of the next line does not include that line
+          to:
+            sel.endColumn === 1 && sel.endLineNumber > sel.startLineNumber
+              ? sel.endLineNumber - 1
+              : sel.endLineNumber
+        })
+      }, 120)
+    })
 
   // Log model information for debugging
   const model = editor.getModel()
@@ -515,7 +519,8 @@ function handleChange(value: string | undefined) {
 // Clean up on unmount
 onUnmounted(() => {
   // No editor, no selection
-  uiStore.setSelection(null)
+  if (selectionTimer) clearTimeout(selectionTimer)
+  if (props.publishSelection) uiStore.setSelection(null)
   if (completionProviderDisposable) {
     try {
       completionProviderDisposable.dispose()
@@ -653,12 +658,13 @@ function revealLine(line: number): void {
 }
 
 // Insert from an answer: in place of a selection, at the cursor on a line boundary, or on its own
-// line below a statement the cursor is inside — then the editor has focus
-function insertText(code: string): void {
+// line below a statement the cursor is inside — then the editor has focus. False when the editor is
+// not ready to take it (just remounted), so the caller can fall back to the session's code.
+function insertText(code: string): boolean {
   const editor = editorRef.value
   const model = editor?.getModel()
   const selection = editor?.getSelection()
-  if (!editor || !model || !selection) return
+  if (!editor || !model || !selection) return false
   const line = selection.positionLineNumber
   const placement = insertPlacement(
     {
@@ -677,23 +683,30 @@ function insertText(code: string): void {
           model.getLineMaxColumn(line)
         )
       : selection
+  // Its own undo step, apart from whatever was typed before
+  editor.pushUndoStop()
   editor.executeEdits('assistant', [{ range, text: placement.text, forceMoveMarkers: true }])
+  editor.pushUndoStop()
   editor.focus()
+  return true
 }
 
-// Replace from an answer: the whole code, as one edit so ⌘Z brings the old code back
-function replaceText(code: string): void {
+// Replace from an answer: the whole code, as one undo step so ⌘Z brings the old code back
+function replaceText(code: string): boolean {
   const editor = editorRef.value
   const model = editor?.getModel()
-  if (!editor || !model) return
+  if (!editor || !model) return false
+  editor.pushUndoStop()
   editor.executeEdits('assistant', [
     { range: model.getFullModelRange(), text: code, forceMoveMarkers: true }
   ])
+  editor.pushUndoStop()
   editor.setPosition({
     lineNumber: model.getLineCount(),
     column: model.getLineMaxColumn(model.getLineCount())
   })
   editor.focus()
+  return true
 }
 
 defineExpose({ focus, setRunMarkers, revealLine, insertText, replaceText })

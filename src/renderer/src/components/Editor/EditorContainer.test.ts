@@ -28,8 +28,8 @@ const api = new Proxy({} as Record<string, unknown>, {
 })
 
 const revealLine = vi.fn()
-const insertText = vi.fn()
-const replaceText = vi.fn()
+const insertText = vi.fn(() => true)
+const replaceText = vi.fn(() => true)
 const CodeEditorStub = defineComponent({
   name: 'CodeEditor',
   template: '<div data-test="code-editor" />',
@@ -169,5 +169,35 @@ describe('EditorContainer', () => {
     expect(ai.focusRequest).toBe(before + 1)
     menu.onMenuAssistant('toggle')
     expect(ai.showPanel).toBe(false)
+  })
+  it('lets only the Tinker editor publish its selection, never a file tab', async () => {
+    const files = useFileStore()
+    const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    expect(w.get('[data-test="code-editor"]').attributes('publish-selection')).toBe('true')
+    files.openFiles = [
+      {
+        id: 'f1',
+        path: '/sites/shop/.env',
+        name: '.env',
+        content: 'APP_KEY=x',
+        language: 'plaintext',
+        isDirty: false,
+        readOnly: false
+      }
+    ] as never
+    files.activeFileId = 'f1'
+    await w.vm.$nextTick()
+    expect(w.get('[data-test="code-editor"]').attributes('publish-selection')).toBeUndefined()
+  })
+
+  it('falls back to the session when the editor cannot take a replace yet', async () => {
+    const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    replaceText.mockReturnValueOnce(false)
+    useUIStore().requestInsert('User::all();', 'all')
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(useSessionStore().getSession('p1')?.code).toBe('User::all();')
   })
 })

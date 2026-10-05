@@ -8,6 +8,7 @@ import { useAIStore } from '../../stores/aiStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useSessionStore } from '../../stores/sessionStore'
+import { useNoticeStore } from '../../stores/noticeStore'
 
 const api = {
   aiAnswerToolRequest: vi.fn(async () => {}),
@@ -153,6 +154,7 @@ describe('Thread', () => {
     store.finishStreaming()
     const writeFile = vi.fn(async () => ({ success: true }))
     ;(api as Record<string, unknown>).writeFile = writeFile
+    api.readFile.mockResolvedValueOnce({ content: '', editable: false, missing: true } as never)
     const w = mount(Thread, { attachTo: '#app' })
     await w.get('[data-test="block-apply"]').trigger('click')
     await w.vm.$nextTick()
@@ -166,5 +168,20 @@ describe('Thread', () => {
     await w.vm.$nextTick()
     expect(overlay.querySelector('[data-test="apply-write"]')).toBeNull()
     delete (api as Record<string, unknown>).writeFile
+  })
+  it('refuses an Apply whose path leaves the project, with a notice and no read', async () => {
+    const store = useAIStore()
+    store.addUserMessage('q')
+    store.startStreaming('a1')
+    store.appendStreamContent('```php:../../etc/hosts\nx\n```')
+    store.finishStreaming()
+    const w = mount(Thread, { attachTo: '#app' })
+    await w.get('[data-test="block-apply"]').trigger('click')
+    await w.vm.$nextTick()
+    expect(
+      document.getElementById('overlays')!.querySelector('[data-test="apply-write"]')
+    ).toBeNull()
+    expect(api.readFile).not.toHaveBeenCalled()
+    expect(useNoticeStore().notices.some((n) => /outside the project/.test(n.message))).toBe(true)
   })
 })

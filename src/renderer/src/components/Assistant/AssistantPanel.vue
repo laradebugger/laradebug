@@ -76,13 +76,17 @@ onUnmounted(() => {
   if (listening) window.removeEventListener('keydown', onCardKey, true)
 })
 
-// Ask from a panel: the composer takes focus
+// Ask from a panel or ⌘J: the composer takes focus — also when the request came before the
+// column existed (it opens and mounts on the same bump)
 watch(
   () => aiStore.focusRequest,
-  async () => {
+  async (request) => {
+    if (request === aiStore.focusConsumed) return
+    aiStore.consumeFocus()
     await nextTick()
     composerRef.value?.focus()
-  }
+  },
+  { immediate: true }
 )
 
 function openSettings(): void {

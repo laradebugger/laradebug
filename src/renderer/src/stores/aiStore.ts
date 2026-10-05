@@ -55,7 +55,8 @@ export const useAIStore = defineStore('ai', () => {
   const turnStartedAt = ref<number | null>(null) // for the answer's duration
   // An assistant run's code, shown read-only in a modal (from the Output header or a `line N` chip)
   const codeView = ref<{ code: string; model: string; line: number | null } | null>(null)
-  const focusRequest = ref(0) // bumped by Ask; the panel focuses the composer
+  const focusRequest = ref(0) // bumped by Ask and ⌘J; the panel focuses the composer
+  const focusConsumed = ref(0) // the last request the panel acted on (it may mount after the bump)
 
   // What the composer will send besides the delta, and what the model has already seen
   const seen = ref<Seen>({ codeHash: null, runIds: [] })
@@ -249,6 +250,9 @@ export const useAIStore = defineStore('ai', () => {
   function requestFocus(): void {
     focusRequest.value++
   }
+  function consumeFocus(): void {
+    focusConsumed.value = focusRequest.value
+  }
 
   // A follow-up typed during the turn goes out now that the turn ended cleanly
   function flushQueue(): void {
@@ -434,6 +438,7 @@ export const useAIStore = defineStore('ai', () => {
     turnStartedAt,
     codeView,
     focusRequest,
+    focusConsumed,
     seen,
     focused,
     sticky,
@@ -470,6 +475,7 @@ export const useAIStore = defineStore('ai', () => {
     showRunCode,
     closeRunCode,
     requestFocus,
+    consumeFocus,
     cancelStreaming,
     setError,
     clearError,

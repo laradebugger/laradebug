@@ -36,6 +36,15 @@ describe('FileService', () => {
       expect(result.editable).toBe(false)
     })
 
+    it('tells a missing file apart from one that exists but cannot be read', async () => {
+      const missing = await service.readFile(join(dir, 'nope.php'))
+      expect(missing).toMatchObject({ editable: false, missing: true })
+      await writeFile(join(dir, 'logo.png'), 'x')
+      const binary = await service.readFile(join(dir, 'logo.png'))
+      expect(binary.editable).toBe(false)
+      expect(binary.missing).toBeUndefined()
+    })
+
     it('marks a file that could not be read as not editable', async () => {
       const result = await service.readFile(join(dir, 'missing.php'))
 

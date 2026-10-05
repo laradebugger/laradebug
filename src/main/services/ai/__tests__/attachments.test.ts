@@ -274,4 +274,31 @@ describe('formatAttachments', () => {
       '## Selection (lines 3–5)'
     )
   })
+  it('bounds an exception: at most 20 user frames, the previous message on one cut line', () => {
+    const text = formatAttachments([
+      {
+        kind: 'exception',
+        runId: 'r',
+        exception: {
+          class: 'RuntimeException',
+          message: 'deep',
+          frames: Array.from({ length: 40 }, (_, i) => ({
+            file: 'eval()',
+            line: i + 1,
+            isVendor: false,
+            isUser: true
+          })),
+          previous: {
+            class: 'PDOException',
+            message: `first line ${'x'.repeat(2000)}\nsecond line`
+          }
+        }
+      }
+    ])
+    expect(text.match(/eval\(\):\d+/g)).toHaveLength(20)
+    expect(text).toContain('… 20 more')
+    expect(text).toContain('previous: PDOException: first line')
+    expect(text).not.toContain('second line')
+    expect(text).toContain('… cut at 1 KB')
+  })
 })

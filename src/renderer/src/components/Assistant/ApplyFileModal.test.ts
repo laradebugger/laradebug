@@ -38,6 +38,7 @@ describe('ApplyFileModal', () => {
   })
 
   it('shows a file that does not exist yet as a new file, all additions', async () => {
+    api.readFile.mockResolvedValueOnce({ content: '', editable: false, missing: true } as never)
     mount(ApplyFileModal, {
       props: { file: 'app/New.php', root: '/proj', content: 'a\nb' },
       attachTo: '#app'
@@ -46,5 +47,46 @@ describe('ApplyFileModal', () => {
     const overlay = document.getElementById('overlays')!
     expect(overlay.textContent).toContain('new file')
     expect(overlay.querySelectorAll('[data-test="diff-add"]')).toHaveLength(2)
+    expect((overlay.querySelector('[data-test="apply-write"]') as HTMLButtonElement).disabled).toBe(
+      false
+    )
+  })
+
+  it('refuses to write over a file that exists but cannot be shown', async () => {
+    api.readFile.mockResolvedValueOnce({ content: '[Binary file: .png]', editable: false })
+    const w = mount(ApplyFileModal, {
+      props: { file: 'public/logo.png', root: '/proj', content: 'a' },
+      attachTo: '#app'
+    })
+    await flushPromises()
+    const overlay = document.getElementById('overlays')!
+    expect(overlay.textContent).toContain('cannot be shown')
+    expect(overlay.textContent).not.toContain('new file')
+    expect((overlay.querySelector('[data-test="apply-write"]') as HTMLButtonElement).disabled).toBe(
+      true
+    )
+    ;(overlay.querySelector('[data-test="apply-write"]') as HTMLButtonElement).click()
+    expect(w.emitted('write')).toBeUndefined()
+  })
+
+  it('cannot write before the diff is there', async () => {
+    let release!: (r: unknown) => void
+    api.readFile.mockReturnValueOnce(new Promise((r) => (release = r)) as never)
+    const w = mount(ApplyFileModal, {
+      props: { file: 'app/X.php', root: '/proj', content: 'a' },
+      attachTo: '#app'
+    })
+    await flushPromises()
+    const overlay = document.getElementById('overlays')!
+    expect((overlay.querySelector('[data-test="apply-write"]') as HTMLButtonElement).disabled).toBe(
+      true
+    )
+    ;(overlay.querySelector('[data-test="apply-write"]') as HTMLButtonElement).click()
+    expect(w.emitted('write')).toBeUndefined()
+    release({ content: '', editable: false, missing: true })
+    await flushPromises()
+    expect((overlay.querySelector('[data-test="apply-write"]') as HTMLButtonElement).disabled).toBe(
+      false
+    )
   })
 })

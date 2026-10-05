@@ -673,6 +673,7 @@ export interface FileReadResult {
   encoding: string
   size: number
   editable: boolean // false when content is a placeholder (binary, too large, unreadable)
+  missing?: true // the file does not exist (the other placeholders are files that do)
 }
 
 export interface FileWriteResult {

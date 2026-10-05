@@ -73,8 +73,16 @@ function denyCard(): void {
 }
 defineExpose({ primaryCard, denyCard })
 
-// Apply to file: the diff first, the write on Write
+// Apply to file: the diff first, the write on Write — and only inside the project, whatever the
+// model wrote after `php:`
 const applying = ref<{ file: string; content: string } | null>(null)
+function apply(file: string, content: string): void {
+  if (file.includes('..') || file.startsWith('/') || !projectRoot.value) {
+    notify({ kind: 'warning', scope: 'assistant', message: `${file} is outside the project` })
+    return
+  }
+  applying.value = { file, content }
+}
 async function writeApplied(): Promise<void> {
   const pending = applying.value
   applying.value = null
@@ -203,7 +211,7 @@ watch(
             @insert="ai.insertCode"
             @replace="ai.replaceCode"
             @run="(code, id) => void ai.runCode(code, id)"
-            @apply="(file, code) => (applying = { file, content: code })"
+            @apply="apply"
             @retry="void ai.retryAnswer(message.id)"
             @reference="follow"
           />

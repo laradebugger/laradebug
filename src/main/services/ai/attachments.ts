@@ -151,16 +151,16 @@ function section(a: AIAttachment): string {
       const e = a.exception
       const where = e.line ? ` (line ${e.line})` : ''
       const head = `## Exception — ${safe(e.class)}: ${safe(cut(e.message.split('\n')[0], LINE_BYTES, '1 KB'))}${where}`
-      // The user's frames first, then a few of the framework's
-      const frames = [
-        ...e.frames.filter((f) => f.isUser),
-        ...e.frames.filter((f) => !f.isUser).slice(0, 5)
-      ]
+      // The user's frames first (20 at most), then a few of the framework's
+      const user = e.frames.filter((f) => f.isUser)
+      const frames = [...user.slice(0, 20), ...e.frames.filter((f) => !f.isUser).slice(0, 5)]
       const lines = frames.map(
-        (f) => `  ${safe(f.file)}:${f.line}${f.call ? ` ${safe(f.call)}` : ''}`
+        (f) =>
+          `  ${safe(cut(f.file, 200, '200 chars'))}:${f.line}${f.call ? ` ${safe(cut(f.call, 200, '200 chars'))}` : ''}`
       )
+      if (user.length > 20) lines.splice(20, 0, `  … ${user.length - 20} more`)
       const previous = e.previous
-        ? `\nprevious: ${safe(e.previous.class)}: ${safe(e.previous.message)}`
+        ? `\nprevious: ${safe(e.previous.class)}: ${safe(cut(e.previous.message.split('\n')[0], LINE_BYTES, '1 KB'))}`
         : ''
       return [head, ...lines].join('\n') + previous
     }

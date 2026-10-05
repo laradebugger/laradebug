@@ -315,6 +315,15 @@ export function useAI() {
     if (!projectPath) {
       return { success: false, error: 'No active project' }
     }
+    // The path is the model's: it stays inside the project
+    if (relativePath.includes('..') || relativePath.startsWith('/')) {
+      notify({
+        kind: 'error',
+        scope: 'assistant',
+        message: `${relativePath} is outside the project`
+      })
+      return { success: false, error: 'Path outside the project' }
+    }
 
     // Construct full path
     const fullPath = `${projectPath}/${relativePath}`

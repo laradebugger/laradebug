@@ -501,10 +501,12 @@ watch(
       handleBackToTinker()
       await nextTick()
     }
-    if (codeEditorRef.value) {
-      if (request.mode === 'all') codeEditorRef.value.replaceText(request.code)
-      else codeEditorRef.value.insertText(request.code)
-    } else if (projectStore.activeProject) {
+    // A freshly mounted editor may not have its Monaco yet: then the session takes the code
+    const taken =
+      request.mode === 'all'
+        ? codeEditorRef.value?.replaceText(request.code)
+        : codeEditorRef.value?.insertText(request.code)
+    if (!taken && projectStore.activeProject) {
       sessionStore.updateCode(
         projectStore.activeProject.id,
         request.mode === 'all' ? request.code : (activeSession.value?.code ?? '') + request.code
@@ -898,6 +900,7 @@ defineExpose({
                 v-else-if="activeSession"
                 ref="codeEditorRef"
                 key="tinker-editor"
+                :publish-selection="true"
                 :model-value="activeSession.code"
                 :origin-lines="hoverOriginLines"
                 @update:model-value="handleCodeChange"

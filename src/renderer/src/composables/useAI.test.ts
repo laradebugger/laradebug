@@ -105,6 +105,17 @@ describe('useAI.approveRun', () => {
 })
 
 describe('useAI.applyToFile', () => {
+  it('refuses a path that leaves the project without writing', async () => {
+    const writeFile = vi.fn(async () => ({ success: true }))
+    window.electronAPI = { ...api, writeFile } as never
+    useProjectStore().projects = [{ id: 'p1', name: 'Shop', path: '/sites/shop' }] as never
+    useProjectStore().activeProjectId = 'p1'
+    const { applyToFile } = useAI()
+    expect((await applyToFile('../other/x.php', 'x')).success).toBe(false)
+    expect((await applyToFile('/etc/hosts', 'x')).success).toBe(false)
+    expect(writeFile).not.toHaveBeenCalled()
+  })
+
   beforeEach(() => {
     setActivePinia(createPinia())
     window.electronAPI = api as unknown as typeof window.electronAPI
