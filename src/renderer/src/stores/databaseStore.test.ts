@@ -36,6 +36,7 @@ function api(overrides: Record<string, unknown> = {}) {
     databaseExecuteRaw: vi.fn(async () => page([{ id: 7, name: 'raw' }])),
     getDatabaseLayout: vi.fn(async () => null),
     saveDatabaseLayout: vi.fn(async () => {}),
+    databaseExportCsv: vi.fn(async () => ({ path: null, rows: 0, capped: false })),
     ...overrides
   }
   window.electronAPI = a as never
@@ -455,5 +456,33 @@ describe('databaseStore review fixes', () => {
     })
     expect(s.tabs.map((t) => t.kind)).toEqual(['sql'])
     expect(s.selectedConnection?.name).toBe('other')
+  })
+
+  it('exports the active table with its filters and names the file; a capped export says so; a cancelled dialog is silent', async () => {
+    const a = api({
+      databaseExportCsv: vi
+        .fn()
+        .mockResolvedValueOnce({ path: '/x/deployments.csv', rows: 10000, capped: true })
+        .mockResolvedValueOnce({ path: null, rows: 0, capped: false })
+    })
+    const s = useDatabaseStore()
+    s.setProjectPath('/p')
+    await s.openTable('users')
+    s.addFilter({ column: 'id', operator: '>', value: '1' })
+    await s.exportCsv()
+    expect((a.databaseExportCsv.mock.calls[0] as unknown[])[1]).toEqual({
+      table: 'users',
+      filters: [{ column: 'id', operator: '>', value: '1' }],
+      orderBy: 'id',
+      orderDir: 'asc'
+    })
+    const notices = useNoticeStore().notices
+    expect(
+      notices.some((n) => /first 10,000 rows/.test(n.message) && /deployments\.csv/.test(n.message))
+    ).toBe(true)
+    const count = notices.length
+    await s.exportCsv()
+    expect(useNoticeStore().notices.length).toBe(count)
+    expect(s.exporting).toBe(false)
   })
 })

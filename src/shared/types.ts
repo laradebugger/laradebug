@@ -1084,6 +1084,17 @@ export interface ActivityTimelineEntry {
   timestamp: string // ISO datetime string
 }
 
+/** Export CSV: every matching row of a table (filters + sort), or a query's rows, up to 10,000 */
+export type ExportRequest =
+  | { table: string; filters: FilterCondition[]; orderBy: string; orderDir: 'asc' | 'desc' }
+  | { sql: string }
+
+export interface ExportResult {
+  path: string | null // null when the save dialog was cancelled
+  rows: number
+  capped: boolean
+}
+
 /** One batch of the Activity tab: a few tables, the range, a runId the renderer made for cancel */
 export interface ActivityBatchRequest {
   runId: string

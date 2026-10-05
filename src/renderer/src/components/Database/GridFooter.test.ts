@@ -52,4 +52,16 @@ describe('GridFooter', () => {
     await input.trigger('change')
     expect(s.currentPage).toBe(26) // the last page of 1,284 rows at 50
   })
+
+  it('Export CSV calls the store and reads Exporting… meanwhile', async () => {
+    const s = useDatabaseStore()
+    const exportCsv = vi.spyOn(s, 'exportCsv').mockResolvedValue()
+    const w = mount(GridFooter)
+    await w.get('[data-test="export-csv"]').trigger('click')
+    expect(exportCsv).toHaveBeenCalledTimes(1)
+    s.exporting = true
+    await nextTick()
+    expect(w.get('[data-test="export-csv"]').text()).toContain('Exporting…')
+    expect(w.get('[data-test="export-csv"]').attributes('disabled')).toBeDefined()
+  })
 })

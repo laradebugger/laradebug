@@ -13,6 +13,7 @@ import type {
   DbQueryResult,
   ActivityBatchRequest,
   ActivityBatchResult,
+  ExportRequest,
   SshSettings,
   DatabaseCommitPayload,
   DatabaseCommitResult,
@@ -61,6 +62,8 @@ export class DatabaseService {
   /** The label column found for a referenced table, per connection, so later pages skip the search */
   private labelColumns = new Map<string, string | null>()
   private readonly MAX_ROWS_PER_PAGE = 1000
+  /** Export CSV stops here; the notice says so */
+  readonly EXPORT_MAX_ROWS = 10000
 
   /**
    * Run a closure body (ending in `return …`) through the runner and return what it returned.
@@ -566,6 +569,44 @@ export class DatabaseService {
   }
 
   /**
+   * The rows of an export: a table's matching rows in its sort (the page query at 10,000 per
+   * page), or a query's rows. `capped` says the limit was hit.
+   */
+  async exportRows(
+    projectPath: string,
+    request: ExportRequest,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ): Promise<{ columns: string[]; rows: Record<string, unknown>[]; capped: boolean }> {
+    const result =
+      'sql' in request
+        ? await this.executeRawSql(
+            projectPath,
+            request.sql,
+            sshSettings,
+            connectionName,
+            databaseOverride
+          )
+        : await this.getTableData(
+            projectPath,
+            request.table,
+            {
+              page: 1,
+              perPage: this.EXPORT_MAX_ROWS,
+              orderBy: request.orderBy,
+              orderDir: request.orderDir,
+              filters: request.filters
+            },
+            sshSettings,
+            connectionName,
+            databaseOverride
+          )
+    const rows = result.rows.slice(0, this.EXPORT_MAX_ROWS)
+    return { columns: result.columns, rows, capped: rows.length >= this.EXPORT_MAX_ROWS }
+  }
+
+  /**
    * Get columns for a specific table
    */
   async getTableColumns(
@@ -736,7 +777,10 @@ export class DatabaseService {
   ): Promise<DbQueryResult> {
     const { page = 1, orderBy = '', orderDir = 'asc', filters = [] } = options
     // Enforce max rows limit to prevent loading huge datasets
-    const perPage = Math.min(options.perPage || 25, this.MAX_ROWS_PER_PAGE)
+    const perPage = Math.min(
+      options.perPage || 25,
+      Math.max(this.MAX_ROWS_PER_PAGE, this.EXPORT_MAX_ROWS)
+    )
 
     const escapedTable = table.replace(/[^a-zA-Z0-9_]/g, '')
     const escapedOrderBy = orderBy.replace(/[^a-zA-Z0-9_]/g, '')

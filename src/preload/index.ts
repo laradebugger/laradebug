@@ -46,6 +46,8 @@ import type {
   DbQueryResult,
   ActivityBatchRequest,
   ActivityBatchResult,
+  ExportRequest,
+  ExportResult,
   DockerSettings,
   DockerDetectionResult,
   DetectedPhp,
@@ -103,6 +105,8 @@ export type {
   DbQueryResult,
   ActivityBatchRequest,
   ActivityBatchResult,
+  ExportRequest,
+  ExportResult,
   DockerSettings,
   DockerDetectionResult,
   DetectedPhp,
@@ -354,6 +358,7 @@ export interface ElectronAPI {
   databaseExecuteRaw: (projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<DbQueryResult>
   databaseActivityBatch: (projectPath: string, request: ActivityBatchRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ActivityBatchResult>
   databaseCancel: (runId: string) => Promise<boolean>
+  databaseExportCsv: (projectPath: string, request: ExportRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ExportResult>
   databaseCommitChanges: (
     projectPath: string,
     payload: DatabaseCommitPayload,
@@ -778,6 +783,8 @@ const electronAPI: ElectronAPI = {
   databaseActivityBatch: (projectPath, request, sshSettings?, connectionName?, databaseOverride?) =>
     ipcRenderer.invoke('database:activityBatch', projectPath, request, sshSettings, connectionName, databaseOverride),
   databaseCancel: (runId) => ipcRenderer.invoke('database:cancel', runId),
+  databaseExportCsv: (projectPath, request, sshSettings?, connectionName?, databaseOverride?) =>
+    ipcRenderer.invoke('database:exportCsv', projectPath, request, sshSettings, connectionName, databaseOverride),
   databaseCommitChanges: (projectPath, payload, sshSettings?, connectionName?, databaseOverride?) =>
     ipcRenderer.invoke('database:commitChanges', projectPath, payload, sshSettings, connectionName, databaseOverride),
 

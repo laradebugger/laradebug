@@ -57,7 +57,7 @@ import type {
   AIProvider,
   ProtectedFolder
 } from '../shared/types'
-import type { DebuggerStatus, RunHistoryEntry, FkLabelRequest } from '../shared/types'
+import type { DebuggerStatus, RunHistoryEntry, FkLabelRequest, ExportRequest, ExportResult } from '../shared/types'
 import { EXTERNAL_EDITOR_OPTIONS, isMosaicLayout, isDatabaseLayout } from '../shared/types'
 
 // Initialize services
@@ -1177,6 +1177,23 @@ ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: s
 
 ipcMain.handle('database:activityBatch', async (_event, projectPath: string, request: ActivityBatchRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
   return await databaseService.activityBatch(projectPath, request, sshSettings, connectionName, databaseOverride)
+})
+
+// Export CSV: the save dialog, then the rows, then the file — the rows never cross IPC
+ipcMain.handle('database:exportCsv', async (_event, projectPath: string, request: ExportRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<ExportResult> => {
+  const { writeFile } = await import('fs/promises')
+  const { join } = await import('path')
+  const { toCsv } = await import('./utils/csv')
+  const name = 'sql' in request ? 'query.csv' : `${request.table.replace(/[^a-zA-Z0-9_]/g, '')}.csv`
+  const picked = await dialog.showSaveDialog({
+    title: 'Export CSV',
+    defaultPath: join(app.getPath('downloads'), name),
+    filters: [{ name: 'CSV', extensions: ['csv'] }]
+  })
+  if (picked.canceled || !picked.filePath) return { path: null, rows: 0, capped: false }
+  const { columns, rows, capped } = await databaseService.exportRows(projectPath, request, sshSettings, connectionName, databaseOverride)
+  await writeFile(picked.filePath, toCsv(columns, rows), 'utf-8')
+  return { path: picked.filePath, rows: rows.length, capped }
 })
 
 // Stops one of the drawer's runs (an activity batch) where it runs; only the drawer's own ids

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { ChevronLeft, ChevronRight, ChevronDown, Check } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, ChevronDown, Check, Download } from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import BaseModal from '../UI/BaseModal.vue'
 
@@ -89,6 +89,17 @@ function goToTypedPage() {
         @click="sizeOpen = true"
       >
         {{ databaseStore.perPage }} per page <ChevronDown class="h-3 w-3" />
+      </button>
+      <button
+        data-test="export-csv"
+        type="button"
+        class="flex h-5 items-center gap-1 rounded px-1.5 hover:theme-bg-hover hover:theme-text-primary disabled:opacity-50"
+        :disabled="databaseStore.exporting || databaseStore.totalRows === 0"
+        title="Every matching row, up to 10,000, to a CSV file"
+        @click="databaseStore.exportCsv()"
+      >
+        <Download class="h-3 w-3" />
+        {{ databaseStore.exporting ? 'Exporting…' : 'Export CSV' }}
       </button>
     </span>
     <BaseModal

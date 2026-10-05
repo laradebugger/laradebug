@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, shallowRef, watch } from 'vue'
-import { Play, Loader2, Bot } from 'lucide-vue-next'
+import { Play, Loader2, Bot, Download } from 'lucide-vue-next'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import { format } from 'sql-formatter'
 import type * as Monaco from 'monaco-editor'
@@ -176,6 +176,18 @@ defineExpose({ focus })
         rowsLabel
       }}</span>
       <span v-else>Run the query to see its rows</span>
+      <button
+        v-if="databaseStore.sqlTab?.result"
+        data-test="export-csv"
+        type="button"
+        class="ml-auto flex h-5 items-center gap-1 rounded px-1.5 hover:theme-bg-hover hover:theme-text-primary disabled:opacity-50"
+        :disabled="databaseStore.exporting"
+        title="The query's rows, up to 10,000, to a CSV file"
+        @click="databaseStore.exportCsv()"
+      >
+        <Download class="h-3 w-3" />
+        {{ databaseStore.exporting ? 'Exporting…' : 'Export CSV' }}
+      </button>
     </div>
     <AISqlModal
       :show="showAIModal"

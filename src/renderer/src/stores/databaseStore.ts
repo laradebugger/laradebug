@@ -13,7 +13,8 @@ import type {
   ForeignKeyInfo,
   AvailableConnection,
   DatabaseLayout,
-  DatabaseTabSnapshot
+  DatabaseTabSnapshot,
+  ExportRequest
 } from '@shared/types'
 import { DEFAULT_DATABASE_LAYOUT, isDatabaseLayout } from '@shared/types'
 import { useConfirm } from '../composables/useConfirm'
@@ -680,6 +681,51 @@ export const useDatabaseStore = defineStore('database', () => {
     }
   }
 
+  // ============ Export ============
+  const exporting = ref(false)
+  /** Every matching row of the active table (its filters and sort), or the SQL tab's rows, to a CSV file */
+  async function exportCsv() {
+    const ctx = connectionContext.value
+    const tab = activeTab.value
+    if (!ctx || !tab || tab.kind === 'activity' || exporting.value) return
+    const request: ExportRequest =
+      tab.kind === 'table'
+        ? {
+            table: tab.table,
+            filters: JSON.parse(JSON.stringify(tab.filters)),
+            orderBy: tab.orderBy,
+            orderDir: tab.orderDir
+          }
+        : { sql: tab.sql }
+    exporting.value = true
+    try {
+      const result = await window.electronAPI.databaseExportCsv(
+        ctx.projectPath,
+        request,
+        ctx.ssh,
+        ctx.connection,
+        ctx.database
+      )
+      if (!result.path) return // the dialog was cancelled
+      const file = result.path.split('/').pop() ?? result.path
+      notify({
+        kind: 'success',
+        scope: 'database',
+        message: result.capped
+          ? `Exported the first ${result.rows.toLocaleString('en-US')} rows to ${file}`
+          : `Exported ${result.rows.toLocaleString('en-US')} rows to ${file}`
+      })
+    } catch (err) {
+      notify({
+        kind: 'error',
+        scope: 'database',
+        message: `Export failed: ${describe(err, 'unknown error')}`
+      })
+    } finally {
+      exporting.value = false
+    }
+  }
+
   async function refresh() {
     if (sqlTab.value) await executeRawSql()
     else if (tableTab.value) await reloadActive()
@@ -1135,6 +1181,8 @@ export const useDatabaseStore = defineStore('database', () => {
     executeRawSql,
     explainActive,
     clearExplain,
+    exporting,
+    exportCsv,
     refresh,
     navigateToRecord,
     navigateToForeignKey,

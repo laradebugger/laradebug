@@ -861,4 +861,54 @@ describe('DatabaseService', () => {
       expect(childProcess.spawn).not.toHaveBeenCalled()
     })
   })
+
+  describe('exportRows', () => {
+    async function spawnOnce(result: unknown): Promise<() => string[]> {
+      const childProcess = await import('child_process')
+      let args: string[] = []
+      vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+        args = a as string[]
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput(resultRecord(result), 0))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+      return () => args
+    }
+    const page = (n: number) => ({
+      columns: ['id'],
+      rows: Array.from({ length: n }, (_, i) => ({ id: i })),
+      total: n,
+      page: 1,
+      perPage: n,
+      executionTime: 1,
+      sql: 'select'
+    })
+
+    it('exports a table with its filters and sort, 10,000 rows at most, and says when it was capped', async () => {
+      const fs = await import('fs/promises')
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      const args = await spawnOnce(page(10000))
+      const out = await databaseService.exportRows('/project', {
+        table: 'users',
+        filters: [{ column: 'id', operator: '>', value: '1' }],
+        orderBy: 'id',
+        orderDir: 'desc'
+      })
+      expect(out.capped).toBe(true)
+      expect(out.rows).toHaveLength(10000)
+      expect(out.columns).toEqual(['id'])
+      const php = phpSent(args())
+      expect(php).toContain('10000')
+      expect(php).toContain('orderBy')
+    })
+
+    it('exports a query as is', async () => {
+      const fs = await import('fs/promises')
+      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await spawnOnce(page(3))
+      const out = await databaseService.exportRows('/project', { sql: 'select 1' })
+      expect(out.capped).toBe(false)
+      expect(out.rows).toHaveLength(3)
+    })
+  })
 })
