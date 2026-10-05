@@ -5,7 +5,9 @@ import { useConfirm } from '../composables/useConfirm'
 
 const api = {
   readFile: vi.fn(),
-  writeFile: vi.fn()
+  writeFile: vi.fn(),
+  snippetsRead: vi.fn(),
+  snippetsWrite: vi.fn()
 }
 function textFile(content: string) {
   return { content, encoding: 'utf-8', size: content.length, editable: true }
@@ -210,5 +212,54 @@ describe('fileStore', () => {
       expect(store.activeFile?.changedOnDisk).toBe(false)
       expect(store.activeFile?.content).toBe('mine again')
     })
+  })
+})
+
+describe('fileStore: snippet tabs', () => {
+  const ref = {
+    scope: 'project' as const,
+    projectId: 'p1',
+    folder: 'deployments',
+    slug: 'failed-deployments'
+  }
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    window.electronAPI = api as unknown as typeof window.electronAPI
+    api.snippetsRead.mockResolvedValue("D::where(${1:'f'});")
+    api.snippetsWrite.mockResolvedValue(undefined)
+  })
+
+  it('opens a php tab named from the slug, read through the snippet IPC', async () => {
+    const f = useFileStore()
+    await f.openSnippet(ref)
+    expect(api.snippetsRead).toHaveBeenCalledWith(ref)
+    expect(api.readFile).not.toHaveBeenCalled()
+    expect(f.activeFile).toMatchObject({
+      name: 'Failed deployments',
+      language: 'php',
+      snippet: ref,
+      content: "D::where(${1:'f'});"
+    })
+    await f.openSnippet(ref)
+    expect(f.openFiles).toHaveLength(1)
+  })
+
+  it('saves through the snippet IPC, not writeFile', async () => {
+    const f = useFileStore()
+    await f.openSnippet(ref)
+    f.updateFileContent(f.activeFileId!, 'x();')
+    expect(f.activeFile?.isDirty).toBe(true)
+    expect(await f.saveFile(f.activeFileId!)).toBe(true)
+    expect(api.snippetsWrite).toHaveBeenCalledWith(ref, 'x();')
+    expect(api.writeFile).not.toHaveBeenCalled()
+    expect(f.activeFile?.isDirty).toBe(false)
+  })
+
+  it('a dirty snippet tab counts as unsaved', async () => {
+    const f = useFileStore()
+    await f.openSnippet(ref)
+    f.updateFileContent(f.activeFileId!, 'changed')
+    expect(f.unsavedCount).toBe(1)
   })
 })

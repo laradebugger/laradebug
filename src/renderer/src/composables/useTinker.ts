@@ -6,7 +6,7 @@ import { useDebuggerStore } from '../stores/debuggerStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { useProjectStore } from '../stores/projectStore'
 import { useSettingsStore } from '../stores/settingsStore'
-import type { SshSettings } from '@shared/types'
+import type { SshSettings, RunSource } from '@shared/types'
 import { summaryOf } from '../utils/history'
 
 // The pail stop scheduled after a run, per project; a run that starts in the meantime cancels it
@@ -57,9 +57,14 @@ export function useTinker() {
     return sshConfig ? toRaw(sshConfig) : undefined
   }
 
-  async function execute(projectId: string): Promise<void> {
+  // override: run this code instead of the session's, marked with its source (a snippet's Run)
+  async function execute(
+    projectId: string,
+    override?: { code: string; source: RunSource }
+  ): Promise<void> {
     const session = sessionStore.getSession(projectId)
-    if (!session || !session.code.trim()) {
+    const code = override?.code ?? session?.code ?? ''
+    if (!session || !code.trim()) {
       return
     }
 
@@ -135,7 +140,7 @@ export function useTinker() {
 
       const result = await window.electronAPI.executeCode(
         latestSession.sessionId!,
-        latestSession.code,
+        override ? code : latestSession.code,
         {
           interceptHttp: httpStore.isEnabled,
           interceptSql: latestSession.captureSql,
@@ -156,6 +161,7 @@ export function useTinker() {
         httpStore.addRequests(result.httpRequests)
       }
 
+      if (override) result.source = override.source
       sessionStore.setResult(projectId, result)
 
       // Every finished run goes to history with what it came to; cancelled and timed-out ones do not
@@ -163,7 +169,7 @@ export function useTinker() {
         historyStore.addEntry(projectStore.activeProject.id, {
           runId: result.runId,
           source: result.source,
-          code: currentSession.code,
+          code: override ? code : currentSession.code,
           output: result.output,
           outputFormat: 'plain',
           executionTime: result.executionTime,

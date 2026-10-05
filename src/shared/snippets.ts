@@ -69,3 +69,8 @@ export function toMonacoSnippet(code: string): string {
   }
   return out + literal(code.slice(last))
 }
+
+/** Where each numbered field sits in the code, as offsets (for highlighting) */
+export function fieldSpans(code: string): { start: number; end: number }[] {
+  return [...code.matchAll(FIELD)].map((m) => ({ start: m.index!, end: m.index! + m[0].length }))
+}

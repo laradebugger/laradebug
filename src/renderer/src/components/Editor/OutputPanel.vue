@@ -237,6 +237,12 @@ defineExpose({ focus })
           code ↗
         </button>
       </template>
+      <span
+        v-if="result?.source.kind === 'snippet'"
+        data-test="snippet-marker"
+        class="rounded px-1.5 text-[10.5px] theme-accent bg-[color-mix(in_srgb,var(--accent-color)_15%,transparent)]"
+        >ran snippet · defaults</span
+      >
       {{ finishedIn ?? '' }}
     </template>
     <template #tools>

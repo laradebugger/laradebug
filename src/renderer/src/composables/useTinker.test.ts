@@ -60,6 +60,19 @@ describe('useTinker records history', () => {
     await useTinker().execute('p1')
   }
 
+  it('runs given code with a snippet source instead of the session code', async () => {
+    executeCode.mockResolvedValue(result({}))
+    await useTinker().execute('p1', {
+      code: "D::where('s', 'f');",
+      source: { kind: 'snippet', name: 'Failed deployments' }
+    })
+    expect(executeCode.mock.calls.at(-1)?.[1]).toBe("D::where('s', 'f');")
+    expect(useSessionStore().getSession('p1')?.result?.source).toEqual({
+      kind: 'snippet',
+      name: 'Failed deployments'
+    })
+  })
+
   it('saves a summary with an ok run', async () => {
     await runWith(result({ sqlQueries: [{ query: 'select 1', bindings: [], time: 2 }] }))
     expect(added).toHaveLength(1)

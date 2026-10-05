@@ -1,6 +1,14 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { FileEntry, OpenFile, GitFileStatus, GitStatus, FileWatchEvent } from '@shared/types'
+import type {
+  FileEntry,
+  OpenFile,
+  GitFileStatus,
+  GitStatus,
+  FileWatchEvent,
+  SnippetRef
+} from '@shared/types'
+import { nameFromSlug } from '@shared/snippets'
 import { getLanguageFromPath } from '../utils/languageDetection'
 import { useConfirm } from '../composables/useConfirm'
 
@@ -244,6 +252,27 @@ export const useFileStore = defineStore('file', () => {
     }
   }
 
+  /** A snippet as a tab: read and saved through the snippet IPC (everywhere lives outside the project) */
+  async function openSnippet(ref: SnippetRef): Promise<void> {
+    const id = `snippet:${ref.scope}:${ref.projectId ?? ''}:${ref.folder ?? ''}/${ref.slug}`
+    if (openFiles.value.some((f) => f.id === id)) {
+      activeFileId.value = id
+      return
+    }
+    const content = await window.electronAPI.snippetsRead(ref)
+    openFiles.value.push({
+      id,
+      path: `${ref.folder ? `${ref.folder}/` : ''}${ref.slug}.php`,
+      name: nameFromSlug(ref.slug),
+      content,
+      originalContent: content,
+      language: 'php',
+      isDirty: false,
+      snippet: { ...ref }
+    })
+    activeFileId.value = id
+  }
+
   // Close a file
   function closeFile(fileId: string): void {
     const index = openFiles.value.findIndex((f) => f.id === fileId)
@@ -325,6 +354,18 @@ export const useFileStore = defineStore('file', () => {
   async function saveFile(fileId: string): Promise<boolean> {
     const file = openFiles.value.find((f) => f.id === fileId)
     if (!file || file.readOnly) return false
+
+    if (file.snippet) {
+      try {
+        await window.electronAPI.snippetsWrite({ ...file.snippet }, file.content)
+        file.originalContent = file.content
+        file.isDirty = false
+        return true
+      } catch (error) {
+        console.error('Failed to save snippet:', error)
+        return false
+      }
+    }
 
     try {
       const result = await window.electronAPI.writeFile(file.path, file.content)
@@ -551,6 +592,7 @@ export const useFileStore = defineStore('file', () => {
   }
 
   return {
+    openSnippet,
     // State
     openFiles,
     activeFileId,

@@ -12,6 +12,8 @@ import { addEditorCommands, scratchEditorCommands } from '@renderer/utils/editor
 import { runLineDecorations, type RunMarker } from '@renderer/utils/runMarkers'
 import { hoverLineDecorations, statementAt } from '@renderer/utils/hoverTrace'
 import { insertPlacement } from '@renderer/utils/insertPlacement'
+import { fieldRanges } from '@renderer/utils/snippetDecorations'
+import { nextFieldNumber, toMonacoSnippet } from '@shared/snippets'
 import { useMosaicStore } from '@renderer/stores/mosaicStore'
 import { useUIStore } from '@renderer/stores/uiStore'
 
@@ -24,6 +26,8 @@ const props = withDefaults(
     originLines?: number[]
     /** The Tinker editor publishes its selection for the assistant's Selection chip; a file tab never does */
     publishSelection?: boolean
+    /** Snippet fields (${1:x}) are highlighted, and ⌘⇧D turns a selection into one */
+    fields?: boolean
   }>(),
   {
     language: 'php',
@@ -460,9 +464,16 @@ function handleEditorMount(editor: any, monaco: any) {
       clearAllPanels: () => emit('clearAllPanels'),
       openFileSearch: () => emit('openFileSearch'),
       autoLayout: () => emit('autoLayout'),
-      commentLine: () => editor.getAction('editor.action.commentLine')?.run()
+      commentLine: () => editor.getAction('editor.action.commentLine')?.run(),
+      ...(props.fields ? { makeField } : {})
     })
   )
+
+  // Snippet fields light up as they are typed
+  if (props.fields) {
+    paintFields()
+    editor.onDidChangeModelContent(() => paintFields())
+  }
 
   // The hover trail from the code: the statement under the mouse lights its result, queries and requests
   editor.onMouseMove((e: any) => hoverStatementAt(e.target?.position?.lineNumber ?? null))
@@ -709,7 +720,69 @@ function replaceText(code: string): boolean {
   return true
 }
 
-defineExpose({ focus, setRunMarkers, revealLine, insertText, replaceText })
+// ── Snippets ──
+let fieldDecorations: { clear(): void } | null = null
+function paintFields(): void {
+  const editor = editorRef.value
+  const model = editor?.getModel()
+  const monaco = monacoRef.value
+  if (!editor || !model || !monaco) return
+  fieldDecorations?.clear()
+  fieldDecorations = editor.createDecorationsCollection(
+    fieldRanges(model.getValue()).map((r) => {
+      const a = model.getPositionAt(r.start)
+      const b = model.getPositionAt(r.end)
+      return {
+        range: new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column),
+        options: { inlineClassName: 'snippet-field' }
+      }
+    })
+  )
+}
+
+// ⌘⇧D: the selection becomes the next numbered field, as one undo step
+function makeField(): void {
+  const editor = editorRef.value
+  const model = editor?.getModel()
+  const selection = editor?.getSelection()
+  if (!editor || !model || !selection || selection.isEmpty()) return
+  const text = model.getValueInRange(selection).replace(/[}\\]/g, (c: string) => `\\${c}`)
+  const n = nextFieldNumber(model.getValue())
+  editor.pushUndoStop()
+  editor.executeEdits('snippet-field', [{ range: selection, text: `\${${n}:${text}}` }])
+  editor.pushUndoStop()
+}
+
+// A snippet in at the cursor through Monaco's own snippet insert: Tab / ⇧Tab walk its fields.
+// False when the editor is not ready, so the caller can fall back to plain text
+function insertSnippet(text: string): boolean {
+  const editor = editorRef.value
+  const controller = editor?.getContribution?.('snippetController2')
+  if (!editor || !controller) return false
+  editor.focus()
+  editor.pushUndoStop()
+  controller.insert(toMonacoSnippet(text))
+  editor.pushUndoStop()
+  return true
+}
+
+/** What is selected, or '' (Save as snippet takes it) */
+function selectedText(): string {
+  const editor = editorRef.value
+  const selection = editor?.getSelection()
+  if (!editor || !selection || selection.isEmpty()) return ''
+  return editor.getModel()?.getValueInRange(selection) ?? ''
+}
+
+defineExpose({
+  focus,
+  setRunMarkers,
+  revealLine,
+  insertText,
+  replaceText,
+  insertSnippet,
+  selectedText
+})
 </script>
 
 <template>
@@ -745,5 +818,14 @@ defineExpose({ focus, setRunMarkers, revealLine, insertText, replaceText })
 
 .code-editor :deep(.monaco-editor .monaco-editor-background) {
   background: var(--bg-primary) !important;
+}
+</style>
+
+<style>
+/* A snippet field, ${1:'failed'} in the file: highlighted where Monaco renders it (outside scoped CSS) */
+.snippet-field {
+  background: color-mix(in srgb, var(--accent-color) 18%, transparent);
+  box-shadow: inset 0 -1px 0 var(--accent-color);
+  border-radius: 2px;
 }
 </style>

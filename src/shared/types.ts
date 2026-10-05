@@ -328,7 +328,10 @@ export type RunBlock =
     }
 
 /** Who ran it: the user from the editor, or the assistant (with the code it ran and the model) */
-export type RunSource = { kind: 'user' } | { kind: 'assistant'; code: string; model: string }
+export type RunSource =
+  | { kind: 'user' }
+  | { kind: 'assistant'; code: string; model: string }
+  | { kind: 'snippet'; name: string }
 
 export interface ExecutionResult {
   runId: string // run_<uuid>, minted when the result is built
@@ -742,6 +745,7 @@ export interface OpenFile {
   isDirty: boolean
   readOnly?: boolean // content is a placeholder and must never be saved
   changedOnDisk?: boolean // disk differs from the tab and the tab has unsaved edits
+  snippet?: SnippetRef // a snippet tab: read and written through the snippet IPC, not fs
 }
 
 // ============ AI Types ============

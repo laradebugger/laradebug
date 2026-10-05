@@ -16,6 +16,8 @@ import { useDatabaseStore } from '../../stores/databaseStore'
 // Every onX listener returns an unsubscribe; every other call resolves to an empty array, which reads
 // as "nothing" for the status, env and list lookups the container makes on mount
 const resolved: Record<string, unknown> = { getEditorState: null }
+// Every call the container made, by method name
+const calls: Record<string, unknown[][]> = {}
 // The menu callbacks the container registers, so a test can fire them
 const menu: Record<string, (...args: unknown[]) => void> = {}
 const api = new Proxy({} as Record<string, unknown>, {
@@ -25,16 +27,20 @@ const api = new Proxy({} as Record<string, unknown>, {
           menu[name] = cb
           return () => {}
         }
-      : () => Promise.resolve(name in resolved ? resolved[name] : [])
+      : (...args: unknown[]) => {
+          ;(calls[name] ??= []).push(args)
+          return Promise.resolve(name in resolved ? resolved[name] : [])
+        }
 })
 
 const revealLine = vi.fn()
 const insertText = vi.fn(() => true)
 const replaceText = vi.fn(() => true)
+const insertSnippet = vi.fn(() => true)
 const CodeEditorStub = defineComponent({
   name: 'CodeEditor',
   template: '<div data-test="code-editor" />',
-  methods: { focus() {}, setRunMarkers() {}, revealLine, insertText, replaceText }
+  methods: { focus() {}, setRunMarkers() {}, revealLine, insertText, replaceText, insertSnippet }
 })
 
 const stubs = {
@@ -286,5 +292,69 @@ describe('EditorContainer', () => {
     })
     await w.vm.$nextTick()
     expect(db.isOpen).toBe(true)
+  })
+  describe('a snippet tab', () => {
+    const ref = {
+      scope: 'project' as const,
+      projectId: 'p1',
+      folder: 'deployments',
+      slug: 'failed-deployments'
+    }
+    async function mountWithSnippet() {
+      resolved.snippetsRead = "D::where('s', ${1:'failed'})->sub${2:Week}();"
+      resolved.executeCode = {
+        runId: 'r1',
+        source: { kind: 'user' },
+        status: 'ok',
+        resultMode: 'all',
+        blocks: [],
+        exception: null,
+        parseError: null,
+        notices: [],
+        sqlQueries: [],
+        httpRequests: [],
+        stderr: '',
+        exitCode: 0,
+        executionTime: 1,
+        output: ''
+      }
+      const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+      await flushPromises()
+      useSessionStore().setSessionId('p1', 's1')
+      await useFileStore().openSnippet(ref)
+      await flushPromises()
+      return w
+    }
+
+    it('has its own header: where it lives, Save, Insert into Untitled 1 and Run', async () => {
+      const w = await mountWithSnippet()
+      expect(w.get('[data-test="snippet-where"]').text()).toBe(
+        'Snippet · Deployments · this project'
+      )
+      expect(w.find('[data-test="save"]').exists()).toBe(true)
+      expect(w.get('[data-test="snippet-insert"]').text()).toBe('Insert into Untitled 1')
+      expect(w.find('[data-test="run"]').exists()).toBe(true)
+    })
+
+    it('Run runs the code with its defaults, as a snippet', async () => {
+      const w = await mountWithSnippet()
+      delete calls.executeCode
+      await w.get('[data-test="run"]').trigger('click')
+      await flushPromises()
+      expect(calls.executeCode?.[0]?.[1]).toBe("D::where('s', 'failed')->subWeek();")
+      expect(useSessionStore().getSession('p1')?.result?.source).toEqual({
+        kind: 'snippet',
+        name: 'Failed deployments'
+      })
+    })
+
+    it('Insert into Untitled 1 goes back to the Tinker editor and inserts with fields', async () => {
+      const w = await mountWithSnippet()
+      insertSnippet.mockClear()
+      await w.get('[data-test="snippet-insert"]').trigger('click')
+      await flushPromises()
+      expect(useFileStore().activeFileId).toBeNull()
+      expect(insertSnippet).toHaveBeenCalledWith("D::where('s', ${1:'failed'})->sub${2:Week}();")
+    })
   })
 })

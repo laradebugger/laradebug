@@ -42,6 +42,7 @@ export interface ScratchEditorActions {
   openFileSearch: () => void
   autoLayout: () => void
   commentLine: () => void
+  makeField?: () => void
 }
 
 /**
@@ -66,6 +67,9 @@ export function scratchEditorCommands(
     // Monaco's default: format document — the project file search instead
     [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyF, a.openFileSearch],
     [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyA, a.autoLayout],
-    [KeyMod.CtrlCmd | KeyCode.Slash, a.commentLine]
+    [KeyMod.CtrlCmd | KeyCode.Slash, a.commentLine],
+    ...(a.makeField
+      ? ([[KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyD, a.makeField]] as EditorCommand[])
+      : [])
   ]
 }

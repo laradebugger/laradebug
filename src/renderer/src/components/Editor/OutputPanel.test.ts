@@ -159,4 +159,15 @@ describe('OutputPanel', () => {
       exception: { class: 'Illuminate\\Database\\QueryException' }
     })
   })
+
+  it('a snippet run says so in the header', () => {
+    const w = mount(OutputPanel, {
+      props: {
+        result: { ...result, source: { kind: 'snippet', name: 'Failed deployments' } },
+        isExecuting: false,
+        startedAt: null
+      }
+    })
+    expect(w.get('[data-test="snippet-marker"]').text()).toBe('ran snippet · defaults')
+  })
 })

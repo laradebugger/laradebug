@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { nameFromSlug, stripOpenTag, withDefaults } from '@shared/snippets'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useFileStore } from '../../stores/fileStore'
@@ -60,6 +61,14 @@ const { isEnabled: isAIEnabled, isConfigured: isAIConfigured, insertCode: insert
 // Computed for file editing mode
 const isFileEditMode = computed(() => !!fileStore.activeFileId)
 const activeOpenFile = computed(() => fileStore.activeFile)
+// A snippet tab: where it lives, and Run / Insert in its header
+const activeSnippet = computed(() => activeOpenFile.value?.snippet ?? null)
+const snippetWhere = computed(() => {
+  const s = activeSnippet.value
+  if (!s) return ''
+  const folder = s.folder ? `${nameFromSlug(s.folder)} · ` : ''
+  return `Snippet · ${folder}${s.scope === 'project' ? 'this project' : 'everywhere'}`
+})
 const { toggleServer } = useDebugger()
 const { toggle: togglePail } = usePail(() => projectPath.value)
 
@@ -454,6 +463,26 @@ function insertCode(code: string) {
   }
 }
 
+// A snippet into the Tinker editor, its fields ready to Tab through; plain code when the editor
+// cannot take a snippet insert yet
+async function insertSnippet(code: string): Promise<void> {
+  const text = stripOpenTag(code)
+  if (isFileEditMode.value) fileStore.clearActiveFile()
+  await nextTick()
+  if (!codeEditorRef.value?.insertSnippet(text)) insertCode(withDefaults(text))
+}
+
+// The open snippet tab, run with every field at its default
+async function runActiveSnippet(): Promise<void> {
+  const file = activeOpenFile.value
+  const projectId = projectStore.activeProject?.id
+  if (!file?.snippet || !projectId) return
+  await execute(projectId, {
+    code: withDefaults(stripOpenTag(file.content)),
+    source: { kind: 'snippet', name: file.name }
+  })
+}
+
 // File editing handlers
 function handleFileContentChange(content: string) {
   if (fileStore.activeFileId) {
@@ -698,6 +727,7 @@ onUnmounted(() => {
 })
 
 defineExpose({
+  insertSnippet,
   insertCode,
   autoLayout,
   clearOutput: handleClearOutput,
@@ -837,6 +867,12 @@ defineExpose({
               <!-- Right: Format, then Run (Tinker mode) or Save (file mode) -->
               <div class="flex items-center gap-1">
                 <template v-if="isFileEditMode">
+                  <span
+                    v-if="activeSnippet"
+                    data-test="snippet-where"
+                    class="mr-1 truncate text-[11px] theme-text-muted"
+                    >{{ snippetWhere }}</span
+                  >
                   <button
                     data-test="save"
                     class="h-[22px] rounded-[5px] px-2.5 text-[11px] font-semibold theme-accent-bg disabled:opacity-40"
@@ -847,6 +883,24 @@ defineExpose({
                   >
                     Save <span class="font-mono text-[10px] font-normal opacity-70">⌘S</span>
                   </button>
+                  <template v-if="activeSnippet">
+                    <button
+                      data-test="snippet-insert"
+                      class="h-[22px] rounded-[5px] px-2 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+                      @click="insertSnippet(activeOpenFile?.content ?? '')"
+                    >Insert into Untitled 1</button>
+                    <span class="mx-1 h-3.5 w-px theme-border-bg"></span>
+                    <button
+                      data-test="run"
+                      class="flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[11px] font-semibold theme-accent-bg disabled:opacity-40"
+                      :style="{ color: 'var(--accent-text)' }"
+                      :disabled="activeSession?.isExecuting || !activeOpenFile?.content.trim()"
+                      title="Run with every field at its default"
+                      @click="runActiveSnippet"
+                    >
+                      <Play class="h-2.5 w-2.5" />Run
+                    </button>
+                  </template>
                 </template>
                 <template v-else>
                   <button
@@ -907,6 +961,7 @@ defineExpose({
                 key="file-editor"
                 :model-value="activeOpenFile.content"
                 :language="activeOpenFile.language"
+                :fields="!!activeSnippet"
                 :disabled="activeOpenFile.readOnly"
                 @update:model-value="handleFileContentChange"
                 @save="handleFileSave"
@@ -924,6 +979,7 @@ defineExpose({
                 ref="codeEditorRef"
                 key="tinker-editor"
                 :publish-selection="true"
+                :fields="true"
                 :model-value="activeSession.code"
                 :origin-lines="hoverOriginLines"
                 @update:model-value="handleCodeChange"

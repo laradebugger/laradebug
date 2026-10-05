@@ -61,6 +61,7 @@ describe('scratchEditorCommands', () => {
       KeyL: 42,
       KeyF: 36,
       KeyA: 31,
+      KeyD: 34,
       Slash: 90
     }
   }
@@ -75,7 +76,8 @@ describe('scratchEditorCommands', () => {
     clearAllPanels: vi.fn(),
     openFileSearch: vi.fn(),
     autoLayout: vi.fn(),
-    commentLine: vi.fn()
+    commentLine: vi.fn(),
+    makeField: vi.fn()
   }
   const handlerFor = (binding: number) =>
     scratchEditorCommands(keys, actions).find(([k]) => k === binding)?.[1]
@@ -90,6 +92,12 @@ describe('scratchEditorCommands', () => {
     handlerFor(KeyMod.WinCtrl | KeyMod.Shift | KeyCode.KeyL)!()
     expect(actions.clearAllPanels).toHaveBeenCalledTimes(1)
     expect(handlerFor(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyK)).toBeUndefined()
+  })
+
+  it('⌘⇧D makes the selection a field', () => {
+    const { KeyMod, KeyCode } = keys
+    handlerFor(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyD)!()
+    expect(actions.makeField).toHaveBeenCalled()
   })
 
   it('keeps the other bindings', () => {
