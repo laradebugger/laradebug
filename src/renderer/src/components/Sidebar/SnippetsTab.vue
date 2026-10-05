@@ -106,6 +106,7 @@ function openMenu(e: SnippetEntry, ev: MouseEvent): void {
 // One name field, for a rename or something new; ↵ commits, ⎋ leaves
 type Naming =
   | { kind: 'rename'; entry: SnippetEntry }
+  | { kind: 'renameFolder'; scope: SnippetScope; slug: string; name: string }
   | { kind: 'snippet' | 'folder'; scope: SnippetScope }
 const naming = ref<Naming | null>(null)
 const nameText = ref('')
@@ -113,8 +114,9 @@ const nameEl = ref<HTMLInputElement | null>(null)
 async function startNaming(n: Naming): Promise<void> {
   menuFor.value = null
   newMenu.value = false
+  folderMenu.value = null
   naming.value = n
-  nameText.value = n.kind === 'rename' ? n.entry.name : ''
+  nameText.value = n.kind === 'rename' ? n.entry.name : n.kind === 'renameFolder' ? n.name : ''
   await nextTick()
   nameEl.value?.focus()
   nameEl.value?.select()
@@ -123,6 +125,7 @@ const namingLabel = computed(() => {
   const n = naming.value
   if (!n) return ''
   if (n.kind === 'rename') return `Rename ${n.entry.name}`
+  if (n.kind === 'renameFolder') return `Rename the ${n.name} folder`
   return `New ${n.kind} in ${n.scope === 'project' ? 'this project' : 'everywhere'}`
 })
 async function commitName(): Promise<void> {
@@ -137,6 +140,8 @@ async function commitName(): Promise<void> {
   const projectId = projects.activeProject?.id
   if (n.kind === 'rename') {
     await store.rename(refOf(n.entry), slug)
+  } else if (n.kind === 'renameFolder') {
+    if (slug !== n.slug) await store.renameFolder(n.scope, n.slug, slug)
   } else if (n.kind === 'folder') {
     await store.createFolder(n.scope, slug)
   } else {
@@ -155,6 +160,45 @@ function onNameKeydown(e: KeyboardEvent): void {
     e.preventDefault()
     naming.value = null
   }
+}
+
+// + asks where: this project's (when one is open) or everywhere's, for a snippet or a folder
+const newOptions = computed(() => {
+  const scopes: SnippetScope[] = projects.activeProject ? ['project', 'global'] : ['global']
+  const where = (sc: SnippetScope) => (sc === 'project' ? 'in this project' : 'everywhere')
+  return (['snippet', 'folder'] as const).flatMap((kind) =>
+    scopes.map((scope) => ({
+      id: `menu-new-${kind}-${scope}`,
+      kind,
+      scope,
+      label: `New ${kind} ${where(scope)}…`
+    }))
+  )
+})
+
+// ⋯ on a folder: rename it, or move it (and its snippets) to the Trash
+const folderMenu = ref<{ scope: SnippetScope; slug: string; name: string } | null>(null)
+const folderAnchor = ref<HTMLElement | null>(null)
+function openFolderMenu(scope: SnippetScope, f: { slug: string; name: string }, ev: MouseEvent) {
+  folderAnchor.value = ev.currentTarget as HTMLElement
+  folderMenu.value = { scope, slug: f.slug, name: f.name }
+}
+async function removeFolder(): Promise<void> {
+  const f = folderMenu.value
+  folderMenu.value = null
+  if (!f) return
+  const ok = await confirm.ask({
+    title: 'Delete folder',
+    message: `${f.name} and the snippets in it move to the Trash.`,
+    confirmLabel: 'Delete',
+    destructive: true
+  })
+  if (!ok) return
+  await store.trash(
+    f.scope === 'project'
+      ? { scope: 'project', projectId: projects.activeProject?.id, folder: f.slug }
+      : { scope: 'global', folder: f.slug }
+  )
 }
 
 async function copyToOther(e: SnippetEntry): Promise<void> {
@@ -291,19 +335,32 @@ watch(
         </div>
 
         <template v-for="f in folderView(s)" :key="f.key">
-          <button
-            data-test="snippet-folder"
-            type="button"
-            class="flex h-6 w-full items-center gap-1.5 px-2.5 text-left text-[12.5px] theme-text-secondary hover:theme-bg-hover"
-            @click="toggle(f.key)"
-            @dragover.prevent
-            @drop="onDrop($event, s.scope, f.slug)"
-          >
-            <component :is="collapsed.has(f.key) ? ChevronRight : ChevronDown" class="h-3 w-3" />
-            <Folder class="h-3.5 w-3.5 theme-text-muted" />
-            {{ f.name }}
-            <span class="ml-auto text-[11px] theme-text-muted">{{ f.snippets.length }}</span>
-          </button>
+          <div class="group/folder relative">
+            <button
+              data-test="snippet-folder"
+              type="button"
+              class="flex h-6 w-full items-center gap-1.5 px-2.5 text-left text-[12.5px] theme-text-secondary hover:theme-bg-hover"
+              @click="toggle(f.key)"
+              @dragover.prevent
+              @drop="onDrop($event, s.scope, f.slug)"
+            >
+              <component :is="collapsed.has(f.key) ? ChevronRight : ChevronDown" class="h-3 w-3" />
+              <Folder class="h-3.5 w-3.5 theme-text-muted" />
+              {{ f.name }}
+              <span class="ml-auto text-[11px] theme-text-muted group-hover/folder:invisible">{{
+                f.snippets.length
+              }}</span>
+            </button>
+            <button
+              data-test="folder-more"
+              type="button"
+              :aria-label="`More for the ${f.name} folder`"
+              class="absolute right-1.5 top-0.5 hidden h-5 w-5 items-center justify-center rounded theme-text-muted hover:theme-bg-tertiary hover:theme-text-primary group-hover/folder:flex focus:flex"
+              @click.stop="openFolderMenu(s.scope, f, $event)"
+            >
+              <MoreHorizontal class="h-3 w-3" />
+            </button>
+          </div>
           <template v-if="!collapsed.has(f.key)">
             <div
               v-for="e in f.snippets"
@@ -481,6 +538,42 @@ watch(
     </BaseModal>
 
     <BaseModal
+      :open="!!folderMenu"
+      title="Folder"
+      size="xs"
+      :anchor-el="folderAnchor"
+      @close="folderMenu = null"
+    >
+      <div v-if="folderMenu" class="flex flex-col p-1.5 text-xs" role="menu">
+        <button
+          data-test="menu-folder-rename"
+          type="button"
+          role="menuitem"
+          class="h-7 rounded px-2.5 text-left theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+          @click="
+            startNaming({
+              kind: 'renameFolder',
+              scope: folderMenu.scope,
+              slug: folderMenu.slug,
+              name: folderMenu.name
+            })
+          "
+        >
+          Rename…
+        </button>
+        <button
+          data-test="menu-folder-delete"
+          type="button"
+          role="menuitem"
+          class="h-7 rounded px-2.5 text-left text-error hover:theme-bg-hover"
+          @click="removeFolder"
+        >
+          Delete…
+        </button>
+      </div>
+    </BaseModal>
+
+    <BaseModal
       :open="newMenu"
       title="New"
       size="xs"
@@ -488,28 +581,17 @@ watch(
       @close="newMenu = false"
     >
       <div class="flex flex-col p-1.5 text-xs" role="menu">
-        <button
-          data-test="menu-new-snippet"
-          type="button"
-          role="menuitem"
-          class="h-7 rounded px-2.5 text-left theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
-          @click="
-            startNaming({ kind: 'snippet', scope: projects.activeProject ? 'project' : 'global' })
-          "
-        >
-          New snippet…
-        </button>
-        <button
-          data-test="menu-new-folder"
-          type="button"
-          role="menuitem"
-          class="h-7 rounded px-2.5 text-left theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
-          @click="
-            startNaming({ kind: 'folder', scope: projects.activeProject ? 'project' : 'global' })
-          "
-        >
-          New folder…
-        </button>
+        <template v-for="opt in newOptions" :key="opt.id">
+          <button
+            :data-test="opt.id"
+            type="button"
+            role="menuitem"
+            class="h-7 rounded px-2.5 text-left theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+            @click="startNaming({ kind: opt.kind, scope: opt.scope })"
+          >
+            {{ opt.label }}
+          </button>
+        </template>
       </div>
     </BaseModal>
   </div>

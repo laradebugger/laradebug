@@ -34,6 +34,7 @@ const api = new Proxy({} as Record<string, unknown>, {
 })
 
 const revealLine = vi.fn()
+const setRunMarkers = vi.fn()
 const insertText = vi.fn(() => true)
 const replaceText = vi.fn(() => true)
 const insertSnippet = vi.fn(() => true)
@@ -43,7 +44,7 @@ const CodeEditorStub = defineComponent({
   template: '<div data-test="code-editor" />',
   methods: {
     focus() {},
-    setRunMarkers() {},
+    setRunMarkers,
     revealLine,
     insertText,
     replaceText,
@@ -353,8 +354,36 @@ describe('EditorContainer', () => {
       expect(calls.executeCode?.[0]?.[1]).toBe("D::where('s', 'failed')->subWeek();")
       expect(useSessionStore().getSession('p1')?.result?.source).toEqual({
         kind: 'snippet',
-        name: 'Failed deployments'
+        name: 'Failed deployments',
+        code: "D::where('s', 'failed')->subWeek();"
       })
+    })
+
+    it('a snippet run keeps its line links, underlines and hover off the Untitled code', async () => {
+      const w = await mountWithSnippet()
+      resolved.executeCode = {
+        ...(resolved.executeCode as object),
+        status: 'error',
+        exception: { class: 'Error', message: 'boom', line: 1, file: '', trace: [] }
+      }
+      await w.get('[data-test="run"]').trigger('click')
+      await flushPromises()
+      useFileStore().clearActiveFile()
+      await flushPromises()
+      setRunMarkers.mockClear()
+      useSessionStore().setResult('p1', { ...useSessionStore().getSession('p1')!.result! })
+      await flushPromises()
+      expect(setRunMarkers).toHaveBeenLastCalledWith([])
+      const ai = useAIStore()
+      const show = vi.spyOn(ai, 'showRunCode')
+      useMosaicStore().follow({ kind: 'line', line: 1 })
+      await flushPromises()
+      expect(show).toHaveBeenCalledWith(
+        "D::where('s', 'failed')->subWeek();",
+        'Failed deployments',
+        1
+      )
+      expect(w.findComponent({ name: 'CodeEditor' }).vm.$attrs['origin-lines']).toEqual([])
     })
 
     it('Insert into Untitled 1 goes back to the Tinker editor and inserts with fields', async () => {

@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import type { SnippetListing, SnippetRef, SnippetScope } from '@shared/types'
 import { useProjectStore } from './projectStore'
 import { notify } from './noticeStore'
+import { useFileStore } from './fileStore'
 
 const EMPTY: SnippetListing = { folders: [], snippets: [] }
 
@@ -53,16 +54,35 @@ export const useSnippetsStore = defineStore('snippets', () => {
       await attempt(() => window.electronAPI.snippetsWrite(ref, code, create).then(() => true))
     )
   }
+  // The same snippet: scope, project (for this project's) and the place it sits
+  const sameScope = (a: { scope: SnippetScope; projectId?: string }, b: typeof a) =>
+    a.scope === b.scope && (a.scope === 'global' || a.projectId === b.projectId)
+  const same = (a: SnippetRef, b: SnippetRef) =>
+    sameScope(a, b) && a.folder === b.folder && a.slug === b.slug
+
+  async function relocated(ref: SnippetRef, work: () => Promise<SnippetRef>) {
+    const next = await attempt(work)
+    if (next) useFileStore().retargetSnippets((r) => (same(r, ref) ? next : null))
+    return next
+  }
   const rename = (ref: SnippetRef, slug: string) =>
-    attempt(() => window.electronAPI.snippetsRename(ref, slug))
+    relocated(ref, () => window.electronAPI.snippetsRename(ref, slug))
   const move = (ref: SnippetRef, folder: string | null) =>
-    attempt(() => window.electronAPI.snippetsMove(ref, folder))
+    relocated(ref, () => window.electronAPI.snippetsMove(ref, folder))
   const copy = (ref: SnippetRef, toScope: SnippetScope) =>
     attempt(() =>
       window.electronAPI.snippetsCopy(ref, toScope, projects.activeProject?.id ?? undefined)
     )
-  const trash = (target: Parameters<typeof window.electronAPI.snippetsTrash>[0]) =>
-    attempt(() => window.electronAPI.snippetsTrash(target).then(() => true))
+  type TrashTarget = Parameters<typeof window.electronAPI.snippetsTrash>[0]
+  async function trash(target: TrashTarget) {
+    const done = await attempt(() => window.electronAPI.snippetsTrash(target).then(() => true))
+    if (done) {
+      useFileStore().closeSnippets((r) =>
+        'slug' in target ? same(r, target) : sameScope(r, target) && r.folder === target.folder
+      )
+    }
+    return done
+  }
   const createFolder = (scope: SnippetScope, slug: string) =>
     attempt(() =>
       window.electronAPI
@@ -73,17 +93,18 @@ export const useSnippetsStore = defineStore('snippets', () => {
         )
         .then(() => true)
     )
-  const renameFolder = (scope: SnippetScope, slug: string, newSlug: string) =>
-    attempt(() =>
-      window.electronAPI
-        .snippetsRenameFolder(
-          scope,
-          slug,
-          newSlug,
-          scope === 'project' ? projects.activeProject?.id : undefined
-        )
-        .then(() => true)
+  async function renameFolder(scope: SnippetScope, slug: string, newSlug: string) {
+    const projectId = scope === 'project' ? projects.activeProject?.id : undefined
+    const done = await attempt(() =>
+      window.electronAPI.snippetsRenameFolder(scope, slug, newSlug, projectId).then(() => true)
     )
+    if (done) {
+      useFileStore().retargetSnippets((r) =>
+        sameScope(r, { scope, projectId }) && r.folder === slug ? { ...r, folder: newSlug } : null
+      )
+    }
+    return done
+  }
 
   return {
     project,

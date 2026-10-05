@@ -10,6 +10,7 @@ import type {
 } from '@shared/types'
 import { nameFromSlug } from '@shared/snippets'
 import { useSnippetsStore } from './snippetsStore'
+import { notify } from './noticeStore'
 import { getLanguageFromPath } from '../utils/languageDetection'
 import { useConfirm } from '../composables/useConfirm'
 
@@ -254,8 +255,14 @@ export const useFileStore = defineStore('file', () => {
   }
 
   /** A snippet as a tab: read and saved through the snippet IPC (everywhere lives outside the project) */
+  // Snippet tabs whose "Keep mine" allows the next save over a version changed on disk
+  const overwriteOk = new Set<string>()
+
+  const snippetTabId = (ref: SnippetRef): string =>
+    `snippet:${ref.scope}:${ref.projectId ?? ''}:${ref.folder ?? ''}/${ref.slug}`
+
   async function openSnippet(ref: SnippetRef): Promise<void> {
-    const id = `snippet:${ref.scope}:${ref.projectId ?? ''}:${ref.folder ?? ''}/${ref.slug}`
+    const id = snippetTabId(ref)
     if (openFiles.value.some((f) => f.id === id)) {
       activeFileId.value = id
       return
@@ -272,6 +279,29 @@ export const useFileStore = defineStore('file', () => {
       snippet: { ...ref }
     })
     activeFileId.value = id
+  }
+
+  /**
+   * Open snippet tabs follow a rename or move: `to` maps a tab's ref to its new one (or null to
+   * leave it). The tab keeps its edits; ⌘S then writes the new file, never the old one.
+   */
+  function retargetSnippets(to: (ref: SnippetRef) => SnippetRef | null): void {
+    for (const f of openFiles.value) {
+      if (!f.snippet) continue
+      const next = to(f.snippet)
+      if (!next) continue
+      const wasActive = activeFileId.value === f.id
+      f.snippet = { ...next }
+      f.id = snippetTabId(next)
+      f.name = nameFromSlug(next.slug)
+      f.path = `${next.folder ? `${next.folder}/` : ''}${next.slug}.php`
+      if (wasActive) activeFileId.value = f.id
+    }
+  }
+
+  /** Snippet tabs whose file went to the Trash close, so a save cannot bring it back */
+  function closeSnippets(match: (ref: SnippetRef) => boolean): void {
+    for (const f of [...openFiles.value]) if (f.snippet && match(f.snippet)) closeFile(f.id)
   }
 
   // Close a file
@@ -357,17 +387,30 @@ export const useFileStore = defineStore('file', () => {
     if (!file || file.readOnly) return false
 
     if (file.snippet) {
+      const ref = { ...file.snippet }
+      // A version pulled or edited elsewhere since the tab opened is not overwritten unasked:
+      // the tab says "Changed on disk" with Reload and Keep mine
+      if (!overwriteOk.has(file.id)) {
+        const onDisk = await window.electronAPI.snippetsRead(ref).catch(() => null)
+        if (onDisk !== null && onDisk !== file.originalContent) {
+          file.changedOnDisk = true
+          notify({ kind: 'warning', message: `${file.name} changed on disk since you opened it` })
+          return false
+        }
+      }
       try {
-        await window.electronAPI.snippetsWrite({ ...file.snippet }, file.content)
-        file.originalContent = file.content
-        file.isDirty = false
-        // The sidebar's first line and field count follow the saved code
-        void useSnippetsStore().refresh()
-        return true
+        await window.electronAPI.snippetsWrite(ref, file.content)
       } catch (error) {
-        console.error('Failed to save snippet:', error)
+        notify({ kind: 'error', message: useSnippetsStore().errorText(error) })
         return false
       }
+      overwriteOk.delete(file.id)
+      file.originalContent = file.content
+      file.isDirty = false
+      file.changedOnDisk = false
+      // The sidebar's first line and field count follow the saved code
+      void useSnippetsStore().refresh()
+      return true
     }
 
     try {
@@ -418,6 +461,15 @@ export const useFileStore = defineStore('file', () => {
   async function reloadFromDisk(fileId: string): Promise<void> {
     const file = openFiles.value.find((f) => f.id === fileId)
     if (!file) return
+    if (file.snippet) {
+      const content = await window.electronAPI.snippetsRead({ ...file.snippet })
+      file.content = content
+      file.originalContent = content
+      file.isDirty = false
+      file.changedOnDisk = false
+      overwriteOk.delete(file.id)
+      return
+    }
     const result = await window.electronAPI.readFile(file.path)
     if (!result.editable) return
     file.content = result.content
@@ -429,7 +481,9 @@ export const useFileStore = defineStore('file', () => {
   // Keep the tab's edits; the next save overwrites the disk (the "Keep mine" choice)
   function keepLocalChanges(fileId: string): void {
     const file = openFiles.value.find((f) => f.id === fileId)
-    if (file) file.changedOnDisk = false
+    if (!file) return
+    file.changedOnDisk = false
+    if (file.snippet) overwriteOk.add(file.id)
   }
 
   // Mark a file as saved (after external save)
@@ -596,6 +650,8 @@ export const useFileStore = defineStore('file', () => {
 
   return {
     openSnippet,
+    retargetSnippets,
+    closeSnippets,
     // State
     openFiles,
     activeFileId,

@@ -13,7 +13,8 @@ import { runLineDecorations, type RunMarker } from '@renderer/utils/runMarkers'
 import { hoverLineDecorations, statementAt } from '@renderer/utils/hoverTrace'
 import { insertPlacement } from '@renderer/utils/insertPlacement'
 import { fieldRanges } from '@renderer/utils/snippetDecorations'
-import { nextFieldNumber, toMonacoSnippet } from '@shared/snippets'
+import { nextFieldNumber } from '@shared/snippets'
+import { placeSnippet } from '@renderer/utils/placeSnippet'
 import { useMosaicStore } from '@renderer/stores/mosaicStore'
 import { useUIStore } from '@renderer/stores/uiStore'
 
@@ -26,7 +27,7 @@ const props = withDefaults(
     originLines?: number[]
     /** The Tinker editor publishes its selection for the assistant's Selection chip; a file tab never does */
     publishSelection?: boolean
-    /** Snippet fields (${1:x}) are highlighted, and ⌘⇧D turns a selection into one */
+    /** Snippet fields (${1:x}) are highlighted, and ⌥⌘F turns a selection into one */
     fields?: boolean
   }>(),
   {
@@ -740,13 +741,14 @@ function paintFields(): void {
   )
 }
 
-// ⌘⇧D: the selection becomes the next numbered field, as one undo step
+// ⌥⌘F: the selection becomes the next numbered field, as one undo step
 function makeField(): void {
   const editor = editorRef.value
   const model = editor?.getModel()
   const selection = editor?.getSelection()
   if (!editor || !model || !selection || selection.isEmpty()) return
-  const text = model.getValueInRange(selection).replace(/[}\\]/g, (c: string) => `\\${c}`)
+  // Inside a default only } needs escaping; $ and \ stay as they are
+  const text = model.getValueInRange(selection).replace(/\}/g, '\\}')
   const n = nextFieldNumber(model.getValue())
   editor.pushUndoStop()
   editor.executeEdits('snippet-field', [{ range: selection, text: `\${${n}:${text}}` }])
@@ -757,11 +759,26 @@ function makeField(): void {
 // False when the editor is not ready, so the caller can fall back to plain text
 function insertSnippet(text: string): boolean {
   const editor = editorRef.value
+  const model = editor?.getModel()
+  const selection = editor?.getSelection()
   const controller = editor?.getContribution?.('snippetController2')
-  if (!editor || !controller) return false
+  if (!editor || !model || !selection || !controller) return false
+  // Placed like an answer's code: never glued onto a line or spliced into a statement
+  const line = selection.positionLineNumber
+  const placed = placeSnippet(
+    {
+      hasSelection: !selection.isEmpty(),
+      column: selection.positionColumn,
+      lineLength: model.getLineLength(line)
+    },
+    text
+  )
+  if (placed.where === 'lineEnd') {
+    editor.setPosition({ lineNumber: line, column: model.getLineMaxColumn(line) })
+  }
   editor.focus()
   editor.pushUndoStop()
-  controller.insert(toMonacoSnippet(text))
+  controller.insert(placed.text)
   editor.pushUndoStop()
   return true
 }

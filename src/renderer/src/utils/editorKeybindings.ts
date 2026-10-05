@@ -69,7 +69,7 @@ export function scratchEditorCommands(
     [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyA, a.autoLayout],
     [KeyMod.CtrlCmd | KeyCode.Slash, a.commentLine],
     ...(a.makeField
-      ? ([[KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyD, a.makeField]] as EditorCommand[])
+      ? ([[KeyMod.CtrlCmd | KeyMod.Alt | KeyCode.KeyF, a.makeField]] as EditorCommand[])
       : [])
   ]
 }

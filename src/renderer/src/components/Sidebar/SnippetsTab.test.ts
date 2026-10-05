@@ -55,6 +55,7 @@ const api = {
   snippetsCopy: vi.fn(),
   snippetsTrash: vi.fn(),
   snippetsCreateFolder: vi.fn(),
+  snippetsRenameFolder: vi.fn(),
   snippetsReveal: vi.fn(),
   watcherStart: vi.fn(async () => ({ success: true })),
   watcherStop: vi.fn(async () => ({ success: true })),
@@ -79,7 +80,12 @@ function setup(withProject = true) {
     scope === 'project' ? projectListing : globalListing
   )
   api.snippetsRead.mockResolvedValue("Deployment::where('status', ${1:'failed'});")
-  for (const k of ['snippetsWrite', 'snippetsTrash', 'snippetsCreateFolder']) {
+  for (const k of [
+    'snippetsWrite',
+    'snippetsTrash',
+    'snippetsCreateFolder',
+    'snippetsRenameFolder'
+  ]) {
     ;(api as unknown as Record<string, ReturnType<typeof vi.fn>>)[k].mockResolvedValue(undefined)
   }
   api.snippetsRename.mockImplementation(async (ref, slug) => ({ ...ref, slug }))
@@ -244,7 +250,7 @@ describe('SnippetsTab', () => {
     const open = vi.spyOn(useFileStore(), 'openSnippet').mockResolvedValue()
     q('[data-test="snippet-new"]')!.click()
     await flushPromises()
-    q('[data-test="menu-new-snippet"]')!.click()
+    q('[data-test="menu-new-snippet-project"]')!.click()
     await flushPromises()
     await typeInto('[data-test="name-input"]', 'Fresh user')
     expect(api.snippetsWrite).toHaveBeenCalledWith(
@@ -255,10 +261,10 @@ describe('SnippetsTab', () => {
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ slug: 'fresh-user' }))
     q('[data-test="snippet-new"]')!.click()
     await flushPromises()
-    q('[data-test="menu-new-folder"]')!.click()
+    q('[data-test="menu-new-folder-global"]')!.click()
     await flushPromises()
     await typeInto('[data-test="name-input"]', 'Queue')
-    expect(api.snippetsCreateFolder).toHaveBeenCalledWith('project', 'queue', 'p1')
+    expect(api.snippetsCreateFolder).toHaveBeenCalledWith('global', 'queue', undefined)
   })
 
   it('refreshes on mount, on a change under .laradebug/snippets, and after the conversion', async () => {
@@ -287,5 +293,52 @@ describe('SnippetsTab', () => {
     w.unmount()
     await flushPromises()
     expect(api.watcherStop).toHaveBeenCalledWith('/sites/deployer')
+  })
+  it('+ asks where: this project or everywhere, for a snippet and for a folder', async () => {
+    setup()
+    await flushPromises()
+    q('[data-test="snippet-new"]')!.click()
+    await flushPromises()
+    for (const id of [
+      'menu-new-snippet-project',
+      'menu-new-snippet-global',
+      'menu-new-folder-project',
+      'menu-new-folder-global'
+    ]) {
+      expect(q(`[data-test="${id}"]`)).not.toBeNull()
+    }
+    q('[data-test="menu-new-snippet-global"]')!.click()
+    await flushPromises()
+    vi.spyOn(useFileStore(), 'openSnippet').mockResolvedValue()
+    await typeInto('[data-test="name-input"]', 'Benchmark')
+    expect(api.snippetsWrite).toHaveBeenCalledWith(
+      { scope: 'global', folder: null, slug: 'benchmark' },
+      '',
+      true
+    )
+  })
+
+  it('a folder can be renamed, and deleted after confirming', async () => {
+    setup()
+    await flushPromises()
+    const more = () => (q('[data-test="folder-more"]') as HTMLElement).click()
+    more()
+    await flushPromises()
+    q('[data-test="menu-folder-rename"]')!.click()
+    await flushPromises()
+    await typeInto('[data-test="name-input"]', 'Deploys')
+    expect(api.snippetsRenameFolder).toHaveBeenCalledWith('project', 'deployments', 'deploys', 'p1')
+    more()
+    await flushPromises()
+    q('[data-test="menu-folder-delete"]')!.click()
+    await flushPromises()
+    expect(api.snippetsTrash).not.toHaveBeenCalled()
+    useConfirm().answer(true)
+    await flushPromises()
+    expect(api.snippetsTrash).toHaveBeenCalledWith({
+      scope: 'project',
+      projectId: 'p1',
+      folder: 'deployments'
+    })
   })
 })

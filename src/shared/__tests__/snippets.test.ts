@@ -45,15 +45,14 @@ describe('code', () => {
   })
 
   it('counts distinct numbered fields', () => {
-    expect(fieldCount("where('s', ${1:'failed'})->sub${2:Week}() and ${1} and $3")).toBe(3)
+    expect(fieldCount("where('s', ${1:'failed'})->sub${2:Week}() and ${1} and ${3}")).toBe(3)
     expect(fieldCount('$user->name')).toBe(0)
   })
 
   it('fills defaults', () => {
-    expect(withDefaults("where('s', ${1:'failed'})->sub${2:Week}()$3;")).toBe(
+    expect(withDefaults("where('s', ${1:'failed'})->sub${2:Week}()${3};")).toBe(
       "where('s', 'failed')->subWeek();"
     )
-    expect(withDefaults('a \\$1 b')).toBe('a $1 b')
   })
 
   it('leaves PHP variables alone', () => {
@@ -70,7 +69,29 @@ describe('code', () => {
 
   it('keeps backslashes and an escaped dollar for Monaco', () => {
     expect(toMonacoSnippet('App\\Models\\User::first()')).toBe('App\\\\Models\\\\User::first()')
-    expect(toMonacoSnippet('a \\$1 b')).toBe('a \\$1 b')
+    expect(toMonacoSnippet('a $1 b')).toBe('a \\$1 b')
+  })
+
+  it('a bare $1 is plain PHP, never a field', () => {
+    const php = "preg_replace('/(a)/', '$1', $s); echo \"Total: $10\";"
+    expect(fieldCount(php)).toBe(0)
+    expect(withDefaults(php)).toBe(php)
+    expect(toMonacoSnippet(php)).toBe(php.replace(/\$/g, '\\$'))
+  })
+
+  it('a default keeps PHP variables, backslashes and an escaped brace', () => {
+    expect(withDefaults('${1:$user->id}')).toBe('$user->id')
+    expect(withDefaults('${1:App\\Models\\User}')).toBe('App\\Models\\User')
+    expect(withDefaults('${1:fn() => [\\}]}')).toBe('fn() => [}]')
+    // Monaco reads $ and \ in a default as syntax: they go in escaped
+    expect(toMonacoSnippet('${1:$user->id}')).toBe('${1:\\$user->id}')
+    expect(toMonacoSnippet('${1:App\\Models}')).toBe('${1:App\\\\Models}')
+    expect(toMonacoSnippet('${1:a\\}b}')).toBe('${1:a\\}b}')
+  })
+
+  it('an escaped dollar in PHP stays as written', () => {
+    expect(toMonacoSnippet('echo "\\$name";')).toBe('echo "\\\\\\$name";')
+    expect(withDefaults('echo "\\$name";')).toBe('echo "\\$name";')
   })
 
   it('numbers the next field', () => {

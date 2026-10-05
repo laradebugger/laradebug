@@ -370,3 +370,16 @@ describe('formatAttachments', () => {
     expect(text).toContain('Do not advise procedures')
   })
 })
+
+describe('a snippet run in the context', () => {
+  it('is named a snippet run, with the code that ran', () => {
+    const r = createMockExecutionResult({
+      source: { kind: 'snippet', name: 'Recent users', code: 'User::latest()->limit(5)->get();' }
+    })
+    const text = formatAttachments([
+      { kind: 'runs', runs: [{ runId: 'run_9', full: true, line: 'ok', result: r }] }
+    ])
+    expect(text).toContain('## Run run_9 (snippet Recent users ·')
+    expect(text).toContain('User::latest()->limit(5)->get();')
+  })
+})

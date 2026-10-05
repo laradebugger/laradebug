@@ -181,7 +181,7 @@ function onNameKeydown(e: KeyboardEvent): void {
       />
       <p class="m-0 text-[11px] leading-snug theme-text-muted">
         Make a value fillable on insert: select it and press
-        <kbd class="font-mono theme-text-secondary">⌘⇧D</kbd>, or write
+        <kbd class="font-mono theme-text-secondary">⌥⌘F</kbd>, or write
         <span class="font-mono theme-text-secondary">${1:value}</span>.
       </p>
       <p v-if="error" data-test="snippet-error" class="m-0 text-[11px] text-error">{{ error }}</p>

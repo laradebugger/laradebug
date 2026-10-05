@@ -163,7 +163,7 @@ describe('OutputPanel', () => {
   it('a snippet run says so in the header', () => {
     const w = mount(OutputPanel, {
       props: {
-        result: { ...result, source: { kind: 'snippet', name: 'Failed deployments' } },
+        result: { ...result, source: { kind: 'snippet', name: 'Failed deployments', code: 'x' } },
         isExecuting: false,
         startedAt: null
       }

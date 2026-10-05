@@ -72,7 +72,13 @@ function valueSummary(v: ValueNode): string {
 }
 
 function runHeader(runId: string, r: ExecutionResult | undefined, line: string): string {
-  const who = r?.source.kind === 'assistant' ? 'assistant' : 'user'
+  // A snippet ran its own code (not the editor's), named so the model does not mistake it
+  const who =
+    r?.source.kind === 'assistant'
+      ? 'assistant'
+      : r?.source.kind === 'snippet'
+        ? `snippet ${r.source.name}`
+        : 'user'
   if (!r) {
     // "error · boom" → "(user · error) — boom"
     const [status, ...rest] = line.split(' · ')
@@ -90,7 +96,9 @@ function section(a: AIAttachment): string {
       return a.runs
         .map((r) =>
           r.full && r.result
-            ? `${runHeader(r.runId, r.result, r.line)}\n${safe(summarizeRun(r.result))}`
+            ? `${runHeader(r.runId, r.result, r.line)}\n${
+                r.result.source.kind === 'snippet' ? `${fence('php', r.result.source.code)}\n` : ''
+              }${safe(summarizeRun(r.result))}`
             : runHeader(r.runId, undefined, safe(r.line))
         )
         .join('\n\n')

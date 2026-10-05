@@ -331,7 +331,7 @@ export type RunBlock =
 export type RunSource =
   | { kind: 'user' }
   | { kind: 'assistant'; code: string; model: string }
-  | { kind: 'snippet'; name: string }
+  | { kind: 'snippet'; name: string; code: string }
 
 export interface ExecutionResult {
   runId: string // run_<uuid>, minted when the result is built

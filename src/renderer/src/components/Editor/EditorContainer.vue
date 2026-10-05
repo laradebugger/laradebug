@@ -311,7 +311,9 @@ function autoLayout() {
 const activeSession = computed(() => sessionStore.activeSession)
 // The lines the last run reported on, for the editor's hover trail (none while editing a file)
 const hoverOriginLines = computed(() =>
-  isFileEditMode.value ? [] : originLines(activeSession.value?.result ?? null)
+  isFileEditMode.value || (activeSession.value?.result?.source.kind ?? 'user') !== 'user'
+    ? []
+    : originLines(activeSession.value?.result ?? null)
 )
 
 // Optimize layout when AI panel is toggled
@@ -502,10 +504,8 @@ async function runSnippetCode(code: string, name: string): Promise<void> {
   const projectId = projectStore.activeProject?.id
   if (!projectId) return
   if (isFileEditMode.value) fileStore.clearActiveFile()
-  await execute(projectId, {
-    code: withDefaults(stripOpenTag(code)),
-    source: { kind: 'snippet', name }
-  })
+  const ran = withDefaults(stripOpenTag(code))
+  await execute(projectId, { code: ran, source: { kind: 'snippet', name, code: ran } })
 }
 
 // The open snippet tab, run with every field at its default
@@ -513,10 +513,8 @@ async function runActiveSnippet(): Promise<void> {
   const file = activeOpenFile.value
   const projectId = projectStore.activeProject?.id
   if (!file?.snippet || !projectId) return
-  await execute(projectId, {
-    code: withDefaults(stripOpenTag(file.content)),
-    source: { kind: 'snippet', name: file.name }
-  })
+  const code = withDefaults(stripOpenTag(file.content))
+  await execute(projectId, { code, source: { kind: 'snippet', name: file.name, code } })
 }
 
 // File editing handlers
@@ -570,6 +568,10 @@ watch(
       aiStore.showRunCode(source.code, source.model, line)
       return
     }
+    if (source?.kind === 'snippet') {
+      aiStore.showRunCode(source.code, source.name, line)
+      return
+    }
     // The ref points at the Tinker editor only; a file tab has to give way first
     if (isFileEditMode.value) {
       handleBackToTinker()
@@ -609,7 +611,8 @@ watch(
   (result) => {
     const editor = codeEditorRef.value
     if (!editor || isFileEditMode.value) return
-    if (!result) return editor.setRunMarkers([])
+    // Only the editor's own run marks its lines; an assistant's or a snippet's ran other code
+    if (!result || result.source.kind !== 'user') return editor.setRunMarkers([])
     const markers: RunMarker[] = []
     if (result.parseError) {
       markers.push({

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useFileStore } from './fileStore'
 import { useConfirm } from '../composables/useConfirm'
+import { useNoticeStore } from './noticeStore'
 
 const api = {
   readFile: vi.fn(),
@@ -272,5 +273,46 @@ describe('fileStore: snippet tabs', () => {
     await f.openSnippet(ref)
     f.updateFileContent(f.activeFileId!, 'changed')
     expect(f.unsavedCount).toBe(1)
+  })
+})
+
+describe('fileStore: saving a snippet tab safely', () => {
+  const ref = { scope: 'project' as const, projectId: 'p1', folder: null, slug: 'x' }
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    window.electronAPI = api as unknown as typeof window.electronAPI
+    api.snippetsRead.mockResolvedValue('one();')
+    api.snippetsWrite.mockResolvedValue(undefined)
+    api.snippetsList.mockResolvedValue({ folders: [], snippets: [] })
+    await useFileStore().openSnippet(ref)
+    useFileStore().updateFileContent(useFileStore().activeFileId!, 'mine();')
+  })
+  const tab = () => useFileStore().activeFile!
+
+  it('a failed save says why and keeps the edits', async () => {
+    api.snippetsWrite.mockRejectedValue(new Error('… Error: unwritable: /p/.laradebug/snippets'))
+    expect(await useFileStore().saveFile(tab().id)).toBe(false)
+    expect(useNoticeStore().notices.at(-1)?.message).toBe("Can't write to /p/.laradebug/snippets")
+    expect(tab().isDirty).toBe(true)
+  })
+
+  it('a version changed on disk since it opened is never overwritten', async () => {
+    api.snippetsRead.mockResolvedValue('pulled();')
+    expect(await useFileStore().saveFile(tab().id)).toBe(false)
+    expect(api.snippetsWrite).not.toHaveBeenCalled()
+    expect(tab().changedOnDisk).toBe(true)
+  })
+
+  it('Keep mine lets the next save write; Reload takes the disk version', async () => {
+    api.snippetsRead.mockResolvedValue('pulled();')
+    await useFileStore().saveFile(tab().id)
+    useFileStore().keepLocalChanges(tab().id)
+    expect(await useFileStore().saveFile(tab().id)).toBe(true)
+    expect(api.snippetsWrite).toHaveBeenCalledWith(ref, 'mine();')
+    useFileStore().updateFileContent(tab().id, 'again();')
+    await useFileStore().reloadFromDisk(tab().id)
+    expect(tab().content).toBe('pulled();')
+    expect(tab().isDirty).toBe(false)
   })
 })

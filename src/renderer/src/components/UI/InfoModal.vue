@@ -55,8 +55,9 @@ const shortcutGroups: ShortcutGroup[] = [
   {
     title: 'Editor',
     shortcuts: [
-      { keys: ['⌘', 'S'], description: 'Save File / Save Snippet' },
+      { keys: ['⌘', 'S'], description: 'Save File / Save as Snippet' },
       { keys: ['⌘', '⇧', 'S'], description: 'Search Snippets' },
+      { keys: ['⌥', '⌘', 'F'], description: 'Make the Selection a Snippet Field' },
       { keys: ['⌘', 'Z'], description: 'Undo' },
       { keys: ['⌘', '⇧', 'Z'], description: 'Redo' },
       { keys: ['⌘', '/'], description: 'Toggle Line Comment' }

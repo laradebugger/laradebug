@@ -3,6 +3,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import { useSnippetsStore } from './snippetsStore'
 import { useProjectStore } from './projectStore'
 import { useNoticeStore } from './noticeStore'
+import { useFileStore } from './fileStore'
 
 const listing = (slug: string) => ({
   folders: [],
@@ -10,7 +11,12 @@ const listing = (slug: string) => ({
 })
 const api = {
   snippetsList: vi.fn(),
-  snippetsWrite: vi.fn()
+  snippetsWrite: vi.fn(),
+  snippetsRead: vi.fn(),
+  snippetsRename: vi.fn(),
+  snippetsMove: vi.fn(),
+  snippetsTrash: vi.fn(),
+  snippetsRenameFolder: vi.fn()
 }
 
 describe('snippetsStore', () => {
@@ -55,5 +61,53 @@ describe('snippetsStore', () => {
       "Can't write to /p/.laradebug/snippets"
     )
     expect(s.errorText(new Error('boom'))).toBe('boom')
+  })
+})
+
+describe('snippetsStore: an open snippet tab follows its file', () => {
+  const ref = { scope: 'global' as const, folder: 'users', slug: 'fresh-user' }
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    window.electronAPI = api as never
+    api.snippetsList.mockResolvedValue({ folders: [], snippets: [] })
+    api.snippetsRead.mockResolvedValue('x();')
+    api.snippetsRename.mockImplementation(async (r, slug) => ({ ...r, slug }))
+    api.snippetsMove.mockImplementation(async (r, folder) => ({ ...r, folder }))
+    api.snippetsTrash.mockResolvedValue(undefined)
+    api.snippetsRenameFolder.mockResolvedValue(undefined)
+    api.snippetsWrite.mockResolvedValue(undefined)
+    await useFileStore().openSnippet(ref)
+  })
+  const tab = () => useFileStore().openFiles[0]
+
+  it('a rename moves the tab to the new name, so ⌘S writes the new file', async () => {
+    await useSnippetsStore().rename(ref, 'new-user')
+    expect(tab().snippet).toEqual({ ...ref, slug: 'new-user' })
+    expect(tab().name).toBe('New user')
+    expect(useFileStore().activeFileId).toBe(tab().id)
+    useFileStore().updateFileContent(tab().id, 'y();')
+    await useFileStore().saveFile(tab().id)
+    expect(api.snippetsWrite).toHaveBeenLastCalledWith({ ...ref, slug: 'new-user' }, 'y();')
+  })
+
+  it('a move follows the folder', async () => {
+    await useSnippetsStore().move(ref, null)
+    expect(tab().snippet).toEqual({ ...ref, folder: null })
+  })
+
+  it('a renamed folder takes its open snippets along', async () => {
+    await useSnippetsStore().renameFolder('global', 'users', 'people')
+    expect(tab().snippet).toEqual({ ...ref, folder: 'people' })
+  })
+
+  it('a delete closes the tab, so ⌘S cannot bring it back', async () => {
+    await useSnippetsStore().trash(ref)
+    expect(useFileStore().openFiles).toHaveLength(0)
+  })
+
+  it('a deleted folder closes the tabs inside it', async () => {
+    await useSnippetsStore().trash({ scope: 'global', folder: 'users' })
+    expect(useFileStore().openFiles).toHaveLength(0)
   })
 })

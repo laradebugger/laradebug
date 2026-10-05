@@ -64,12 +64,13 @@ describe('useTinker records history', () => {
     executeCode.mockResolvedValue(result({}))
     await useTinker().execute('p1', {
       code: "D::where('s', 'f');",
-      source: { kind: 'snippet', name: 'Failed deployments' }
+      source: { kind: 'snippet', name: 'Failed deployments', code: "D::where('s', 'f');" }
     })
     expect(executeCode.mock.calls.at(-1)?.[1]).toBe("D::where('s', 'f');")
     expect(useSessionStore().getSession('p1')?.result?.source).toEqual({
       kind: 'snippet',
-      name: 'Failed deployments'
+      name: 'Failed deployments',
+      code: "D::where('s', 'f');"
     })
   })
 

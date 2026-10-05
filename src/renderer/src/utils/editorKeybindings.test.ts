@@ -94,10 +94,11 @@ describe('scratchEditorCommands', () => {
     expect(handlerFor(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyK)).toBeUndefined()
   })
 
-  it('⌘⇧D makes the selection a field', () => {
+  it('⌥⌘F makes the selection a field; ⌘⇧D stays the database drawer', () => {
     const { KeyMod, KeyCode } = keys
-    handlerFor(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyD)!()
+    handlerFor(KeyMod.CtrlCmd | KeyMod.Alt | KeyCode.KeyF)!()
     expect(actions.makeField).toHaveBeenCalled()
+    expect(handlerFor(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyD)).toBeUndefined()
   })
 
   it('keeps the other bindings', () => {
