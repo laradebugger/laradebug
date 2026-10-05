@@ -99,3 +99,34 @@ describe('projectStore.selectProject', () => {
     expect(fileStore.openFiles).toHaveLength(1)
   })
 })
+
+describe('projectStore.updateDocker', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('keeps the fields it did not touch, and removes one set to undefined', async () => {
+    const updateProjectDocker = vi.fn(async () => {})
+    window.electronAPI = { updateProjectDocker } as never
+    const s = useProjectStore()
+    s.projects = [
+      {
+        ...shop,
+        docker: { executionMode: 'docker', containerName: 'app', localPhpPath: '/x' }
+      }
+    ]
+    await s.updateDocker('id-shop', { dbHost: 'mysql' })
+    expect(updateProjectDocker).toHaveBeenLastCalledWith('id-shop', {
+      executionMode: 'docker',
+      containerName: 'app',
+      localPhpPath: '/x',
+      dbHost: 'mysql'
+    })
+    expect(s.projects[0].docker?.dbHost).toBe('mysql')
+    await s.updateDocker('id-shop', { dbHost: undefined })
+    expect(updateProjectDocker).toHaveBeenLastCalledWith('id-shop', {
+      executionMode: 'docker',
+      containerName: 'app',
+      localPhpPath: '/x'
+    })
+    expect('dbHost' in (s.projects[0].docker ?? {})).toBe(false)
+  })
+})

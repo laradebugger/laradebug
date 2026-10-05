@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { notify } from './noticeStore'
 import { ref, computed } from 'vue'
-import type { Project, ProductionSettings } from '@shared/types'
+import type { DockerSettings, Project, ProductionSettings } from '@shared/types'
 import { useFileStore } from './fileStore'
 
 export type { Project }
@@ -104,6 +104,23 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  /**
+   * The project's environment and database fields, as a patch merged into what is stored: no page
+   * writes the whole object, so none drops another's fields. A field set to undefined is removed
+   */
+  async function updateDocker(id: string, patch: Partial<DockerSettings>): Promise<void> {
+    const project = projects.value.find((p) => p.id === id)
+    if (!project) return
+    const next: Record<string, unknown> = { executionMode: 'local', ...(project.docker ?? {}) }
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) delete next[key]
+      else next[key] = value
+    }
+    const plain = JSON.parse(JSON.stringify(next)) as DockerSettings
+    await window.electronAPI.updateProjectDocker(id, plain)
+    project.docker = plain
+  }
+
   async function removeProject(id: string) {
     try {
       await window.electronAPI.removeProject(id)
@@ -129,6 +146,7 @@ export const useProjectStore = defineStore('project', () => {
     setActiveProject,
     clearActiveProject,
     setProduction,
+    updateDocker,
     removeProject
   }
 })

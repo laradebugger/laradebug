@@ -65,8 +65,9 @@ const tabs = [
 watch(
   () => settingsStore.showModal,
   (isOpen) => {
-    if (isOpen && settingsStore.initialTab) {
-      activeTab.value = settingsStore.initialTab
+    const legacy: Record<string, TabId> = { capture: 'debugger', assistant: 'ai', environment: 'docker', editor: 'editor' }
+    if (isOpen && legacy[settingsStore.page]) {
+      activeTab.value = legacy[settingsStore.page]
     }
   }
 )

@@ -47,13 +47,23 @@ const DEFAULT_SETTINGS: AppSettings = {
   onboardingComplete: false
 }
 
-export type SettingsTab = 'debugger' | 'editor' | 'ai'
+export type PreferencesPage =
+  | 'general'
+  | 'editor'
+  | 'assistant'
+  | 'capture'
+  | 'environment'
+  | 'remotes'
+  | 'database'
+/** The ids older callers pass; they open the page that holds those settings now */
+const OLD_TABS = { debugger: 'capture', ai: 'assistant', docker: 'environment' } as const
+export type SettingsTab = PreferencesPage | keyof typeof OLD_TABS
 
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<AppSettings>({ ...DEFAULT_SETTINGS })
   const showModal = ref(false)
   const isLoading = ref(false)
-  const initialTab = ref<SettingsTab | null>(null)
+  const page = ref<PreferencesPage>('general') // the page shown, kept between openings
 
   // Computed
   const rayAutoStart = computed(() => settings.value.rayAutoStart)
@@ -118,20 +128,19 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   function openModal(tab?: SettingsTab): void {
-    initialTab.value = tab || null
+    if (tab) page.value = (OLD_TABS[tab as keyof typeof OLD_TABS] ?? tab) as PreferencesPage
     showModal.value = true
   }
 
   function closeModal(): void {
     showModal.value = false
-    initialTab.value = null
   }
 
   return {
     settings,
     showModal,
     isLoading,
-    initialTab,
+    page,
     rayAutoStart,
     rayPort,
     defaultTimeout,
