@@ -268,6 +268,42 @@ describe('projectTools', () => {
       requests.stop()
     })
 
+    it('tells the model in its description when DDL runs here (break glass), and when it does not', () => {
+      const off = setup()
+      expect(off.tools.database_write.description).toMatch(/never run here/)
+      const on = setup()
+      on.glass.on = true
+      const tools = createDatabaseTools(
+        {
+          conversationId: 'c',
+          projectPath: '/proj',
+          database: { projectPath: '/proj' },
+          db: on.db,
+          requests: on.requests,
+          breakGlass: on.glass
+        } as never,
+        {}
+      )
+      expect(tools.database_write.description).toMatch(/break glass/i)
+      expect(tools.database_write.description).toMatch(/one DDL statement/)
+      expect(tools.database_write.description).not.toMatch(/never run here/)
+      const withMigrations = createDatabaseTools(
+        {
+          conversationId: 'c',
+          projectPath: '/proj',
+          database: { projectPath: '/proj' },
+          db: on.db,
+          requests: on.requests,
+          breakGlass: on.glass,
+          migrations: { pretend: vi.fn(), existing: vi.fn() }
+        } as never,
+        {}
+      )
+      expect(withMigrations.propose_migration.description).not.toMatch(
+        /Never change the schema with SQL/
+      )
+    })
+
     it('refuses Commit when break glass ended after the card was made', async () => {
       const { tools, seen, requests, db, glass } = setup()
       glass.on = true

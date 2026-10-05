@@ -256,6 +256,10 @@ const QUERY_DESCRIPTION =
 const WRITE_DESCRIPTION =
   'Propose one UPDATE, DELETE or INSERT on the project database. It is run in a transaction and rolled back first; the user sees the statement and how many rows it changes, and commits it, stages it in the grid, or declines. Never use Tinker to change data. DDL (CREATE, ALTER, DROP, TRUNCATE) is never run here: propose a migration with propose_migration. On a production database writes are refused unless the user allowed them for the project.'
 
+/** While the project is in break glass: production and one DDL statement run here too */
+const WRITE_DESCRIPTION_BREAK_GLASS =
+  'Propose one statement on the project database: an UPDATE, DELETE or INSERT, or — the project is in break glass — one DDL statement (DROP, ALTER, TRUNCATE, CREATE, RENAME). Production is allowed. A write is dry-run first where a rollback can undo it; DDL is not dry-run. The user sees the statement on a card and commits it or declines. Never use Tinker to change data.'
+
 const SUPERSEDED_TEXT = 'superseded by a later proposal with the same name'
 
 const MIGRATION_DESCRIPTION =
@@ -275,6 +279,8 @@ export function createDatabaseTools(
   const ctx = run.database
   const db = run.db
   if (!ctx || !db) return {}
+  // The tools are made per message: their descriptions follow break glass as it is now
+  const glassAtStart = run.breakGlass?.active(ctx.projectPath) === true
   const tools: Record<string, Tool> = {
     database_describe: {
       description: DESCRIBE_DESCRIPTION,
@@ -305,8 +311,16 @@ export function createDatabaseTools(
       }
     },
     database_write: {
-      description: WRITE_DESCRIPTION,
-      inputSchema: z.object({ sql: z.string().describe('One UPDATE, DELETE or INSERT statement') }),
+      description: glassAtStart ? WRITE_DESCRIPTION_BREAK_GLASS : WRITE_DESCRIPTION,
+      inputSchema: z.object({
+        sql: z
+          .string()
+          .describe(
+            glassAtStart
+              ? 'One UPDATE, DELETE, INSERT or DDL statement'
+              : 'One UPDATE, DELETE or INSERT statement'
+          )
+      }),
       execute: async ({ sql }: { sql: string }, { toolCallId }: { toolCallId: string }) => {
         // Break glass for this project, asked now and again at Commit: it may end in between
         const glass = () => run.breakGlass?.active(ctx.projectPath) === true
@@ -433,7 +447,9 @@ export function createDatabaseTools(
   const migrations = run.migrations
   if (migrations) {
     tools.propose_migration = {
-      description: MIGRATION_DESCRIPTION,
+      description: glassAtStart
+        ? MIGRATION_DESCRIPTION.replace(' Never change the schema with SQL.', '')
+        : MIGRATION_DESCRIPTION,
       inputSchema: z.object({
         description: z.string().describe('One line, e.g. "Add last_seen_at to users"'),
         name: z.string().describe('snake_case, e.g. "add_last_seen_at_to_users"'),

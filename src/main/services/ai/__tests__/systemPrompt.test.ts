@@ -27,4 +27,8 @@ describe('buildSystemPrompt', () => {
       expect(prompt).not.toContain('Schema changes go in a migration file, never in SQL.')
     }
   })
+
+  it('lets break glass run one DDL statement as SQL', () => {
+    expect(buildSystemPrompt('anthropic', '')).toMatch(/unless the context says break glass is on/)
+  })
 })

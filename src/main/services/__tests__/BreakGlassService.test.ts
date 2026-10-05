@@ -85,4 +85,20 @@ describe('BreakGlassService', () => {
     await broken.record({ project: 'p', kind: 'write', ok: true })
     expect(failed).toHaveLength(1)
   })
+
+  it('keeps every entry when a start (which trims) and an action land at once', async () => {
+    const log = new BreakGlassLog(file)
+    service.start('/sites/deployer', 15, 'deployer')
+    void service.record({ project: '/sites/deployer', kind: 'ddl', sql: 'drop table a', ok: true })
+    service.end('/sites/deployer')
+    service.start('/sites/deployer', 15, 'deployer')
+    await vi.waitFor(async () => {
+      expect((await log.read('/sites/deployer')).map((e) => e.kind)).toEqual([
+        'start',
+        'end',
+        'ddl',
+        'start'
+      ])
+    })
+  })
 })

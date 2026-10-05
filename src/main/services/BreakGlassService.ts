@@ -15,13 +15,23 @@ export class BreakGlassLog {
     return typeof this.where === 'string' ? this.where : this.where()
   }
 
-  async append(e: BreakGlassEntry): Promise<boolean> {
-    try {
-      await appendFile(this.file, JSON.stringify(e) + '\n')
-      return true
-    } catch {
-      return false
-    }
+  // One operation at a time: a trim rewrites the file and must not drop an append made meanwhile
+  private queue: Promise<unknown> = Promise.resolve()
+  private serial<T>(op: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(op, op)
+    this.queue = next.catch(() => undefined)
+    return next
+  }
+
+  append(e: BreakGlassEntry): Promise<boolean> {
+    return this.serial(async () => {
+      try {
+        await appendFile(this.file, JSON.stringify(e) + '\n')
+        return true
+      } catch {
+        return false
+      }
+    })
   }
 
   private async all(): Promise<BreakGlassEntry[]> {
@@ -47,13 +57,15 @@ export class BreakGlassLog {
     return (await this.all()).filter((e) => e.project === project).reverse()
   }
 
-  async trim(now: number): Promise<void> {
-    const keep = (await this.all()).filter((e) => now - Date.parse(e.at) < KEEP)
-    try {
-      await writeFile(this.file, keep.map((e) => JSON.stringify(e) + '\n').join(''))
-    } catch {
-      // a log that cannot be trimmed is still appended to
-    }
+  trim(now: number): Promise<void> {
+    return this.serial(async () => {
+      const keep = (await this.all()).filter((e) => now - Date.parse(e.at) < KEEP)
+      try {
+        await writeFile(this.file, keep.map((e) => JSON.stringify(e) + '\n').join(''))
+      } catch {
+        // a log that cannot be trimmed is still appended to
+      }
+    })
   }
 }
 
