@@ -90,4 +90,22 @@ describe('SqlTab', () => {
     await w.get('[data-test="sql-editor"]').setValue('delete from users')
     expect(w.get('[data-test="explain"]').attributes('disabled')).toBeDefined()
   })
+  it('shows the newest proposal under the editor and applies it to the query; the AI dialog is gone', async () => {
+    const s = useDatabaseStore()
+    const tab = s.sqlTab!
+    tab.proposals = [{ ask: 'two', explanation: 'Two instead.', sql: 'select 2 as n', at: '' }]
+    tab.shown = 0
+    const run = vi.spyOn(s, 'executeRawSql').mockResolvedValue()
+    const w = mount(SqlTab)
+    expect(w.find('[title="AI SQL assistant"]').exists()).toBe(false)
+    expect(w.get('[data-test="proposal-card"]').text()).toContain('Two instead.')
+    await w.get('[data-test="proposal-apply"]').trigger('click')
+    expect(s.rawSql).toBe('select 2 as n')
+    expect(run).not.toHaveBeenCalled()
+    expect(tab.shown).toBeNull()
+    tab.shown = 0
+    await w.vm.$nextTick()
+    await w.get('[data-test="proposal-apply-run"]').trigger('click')
+    expect(run).toHaveBeenCalledTimes(1)
+  })
 })

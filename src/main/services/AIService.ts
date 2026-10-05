@@ -5,6 +5,7 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { logger } from './LoggerService'
 import { databaseService } from './DatabaseService'
+import { buildProposalMessages, parseProposal } from './ai/proposeSql'
 import { settingsService } from './SettingsService'
 import { ToolRequests } from './ai/toolRequests'
 import { streamVercel } from './ai/vercelChat'
@@ -16,6 +17,8 @@ import type { ChatEmitter } from './ai/events'
 import type {
   AIMessage,
   DbToolContext,
+  ProposeSqlRequest,
+  ProposeSqlReply,
   AISettings,
   AIProvider,
   AIModelInfo,
@@ -385,6 +388,13 @@ export class AIService extends EventEmitter {
   /**
    * Simple non-streaming chat for quick AI interactions (e.g., SQL generation)
    */
+  /** The SQL tab's ask line: one chat turn on the configured provider, parsed into a proposal */
+  async proposeSql(request: ProposeSqlRequest): Promise<ProposeSqlReply> {
+    const reply = await this.chat(buildProposalMessages(request))
+    if (reply.error || !reply.content) return { error: reply.error ?? 'No answer' }
+    return parseProposal(reply.content)
+  }
+
   async chat(
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
   ): Promise<{ content?: string; error?: string }> {

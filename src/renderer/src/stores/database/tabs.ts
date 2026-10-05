@@ -6,7 +6,8 @@ import type {
   PendingInsert,
   DbQueryResult,
   ActivityTimelineEntry,
-  ActivityBatchResult
+  ActivityBatchResult,
+  SqlProposal
 } from '@shared/types'
 
 /**
@@ -56,6 +57,12 @@ export interface SqlTab extends TabBase {
   ms: number
   running: boolean
   token: number
+  /** The ask line's answers, newest first, ten at most; `shown` is the one under the editor */
+  proposals: SqlProposal[]
+  shown: number | null
+  asking: boolean
+  askToken: number
+  askTables: string[] // tables the user added to the ask beyond the ones the query names
 }
 
 /** What changed across the database in a range: loaded on demand, a few tables per call */
@@ -117,7 +124,12 @@ export function newSqlTab(sql = ''): SqlTab {
     explain: null,
     ms: 0,
     running: false,
-    token: 0
+    token: 0,
+    proposals: [],
+    shown: null,
+    asking: false,
+    askToken: 0,
+    askTables: []
   }
 }
 

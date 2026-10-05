@@ -1,6 +1,10 @@
 import type { SqlTab } from './tabs'
 import type { DbContext } from './tableTab'
+import type { TableDescription } from '@shared/types'
 import { statementKind as classify } from '@shared/sql'
+import { notify } from '../noticeStore'
+
+const PROPOSALS_MAX = 10
 
 /** Read or write for the toolbar's badge; `empty` for nothing to run. DDL and several statements count as writes. */
 export function statementKind(sql: string): 'read' | 'write' | 'empty' {
@@ -47,5 +51,49 @@ export async function explainSql(ctx: DbContext, tab: SqlTab): Promise<void> {
     tab.explain = plan
   } finally {
     if (token === tab.token) tab.running = false
+  }
+}
+
+/**
+ * Asks the data under the SQL editor: one request with the query, the tables' shape and the
+ * tab's earlier asks; the answer goes in front of the tab's proposals and is shown. A reply that
+ * arrives after a newer ask is dropped; a failure is a notice and leaves the tab as it was.
+ */
+export async function proposeSql(
+  _ctx: DbContext,
+  tab: SqlTab,
+  ask: string,
+  tables: TableDescription[],
+  driver: string
+): Promise<void> {
+  const token = ++tab.askToken
+  tab.asking = true
+  try {
+    const reply = await window.electronAPI.aiProposeSql({
+      sql: tab.sql,
+      ask,
+      tables,
+      earlier: tab.proposals.map((p) => ({ ask: p.ask, sql: p.sql })),
+      driver
+    })
+    if (token !== tab.askToken) return
+    if ('error' in reply) {
+      notify({ kind: 'error', scope: 'database', message: `The ask failed: ${reply.error}` })
+      return
+    }
+    tab.proposals = [
+      { ask, explanation: reply.explanation, sql: reply.sql, at: new Date().toISOString() },
+      ...tab.proposals
+    ].slice(0, PROPOSALS_MAX)
+    tab.shown = 0
+  } catch (error) {
+    if (token !== tab.askToken) return
+    notify({
+      kind: 'error',
+      scope: 'database',
+      message: `The ask failed: ${error instanceof Error ? error.message : String(error)}`
+    })
+  } finally {
+    if (token === tab.askToken) tab.asking = false
   }
 }

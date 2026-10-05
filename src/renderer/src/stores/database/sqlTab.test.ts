@@ -1,6 +1,8 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
 import { newSqlTab } from './tabs'
-import { runSql, explainSql, statementKind } from './sqlTab'
+import { useNoticeStore } from '../noticeStore'
+import { runSql, explainSql, statementKind, proposeSql } from './sqlTab'
 
 const ctx = { projectPath: '/p' }
 const result = (rows: Record<string, unknown>[]) => ({
@@ -14,6 +16,8 @@ const result = (rows: Record<string, unknown>[]) => ({
 })
 
 describe('sqlTab', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
   it('runs the query, keeps the result and the time, clears an explain', async () => {
     const run = vi.fn(async () => result([{ n: 1 }]))
     window.electronAPI = { databaseExecuteRaw: run } as never
@@ -61,5 +65,53 @@ describe('sqlTab', () => {
     expect(tab.explain?.rows).toEqual([{ n: 'SCAN users' }])
     expect(tab.result?.rows).toEqual([{ n: 1 }])
     expect(tab.running).toBe(false)
+  })
+  it('asks the data: the proposal goes in front of the tab history, ten at most, a stale answer is dropped', async () => {
+    const replies: Array<{ explanation: string; sql: string | null }> = []
+    let release!: (r: unknown) => void
+    const aiProposeSql = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((r) => (release = r)))
+      .mockImplementation(async (req: { ask: string }) => {
+        const reply = { explanation: `re: ${req.ask}`, sql: `select '${req.ask}'` }
+        replies.push(reply)
+        return reply
+      })
+    window.electronAPI = { aiProposeSql } as never
+    const tab = newSqlTab('select 1')
+    tab.proposals = Array.from({ length: 10 }, (_, i) => ({
+      ask: `old ${i}`,
+      explanation: '',
+      sql: null,
+      at: ''
+    }))
+    const slow = proposeSql(ctx, tab, 'first', [], 'sqlite')
+    expect(tab.asking).toBe(true)
+    await proposeSql(ctx, tab, 'second', [], 'sqlite')
+    release({ explanation: 'late', sql: 'select 0' })
+    await slow
+    expect(tab.asking).toBe(false)
+    expect(tab.proposals).toHaveLength(10)
+    expect(tab.proposals[0]).toMatchObject({
+      ask: 'second',
+      explanation: 're: second',
+      sql: "select 'second'"
+    })
+    expect(tab.proposals.some((p) => p.explanation === 'late')).toBe(false)
+    expect(tab.shown).toBe(0)
+    // the request carries the tab's earlier asks and the dialect
+    const req = aiProposeSql.mock.calls[1][0] as { earlier: unknown[]; driver: string; sql: string }
+    expect(req.driver).toBe('sqlite')
+    expect(req.sql).toBe('select 1')
+    expect(req.earlier).toHaveLength(10)
+  })
+
+  it('reports a failed ask and leaves the tab as it was', async () => {
+    window.electronAPI = { aiProposeSql: vi.fn(async () => ({ error: 'no key' })) } as never
+    const tab = newSqlTab('select 1')
+    await proposeSql(ctx, tab, 'x', [], 'sqlite')
+    expect(tab.proposals).toEqual([])
+    expect(tab.asking).toBe(false)
+    expect(useNoticeStore().notices.some((n) => /no key/.test(n.message))).toBe(true)
   })
 })

@@ -1017,6 +1017,24 @@ export interface TableDescription {
   timestamps: string[]
 }
 
+/** One answer of the SQL tab's ask line */
+export interface SqlProposal {
+  ask: string
+  explanation: string
+  sql: string | null // null: the model answered without a query
+  at: string
+}
+
+export interface ProposeSqlRequest {
+  sql: string
+  ask: string
+  tables: TableDescription[]
+  earlier: { ask: string; sql: string | null }[]
+  driver: string
+}
+
+export type ProposeSqlReply = { explanation: string; sql: string | null } | { error: string }
+
 /** A bounded read for the model: at most `limit` rows, cells cut at 200 chars */
 export interface ModelQueryResult {
   columns: string[]

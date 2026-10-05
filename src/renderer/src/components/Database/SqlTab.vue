@@ -1,22 +1,45 @@
 <script setup lang="ts">
-import { ref, computed, shallowRef, watch } from 'vue'
-import { Play, Loader2, Bot, Download } from 'lucide-vue-next'
+import { computed, shallowRef, watch } from 'vue'
+import { Play, Loader2, Download } from 'lucide-vue-next'
 import { VueMonacoEditor } from '@guolao/vue-monaco-editor'
 import { format } from 'sql-formatter'
 import type * as Monaco from 'monaco-editor'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useSettingsStore } from '../../stores/settingsStore'
-import { useAI } from '../../composables/useAI'
 import { addEditorCommands } from '../../utils/editorKeybindings'
 import { statementKind } from '../../stores/database/sqlTab'
 import DatabaseGrid from './DatabaseGrid.vue'
-import AISqlModal from './AISqlModal.vue'
+import AskLine from './AskLine.vue'
+import ProposalCard from './ProposalCard.vue'
 
-// A SQL tab: the query in Monaco, Format · Run, the result in the grid
+// A SQL tab: the query in Monaco, Format · Run, the ask line and its proposal, the result in the grid
 const databaseStore = useDatabaseStore()
 const settingsStore = useSettingsStore()
-const { isConfigured: isAIEnabled } = useAI()
-const showAIModal = ref(false)
+
+// The proposal under the editor: the newest answer, or the earlier one picked
+const shownProposal = computed(() => {
+  const tab = databaseStore.sqlTab
+  return tab && tab.shown !== null ? (tab.proposals[tab.shown] ?? null) : null
+})
+// Apply puts the proposal in the editor as one edit (⌘Z brings the query back)
+function applyProposal(sql: string): void {
+  const editor = editorRef.value
+  const model = editor?.getModel()
+  if (editor && model) {
+    editor.pushUndoStop()
+    editor.executeEdits('proposal', [{ range: model.getFullModelRange(), text: sql }])
+    editor.pushUndoStop()
+  }
+  databaseStore.setRawSql(sql)
+  if (databaseStore.sqlTab) databaseStore.sqlTab.shown = null
+}
+async function applyAndRun(sql: string): Promise<void> {
+  applyProposal(sql)
+  await databaseStore.executeRawSql()
+}
+function dismissProposal(): void {
+  if (databaseStore.sqlTab) databaseStore.sqlTab.shown = null
+}
 
 const kind = computed(() => statementKind(databaseStore.rawSql))
 const rowsLabel = computed(() => {
@@ -114,15 +137,6 @@ defineExpose({ focus })
       >
       <span class="ml-auto" />
       <button
-        v-if="isAIEnabled"
-        type="button"
-        class="flex h-6 items-center gap-1 rounded px-2 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
-        title="AI SQL assistant"
-        @click="showAIModal = true"
-      >
-        <Bot class="h-3 w-3" /> AI
-      </button>
-      <button
         data-test="explain"
         type="button"
         class="flex h-6 items-center rounded px-2 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary disabled:opacity-40"
@@ -168,6 +182,16 @@ defineExpose({ focus })
         @mount="handleEditorMount"
       />
     </div>
+    <AskLine v-if="databaseStore.sqlTab" :tab="databaseStore.sqlTab" />
+    <ProposalCard
+      v-if="shownProposal"
+      :key="databaseStore.sqlTab!.shown ?? -1"
+      :proposal="shownProposal"
+      :current="databaseStore.rawSql"
+      @apply="applyProposal"
+      @apply-run="applyAndRun"
+      @dismiss="dismissProposal"
+    />
     <DatabaseGrid class="min-h-0 flex-1" />
     <div
       class="flex h-7 flex-none items-center gap-3 border-t theme-border px-3 text-[11px] theme-bg-secondary theme-text-muted"
@@ -189,11 +213,6 @@ defineExpose({ focus })
         {{ databaseStore.exporting ? 'Exporting…' : 'Export CSV' }}
       </button>
     </div>
-    <AISqlModal
-      :show="showAIModal"
-      @close="showAIModal = false"
-      @apply="(sql: string) => databaseStore.setRawSql(sql)"
-    />
   </div>
 </template>
 

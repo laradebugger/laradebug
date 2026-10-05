@@ -42,6 +42,7 @@ import type {
   AppSettings,
   AIMessage,
   DbToolContext,
+  ProposeSqlRequest,
   ToolAnswer,
   ExecutionResult,
   QueryOptions,
@@ -155,6 +156,7 @@ const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   'autocomplete:eloquentMethods': { limit: 60, windowMs: 60000 },
   'autocomplete:modelProperties': { limit: 60, windowMs: 60000 },
   'ai:chat': { limit: 20, windowMs: 60000 }, // 20 per minute
+  'ai:proposeSql': { limit: 20, windowMs: 60000 },
   'ai:complete': { limit: 30, windowMs: 60000 }, // 30 per minute
   'database:getData': { limit: 60, windowMs: 60000 },
   'database:getFkLabels': { limit: 240, windowMs: 60000 }, // a few per page
@@ -1290,6 +1292,11 @@ ipcMain.handle(
     return await aiService.chat(messages)
   }
 )
+
+ipcMain.handle('ai:proposeSql', async (_event, request: ProposeSqlRequest) => {
+  checkRateLimit('ai:proposeSql')
+  return await aiService.proposeSql(request)
+})
 
 ipcMain.handle('ai:resolveToolResult', (_event, toolCallId: string, result: ExecutionResult) => {
   aiService.resolveToolResult(toolCallId, result)

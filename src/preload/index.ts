@@ -36,6 +36,8 @@ import type {
   FileWriteResult,
   AIMessage,
   DbToolContext,
+  ProposeSqlRequest,
+  ProposeSqlReply,
   AIStreamChunk,
   GitStatus,
   GitFileStatus,
@@ -383,6 +385,7 @@ export interface ElectronAPI {
     projectPath?: string,
     database?: DbToolContext
   ) => Promise<void>
+  aiProposeSql: (request: ProposeSqlRequest) => Promise<ProposeSqlReply>
   aiCancelStream: (conversationId: string) => void
   aiClearConversation: (conversationId: string) => Promise<void>
   aiTestConnection: () => Promise<{ success: boolean; error?: string; kind?: AIErrorKind }>
@@ -824,6 +827,7 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.invoke('ai:clearConversation', conversationId),
   aiTestConnection: () => ipcRenderer.invoke('ai:testConnection'),
   aiChat: (messages) => ipcRenderer.invoke('ai:chat', messages),
+  aiProposeSql: (request) => ipcRenderer.invoke('ai:proposeSql', request),
   aiResolveToolResult: (toolCallId, result) =>
     ipcRenderer.invoke('ai:resolveToolResult', toolCallId, result),
   aiAnswerToolRequest: (id, answer) => ipcRenderer.invoke('ai:answerToolRequest', id, answer),
