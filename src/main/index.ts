@@ -33,6 +33,7 @@ import { gitService } from './services/GitService'
 import { databaseService, DRAWER_RUN_ID } from './services/DatabaseService'
 import { migrationService } from './services/MigrationService'
 import { breakGlassService, breakGlassLog } from './services/breakGlass'
+import { conversationService } from './services/conversations'
 import { migrationLedger } from './services/ai/migrationLedger'
 import { migrationInputError } from '../shared/migration'
 import { phpRunner } from './services/PhpRunner'
@@ -56,6 +57,7 @@ import type {
   RelationLoadInput,
   SshConfig,
   ProductionSettings,
+  SavedConversation,
   SshTestResult,
   ExternalEditor,
   Project,
@@ -163,6 +165,7 @@ const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   'ai:chat': { limit: 20, windowMs: 60000 }, // 20 per minute
   'ai:proposeSql': { limit: 20, windowMs: 60000 },
   'migration:migrate': { limit: 20, windowMs: 60000 },
+  'conversations:save': { limit: 30, windowMs: 60000 },
   'migration:rollback': { limit: 20, windowMs: 60000 },
   'ai:complete': { limit: 30, windowMs: 60000 }, // 30 per minute
   'database:getData': { limit: 60, windowMs: 60000 },
@@ -1451,6 +1454,24 @@ ipcMain.handle('permissions:markModalShown', () => {
 ipcMain.handle('permissions:openSystemSettings', async () => {
   await permissionsService.openPrivacySettings()
 })
+
+// Assistant threads per project; ids are checked in the service before any path is built
+ipcMain.handle('conversations:list', (_event, projectId: string) =>
+  conversationService.list(projectId)
+)
+ipcMain.handle('conversations:load', (_event, projectId: string, id: string) =>
+  conversationService.load(projectId, id)
+)
+ipcMain.handle('conversations:save', (_event, conversation: SavedConversation) => {
+  checkRateLimit('conversations:save')
+  return conversationService.save(conversation)
+})
+ipcMain.handle('conversations:remove', (_event, projectId: string, id: string) =>
+  conversationService.remove(projectId, id)
+)
+ipcMain.handle('conversations:removeAll', (_event, projectId: string) =>
+  conversationService.removeAll(projectId)
+)
 
 // Break glass: per project, time-boxed; the typed name is checked in the service
 ipcMain.handle(

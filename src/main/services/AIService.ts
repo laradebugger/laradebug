@@ -83,6 +83,12 @@ export class AIService extends EventEmitter {
   private modelListCache: Map<string, CachedModelList> = new Map()
   // Claude Code SDK session ids, for multi-turn conversations
   private claudeCodeSessions: Map<string, string> = new Map()
+  /** The Claude Code sessions by conversation id, for the saved threads (ConversationService) */
+  readonly sessions = {
+    get: (id: string) => this.claudeCodeSessions.get(id),
+    set: (id: string, session: string) => this.claudeCodeSessions.set(id, session),
+    delete: (id: string) => this.claudeCodeSessions.delete(id)
+  }
 
   constructor() {
     super()

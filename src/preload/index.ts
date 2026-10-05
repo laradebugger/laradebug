@@ -60,6 +60,8 @@ import type {
   MigrationRunResult,
   PretendResult,
   BreakGlassEntry,
+  ConversationSummary,
+  SavedConversation,
   SshTestResult,
   DatabaseCommitPayload,
   DatabaseCommitResult,
@@ -123,6 +125,8 @@ export type {
   MigrationRunResult,
   PretendResult,
   BreakGlassEntry,
+  ConversationSummary,
+  SavedConversation,
   SshTestResult,
   DatabaseCommitPayload,
   DatabaseCommitResult,
@@ -462,6 +466,11 @@ export interface ElectronAPI {
     callback: (change: { projectPath: string; until: number | null }) => void
   ) => () => void
   onBreakGlassLogFailed: (callback: (message: string) => void) => () => void
+  conversationsList: (projectId: string) => Promise<ConversationSummary[]>
+  conversationsLoad: (projectId: string, id: string) => Promise<SavedConversation | null>
+  conversationsSave: (conversation: SavedConversation) => Promise<void>
+  conversationsRemove: (projectId: string, id: string) => Promise<void>
+  conversationsRemoveAll: (projectId: string) => Promise<void>
 }
 
 export interface UpdateStatus {
@@ -971,7 +980,12 @@ const electronAPI: ElectronAPI = {
     const handler = (_event: Electron.IpcRendererEvent, message: string) => callback(message)
     ipcRenderer.on('breakGlass:logFailed', handler)
     return () => ipcRenderer.removeListener('breakGlass:logFailed', handler)
-  }
+  },
+  conversationsList: (projectId) => ipcRenderer.invoke('conversations:list', projectId),
+  conversationsLoad: (projectId, id) => ipcRenderer.invoke('conversations:load', projectId, id),
+  conversationsSave: (conversation) => ipcRenderer.invoke('conversations:save', conversation),
+  conversationsRemove: (projectId, id) => ipcRenderer.invoke('conversations:remove', projectId, id),
+  conversationsRemoveAll: (projectId) => ipcRenderer.invoke('conversations:removeAll', projectId)
 }
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI)
