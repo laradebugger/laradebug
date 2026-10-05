@@ -4,7 +4,6 @@ defineProps<{
   title: string
   description?: string
   error?: string | null
-  highlight?: boolean
   prefKey?: string
 }>()
 </script>
@@ -12,7 +11,6 @@ defineProps<{
 <template>
   <div
     class="pref-row border-b border-[color-mix(in_srgb,var(--border-color)_60%,transparent)] py-2 transition-colors"
-    :class="{ 'pref-highlight': highlight }"
     :data-pref="prefKey"
   >
     <div class="flex items-center gap-4">
@@ -28,9 +26,3 @@ defineProps<{
     </p>
   </div>
 </template>
-
-<style scoped>
-.pref-highlight {
-  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
-}
-</style>

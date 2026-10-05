@@ -76,4 +76,60 @@ describe('PreferencesModal', () => {
     expect(q('[data-test="pref-reset"]')).toBeNull()
     w.unmount()
   })
+
+  it('search shows matching rows by page; a row opens its page and highlights itself', async () => {
+    vi.useFakeTimers()
+    const s = useSettingsStore()
+    s.openModal('general')
+    const w = mount(PreferencesModal, { attachTo: '#app' })
+    await flushPromises()
+    const field = q('[data-test="pref-search"]') as HTMLInputElement
+    field.value = 'timeout'
+    field.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(q('[data-test="pref-nav-general"]')?.getAttribute('aria-current')).toBeNull()
+    const groups = [...document.querySelectorAll('[data-test="pref-result-group"]')]
+    expect(groups.map((g) => g.textContent?.trim())).toContain('Capture')
+    const row = [...document.querySelectorAll<HTMLElement>('[data-test="pref-result"]')].find((r) =>
+      r.textContent?.includes('Execution timeout')
+    )!
+    row.click()
+    await flushPromises()
+    expect(s.page).toBe('capture')
+    expect(field.value).toBe('')
+    expect(q('[data-pref="defaultTimeout"]')?.classList.contains('pref-highlight')).toBe(true)
+    vi.advanceTimersByTime(1600)
+    await flushPromises()
+    expect(q('[data-pref="defaultTimeout"]')?.classList.contains('pref-highlight')).toBe(false)
+    vi.useRealTimers()
+    w.unmount()
+  })
+
+  it('⌘F focuses the search; Esc clears it, a second Esc closes the dialog', async () => {
+    const s = useSettingsStore()
+    s.openModal('general')
+    const w = mount(PreferencesModal, { attachTo: '#app' })
+    await flushPromises()
+    const field = q('[data-test="pref-search"]') as HTMLInputElement
+    q('[data-test="pref-done"]')!.focus()
+    q('[data-test="pref-done"]')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true })
+    )
+    expect(document.activeElement).toBe(field)
+    field.value = 'port'
+    field.dispatchEvent(new Event('input'))
+    await flushPromises()
+    const esc = () =>
+      field.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      )
+    esc()
+    await flushPromises()
+    expect(field.value).toBe('')
+    expect(s.showModal).toBe(true)
+    esc()
+    await flushPromises()
+    expect(s.showModal).toBe(false)
+    w.unmount()
+  })
 })

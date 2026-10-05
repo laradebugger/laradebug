@@ -201,7 +201,12 @@ const iconBtn =
     </PrefRow>
 
     <PrefSection title="Provider" />
-    <div class="flex gap-2 pb-2.5 pt-1.5" role="group" aria-label="Provider">
+    <div
+      class="flex gap-2 pb-2.5 pt-1.5"
+      role="group"
+      aria-label="Provider"
+      data-pref="ai.provider"
+    >
       <button
         v-for="p in PROVIDERS"
         :key="p.id"

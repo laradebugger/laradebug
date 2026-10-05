@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   Settings2,
   Code,
@@ -17,6 +17,7 @@ import { useSettingsStore, type PreferencesPage } from '../../stores/settingsSto
 import { useProjectStore } from '../../stores/projectStore'
 import { useConfirm } from '../../composables/useConfirm'
 import { PAGES } from './pages'
+import { searchSettings, type SettingsEntry } from './searchIndex'
 import type { UpdateStatus } from '../../../../preload/index'
 
 // Preferences: pages in a sidebar, the app's and the open project's, each saved as it changes
@@ -120,8 +121,57 @@ const actionLabel = computed(() =>
       : 'Check'
 )
 
-// Search is wired in a later step; the field is here
+// Search: the matching rows of the visible pages, grouped by page; a row opens its page and
+// lights itself up for a moment
 const query = ref('')
+const searchEl = ref<HTMLInputElement | null>(null)
+const contentEl = ref<HTMLElement | null>(null)
+const searching = computed(() => query.value.trim() !== '')
+const results = computed(() =>
+  visible.value
+    .map((page) => ({
+      page,
+      entries: searchSettings(query.value).filter((e) => e.page === page.id)
+    }))
+    .filter((g) => g.entries.length > 0)
+)
+const navOn = (id: PreferencesPage) => !searching.value && current.value.id === id
+function showPage(id: PreferencesPage): void {
+  query.value = ''
+  settingsStore.page = id
+}
+
+let unlight: ReturnType<typeof setTimeout> | null = null
+async function openResult(entry: SettingsEntry): Promise<void> {
+  showPage(entry.page)
+  await nextTick()
+  const row = contentEl.value?.querySelector<HTMLElement>(`[data-pref="${entry.key}"]`)
+  if (!row) return
+  row.classList.add('pref-highlight')
+  row.scrollIntoView?.({ block: 'nearest' })
+  if (unlight) clearTimeout(unlight)
+  unlight = setTimeout(() => row.classList.remove('pref-highlight'), 1500)
+}
+
+// ⎋ in a filled field clears it and keeps the dialog open; the next ⎋ closes the dialog
+function onSearchKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && query.value !== '') {
+    e.preventDefault()
+    query.value = ''
+  }
+}
+// ⌘F focuses the field while the dialog is open
+function onKeydown(e: KeyboardEvent): void {
+  if (!settingsStore.showModal || !e.metaKey || e.key.toLowerCase() !== 'f') return
+  e.preventDefault()
+  searchEl.value?.focus()
+  searchEl.value?.select()
+}
+onMounted(() => document.addEventListener('keydown', onKeydown))
+onUnmounted(() => {
+  document.removeEventListener('keydown', onKeydown)
+  if (unlight) clearTimeout(unlight)
+})
 watch(
   () => settingsStore.showModal,
   (open) => {
@@ -152,11 +202,13 @@ watch(
           >
             <Search class="h-3 w-3 flex-none theme-text-muted" />
             <input
+              ref="searchEl"
               v-model="query"
               data-test="pref-search"
               type="text"
               placeholder="Search settings"
               aria-label="Search settings"
+              @keydown="onSearchKeydown"
               class="input-bare min-w-0 flex-1 bg-transparent text-xs theme-text-primary placeholder:theme-text-muted"
             />
             <kbd class="font-mono text-[10px] theme-text-muted">⌘F</kbd>
@@ -172,14 +224,14 @@ watch(
           :key="p.id"
           :data-test="`pref-nav-${p.id}`"
           type="button"
-          :aria-current="current.id === p.id ? 'page' : undefined"
+          :aria-current="navOn(p.id) ? 'page' : undefined"
           class="flex h-[26px] items-center gap-2 px-3 text-left text-xs"
           :class="
-            current.id === p.id
+            navOn(p.id)
               ? 'pref-nav-on theme-bg-tertiary theme-text-primary'
               : 'theme-text-secondary hover:theme-text-primary'
           "
-          @click="settingsStore.page = p.id"
+          @click="showPage(p.id)"
         >
           <component :is="ICONS[p.id]" class="h-3.5 w-3.5 flex-none" />{{ p.label }}
         </button>
@@ -196,14 +248,14 @@ watch(
             :key="p.id"
             :data-test="`pref-nav-${p.id}`"
             type="button"
-            :aria-current="current.id === p.id ? 'page' : undefined"
+            :aria-current="navOn(p.id) ? 'page' : undefined"
             class="flex h-[26px] items-center gap-2 px-3 text-left text-xs"
             :class="
-              current.id === p.id
+              navOn(p.id)
                 ? 'pref-nav-on theme-bg-tertiary theme-text-primary'
                 : 'theme-text-secondary hover:theme-text-primary'
             "
-            @click="settingsStore.page = p.id"
+            @click="showPage(p.id)"
           >
             <component :is="ICONS[p.id]" class="h-3.5 w-3.5 flex-none" />{{ p.label }}
             <span
@@ -243,9 +295,37 @@ watch(
           </button>
         </div>
       </nav>
-      <section class="min-w-0 flex-1 overflow-auto px-5 pb-4 pt-1" :aria-label="current.label">
+      <section
+        ref="contentEl"
+        class="min-w-0 flex-1 overflow-auto px-5 pb-4 pt-1"
+        :aria-label="searching ? 'Search results' : current.label"
+      >
         <NoticeBar scope="preferences" />
-        <component :is="current.component" ref="pageRef" :key="current.id" />
+        <template v-if="searching">
+          <p v-if="results.length === 0" class="m-0 py-6 text-center text-xs theme-text-muted">
+            No setting matches “{{ query.trim() }}”
+          </p>
+          <template v-for="g in results" :key="g.page.id">
+            <div
+              data-test="pref-result-group"
+              class="pb-1 pt-3 text-[10px] font-medium uppercase tracking-[.1em] theme-text-muted"
+            >
+              {{ g.page.label }}
+            </div>
+            <button
+              v-for="e in g.entries"
+              :key="e.title"
+              data-test="pref-result"
+              type="button"
+              class="block w-full rounded-[5px] px-2 py-1.5 text-left hover:theme-bg-hover"
+              @click="openResult(e)"
+            >
+              <span class="block text-[12.5px] theme-text-primary">{{ e.title }}</span>
+              <span class="block text-[11px] theme-text-muted">{{ e.description }}</span>
+            </button>
+          </template>
+        </template>
+        <component :is="current.component" v-else ref="pageRef" :key="current.id" />
       </section>
     </div>
     <template #footer>
@@ -274,5 +354,13 @@ watch(
 <style scoped>
 .pref-nav-on {
   box-shadow: inset 2px 0 0 var(--accent-color);
+}
+</style>
+
+<style>
+/* The row a search result opened, for a moment */
+[data-pref].pref-highlight {
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  transition: background-color 0.3s;
 }
 </style>

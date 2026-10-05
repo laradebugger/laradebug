@@ -202,7 +202,7 @@ const label = 'mb-1 block text-[11px] theme-text-muted'
 </script>
 
 <template>
-  <div @keydown="onKeydown">
+  <div data-pref="remotes" @keydown="onKeydown">
     <template v-if="view === 'list'">
       <div class="flex items-center justify-between">
         <PrefSection title="Servers" />

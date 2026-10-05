@@ -148,7 +148,7 @@ defineExpose({ reset })
 <template>
   <div>
     <PrefSection title="Run Tinker with" />
-    <div class="grid grid-cols-4 gap-2 py-2">
+    <div class="grid grid-cols-4 gap-2 py-2" data-pref="executionMode">
       <button
         v-for="m in modes"
         :key="m.id"
