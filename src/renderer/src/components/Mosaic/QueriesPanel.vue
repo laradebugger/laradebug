@@ -80,6 +80,16 @@ function copyQuery(query: SQLQuery) {
   navigator.clipboard.writeText(inlineBindings(query.query, query.bindings))
 }
 
+// The query in the drawer's SQL tab, bindings inlined: not run until asked; Explain asks at once
+function openInDatabase(query: SQLQuery) {
+  databaseStore.openPanel()
+  databaseStore.openSql(inlineBindings(query.query, query.bindings))
+}
+function explainQuery(query: SQLQuery) {
+  openInDatabase(query)
+  void databaseStore.explainActive()
+}
+
 function copyAllQueries() {
   const allSql = props.queries.map((q) => inlineBindings(q.query, q.bindings)).join(';\n\n')
   navigator.clipboard.writeText(allSql)
@@ -340,6 +350,24 @@ function tokenize(query: string): Token[] {
             <span v-if="query.connection">{{ query.connection }}</span>
             <button type="button" class="hover:theme-text-primary" @click="copyQuery(query)">
               Copy
+            </button>
+            <button
+              data-test="open-in-database"
+              type="button"
+              class="hover:theme-text-primary"
+              title="This query in a SQL tab of the drawer"
+              @click="openInDatabase(query)"
+            >
+              Open in Database
+            </button>
+            <button
+              data-test="explain-query"
+              type="button"
+              class="hover:theme-text-primary"
+              title="The driver's plan for this query, in the drawer"
+              @click="explainQuery(query)"
+            >
+              Explain
             </button>
             <button
               type="button"

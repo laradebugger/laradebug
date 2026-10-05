@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import QueriesPanel from './QueriesPanel.vue'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { useProjectStore } from '../../stores/projectStore'
+import { useDatabaseStore } from '../../stores/databaseStore'
 
 const queries = [
   {
@@ -49,6 +50,22 @@ describe('QueriesPanel', () => {
     expect(open.text()).toContain('Bindings')
     expect(open.text()).toContain('mysql')
     expect(open.text()).toMatch(/from\s+"users"/)
+  })
+
+  it('Open in Database opens a SQL tab with the bindings inlined, unrun; Explain runs the plan', async () => {
+    const db = useDatabaseStore()
+    const openPanel = vi.spyOn(db, 'openPanel')
+    const openSql = vi.spyOn(db, 'openSql')
+    const explain = vi.spyOn(db, 'explainActive').mockResolvedValue()
+    const w = mount(QueriesPanel, { props: { queries } })
+    await w.findAll('[data-test="query-row"]')[0].get('button').trigger('click')
+    const open = w.get('[data-test="query-open"]')
+    await open.get('[data-test="open-in-database"]').trigger('click')
+    expect(openPanel).toHaveBeenCalled()
+    expect(openSql).toHaveBeenCalledWith(expect.stringMatching(/where\s+"id"\s*=\s*1/))
+    expect(explain).not.toHaveBeenCalled()
+    await open.get('[data-test="explain-query"]').trigger('click')
+    expect(explain).toHaveBeenCalledTimes(1)
   })
 
   it('opens the panel and marks the matching rows when a trace points at it', async () => {
