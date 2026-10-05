@@ -4,6 +4,7 @@ import PlaceholderPage from './PlaceholderPage.vue'
 import GeneralPage from './GeneralPage.vue'
 import EditorPage from './EditorPage.vue'
 import CapturePage from './CapturePage.vue'
+import AssistantPage from './AssistantPage.vue'
 
 export interface PageInfo {
   id: PreferencesPage
@@ -21,7 +22,7 @@ export const PAGES: PageInfo[] = [
     id: 'assistant',
     label: 'Assistant',
     group: 'app',
-    component: PlaceholderPage,
+    component: AssistantPage,
     resettable: true
   },
   { id: 'capture', label: 'Capture', group: 'app', component: CapturePage, resettable: true },
