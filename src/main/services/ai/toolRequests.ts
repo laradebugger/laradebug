@@ -9,7 +9,7 @@ import type {
 export type ToolRequestOutcome =
   | { type: 'result'; result: ExecutionResult }
   | { type: 'allow'; always: boolean }
-  | { type: 'deny' }
+  | { type: 'deny'; message?: string }
   | { type: 'cancelled'; reason: string }
 
 interface Pending {
@@ -53,7 +53,7 @@ export class ToolRequests extends EventEmitter {
       id,
       answer.behavior === 'allow'
         ? { type: 'allow', always: answer.always === true }
-        : { type: 'deny' }
+        : { type: 'deny', ...(answer.message ? { message: answer.message } : {}) }
     )
   }
 

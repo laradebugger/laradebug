@@ -762,6 +762,7 @@ export interface AIMessage {
   prompt?: string // what the model gets instead of `content` (a `/` action); the thread shows `content`
   attachments?: AIAttachment[]
   toolCalls?: AIToolCall[]
+  meta?: { model: string; ms: number; tokens?: number } // an answer's footer, filled by the renderer when the turn ends
 }
 
 /** What a result row can point at: the captures its statement made (computed by the ledger) */
@@ -874,6 +875,7 @@ export interface AIStreamChunk {
   messageId: string
   delta: string
   done: boolean
+  usage?: { tokens: number } // on the done chunk, when the provider reported it
 }
 
 // A tool that cannot continue until the user answers in the AI panel
@@ -890,7 +892,13 @@ export interface ToolRequest {
   projectPath?: string // the project the conversation was about when the tool asked
 }
 
-export type ToolAnswer = { behavior: 'allow'; always?: boolean } | { behavior: 'deny' }
+export type ToolAnswer =
+  | { behavior: 'allow'; always?: boolean }
+  | { behavior: 'deny'; message?: string } // what the model is told instead of "the user declined"
+
+/** The deny message of *Edit first*: the user took the code to the editor and will run it */
+export const EDIT_FIRST_MESSAGE =
+  'The user is editing this code in their editor and will run it; wait for their next message.'
 
 // Main settled a request on its own (Stop, timeout, a failed stream); the card goes away
 export interface ToolRequestWithdrawn {
@@ -907,6 +915,8 @@ export interface ToolActivityEvent {
   phase: 'call' | 'result' | 'error'
   input?: Record<string, unknown>
   summary?: string // one line: "42 lines", "edited app/Models/User.php"
+  // on result/error: denied by the user (or taken to the editor), blocked by the PreToolUse hook, or thrown
+  outcome?: 'ok' | 'denied' | 'blocked' | 'error'
 }
 
 export type AIErrorKind =

@@ -42,7 +42,7 @@ export function withinProject(base: string, target: string): string | null {
 
 export function runRequestText(outcome: ToolRequestOutcome): string {
   if (outcome.type === 'result') return summarizeRun(outcome.result)
-  if (outcome.type === 'deny') return DECLINED_TEXT
+  if (outcome.type === 'deny') return outcome.message ?? DECLINED_TEXT
   return CANCELLED_TEXT
 }
 
@@ -75,7 +75,12 @@ function failure(action: string, error: unknown): { error: string } {
   return { error: `${action}: ${error instanceof Error ? error.message : 'Unknown error'}` }
 }
 
-export function createProjectTools(run: ChatRun, projectPath: string): Record<string, Tool> {
+/** `denied` collects the call ids of runs the user did not let through, for the activity row's outcome */
+export function createProjectTools(
+  run: ChatRun,
+  projectPath: string,
+  denied?: Set<string>
+): Record<string, Tool> {
   return {
     read_file: {
       description:
@@ -163,6 +168,7 @@ export function createProjectTools(run: ChatRun, projectPath: string): Record<st
           description: 'Run PHP in Tinker',
           projectPath
         })
+        if (outcome.type !== 'result') denied?.add(toolCallId)
         return runRequestText(outcome)
       }
     }

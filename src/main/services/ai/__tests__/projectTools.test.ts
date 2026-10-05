@@ -1,5 +1,14 @@
-import { describe, it, expect } from 'vitest'
-import { isBlacklisted, withinProject, runRequestText, describeToolResult } from '../projectTools'
+import { describe, it, expect, vi } from 'vitest'
+import {
+  isBlacklisted,
+  withinProject,
+  runRequestText,
+  describeToolResult,
+  createProjectTools
+} from '../projectTools'
+import { ToolRequests } from '../toolRequests'
+import { EDIT_FIRST_MESSAGE } from '../../../../shared/types'
+import { isDeclinedText, DECLINED_TEXT, CANCELLED_TEXT } from '../runSummary'
 import { createMockExecutionResult } from '../../__tests__/testUtils'
 
 describe('projectTools', () => {
@@ -40,5 +49,30 @@ describe('projectTools', () => {
       'Status: ok (3 ms)'
     )
     expect(describeToolResult('read_file', { error: 'Access denied' })).toBe('Access denied')
+  })
+  it('tells the model the deny message when there is one, else the declined text', () => {
+    expect(runRequestText({ type: 'deny' })).toBe(DECLINED_TEXT)
+    expect(runRequestText({ type: 'deny', message: EDIT_FIRST_MESSAGE })).toBe(EDIT_FIRST_MESSAGE)
+  })
+
+  it('recognises every text a declined run can come back as', () => {
+    for (const t of [DECLINED_TEXT, CANCELLED_TEXT, EDIT_FIRST_MESSAGE]) {
+      expect(isDeclinedText(t)).toBe(true)
+    }
+    expect(isDeclinedText('Status: ok (3 ms)')).toBe(false)
+  })
+
+  it('records a denied execute_tinker call id in the denied set', async () => {
+    const requests = new ToolRequests()
+    const seen: string[] = []
+    requests.on('request', (r) => seen.push(r.id))
+    const denied = new Set<string>()
+    const tools = createProjectTools({ conversationId: 'c', requests } as never, '/proj', denied)
+    const p = tools.execute_tinker.execute!({ code: '1' }, { toolCallId: 'tc1' } as never)
+    await vi.waitFor(() => expect(seen).toEqual(['tc1']))
+    requests.answer('tc1', { behavior: 'deny' })
+    expect(await p).toBe(DECLINED_TEXT)
+    expect(denied.has('tc1')).toBe(true)
+    requests.stop()
   })
 })

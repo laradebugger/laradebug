@@ -97,4 +97,11 @@ describe('ToolRequests', () => {
     expect(await old).toEqual({ type: 'cancelled', reason: 'timed out' })
     requests.stop()
   })
+  it('carries the deny message to the tool', async () => {
+    const requests = new ToolRequests()
+    const p = requests.request(req({ id: 'r1' }))
+    requests.answer('r1', { behavior: 'deny', message: 'wait for the user' })
+    expect(await p).toEqual({ type: 'deny', message: 'wait for the user' })
+    requests.stop()
+  })
 })
