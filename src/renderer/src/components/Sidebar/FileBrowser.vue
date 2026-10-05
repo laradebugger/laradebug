@@ -6,13 +6,13 @@ import { useFileStore } from '../../stores/fileStore'
 import { notify } from '../../stores/noticeStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useProjectStore } from '../../stores/projectStore'
+import { useSettingsStore } from '../../stores/settingsStore'
 import { useFileWatcher } from '../../composables/useFileWatcher'
 import FileTreeItem from './FileTreeItem.vue'
 import ContextMenu from '../UI/ContextMenu.vue'
 import type { ContextMenuItem } from '../UI/ContextMenu.vue'
 import FileActionModal from '../UI/FileActionModal.vue'
 import type { FileActionType } from '../UI/FileActionModal.vue'
-import DockerSettingsModal from '../Settings/DockerSettingsModal.vue'
 import NoticeBar from '../UI/NoticeBar.vue'
 
 const emit = defineEmits<{
@@ -22,12 +22,10 @@ const emit = defineEmits<{
 const fileStore = useFileStore()
 const uiStore = useUIStore()
 const projectStore = useProjectStore()
+const settingsStore = useSettingsStore()
 
 // Track refreshing state separately from initial loading
 const isRefreshing = ref(false)
-
-// Docker settings modal
-const showDockerSettings = ref(false)
 
 // Docker mode label for display
 const dockerModeLabel = computed(() => {
@@ -45,12 +43,6 @@ const dockerModeLabel = computed(() => {
       return null
   }
 })
-
-// Handle Docker settings saved
-async function handleDockerSettingsSaved() {
-  // Refresh project data to get updated Docker settings
-  await projectStore.loadProjects()
-}
 
 // Setup file watcher
 const projectPath = computed(() => projectStore.activeProject?.path)
@@ -214,7 +206,8 @@ async function handleActionConfirm(value?: string) {
           :title="
             dockerModeLabel ? `Running with ${dockerModeLabel}` : 'Configure execution environment'
           "
-          @click="showDockerSettings = true"
+          data-test="open-environment"
+          @click="settingsStore.openModal('environment')"
         >
           <SlidersHorizontal class="w-3.5 h-3.5" />
           <span v-if="dockerModeLabel">{{ dockerModeLabel }}</span>
@@ -285,12 +278,5 @@ async function handleActionConfirm(value?: string) {
       @confirm="handleActionConfirm"
     />
 
-    <!-- Docker Settings Modal -->
-    <DockerSettingsModal
-      :show="showDockerSettings"
-      :project="projectStore.activeProject"
-      @close="showDockerSettings = false"
-      @saved="handleDockerSettingsSaved"
-    />
   </div>
 </template>

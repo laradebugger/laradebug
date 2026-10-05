@@ -1,5 +1,7 @@
-import type { AppSettings } from '@shared/types'
+import { computed } from 'vue'
+import type { AppSettings, DockerSettings } from '@shared/types'
 import { useSettingsStore } from '../../../stores/settingsStore'
+import { useProjectStore } from '../../../stores/projectStore'
 import { notify } from '../../../stores/noticeStore'
 
 /**
@@ -29,4 +31,26 @@ export function usePrefSave() {
     }
   }
   return { settings: store.settings, store, save, saveMany }
+}
+
+/**
+ * How a project page writes: the open project's execution settings as a patch, so a page never
+ * drops a field another page owns. Fails the same way as an app setting.
+ */
+export function useProjectPrefSave() {
+  const projects = useProjectStore()
+  const project = computed(() => projects.activeProject)
+  async function saveDocker(patch: Partial<DockerSettings>): Promise<void> {
+    if (!project.value) return
+    try {
+      await projects.updateDocker(project.value.id, patch)
+    } catch (e) {
+      notify({
+        kind: 'error',
+        scope: 'preferences',
+        message: `Not saved: ${e instanceof Error ? e.message : String(e)}`
+      })
+    }
+  }
+  return { project, saveDocker }
 }

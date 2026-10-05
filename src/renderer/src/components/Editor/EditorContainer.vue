@@ -15,7 +15,6 @@ import AssistantPanel from '../Assistant/AssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
 import DatabasePanel from '../Database/DatabasePanel.vue'
 import RunCodeModal from '../Assistant/RunCodeModal.vue'
-import RemoteServersModal from '../Settings/RemoteServersModal.vue'
 import {
   Play,
   Square,
@@ -71,7 +70,6 @@ const { execute, cancel, clearOutput } = useTinker()
 
 // Execution target dropdown
 const { isRemote, activeSshConfig } = useExecutionTarget()
-const showRemoteServersModal = ref(false)
 
 // Info modal
 const showInfo = ref(false)
@@ -702,7 +700,7 @@ onUnmounted(() => {
 defineExpose({
   insertCode,
   autoLayout,
-  openRemoteServers: () => (showRemoteServersModal.value = true),
+  openRemoteServers: () => settingsStore.openModal('remotes'),
   clearOutput: handleClearOutput,
   clearAllPanels: handleClearAllPanels,
   showShortcuts: () => (showInfo.value = true),
@@ -1038,12 +1036,6 @@ defineExpose({
       "
     />
 
-    <!-- Remote Servers Modal (from execution target dropdown) -->
-    <RemoteServersModal
-      :show="showRemoteServersModal"
-      :project="projectStore.activeProject"
-      @close="showRemoteServersModal = false"
-    />
 
   </div>
 </template>

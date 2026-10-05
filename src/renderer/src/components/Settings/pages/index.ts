@@ -1,10 +1,12 @@
 import type { Component } from 'vue'
 import type { PreferencesPage } from '../../../stores/settingsStore'
-import PlaceholderPage from './PlaceholderPage.vue'
 import GeneralPage from './GeneralPage.vue'
 import EditorPage from './EditorPage.vue'
 import CapturePage from './CapturePage.vue'
 import AssistantPage from './AssistantPage.vue'
+import EnvironmentPage from './EnvironmentPage.vue'
+import RemoteServersPage from './RemoteServersPage.vue'
+import DatabasePage from './DatabasePage.vue'
 
 export interface PageInfo {
   id: PreferencesPage
@@ -30,21 +32,21 @@ export const PAGES: PageInfo[] = [
     id: 'environment',
     label: 'Environment',
     group: 'project',
-    component: PlaceholderPage,
+    component: EnvironmentPage,
     resettable: true
   },
   {
     id: 'remotes',
     label: 'Remote servers',
     group: 'project',
-    component: PlaceholderPage,
+    component: RemoteServersPage,
     resettable: false
   },
   {
     id: 'database',
     label: 'Database',
     group: 'project',
-    component: PlaceholderPage,
+    component: DatabasePage,
     resettable: true
   }
 ]

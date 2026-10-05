@@ -15,7 +15,7 @@ import ProjectList from '../Sidebar/ProjectList.vue'
 import SnippetsList from '../Sidebar/SnippetsList.vue'
 import FileBrowser from '../Sidebar/FileBrowser.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
-import SettingsModal from '../Settings/SettingsModal.vue'
+import PreferencesModal from '../Settings/PreferencesModal.vue'
 import CommandPalette from '../UI/CommandPalette.vue'
 import { usePalette } from '../../composables/usePalette'
 import { registerPaletteProviders } from '../../palette'
@@ -418,7 +418,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
     <StatusBar />
 
     <!-- Settings Modal -->
-    <SettingsModal />
+    <PreferencesModal />
     <ConfirmModal />
     <NoticeLine />
 

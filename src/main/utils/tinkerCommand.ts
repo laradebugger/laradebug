@@ -2,6 +2,7 @@ import { SpawnOptions } from 'child_process'
 import { getSafeEnvironment } from './safeEnvironment'
 import { resolvePhpPath } from './phpResolver'
 import type { DockerSettings, SshSettings } from '../../shared/types'
+import { isValidDbHost, isValidDbPort } from '../../shared/dbOverrides'
 
 export interface TinkerCommand {
   command: string
@@ -22,8 +23,8 @@ export function killPattern(runId: string): string {
 /** -e pairs for the DB overrides inside the container, only when they are safe to hand to docker */
 function dbEnvArgs(s: DockerSettings): string[] {
   const out: string[] = []
-  if (s.dbHost && /^[A-Za-z0-9._:-]{1,253}$/.test(s.dbHost)) out.push('-e', `DB_HOST=${s.dbHost}`)
-  if (s.dbPort && Number.isInteger(s.dbPort) && s.dbPort >= 1 && s.dbPort <= 65535) {
+  if (s.dbHost && isValidDbHost(s.dbHost)) out.push('-e', `DB_HOST=${s.dbHost}`)
+  if (s.dbPort && isValidDbPort(s.dbPort)) {
     out.push('-e', `DB_PORT=${s.dbPort}`)
   }
   return out
