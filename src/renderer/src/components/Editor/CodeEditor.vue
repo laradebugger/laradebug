@@ -627,7 +627,17 @@ function revealLine(line: number): void {
   editor.focus()
 }
 
-defineExpose({ focus, setRunMarkers, revealLine })
+// Insert from an answer: at the cursor, in place of a selection, then the editor has focus
+function insertText(code: string): void {
+  const editor = editorRef.value
+  if (!editor) return
+  const selection = editor.getSelection()
+  if (!selection) return
+  editor.executeEdits('assistant', [{ range: selection, text: code, forceMoveMarkers: true }])
+  editor.focus()
+}
+
+defineExpose({ focus, setRunMarkers, revealLine, insertText })
 </script>
 
 <template>

@@ -6,7 +6,9 @@ import { useProjectStore } from '../stores/projectStore'
 import { useNoticeStore } from '../stores/noticeStore'
 import { useSessionStore, errorResult } from '../stores/sessionStore'
 import { useSettingsStore } from '../stores/settingsStore'
-import type { ToolRequest } from '@shared/types'
+import { useUIStore } from '../stores/uiStore'
+import { useConfirm } from './useConfirm'
+import { EDIT_FIRST_MESSAGE, type ToolRequest } from '@shared/types'
 
 const api = {
   onAIStreamChunk: vi.fn(() => () => {}),
@@ -355,5 +357,148 @@ describe('useAI send pipeline', () => {
     expect(fileOf(1)).toMatchObject({ unchanged: true, content: '' })
     expect(fileOf(2)).toMatchObject({ content: 'v2' })
     expect(fileOf(2)?.unchanged).toBeUndefined()
+  })
+})
+
+describe('useAI runs from an answer, Edit first, Retry', () => {
+  const run = {
+    aiSendMessage: vi.fn(async () => {}),
+    aiAnswerToolRequest: vi.fn(async () => {}),
+    aiResolveToolResult: vi.fn(async () => {}),
+    addRunHistory: vi.fn(async (_p: string, e: Record<string, unknown>) => ({
+      id: 'h',
+      timestamp: 't',
+      ...e
+    })),
+    startSession: vi.fn(async () => 'sess-1'),
+    executeCode: vi.fn(async () => ({
+      runId: 'run_block',
+      source: { kind: 'user' },
+      status: 'ok',
+      resultMode: 'all',
+      blocks: [],
+      exception: null,
+      parseError: null,
+      notices: [],
+      sqlQueries: [],
+      httpRequests: [],
+      stderr: '',
+      exitCode: 0,
+      executionTime: 5,
+      output: ''
+    })),
+    platform: 'linux'
+  }
+  const listener = () => () => {}
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    run.aiSendMessage.mockClear()
+    run.aiAnswerToolRequest.mockClear()
+    window.electronAPI = new Proxy(run, {
+      get: (t, k: string) =>
+        k in t ? t[k as keyof typeof t] : k.startsWith('on') ? listener : vi.fn(async () => null)
+    }) as never
+    useProjectStore().projects = [{ id: 'p1', name: 'Shop', path: '/sites/shop' }] as never
+    useProjectStore().activeProjectId = 'p1'
+    useSettingsStore().settings.ai = {
+      enabled: true,
+      provider: 'anthropic',
+      anthropicApiKey: 'k',
+      model: 'sonnet',
+      ollamaBaseUrl: '',
+      basePrompt: '',
+      autocomplete: {} as never,
+      claudeCodePermissions: { modalShown: true } as never
+    }
+    useSessionStore().setActiveProject('p1')
+  })
+
+  it('runs code as the assistant and records it under the message', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    store.ensureConversation()
+    const result = await ai.runCode('1 + 1', 'm1')
+    expect(result?.source).toEqual({ kind: 'assistant', code: '1 + 1', model: 'sonnet' })
+    expect(store.runsByMessage.m1?.[0]).toMatchObject({ runId: 'run_block', code: '1 + 1' })
+    expect(store.seen.runIds).toContain('run_block')
+    expect(useSessionStore().getSession('p1')?.result?.runId).toBe('run_block')
+    expect(run.addRunHistory).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({ source: { kind: 'assistant', code: '1 + 1', model: 'sonnet' } })
+    )
+  })
+
+  it('Edit first puts the code in the editor and tells the model to wait', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    store.ensureConversation()
+    store.isWaiting = true
+    store.addToolRequest({ ...runRequest('/sites/shop'), conversationId: store.conversationId! })
+    useSessionStore().getOrCreateSession('p1')
+    await ai.editFirst('run-1')
+    expect(useSessionStore().getSession('p1')?.code).toBe('1 + 1')
+    expect(run.aiAnswerToolRequest).toHaveBeenCalledWith('run-1', {
+      behavior: 'deny',
+      message: EDIT_FIRST_MESSAGE
+    })
+    expect(store.toolRequests).toHaveLength(0)
+  })
+
+  it('Edit first asks before replacing code in the editor, and Cancel leaves everything as it was', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    store.ensureConversation()
+    store.isWaiting = true
+    useSessionStore().updateCode('p1', 'echo 1;')
+    store.addToolRequest({
+      ...runRequest('/sites/shop'),
+      id: 'run-2',
+      conversationId: store.conversationId!
+    })
+    const confirm = useConfirm()
+    const pending = ai.editFirst('run-2')
+    await vi.waitFor(() => expect(confirm.current.value?.title).toBe('Replace the code?'))
+    confirm.answer(false)
+    await pending
+    expect(useSessionStore().getSession('p1')?.code).toBe('echo 1;')
+    expect(run.aiAnswerToolRequest).not.toHaveBeenCalled()
+    expect(store.toolRequests).toHaveLength(1)
+    const again = ai.editFirst('run-2')
+    await vi.waitFor(() => expect(confirm.current.value).not.toBeNull())
+    confirm.answer(true)
+    await again
+    expect(useSessionStore().getSession('p1')?.code).toBe('1 + 1')
+    expect(store.toolRequests).toHaveLength(0)
+  })
+
+  it('retryAnswer removes the last answer and re-sends; it refuses an older answer or a busy turn', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    store.ensureConversation()
+    store.addUserMessage('q1')
+    store.startStreaming('a1')
+    store.appendStreamContent('x')
+    store.finishStreaming()
+    store.addUserMessage('q2')
+    store.startStreaming('a2')
+    store.appendStreamContent('y')
+    store.finishStreaming()
+    run.aiSendMessage.mockClear()
+    await ai.retryAnswer('a1')
+    expect(run.aiSendMessage).not.toHaveBeenCalled()
+    expect(store.messages).toHaveLength(4)
+    await ai.retryAnswer('a2')
+    expect(store.messages.map((m) => m.id)).not.toContain('a2')
+    expect(store.isWaiting).toBe(true)
+    expect(run.aiSendMessage).toHaveBeenCalledTimes(1)
+    await ai.retryAnswer('a1')
+    expect(run.aiSendMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('insertCode hands the code to the editor through the ui store', () => {
+    const ai = useAI()
+    ai.insertCode('User::count();')
+    expect(useUIStore().insertRequest).toMatchObject({ code: 'User::count();' })
   })
 })

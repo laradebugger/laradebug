@@ -34,6 +34,7 @@ import { useHistoryStore } from '../../stores/historyStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useMosaicStore } from '../../stores/mosaicStore'
+import { useUIStore } from '../../stores/uiStore'
 import { useAI } from '../../composables/useAI'
 import { formatPhpCode } from '../../utils/phpFormatter'
 import NoticeBar from '../UI/NoticeBar.vue'
@@ -449,6 +450,7 @@ let unsubscribeAutoLayout: (() => void) | null = null
 const codeEditorRef = ref<InstanceType<typeof CodeEditor> | null>(null)
 const mosaicRef = ref<InstanceType<typeof Mosaic> | null>(null)
 const mosaicStore = useMosaicStore()
+const uiStore = useUIStore()
 
 // `line N` chips and warning rows land in the editor
 watch(
@@ -462,6 +464,27 @@ watch(
       await nextTick()
     }
     codeEditorRef.value?.revealLine(line)
+  }
+)
+
+// Insert from an answer lands at the editor's cursor, replacing a selection; a file tab gives way first
+watch(
+  () => uiStore.insertRequest,
+  async (request) => {
+    if (!request) return
+    uiStore.clearInsert()
+    if (isFileEditMode.value) {
+      handleBackToTinker()
+      await nextTick()
+    }
+    if (codeEditorRef.value) {
+      codeEditorRef.value.insertText(request.code)
+    } else if (projectStore.activeProject) {
+      sessionStore.updateCode(
+        projectStore.activeProject.id,
+        (activeSession.value?.code ?? '') + request.code
+      )
+    }
   }
 )
 

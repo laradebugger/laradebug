@@ -7,15 +7,19 @@ import { useProjectStore } from '../stores/projectStore'
 import { notify } from '../stores/noticeStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useHistoryStore } from '../stores/historyStore'
+import { useUIStore } from '../stores/uiStore'
 import { useClaudeCodePermissionsModal } from './useClaudeCodePermissionsModal'
-import type {
-  AIAttachment,
-  AttachmentChip,
-  DebuggerEvent,
-  ExecutionResult,
-  HttpRequest,
-  PailLogEntry,
-  ToolAnswer
+import { useConfirm } from './useConfirm'
+import {
+  EDIT_FIRST_MESSAGE,
+  type AIAttachment,
+  type AttachmentChip,
+  type DebuggerEvent,
+  type ExecutionResult,
+  type HttpRequest,
+  type PailLogEntry,
+  type Project,
+  type ToolAnswer
 } from '@shared/types'
 import {
   boundedJson,
@@ -388,22 +392,27 @@ export function useAI() {
   }
 
   /**
-   * Approve a run request: execute through the session so every panel
-   * updates, then hand the whole result to the model.
+   * A run the assistant caused — its execute_tinker, or the user's Run on an answer's block:
+   * through the session so every panel updates, marked as the assistant's, recorded under its
+   * message (or the turn in progress), saved to History. Null when no project is open.
    */
-  async function approveRun(requestId: string): Promise<void> {
-    const request = aiStore.toolRequests.find((r) => r.id === requestId)
-    if (!request) return
-    aiStore.removeToolRequest(requestId)
-    const code = typeof request.input.code === 'string' ? request.input.code : ''
-
-    // The project the model was reading, even if the user has switched since
-    const project = request.projectPath
-      ? projectStore.projects.find((p) => p.path === request.projectPath)
-      : projectStore.activeProject
-    if (!project) return finishRun(requestId, errorResult('No project is open for this run'))
+  async function runCode(
+    code: string,
+    messageId?: string,
+    project: Project | null = projectStore.activeProject
+  ): Promise<ExecutionResult | null> {
+    if (!project) return null
     const projectId = project.id
     const projectPath = project.path
+    const source = { kind: 'assistant' as const, code, model: settingsStore.settings.ai.model }
+    const record = (result: ExecutionResult): ExecutionResult => {
+      result.source = source
+      sessionStore.setResult(projectId, result)
+      // The model gets this result (as the tool's answer or in the next delta); never twice
+      aiStore.markSeen(null, [result.runId])
+      aiStore.recordRun({ runId: result.runId, code, result }, messageId)
+      return result
+    }
 
     let session = sessionStore.getOrCreateSession(projectId)
     if (!session.sessionId) {
@@ -411,8 +420,7 @@ export function useAI() {
         sessionStore.setSessionId(projectId, await window.electronAPI.startSession(projectPath))
         session = sessionStore.getSession(projectId)!
       } catch (error) {
-        return finishRun(
-          requestId,
+        return record(
           errorResult(
             `Failed to start Tinker session: ${error instanceof Error ? error.message : 'Unknown error'}`
           )
@@ -431,11 +439,7 @@ export function useAI() {
         sessionStore.updateSqlQueries(projectId, result.sqlQueries)
       }
       if (result.httpRequests?.length) httpStore.addRequests(result.httpRequests)
-      // The ledger shows it as the assistant's run, with the code it ran one click away
-      result.source = { kind: 'assistant', code, model: settingsStore.settings.ai.model }
-      sessionStore.setResult(projectId, result)
-      // The model gets this result as the tool's answer; the next message need not carry it again
-      aiStore.markSeen(null, [result.runId])
+      record(result)
       if (result.status === 'ok') {
         historyStore.addEntry(projectId, {
           runId: result.runId,
@@ -446,16 +450,72 @@ export function useAI() {
           executionTime: result.executionTime
         })
       }
-      await finishRun(requestId, result)
+      return result
     } catch (error) {
-      const result = errorResult(error instanceof Error ? error.message : 'Execution failed')
-      result.source = { kind: 'assistant', code, model: settingsStore.settings.ai.model }
-      sessionStore.setResult(projectId, result)
-      aiStore.markSeen(null, [result.runId])
-      await finishRun(requestId, result)
+      return record(errorResult(error instanceof Error ? error.message : 'Execution failed'))
     } finally {
       sessionStore.setExecuting(projectId, false)
     }
+  }
+
+  /** The project a request was about, even if the user has switched since */
+  function projectOf(request: { projectPath?: string }): Project | null {
+    return request.projectPath
+      ? (projectStore.projects.find((p) => p.path === request.projectPath) ?? null)
+      : projectStore.activeProject
+  }
+
+  /**
+   * Approve a run request: run it, then hand the whole result to the model.
+   */
+  async function approveRun(requestId: string): Promise<void> {
+    const request = aiStore.toolRequests.find((r) => r.id === requestId)
+    if (!request) return
+    aiStore.removeToolRequest(requestId)
+    const code = typeof request.input.code === 'string' ? request.input.code : ''
+    const result = await runCode(code, undefined, projectOf(request))
+    await finishRun(requestId, result ?? errorResult('No project is open for this run'))
+  }
+
+  /**
+   * Edit first: the code goes to the editor for the user to change and run; the model is told
+   * to wait for the next message. Code already in the editor is not replaced without asking.
+   */
+  async function editFirst(requestId: string): Promise<void> {
+    const request = aiStore.toolRequests.find((r) => r.id === requestId)
+    if (!request) return
+    const project = projectOf(request)
+    if (!project) return
+    const code = typeof request.input.code === 'string' ? request.input.code : ''
+    const current = sessionStore.getSession(project.id)?.code ?? ''
+    if (
+      current.trim() &&
+      !(await useConfirm().ask({
+        title: 'Replace the code?',
+        message: "Edit first puts the assistant's code in the editor in place of what is there.",
+        confirmLabel: 'Replace'
+      }))
+    ) {
+      return
+    }
+    sessionStore.updateCode(project.id, code)
+    answerPermission(requestId, { behavior: 'deny', message: EDIT_FIRST_MESSAGE })
+  }
+
+  /** Retry on an answer: the last one goes, with its tool group and runs, and the question is sent again */
+  async function retryAnswer(messageId: string): Promise<void> {
+    if (aiStore.isWaiting || aiStore.isStreaming) return
+    const last = aiStore.lastMessage
+    if (!last || last.id !== messageId || last.role !== 'assistant') return
+    aiStore.removeAnswer(messageId)
+    aiStore.dropFailedTurn()
+    loginCommand.value = null
+    await dispatch()
+  }
+
+  /** Insert from an answer: the editor puts it at the cursor */
+  function insertCode(code: string): void {
+    useUIStore().requestInsert(code)
   }
 
   function finishRun(requestId: string, result: ExecutionResult): Promise<void> {
@@ -508,6 +568,10 @@ export function useAI() {
     newConversation,
     clearMessages,
     approveRun,
+    runCode,
+    editFirst,
+    retryAnswer,
+    insertCode,
     answerPermission,
     denyRequest,
     retry,
