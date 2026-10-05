@@ -316,6 +316,23 @@ describe('projectTools', () => {
       requests.stop()
     })
 
+    it('logs a DDL statement that ran even when break glass ended while it ran', async () => {
+      const { tools, seen, requests, db, glass } = setup()
+      glass.on = true
+      db.runDdl.mockImplementationOnce(async () => {
+        glass.on = false // End now pressed while the statement runs
+        return { ms: 40 }
+      })
+      const pending = call(tools, 'drop table waitlist')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      requests.answer('w1', { behavior: 'commit' })
+      expect(await pending).toBe('ran drop (40 ms)')
+      expect(glass.record).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'ddl', sql: 'drop table waitlist', ok: true })
+      )
+      requests.stop()
+    })
+
     it('unlocks nothing for another project, and DDL stays refused without break glass', async () => {
       const { tools, glass } = setup()
       glass.active.mockImplementation((p: string) => p === '/other')

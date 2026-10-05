@@ -175,7 +175,15 @@ describe('singleDdl', () => {
       "alter table a comment = 'x'; drop table b",
       'update t set a = 1',
       'select 1',
-      ''
+      '',
+      // break glass is for schema changes, not privileges or connection settings
+      "grant all on *.* to 'x'@'%'",
+      'revoke all on shop.* from deploy',
+      'pragma writable_schema = 1',
+      'pragma foreign_keys = off',
+      "create user 'x' identified by 'y'",
+      'alter user deploy with superuser',
+      'create role admin'
     ]) {
       expect(singleDdl(sql), sql).toBeNull()
     }

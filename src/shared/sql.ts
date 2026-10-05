@@ -269,11 +269,17 @@ export function writeVerb(sql: string): 'update' | 'delete' | 'insert' | null {
   return first === 'update' || first === 'delete' || first === 'insert' ? first : null
 }
 
-/** One DDL statement (drop, alter, create, truncate, rename…), checked like a write; its verb */
+// What break glass unlocks: schema changes. Not privileges (grant, revoke, users, roles) and not
+// connection settings (pragma), which statementKind also calls DDL
+const SCHEMA_VERBS = new Set(['create', 'alter', 'drop', 'truncate', 'rename'])
+const NOT_SCHEMA = /^\s*(?:create|alter|drop)\s+(?:user|role|login|group)\b/i
+
+/** One schema DDL statement (create, alter, drop, truncate, rename), checked like a write; its verb */
 export function singleDdl(sql: string): string | null {
   const one = oneStatement(sql)
-  if (!one || statementKind(one) !== 'ddl') return null
-  return /^\s*([a-z]+)/i.exec(one)?.[1]?.toLowerCase() ?? null
+  if (!one || statementKind(one) !== 'ddl' || NOT_SCHEMA.test(one)) return null
+  const verb = /^\s*([a-z]+)/i.exec(one)?.[1]?.toLowerCase() ?? null
+  return verb && SCHEMA_VERBS.has(verb) ? verb : null
 }
 
 export const isWriteKind = (k: StatementKind): boolean => k === 'write'

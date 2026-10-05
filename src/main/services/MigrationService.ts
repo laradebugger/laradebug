@@ -156,7 +156,9 @@ export class MigrationService {
   }
 
   /**
-   * migrate --pretend on the source. Previewing requires the file, so it runs up(): unless the user
+   * migrate --pretend on the source (with --force: Laravel asks for confirmation on an APP_ENV of
+   * production even when pretending; callers have passed the production gate). Previewing requires
+   * the file, so it runs up(): unless the user
    * asked (`approved`), a file that is more than Schema calls on literal values is held, not run.
    */
   async pretend(ctx: DbToolContext, source: string, approved = false): Promise<PretendResult> {
@@ -176,7 +178,7 @@ export class MigrationService {
       file_put_contents(base_path($rel), $__t['source']);
       $start = microtime(true);
       try {
-        $code = \\Illuminate\\Support\\Facades\\Artisan::call('migrate', ['--pretend' => true, '--path' => $rel, '--database' => $__conn]);
+        $code = \\Illuminate\\Support\\Facades\\Artisan::call('migrate', ['--pretend' => true, '--path' => $rel, '--database' => $__conn, '--force' => true]);
         $output = \\Illuminate\\Support\\Facades\\Artisan::output();
       } finally {
         @unlink(base_path($rel));

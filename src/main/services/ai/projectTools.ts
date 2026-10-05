@@ -395,7 +395,9 @@ export function createDatabaseTools(
           }
         })
         if (outcome.type === 'commit') {
-          if (unlocked && !glass()) {
+          // Asked once: what runs under break glass is logged even if it ends while it runs
+          const glassAtCommit = glass()
+          if (unlocked && !glassAtCommit) {
             return 'error: break glass ended before Commit; nothing ran. The user can break glass again, or run it themselves'
           }
           const entry = {
@@ -412,7 +414,7 @@ export function createDatabaseTools(
             const done = ddl
               ? { affected: null as number | null, ms: (await db.runDdl(ctx, sql)).ms }
               : await db.affecting(ctx, sql, notDryRun ? null : affected)
-            if (glass()) {
+            if (glassAtCommit) {
               void run.breakGlass?.record({
                 ...entry,
                 affected: done.affected,
@@ -424,7 +426,7 @@ export function createDatabaseTools(
               ? `ran ${ddl} (${done.ms} ms)`
               : `${PAST[kind!]} ${done.affected} row${done.affected === 1 ? '' : 's'} (${done.ms} ms)`
           } catch (e) {
-            if (glass()) {
+            if (glassAtCommit) {
               void run.breakGlass?.record({
                 ...entry,
                 ok: false,

@@ -72,6 +72,13 @@ describe('MigrationService', () => {
     expect(code.indexOf('$__why = $__plain(')).toBeLessThan(code.indexOf('file_put_contents('))
   })
 
+  it('passes --force to the preview, which Laravel asks for on an APP_ENV of production even when pretending', async () => {
+    run.mockResolvedValueOnce(previewOk)
+    await service.pretend({ projectPath: dir }, SOURCE)
+    expect(run.mock.calls[0][1]).toContain("'--pretend' => true")
+    expect(run.mock.calls[0][1]).toMatch(/'--pretend' => true[^\]]*'--force' => true/)
+  })
+
   it('holds the preview when the migration runs more than Schema calls, unless the user asked for it', async () => {
     run.mockResolvedValueOnce({
       held: 'up() does more than Schema calls on literal values',
