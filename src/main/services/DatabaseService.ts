@@ -5,7 +5,11 @@ import { phpRunner } from './PhpRunner'
 import { logger } from './LoggerService'
 import { projectService } from './ProjectService'
 import { settingsService } from './SettingsService'
+import { statementKind } from '../../shared/sql'
 import type {
+  DbToolContext,
+  TableDescription,
+  ModelQueryResult,
   TableInfo,
   ColumnInfo,
   ConnectionInfo,
@@ -64,6 +68,8 @@ export class DatabaseService {
   private readonly DEFAULT_TIMEOUT_MS = 30000
   /** The label column found for a referenced table, per connection, so later pages skip the search */
   private labelColumns = new Map<string, string | null>()
+  // The tables list for the model's describe tool: fetched at most once a minute per connection
+  private tablesCache = new Map<string, { at: number; tables: TableInfo[] }>()
   private readonly MAX_ROWS_PER_PAGE = 1000
   /** Export CSV stops here; the notice says so */
   readonly EXPORT_MAX_ROWS = 10000
@@ -906,6 +912,115 @@ export class DatabaseService {
 
     const result = (await this.executePHP(projectPath, phpCode, sshSettings)) as DbQueryResult
     return result
+  }
+
+  /** The per-driver statement timeout the drawer uses, as PHP to run before a read; '' when the driver has none */
+  private timeoutStatements(driver: string): { on: string; off: string } {
+    switch (driver) {
+      case 'mysql':
+        return {
+          on: "try { $db->statement('SET SESSION MAX_EXECUTION_TIME = 5000'); } catch (\\Throwable $e) {}",
+          off: "try { $db->statement('SET SESSION MAX_EXECUTION_TIME = 0'); } catch (\\Throwable $e) {}"
+        }
+      case 'pgsql':
+        return {
+          on: "try { $db->statement('SET statement_timeout = 5000'); } catch (\\Throwable $e) {}",
+          off: "try { $db->statement('SET statement_timeout = 0'); } catch (\\Throwable $e) {}"
+        }
+      default:
+        return { on: '', off: '' }
+    }
+  }
+
+  /**
+   * One table as the model reads it: columns, foreign keys, the approximate row count and
+   * timestamp columns — from the drawer's readers. A table that is not in the list is an error
+   * the model can read, never a query against a name it made up.
+   */
+  async describeTable(ctx: DbToolContext, table: string): Promise<TableDescription> {
+    const key = `${ctx.projectPath}|${ctx.connection ?? ''}|${ctx.database ?? ''}`
+    const cached = this.tablesCache.get(key)
+    const tables =
+      cached && Date.now() - cached.at < 60_000
+        ? cached.tables
+        : await this.getTables(ctx.projectPath, ctx.ssh, ctx.connection, ctx.database)
+    this.tablesCache.set(key, {
+      at: cached && tables === cached.tables ? cached.at : Date.now(),
+      tables
+    })
+    const info = tables.find((t) => t.name === table)
+    if (!info) throw new Error(`No table named ${table}`)
+    const [columns, foreignKeys] = await Promise.all([
+      this.getTableColumns(ctx.projectPath, table, ctx.ssh, ctx.connection, ctx.database),
+      this.getForeignKeys(ctx.projectPath, table, ctx.ssh, ctx.connection, ctx.database)
+    ])
+    return {
+      table,
+      columns,
+      foreignKeys,
+      rowCount: info.rowCount ?? null,
+      timestamps: info.timestamps ?? []
+    }
+  }
+
+  /**
+   * A read for the model: SELECT, SHOW, EXPLAIN, DESCRIBE or a PRAGMA lookup, one statement,
+   * through a cursor so at most `limit` rows ever cross; cells cut at 200 characters. The SQL
+   * reaches PHP as base64 JSON. Anything else is refused before it runs.
+   */
+  async queryForModel(ctx: DbToolContext, sql: string, limit = 50): Promise<ModelQueryResult> {
+    const kind = statementKind(sql)
+    if (kind !== 'read') {
+      throw new Error(
+        kind === 'multi'
+          ? 'One statement at a time'
+          : 'Only SELECT, SHOW, EXPLAIN, DESCRIBE and PRAGMA reads run here; writes go through database_write'
+      )
+    }
+    const connectionInfo = await this.getConnectionInfo(
+      ctx.projectPath,
+      ctx.ssh,
+      ctx.connection,
+      ctx.database
+    )
+    const timeout = this.timeoutStatements(connectionInfo.driver)
+    const dbSetup = this.getDbSetupCode(ctx.connection, ctx.database)
+    const payload = Buffer.from(JSON.stringify({ sql, limit })).toString('base64')
+    const phpCode = `
+      ${dbSetup}
+      $req = json_decode(base64_decode('${payload}'), true);
+      ${timeout.on}
+      $start = microtime(true);
+      $rows = [];
+      $truncated = false;
+      $i = 0;
+      try {
+        foreach ($db->cursor($req['sql']) as $row) {
+          if (++$i > $req['limit']) { $truncated = true; break; }
+          $r = (array) $row;
+          foreach ($r as $k => $v) {
+            if (is_string($v) && strlen($v) > 200) { $r[$k] = substr($v, 0, 200) . '…'; }
+          }
+          $rows[] = $r;
+        }
+      } finally {
+        ${timeout.off}
+      }
+      $ms = round((microtime(true) - $start) * 1000, 1);
+      $columns = count($rows) ? array_keys($rows[0]) : [];
+      return ['columns' => $columns, 'rows' => $rows, 'total' => count($rows), 'truncated' => $truncated, 'ms' => $ms];
+    `
+    const result = (await this.executePHP(ctx.projectPath, phpCode, ctx.ssh)) as Omit<
+      ModelQueryResult,
+      'total'
+    > & { total?: number }
+    return {
+      columns: result.columns ?? [],
+      rows: result.rows ?? [],
+      total: result.total ?? result.rows?.length ?? 0,
+      truncated: !!result.truncated,
+      ms: Number(result.ms ?? 0)
+    }
   }
 
   /**

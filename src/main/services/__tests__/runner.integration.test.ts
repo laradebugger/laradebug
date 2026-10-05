@@ -718,5 +718,36 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
       expect(members?.references).toEqual(['ld_teams'])
       expect(members?.timestamps).toEqual(['created_at', 'updated_at'])
     }, 60000)
+
+    it('describes a table and runs a bounded read for the model; a write is refused before it runs', async () => {
+      const { databaseService } = await import('../DatabaseService')
+      const ctx = { projectPath: laravel! }
+      const description = await databaseService.describeTable(ctx, 'ld_members')
+      expect(description.columns.map((c) => c.name)).toEqual(
+        expect.arrayContaining(['id', 'name', 'team_id'])
+      )
+      expect(description.foreignKeys[0]).toMatchObject({
+        column: 'team_id',
+        referencedTable: 'ld_teams'
+      })
+      expect(description.rowCount).toBe(1)
+      await expect(databaseService.describeTable(ctx, 'ld_nothing')).rejects.toThrow(
+        /No table named/
+      )
+
+      const read = await databaseService.queryForModel(
+        ctx,
+        'select id, name from ld_members order by id'
+      )
+      expect(read.columns).toEqual(['id', 'name'])
+      expect(read.rows).toEqual([{ id: 1, name: 'u' }])
+      expect(read.truncated).toBe(false)
+
+      await expect(databaseService.queryForModel(ctx, 'delete from ld_members')).rejects.toThrow(
+        /writes go through/
+      )
+      const after = await databaseService.queryForModel(ctx, 'select count(*) as n from ld_members')
+      expect(after.rows[0]).toEqual({ n: 1 })
+    }, 90000)
   })
 })

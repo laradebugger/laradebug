@@ -933,4 +933,87 @@ describe('DatabaseService', () => {
       expect(out.columns).toEqual(['id'])
     })
   })
+  describe('readers for the model', () => {
+    /** Spawns once, capturing the args, and answers with the given result */
+    async function spawnWith(result: unknown): Promise<() => string[]> {
+      const childProcess = await import('child_process')
+      let args: string[] = []
+      vi.mocked(childProcess.spawn).mockImplementationOnce((_c, a) => {
+        args = a as string[]
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput(resultRecord(result), 0))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+      return () => args
+    }
+    const phpOf = (args: string[]): string => {
+      const execute = args.find((a) => a.startsWith('--execute='))!
+      // the runner source embeds the user code as base64 after `main('`; decode the first base64 argument
+      const m = /main\('([A-Za-z0-9+/=]+)'/.exec(execute)
+      return m ? Buffer.from(m[1], 'base64').toString('utf-8') : execute
+    }
+
+    it('refuses anything but a read without touching the runner', async () => {
+      const childProcess = await import('child_process')
+      vi.mocked(childProcess.spawn).mockClear()
+      await expect(
+        databaseService.queryForModel({ projectPath: '/project' }, 'delete from t')
+      ).rejects.toThrow(/writes go through database_write/)
+      await expect(
+        databaseService.queryForModel({ projectPath: '/project' }, 'select 1; drop table t')
+      ).rejects.toThrow()
+      expect(childProcess.spawn).not.toHaveBeenCalled()
+    })
+
+    it('sends the SQL and the limit as base64 JSON, reads through a cursor and reports the cut', async () => {
+      const rows = Array.from({ length: 51 }, (_, i) => ({ id: i + 1 }))
+      const args = await spawnWith({
+        columns: ['id'],
+        rows: rows.slice(0, 50),
+        truncated: true,
+        ms: 4
+      })
+      const result = await databaseService.queryForModel(
+        { projectPath: '/project' },
+        "select id from t where name = 'x'"
+      )
+      const php = phpOf(args())
+      expect(php).not.toContain("name = 'x'")
+      expect(php).toContain(
+        Buffer.from(
+          JSON.stringify({ sql: "select id from t where name = 'x'", limit: 50 })
+        ).toString('base64')
+      )
+      expect(php).toContain('->cursor(')
+      expect(result).toMatchObject({ columns: ['id'], truncated: true, ms: 4 })
+      expect(result.rows).toHaveLength(50)
+    })
+
+    it('describes a table from the tables list, its columns and keys, and names a missing one', async () => {
+      const spawnTables = await spawnWith([
+        { name: 'users', rowCount: 31, references: ['servers'], timestamps: ['created_at'] }
+      ])
+      const spawnColumns = await spawnWith([
+        { name: 'id', type: 'int', nullable: false, default: null, isPrimary: true }
+      ])
+      const spawnKeys = await spawnWith([
+        { column: 'server_id', referencedTable: 'servers', referencedColumn: 'id' }
+      ])
+      const d = await databaseService.describeTable({ projectPath: '/project' }, 'users')
+      expect(d).toEqual({
+        table: 'users',
+        columns: [{ name: 'id', type: 'int', nullable: false, default: null, isPrimary: true }],
+        foreignKeys: [{ column: 'server_id', referencedTable: 'servers', referencedColumn: 'id' }],
+        rowCount: 31,
+        timestamps: ['created_at']
+      })
+      void spawnTables
+      void spawnColumns
+      void spawnKeys
+      // the tables list is cached: a second describe of an unknown table does not spawn for it
+      await expect(
+        databaseService.describeTable({ projectPath: '/project' }, 'nope')
+      ).rejects.toThrow(/No table named nope/)
+    })
+  })
 })

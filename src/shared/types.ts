@@ -991,6 +991,32 @@ export interface TableInfo {
   timestamps?: ('created_at' | 'updated_at')[]
 }
 
+/** The drawer's connection, as the model's database tools receive it over IPC */
+export interface DbToolContext {
+  projectPath: string
+  ssh?: SshSettings
+  connection?: string
+  database?: string
+}
+
+/** One table as the model (and a schema chip) sees it */
+export interface TableDescription {
+  table: string
+  columns: ColumnInfo[]
+  foreignKeys: ForeignKeyInfo[]
+  rowCount: number | null
+  timestamps: string[]
+}
+
+/** A bounded read for the model: at most `limit` rows, cells cut at 200 chars */
+export interface ModelQueryResult {
+  columns: string[]
+  rows: Record<string, unknown>[]
+  total: number // rows returned (the cut hides how many more there were)
+  truncated: boolean
+  ms: number
+}
+
 export interface ColumnInfo {
   name: string
   type: string
