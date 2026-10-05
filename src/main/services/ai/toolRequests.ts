@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events'
 import type {
   ExecutionResult,
+  MigrationAnswer,
   ToolAnswer,
   ToolRequest,
   ToolRequestWithdrawn
@@ -12,6 +13,7 @@ export type ToolRequestOutcome =
   | { type: 'deny'; message?: string }
   | { type: 'commit' }
   | { type: 'stage' }
+  | { type: 'migration'; answer: MigrationAnswer }
   | { type: 'cancelled'; reason: string }
 
 interface Pending {
@@ -58,6 +60,8 @@ export class ToolRequests extends EventEmitter {
         return this.settle(id, { type: 'commit' })
       case 'stage':
         return this.settle(id, { type: 'stage' })
+      case 'migration':
+        return this.settle(id, { type: 'migration', answer: answer.answer })
       default:
         return this.settle(id, {
           type: 'deny',

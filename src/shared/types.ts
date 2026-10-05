@@ -844,6 +844,8 @@ export type AIAttachment =
       kind: 'earlierRuns'
       runs: { code: string; status: 'ok' | 'error'; summary: string; at: string }[]
     }
+  // what the user did on migration cards after their tool call returned (Migrate, Roll back)
+  | { kind: 'migrations'; lines: string[] }
 
 /** What the composer shows for one attachment */
 export interface AttachmentChip {
@@ -913,7 +915,7 @@ export interface AIStreamChunk {
 }
 
 // A tool that cannot continue until the user answers in the AI panel
-export type ToolRequestKind = 'run' | 'permission' | 'write'
+export type ToolRequestKind = 'run' | 'permission' | 'write' | 'migration'
 
 /** A write the model proposed, dry-run in a transaction and rolled back, waiting for the user */
 export interface WriteRequest {
@@ -927,6 +929,42 @@ export interface WriteRequest {
   production: string[] | null // why this database counts as production, when it does
   stageable: boolean // the statement can become pending edits in the table's tab
 }
+
+/** A migration the model proposed, previewed with migrate --pretend, waiting for the user */
+export interface MigrationRequest {
+  description: string
+  name: string // snake_case, e.g. add_last_seen_at_to_users
+  source: string // the whole PHP file
+  previous: string | null // the source of the proposal this one replaces, for the diff
+  replacesFile: string | null // database/migrations/… written for the replaced proposal: Write overwrites it
+  sql: string[] // the statements --pretend printed
+  previewMs: number
+  previewNote: string | null // why the preview is incomplete or was skipped
+  production: string[] | null // why the database counts as production, when it does
+  target: 'local' | 'ssh'
+  driver: string | null // mysql, pgsql, sqlite…
+}
+
+/** What the card did with a pending proposal; main turns it into the model's text */
+export type MigrationAnswer =
+  | { outcome: 'written'; path: string }
+  | { outcome: 'editing'; path: string }
+  | { outcome: 'migrated'; path: string; ms: number }
+  | { outcome: 'migrateFailed'; path: string; error: string; output: string }
+
+export interface PretendResult {
+  sql: string[]
+  output: string
+  ms: number
+  note: string | null
+  driver: string | null
+}
+
+export type MigrationRunResult =
+  | { status: 'migrated' | 'rolledBack'; ms: number; output: string }
+  | { status: 'changed'; source: string; sql: string[]; previewNote: string | null }
+  | { status: 'failed'; error: string; output: string }
+  | { status: 'refused'; reason: string }
 
 /** A write the grid can show as pending edits: one table, literal values, rows by primary key */
 export interface StagedWrite {
@@ -947,6 +985,7 @@ export interface ToolRequest {
   description: string // "Run PHP in Tinker", "Edit app/Models/User.php"
   projectPath?: string // the project the conversation was about when the tool asked
   write?: WriteRequest // on a 'write' request
+  migration?: MigrationRequest // on a 'migration' request
 }
 
 export type ToolAnswer =
@@ -954,6 +993,7 @@ export type ToolAnswer =
   | { behavior: 'deny'; message?: string } // what the model is told instead of "the user declined"
   | { behavior: 'commit' } // a write: run it for real
   | { behavior: 'stage' } // a write: the renderer put it in the grid as pending edits
+  | { behavior: 'migration'; answer: MigrationAnswer } // a migration: the card wrote (and maybe ran) it
 
 /** The deny message of *Edit first*: the user took the code to the editor and will run it */
 export const EDIT_FIRST_MESSAGE =

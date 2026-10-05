@@ -190,6 +190,8 @@ function section(a: AIAttachment): string {
         typeof a.event.content === 'string' ? a.event.content : JSON.stringify(a.event.content)
       return `## Dump (${a.event.type})\n${fence('', cut(content, BODY_BYTES, '8 KB'))}`
     }
+    case 'migrations':
+      return `## Migrations since the last message\n${a.lines.map((l) => `- ${safe(l)}`).join('\n')}`
     case 'earlierRuns':
       return `## Earlier runs\n${a.runs
         .map(

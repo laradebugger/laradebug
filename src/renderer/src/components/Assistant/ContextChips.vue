@@ -12,7 +12,8 @@ import {
   ScrollText,
   Table2,
   TextSelect,
-  TriangleAlert
+  TriangleAlert,
+  FileCode2
 } from 'lucide-vue-next'
 import type { AIAttachment } from '@shared/types'
 import { useAI } from '../../composables/useAI'
@@ -39,7 +40,8 @@ const ICONS: Record<AIAttachment['kind'], Component | null> = {
   file: FileText,
   log: ScrollText,
   dump: Bug,
-  earlierRuns: History
+  earlierRuns: History,
+  migrations: FileCode2
 }
 
 function remove(id: string, automatic: boolean) {

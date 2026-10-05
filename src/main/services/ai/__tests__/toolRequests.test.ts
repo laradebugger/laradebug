@@ -114,4 +114,24 @@ describe('ToolRequests', () => {
     expect(await b).toEqual({ type: 'stage' })
     requests.stop()
   })
+
+  it('maps a migration card answer to a migration outcome', async () => {
+    const requests = new ToolRequests()
+    const pending = requests.request({
+      id: 'm1',
+      conversationId: 'c',
+      kind: 'migration',
+      toolName: 'propose_migration',
+      input: {},
+      canAlwaysAllow: false,
+      description: 'Add x'
+    })
+    const answer = {
+      outcome: 'written' as const,
+      path: 'database/migrations/2026_10_05_101500_add_x.php'
+    }
+    requests.answer('m1', { behavior: 'migration', answer })
+    expect(await pending).toEqual({ type: 'migration', answer })
+    requests.stop()
+  })
 })

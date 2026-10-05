@@ -349,4 +349,12 @@ describe('formatAttachments', () => {
       'why?'
     )
   })
+
+  it('renders what the user did on migration cards since the last message', () => {
+    const text = formatAttachments([
+      { kind: 'migrations', lines: ['database/migrations/2026_10_05_101500_add_x.php migrated'] }
+    ])
+    expect(text).toContain('## Migrations since the last message')
+    expect(text).toContain('- database/migrations/2026_10_05_101500_add_x.php migrated')
+  })
 })

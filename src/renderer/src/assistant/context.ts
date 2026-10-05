@@ -200,6 +200,8 @@ export function chipId(a: AIAttachment): string {
       return `dump:${a.event.id}`
     case 'earlierRuns':
       return 'earlierRuns'
+    case 'migrations':
+      return 'migrations'
   }
 }
 
@@ -246,6 +248,8 @@ export function chipLabel(a: AIAttachment): string {
       return `Dump · ${(a.event.label || a.event.type || '').slice(0, 40)}`
     case 'earlierRuns':
       return `Earlier runs · ${a.runs.length}`
+    case 'migrations':
+      return `Migrations · ${a.lines.length}`
   }
 }
 

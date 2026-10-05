@@ -316,3 +316,14 @@ describe('runLine', () => {
     expect(toChip(a).sticky).toBe(false)
   })
 })
+
+describe('the migrations note', () => {
+  it('is an automatic chip that counts the lines', () => {
+    const a = { kind: 'migrations' as const, lines: ['x migrated', 'y rolled back'] }
+    expect(toChip(a, true)).toMatchObject({
+      id: 'migrations',
+      label: 'Migrations · 2',
+      automatic: true
+    })
+  })
+})
