@@ -697,6 +697,8 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
     expect(info.laravel).toMatch(/^\d+\./)
     expect(info.connection).toBe('sqlite')
     expect(info.database).toBe(process.env.DB_DATABASE)
+    expect(info.environment).toBe('local')
+    expect(info.host).toBe('')
   }, 30000)
 
   // The database drawer's calls go through the same runner in result mode. The driver comes from

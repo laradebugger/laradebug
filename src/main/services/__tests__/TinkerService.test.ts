@@ -826,6 +826,12 @@ describe('TinkerService.projectInfo', () => {
       .map((m) => Buffer.from(m[1], 'base64').toString('utf8'))
       .find((t) => t.startsWith('{'))
     expect(options).toContain('"mode":"result"')
+    // APP_ENV and the database host, for the production badge
+    const php = [...source.matchAll(/'([A-Za-z0-9+/=]{20,})'/g)]
+      .map((m) => Buffer.from(m[1], 'base64').toString('utf8'))
+      .join('\n')
+    expect(php).toContain("'environment' => (string) app()->environment()")
+    expect(php).toContain("'host' =>")
   })
 
   it('rejects when the project throws', async () => {

@@ -13,6 +13,7 @@ import NoticeBar from '../UI/NoticeBar.vue'
 import Thread from './Thread.vue'
 import StatusLine from './StatusLine.vue'
 import Composer from './Composer.vue'
+import EnvironmentBadge from '../UI/EnvironmentBadge.vue'
 
 // The assistant column: the chrome header, the thread, the status line, the composer
 const props = defineProps<{ show: boolean; docked?: boolean }>()
@@ -122,6 +123,7 @@ defineExpose({ focus: () => composerRef.value?.focus() })
       <span class="min-w-0 truncate font-mono text-[11px] theme-text-muted">
         {{ providerLabel }} · {{ modelLabel }}
       </span>
+      <EnvironmentBadge />
       <span
         v-if="docked"
         data-test="scope-badge"

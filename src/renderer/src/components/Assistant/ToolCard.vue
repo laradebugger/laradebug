@@ -173,6 +173,7 @@ defineExpose({ primary })
   <div
     data-test="tool-card"
     class="tool-card rounded-lg border theme-border theme-bg-primary text-[12px] theme-text-primary"
+    :class="{ 'card-production': write?.production }"
   >
     <div class="flex h-8 items-center gap-2 px-3">
       <component :is="icon" class="h-3.5 w-3.5 flex-none theme-accent" />
@@ -197,6 +198,13 @@ defineExpose({ primary })
     <!-- What the model wants to do -->
     <div class="border-t theme-border">
       <template v-if="write">
+        <p
+          v-if="write.production"
+          data-test="card-production"
+          class="m-0 border-b theme-border px-3 py-1.5 text-[11px] text-error"
+        >
+          <span class="font-semibold">Production</span> · {{ write.production.join('; ') }}
+        </p>
         <pre
           data-test="card-code"
           class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11.5px] leading-[18px]"
@@ -249,7 +257,8 @@ defineExpose({ primary })
           :style="{ color: 'var(--accent-text)' }"
           @click="emit('commit')"
         >
-          <Check class="h-3 w-3" /> Commit <kbd class="font-mono text-[10px] opacity-60">⌘↵</kbd>
+          <Check class="h-3 w-3" /> {{ write.production ? 'Commit on production' : 'Commit' }}
+          <kbd class="font-mono text-[10px] opacity-60">⌘↵</kbd>
         </button>
         <button
           v-if="!write.error && write.stageable"
@@ -315,3 +324,9 @@ defineExpose({ primary })
     </div>
   </div>
 </template>
+
+<style scoped>
+.card-production {
+  border-color: var(--error-color);
+}
+</style>

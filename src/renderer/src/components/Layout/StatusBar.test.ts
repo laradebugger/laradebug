@@ -39,6 +39,27 @@ describe('StatusBar', () => {
     )
   })
 
+  it('shows the environment, production in red with its reasons on hover', async () => {
+    projectInfo.mockResolvedValueOnce({
+      php: '8.3',
+      laravel: '11',
+      connection: 'mysql',
+      database: 'shop',
+      environment: 'staging',
+      host: '127.0.0.1'
+    })
+    const w = mount(StatusBar)
+    await flushPromises()
+    const badge = w.get('[data-test="env-badge"]')
+    expect(badge.text()).toBe('staging')
+    expect(badge.classes()).not.toContain('env-production')
+    useProjectStore().projects[0].production = { treatAs: true, allowWrites: false }
+    await flushPromises()
+    expect(badge.text()).toBe('production')
+    expect(badge.classes()).toContain('env-production')
+    expect(badge.attributes('title')).toContain('the project is marked production')
+  })
+
   it('keeps the last values when a refresh fails', async () => {
     projectInfo.mockResolvedValueOnce({
       php: '8.3',

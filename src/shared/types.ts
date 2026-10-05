@@ -131,6 +131,8 @@ export interface ProjectInfo {
   laravel: string
   connection: string
   database: string
+  environment?: string // APP_ENV; missing from an answer cached before it was asked
+  host?: string
 }
 
 // ============ Trail ============

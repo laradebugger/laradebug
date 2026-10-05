@@ -349,12 +349,15 @@ export class TinkerService extends EventEmitter {
     throw new Error(outcome.stderr || 'The relation did not load')
   }
 
-  /** PHP, Laravel and the default connection, through the runner so the target answers for itself. */
+  /** PHP, Laravel, the default connection and APP_ENV, through the runner so the target answers for itself. */
   async projectInfo(projectPath: string, sshSettings?: SshSettings): Promise<ProjectInfo> {
     const code = [
       "$c = config('database.default');",
+      '$h = config("database.connections.$c.host");',
       "return ['php' => PHP_VERSION, 'laravel' => app()->version(), 'connection' => (string) $c,",
-      '  \'database\' => (string) config("database.connections.$c.database")];'
+      '  \'database\' => (string) config("database.connections.$c.database"),',
+      "  'environment' => (string) app()->environment(),",
+      "  'host' => is_array($h) ? implode(',', $h) : (string) $h];"
     ].join('\n')
     const source = buildRunnerSource(code, {
       mode: 'result',

@@ -172,6 +172,28 @@ describe('AssistantPanel', () => {
     expect(header).toContain('Assistant')
     expect(header).toContain('Anthropic')
     expect(header).toContain('sonnet')
+    // no environment badge before the project info is in
+    expect(w.find('[data-test="env-badge"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('shows the environment in its header once the project info is in', async () => {
+    useSessionStore().setProjectInfo(
+      'p1',
+      {
+        php: '8.3',
+        laravel: '12',
+        connection: 'mysql',
+        database: 'shop',
+        environment: 'production',
+        host: 'db'
+      },
+      'ready'
+    )
+    const w = mount(AssistantPanel, { props: { show: true }, attachTo: '#app' })
+    const badge = w.get('header [data-test="env-badge"]')
+    expect(badge.text()).toBe('production')
+    expect(badge.classes()).toContain('env-production')
     w.unmount()
   })
   it('focuses the composer when the column opens on a request made before it existed (⌘J, Ask)', async () => {

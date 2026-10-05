@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Check, Globe, Monitor, Settings2, ArrowLeftRight, FolderOpen } from 'lucide-vue-next'
+import {
+  Check,
+  Globe,
+  Monitor,
+  Settings2,
+  ArrowLeftRight,
+  FolderOpen,
+  ShieldAlert
+} from 'lucide-vue-next'
 import { useProjectStore } from '../../stores/projectStore'
 import { useExecutionTarget } from '../../composables/useExecutionTarget'
 import { usePalette } from '../../composables/usePalette'
@@ -50,6 +58,17 @@ function confirm(): void {
 function manageRemotes(): void {
   emit('manageRemotes')
   emit('close')
+}
+// Production: the badge's own switch, and whether the assistant may change data there
+const production = computed(
+  () => project.value?.production ?? { treatAs: false, allowWrites: false }
+)
+function toggleProduction(key: 'treatAs' | 'allowWrites'): void {
+  if (!project.value) return
+  void projectStore.setProduction(project.value.id, {
+    ...production.value,
+    [key]: !production.value[key]
+  })
 }
 function switchProject(): void {
   emit('close')
@@ -135,6 +154,41 @@ function activate(id: string): void {
         >
           <Settings2 class="h-3 w-3 flex-none" />
           {{ remotes.length ? 'Manage remotes…' : 'Add remote…' }}
+        </button>
+        <div class="mx-1 my-1.5 h-px theme-border-bg"></div>
+        <div class="px-2.5 pb-1 pt-1 text-[10px] uppercase tracking-[.1em] theme-text-muted">
+          Production
+        </div>
+        <button
+          data-test="treat-as-production"
+          type="button"
+          role="menuitemcheckbox"
+          :aria-checked="production.treatAs"
+          :class="[ROW, 'theme-text-secondary']"
+          title="Gate this project like production, whatever APP_ENV says"
+          @click="toggleProduction('treatAs')"
+        >
+          <Check
+            class="h-3 w-3 flex-none theme-accent"
+            :class="{ 'opacity-0': !production.treatAs }"
+          />
+          <ShieldAlert class="h-3 w-3 flex-none theme-text-muted" />
+          Treat as production
+        </button>
+        <button
+          data-test="allow-production-writes"
+          type="button"
+          role="menuitemcheckbox"
+          :aria-checked="production.allowWrites"
+          :class="[ROW, 'theme-text-secondary']"
+          title="Let the assistant propose data changes on a production database; each one still asks"
+          @click="toggleProduction('allowWrites')"
+        >
+          <Check
+            class="h-3 w-3 flex-none theme-accent"
+            :class="{ 'opacity-0': !production.allowWrites }"
+          />
+          <span class="pl-[18px]">Assistant may change data on production</span>
         </button>
         <div class="mx-1 my-1.5 h-px theme-border-bg"></div>
         <button

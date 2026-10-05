@@ -75,3 +75,36 @@ describe('ProjectMenu', () => {
     expect(document.activeElement).toBe(rows[0])
   })
 })
+
+describe('ProjectMenu production switches', () => {
+  it('toggles Treat as production and assistant writes, saved on the project, menu left open', async () => {
+    const updateProjectProduction = vi.fn(async () => {})
+    const w = setup()
+    window.electronAPI = new Proxy(
+      { showInFinder, updateProjectProduction },
+      { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => () => {}) }
+    ) as never
+    const treat = document.querySelector('[data-test="treat-as-production"]') as HTMLElement
+    const writes = document.querySelector('[data-test="allow-production-writes"]') as HTMLElement
+    expect(treat.getAttribute('aria-checked')).toBe('false')
+    expect(writes.getAttribute('aria-checked')).toBe('false')
+    treat.click()
+    await w.vm.$nextTick()
+    expect(updateProjectProduction).toHaveBeenLastCalledWith('p1', {
+      treatAs: true,
+      allowWrites: false
+    })
+    expect(useProjectStore().activeProject?.production).toEqual({
+      treatAs: true,
+      allowWrites: false
+    })
+    expect(treat.getAttribute('aria-checked')).toBe('true')
+    writes.click()
+    await w.vm.$nextTick()
+    expect(updateProjectProduction).toHaveBeenLastCalledWith('p1', {
+      treatAs: true,
+      allowWrites: true
+    })
+    expect(w.emitted('close')).toBeFalsy()
+  })
+})

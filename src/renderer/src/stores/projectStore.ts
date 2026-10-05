@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { notify } from './noticeStore'
 import { ref, computed } from 'vue'
-import type { Project } from '@shared/types'
+import type { Project, ProductionSettings } from '@shared/types'
 import { useFileStore } from './fileStore'
 
 export type { Project }
@@ -88,6 +88,22 @@ export const useProjectStore = defineStore('project', () => {
     activeProjectId.value = null
   }
 
+  /** The production switches: shown at once, saved on the project */
+  async function setProduction(id: string, production: ProductionSettings): Promise<void> {
+    const project = projects.value.find((p) => p.id === id)
+    if (!project) return
+    const next = { treatAs: production.treatAs, allowWrites: production.allowWrites }
+    project.production = next
+    try {
+      await window.electronAPI.updateProjectProduction(id, { ...next })
+    } catch (e) {
+      notify({
+        kind: 'error',
+        message: `The production setting was not saved: ${e instanceof Error ? e.message : String(e)}`
+      })
+    }
+  }
+
   async function removeProject(id: string) {
     try {
       await window.electronAPI.removeProject(id)
@@ -112,6 +128,7 @@ export const useProjectStore = defineStore('project', () => {
     selectProject,
     setActiveProject,
     clearActiveProject,
+    setProduction,
     removeProject
   }
 })

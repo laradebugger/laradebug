@@ -4,6 +4,7 @@ import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { usePalette } from '../../composables/usePalette'
 import { useProjectInfo } from '../../composables/useProjectInfo'
+import EnvironmentBadge from '../UI/EnvironmentBadge.vue'
 
 // What the app is talking to and whether it is busy: the 24 px line at the bottom of the window
 const projectStore = useProjectStore()
@@ -68,6 +69,7 @@ const state = computed<{ text: string; cls: string }>(() => {
   <div
     class="flex h-6 flex-none items-center gap-3.5 border-t theme-border px-3 font-mono text-[11px] theme-bg-secondary theme-text-muted"
   >
+    <EnvironmentBadge />
     <span data-test="status-info" class="min-w-0 truncate" :title="info?.database">{{
       infoText
     }}</span>

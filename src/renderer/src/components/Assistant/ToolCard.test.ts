@@ -275,6 +275,23 @@ describe('ToolCard', () => {
       expect(w.find('[data-test="stage"]').exists()).toBe(false)
     })
 
+    it('marks a write on production in red, with why it counts as production', () => {
+      const w = mount(ToolCard, {
+        props: {
+          request: write({ production: ['APP_ENV is production', 'the database is shop_prod'] }),
+          queued: 0
+        }
+      })
+      expect(w.get('[data-test="tool-card"]').classes()).toContain('card-production')
+      const line = w.get('[data-test="card-production"]').text()
+      expect(line).toContain('Production')
+      expect(line).toContain('APP_ENV is production; the database is shop_prod')
+      expect(w.get('[data-test="commit"]').text()).toContain('Commit on production')
+      const local = mount(ToolCard, { props: { request: write(), queued: 0 } })
+      expect(local.find('[data-test="card-production"]').exists()).toBe(false)
+      expect(local.get('[data-test="tool-card"]').classes()).not.toContain('card-production')
+    })
+
     it('shows a failed dry run with Deny only, and ⌘↵ does nothing', () => {
       const w = mount(ToolCard, {
         props: { request: write({ affected: null, error: 'no such column: nope' }), queued: 0 }
