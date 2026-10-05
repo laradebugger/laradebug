@@ -33,7 +33,12 @@ describe('MigrationService', () => {
     run = vi.fn()
     environment = vi.fn(async () => local)
     forgetTables = vi.fn()
-    service = new MigrationService({ run, environment, forgetTables } as never)
+    service = new MigrationService({
+      run,
+      environment,
+      forgetTables,
+      breakGlass: { active: vi.fn(() => false), record: vi.fn(async () => {}) }
+    } as never)
   })
 
   const PATH = 'database/migrations/2026_10_05_101500_add_x.php'
@@ -175,7 +180,7 @@ describe('MigrationService', () => {
     const code = run.mock.calls[1][1] as string
     expect(code).toContain("Artisan::call('migrate'")
     expect(code).toContain('getRan()')
-    expect(code).not.toContain('--force')
+    expect(code).toContain("'--force' => false")
     expect(forgetTables).toHaveBeenCalledWith(ctx)
   })
 
@@ -340,6 +345,35 @@ describe('MigrationService', () => {
     expect(await service.replaceRefusal({ projectPath: dir }, '../.env', SOURCE)).toMatch(
       /not a migration/
     )
+  })
+
+  it('in break glass: migrates on production with --force and logs it; SSH stays refused', async () => {
+    writeFileSync(join(dir, PATH), SOURCE)
+    const deps = (
+      service as unknown as {
+        deps: { breakGlass: { active: ReturnType<typeof vi.fn>; record: ReturnType<typeof vi.fn> } }
+      }
+    ).deps
+    deps.breakGlass.active.mockReturnValue(true)
+    environment.mockResolvedValue({
+      assessment: { name: 'production', production: true, reasons: ['APP_ENV is production'] },
+      allowWrites: false
+    })
+    run.mockResolvedValueOnce(previewOk)
+    await service.preview({ projectPath: dir }, SOURCE)
+    run.mockResolvedValueOnce({ code: 0, output: 'DONE', ms: 9, before: false, ran: true })
+    expect(await service.migrate({ projectPath: dir }, PATH, SOURCE)).toMatchObject({
+      status: 'migrated'
+    })
+    expect(run.mock.calls[1][1]).toContain("'--force' => true")
+    expect(deps.breakGlass.record).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'migrate', path: PATH, ok: true })
+    )
+    expect(
+      await service.migrate({ projectPath: dir, ssh: { host: 'h' } as never }, PATH, SOURCE)
+    ).toMatchObject({
+      status: 'refused'
+    })
   })
 
   it('tells whether a file has run', async () => {

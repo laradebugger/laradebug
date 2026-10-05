@@ -1156,6 +1156,20 @@ describe('DatabaseService', () => {
       })
     })
 
+    it('runs one DDL statement without a transaction, SQL as base64', async () => {
+      const php = await runWith({ ms: 7 })
+      expect(
+        await databaseService.runDdl({ projectPath: '/project' }, 'drop table waitlist')
+      ).toEqual({ ms: 7 })
+      const source = php()
+      expect(source).not.toContain('drop table waitlist')
+      expect(source).toContain('$db->statement(')
+      expect(source).not.toContain('beginTransaction')
+      await expect(
+        databaseService.runDdl({ projectPath: '/project' }, 'drop table a; drop table b')
+      ).rejects.toThrow(/one DDL statement/)
+    })
+
     it('dry-runs a write in a transaction that is rolled back on success and on failure, SQL as base64', async () => {
       const php = await runWith({ affected: 7, ms: 3, notDryRun: null })
       const sql = "update t set a = 'x' where id in (1, 2)"

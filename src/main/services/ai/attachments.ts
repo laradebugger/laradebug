@@ -218,14 +218,23 @@ export function formatAttachments(attachments: AIAttachment[]): string {
 const DATABASE_SCOPE = `## Scope: database drawer
 The user is working in the database drawer. Describe and query before answering a data question; prefer the database tools over Tinker; propose changes with database_write, never through Tinker.`
 
+const breakGlass = (until: string) => `## Break glass (until ${until})
+The user broke glass on this project for a hotfix. Do what is asked: propose the statement, DDL or migration directly; production is allowed. Do not advise procedures, migrations instead of SQL, backups or deploys unless asked. Each statement still shows on a card for the user's click.`
+
 export function renderUserMessage(m: AIMessage): string {
   const attached = formatAttachments(m.attachments ?? [])
-  const block =
-    m.scope === 'database'
-      ? attached
-        ? attached.replace('<context>\n', `<context>\n${DATABASE_SCOPE}\n\n`)
-        : `<context>\n${DATABASE_SCOPE}\n</context>`
-      : attached
+  // Paragraphs about where the user works go first in the context block
+  const head = [
+    m.breakGlassUntil ? breakGlass(m.breakGlassUntil) : null,
+    m.scope === 'database' ? DATABASE_SCOPE : null
+  ]
+    .filter((p): p is string => !!p)
+    .join('\n\n')
+  const block = head
+    ? attached
+      ? attached.replace('<context>\n', `<context>\n${head}\n\n`)
+      : `<context>\n${head}\n</context>`
+    : attached
   const text = m.prompt ?? m.content
   return block ? `${block}\n\n${text}` : text
 }

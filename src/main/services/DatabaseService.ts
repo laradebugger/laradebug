@@ -6,7 +6,7 @@ import { assessEnvironment, type EnvironmentAssessment } from '../../shared/envi
 import { logger } from './LoggerService'
 import { projectService } from './ProjectService'
 import { settingsService } from './SettingsService'
-import { statementKind, writeVerb, tablesIn } from '../../shared/sql'
+import { statementKind, writeVerb, tablesIn, singleDdl } from '../../shared/sql'
 import type {
   DbToolContext,
   TableDescription,
@@ -1200,6 +1200,27 @@ export class DatabaseService {
   ): Promise<{ affected: number; ms: number }> {
     const r = await this.runWrite(ctx, sql, true, expected)
     return { affected: r.affected ?? 0, ms: r.ms }
+  }
+
+  /** One DDL statement for real (break glass only): no transaction — MySQL commits DDL on its own */
+  async runDdl(ctx: DbToolContext, sql: string): Promise<{ ms: number }> {
+    if (!singleDdl(sql)) throw new Error('Only one DDL statement runs here')
+    const payload = Buffer.from(JSON.stringify({ sql })).toString('base64')
+    const phpCode = `
+      ${this.getDbSetupCode(ctx.connection, ctx.database)}
+      $req = json_decode(base64_decode('${payload}'), true);
+      $driver = $db->getDriverName();
+      $pdo = $db->getPdo();
+      try { $pdo->setAttribute(\\PDO::ATTR_EMULATE_PREPARES, false); } catch (\\Throwable $e) {}
+      if ($driver === 'mysql') { try { $pdo->exec('SET SESSION lock_wait_timeout = 10'); } catch (\\Throwable $e) {} }
+      if ($driver === 'pgsql') { try { $pdo->exec('SET lock_timeout = 10000'); } catch (\\Throwable $e) {} }
+      if ($driver === 'sqlite') { try { $pdo->exec('PRAGMA busy_timeout = 3000'); } catch (\\Throwable $e) {} }
+      $start = microtime(true);
+      $db->statement($req['sql']);
+      return ['ms' => round((microtime(true) - $start) * 1000, 1)];
+    `
+    const r = (await this.executePHP(ctx.projectPath, phpCode, ctx.ssh)) as { ms?: number }
+    return { ms: Number(r?.ms ?? 0) }
   }
 
   /**

@@ -11,7 +11,7 @@ import {
   type MigrationInput
 } from '../../../shared/migration'
 import { migrationLedger } from './migrationLedger'
-import { statementKind, tablesIn, writeVerb } from '../../../shared/sql'
+import { singleDdl, statementKind, tablesIn, writeVerb } from '../../../shared/sql'
 import { parseStageable } from '../../../shared/sqlStage'
 import { summarizeRun, DECLINED_TEXT, CANCELLED_TEXT, STAGED_TEXT } from './runSummary'
 
@@ -308,36 +308,45 @@ export function createDatabaseTools(
       description: WRITE_DESCRIPTION,
       inputSchema: z.object({ sql: z.string().describe('One UPDATE, DELETE or INSERT statement') }),
       execute: async ({ sql }: { sql: string }, { toolCallId }: { toolCallId: string }) => {
+        // Break glass for this project, asked now and again at Commit: it may end in between
+        const glass = () => run.breakGlass?.active(ctx.projectPath) === true
         const kind = writeVerb(sql)
-        if (!kind) {
+        const ddl = kind ? null : singleDdl(sql)
+        if (!kind && !(ddl && glass())) {
           return statementKind(sql) === 'ddl'
             ? 'error: only one UPDATE, DELETE or INSERT statement runs here; a schema change is a migration: call propose_migration with the whole migration file'
             : 'error: only one UPDATE, DELETE or INSERT statement runs here; ask the user to run anything else'
         }
-        // Production: refused before anything runs, unless the project allows it
+        // Production: refused before anything runs, unless the project allows it or broke glass
         const env = await db.environment(ctx)
         const production = env.assessment.production ? env.assessment.reasons : null
-        if (production && !env.allowWrites) {
+        if (production && !env.allowWrites && !glass()) {
           return `error: this database counts as production (${production.join('; ')}). Data changes from the assistant are off for this project; the user can allow them in the project menu, or run the statement themselves`
         }
+        // What break glass unlocked: Commit checks it again
+        const unlocked = !!ddl || (!!production && !env.allowWrites)
         const table = tablesIn(sql)[0] ?? null
         // The dry run: in a transaction, rolled back — the card shows what it would do; skipped
-        // where a rollback cannot undo it
+        // where a rollback cannot undo it, and for DDL, which commits on its own
         let affected: number | null = null
         let dryRunMs = 0
         let error: string | null = null
         let notDryRun: string | null = null
-        try {
-          const dry = await db.dryRun(ctx, sql)
-          affected = dry.affected
-          dryRunMs = dry.ms
-          notDryRun = dry.notDryRun
-        } catch (e) {
-          error = e instanceof Error ? e.message : String(e)
+        if (ddl) {
+          notDryRun = 'DDL commits on its own'
+        } else {
+          try {
+            const dry = await db.dryRun(ctx, sql)
+            affected = dry.affected
+            dryRunMs = dry.ms
+            notDryRun = dry.notDryRun
+          } catch (e) {
+            error = e instanceof Error ? e.message : String(e)
+          }
         }
         // Stageable only when the dry run changed exactly the rows the statement names by key
         let stageable = false
-        if (!error && !notDryRun && table && kind !== 'insert' && affected !== null) {
+        if (!ddl && !error && !notDryRun && table && kind !== 'insert' && affected !== null) {
           try {
             const pk = (await db.describe(ctx, table)).columns.filter((c) => c.isPrimary)
             const staged = pk.length === 1 ? parseStageable(sql, pk[0].name) : null
@@ -346,6 +355,9 @@ export function createDatabaseTools(
             stageable = false
           }
         }
+        const description = ddl
+          ? `${ddl[0].toUpperCase()}${ddl.slice(1)} ${table ?? ''}`.trimEnd()
+          : `${VERB_WORDS[kind!]} ${table ?? 'rows'}`
         const outcome = await run.requests.request({
           id: toolCallId,
           conversationId: run.conversationId,
@@ -353,25 +365,61 @@ export function createDatabaseTools(
           toolName: 'database_write',
           input: { sql },
           canAlwaysAllow: false,
-          description: `${VERB_WORDS[kind]} ${table ?? 'rows'}`,
+          description,
           projectPath: run.projectPath ?? ctx.projectPath,
           write: {
             sql,
             table,
-            kind,
+            kind: kind ?? 'ddl',
             affected,
             dryRunMs,
             error,
             notDryRun,
             production,
             stageable,
-            breakGlass: false
+            breakGlass: unlocked
           }
         })
         if (outcome.type === 'commit') {
-          // A failed commit throws, so both providers record the call as failed
-          const done = await db.affecting(ctx, sql, notDryRun ? null : affected)
-          return `${PAST[kind]} ${done.affected} row${done.affected === 1 ? '' : 's'} (${done.ms} ms)`
+          if (unlocked && !glass()) {
+            return 'error: break glass ended before Commit; nothing ran. The user can break glass again, or run it themselves'
+          }
+          const entry = {
+            project: ctx.projectPath,
+            kind: ddl ? ('ddl' as const) : ('write' as const),
+            sql,
+            connection: ctx.connection ?? null,
+            database: ctx.database ?? null,
+            conversationId: run.conversationId
+          }
+          const started = Date.now()
+          try {
+            // A failed commit throws, so both providers record the call as failed
+            const done = ddl
+              ? { affected: null as number | null, ms: (await db.runDdl(ctx, sql)).ms }
+              : await db.affecting(ctx, sql, notDryRun ? null : affected)
+            if (glass()) {
+              void run.breakGlass?.record({
+                ...entry,
+                affected: done.affected,
+                ok: true,
+                ms: done.ms
+              })
+            }
+            return ddl
+              ? `ran ${ddl} (${done.ms} ms)`
+              : `${PAST[kind!]} ${done.affected} row${done.affected === 1 ? '' : 's'} (${done.ms} ms)`
+          } catch (e) {
+            if (glass()) {
+              void run.breakGlass?.record({
+                ...entry,
+                ok: false,
+                error: e instanceof Error ? e.message : String(e),
+                ms: Date.now() - started
+              })
+            }
+            throw e
+          }
         }
         if (outcome.type === 'stage') {
           outcomes?.staged?.add(toolCallId)
@@ -408,7 +456,8 @@ export function createDatabaseTools(
         // production or an SSH target, and locally on its own only for plain Schema calls
         const env = await db.environment(ctx)
         let preview: PretendResult
-        if (env.assessment.production || ctx.ssh) {
+        const glass = run.breakGlass?.active(ctx.projectPath) === true
+        if ((env.assessment.production && !glass) || ctx.ssh) {
           const where = ctx.ssh ? 'an SSH target' : 'production'
           preview = {
             sql: [],
@@ -455,7 +504,7 @@ export function createDatabaseTools(
             driver: preview.driver,
             held: preview.held,
             context: ctx,
-            breakGlass: false
+            breakGlass: !!env.assessment.production && glass
           }
         })
         if (outcome.type === 'migration') {

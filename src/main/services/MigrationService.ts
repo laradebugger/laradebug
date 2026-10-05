@@ -2,6 +2,7 @@ import { readFile, writeFile, readdir, mkdir } from 'fs/promises'
 import { join } from 'path'
 import { createHash } from 'crypto'
 import type {
+  BreakGlassEntry,
   DbToolContext,
   MigrationRunResult,
   PretendResult,
@@ -15,6 +16,7 @@ import {
   MIGRATION_PATH
 } from '../../shared/migration'
 import { databaseService } from './DatabaseService'
+import { breakGlassService } from './breakGlass'
 
 export interface MigrationDeps {
   /** A closure body through the runner in result mode; what it returned */
@@ -23,6 +25,11 @@ export interface MigrationDeps {
     ctx: DbToolContext
   ): Promise<{ assessment: EnvironmentAssessment; allowWrites: boolean }>
   forgetTables(ctx: DbToolContext): void
+  /** Break glass: production is allowed (with --force), and what runs is logged */
+  breakGlass: {
+    active(projectPath: string): boolean
+    record(e: Omit<BreakGlassEntry, 'at'>): Promise<void>
+  }
 }
 
 export const NO_TABLE_NOTE =
@@ -300,7 +307,7 @@ export class MigrationService {
   private async gate(ctx: DbToolContext): Promise<string | null> {
     if (ctx.ssh) return 'migrations run only on the local project; this target is SSH'
     const env = await this.deps.environment(ctx)
-    if (env.assessment.production) {
+    if (env.assessment.production && !this.deps.breakGlass.active(ctx.projectPath)) {
       return `this database counts as production (${env.assessment.reasons.join('; ')}); migrations run through the deploy`
     }
     return null
@@ -312,7 +319,32 @@ export class MigrationService {
     path: string,
     done: 'migrated' | 'rolledBack'
   ): Promise<MigrationRunResult> {
-    // No --force: Laravel itself still refuses to run on an APP_ENV of production. The repository
+    // In break glass Laravel's own production prompt is answered with --force, and the run logged
+    const glass = this.deps.breakGlass.active(ctx.projectPath)
+    const result = await this.artisanRun(ctx, command, path, done, glass)
+    if (glass) {
+      void this.deps.breakGlass.record({
+        project: ctx.projectPath,
+        kind: done === 'migrated' ? 'migrate' : 'rollback',
+        path,
+        connection: ctx.connection ?? null,
+        database: ctx.database ?? null,
+        ok: result.status === done,
+        error: result.status === 'failed' ? result.error : null,
+        ms: result.status === done ? result.ms : undefined
+      })
+    }
+    return result
+  }
+
+  private async artisanRun(
+    ctx: DbToolContext,
+    command: 'migrate' | 'migrate:rollback',
+    path: string,
+    done: 'migrated' | 'rolledBack',
+    force: boolean
+  ): Promise<MigrationRunResult> {
+    // Without break glass no --force: Laravel itself refuses an APP_ENV of production. The repository
     // says what happened: rollback --path exits 0 when the file is not in the last batch
     const code = `
       ${preamble(ctx, { path })}
@@ -321,7 +353,7 @@ export class MigrationService {
       $name = basename($__t['path'], '.php');
       $before = $repo->repositoryExists() && in_array($name, $repo->getRan(), true);
       $start = microtime(true);
-      $code = \\Illuminate\\Support\\Facades\\Artisan::call('${command}', ['--path' => $__t['path'], '--database' => $__conn]);
+      $code = \\Illuminate\\Support\\Facades\\Artisan::call('${command}', ['--path' => $__t['path'], '--database' => $__conn, '--force' => ${force ? 'true' : 'false'}]);
       $output = \\Illuminate\\Support\\Facades\\Artisan::output();
       $ran = $repo->repositoryExists() && in_array($name, $repo->getRan(), true);
       return ['code' => $code, 'output' => $output, 'ms' => round((microtime(true) - $start) * 1000, 1), 'before' => $before, 'ran' => $ran];
@@ -369,5 +401,9 @@ export class MigrationService {
 export const migrationService = new MigrationService({
   run: (projectPath, code, ssh) => databaseService.runResult(projectPath, code, ssh),
   environment: (ctx) => databaseService.assess(ctx),
-  forgetTables: (ctx) => databaseService.forgetTables(ctx)
+  forgetTables: (ctx) => databaseService.forgetTables(ctx),
+  breakGlass: {
+    active: (projectPath) => breakGlassService.active(projectPath) !== null,
+    record: (e) => breakGlassService.record(e)
+  }
 })

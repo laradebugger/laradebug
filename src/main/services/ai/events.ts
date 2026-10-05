@@ -1,5 +1,6 @@
 import type {
   AIMessage,
+  BreakGlassEntry,
   AISettings,
   AIStreamChunk,
   AIStreamErrorEvent,
@@ -27,6 +28,8 @@ export interface DatabaseReaders {
   environment(
     ctx: DbToolContext
   ): Promise<{ assessment: EnvironmentAssessment; allowWrites: boolean }>
+  /** One DDL statement for real (break glass only) */
+  runDdl(ctx: DbToolContext, sql: string): Promise<{ ms: number }>
 }
 import type { ToolRequests } from './toolRequests'
 import type { EnvironmentAssessment } from '../../../shared/environment'
@@ -51,6 +54,13 @@ export interface ChatRun {
   database?: DbToolContext
   db?: DatabaseReaders
   migrations?: MigrationOps
+  /** Break glass for a project: asked at each gate; records what ran while it is on */
+  breakGlass?: BreakGlassHooks
+}
+
+export interface BreakGlassHooks {
+  active(projectPath: string): boolean
+  record(e: Omit<BreakGlassEntry, 'at'>): Promise<void>
 }
 
 /** The migration preview and the folder listing, for propose_migration */

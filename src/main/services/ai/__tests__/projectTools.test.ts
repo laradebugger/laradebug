@@ -188,6 +188,7 @@ describe('projectTools', () => {
           })
         ),
         affecting: vi.fn(async () => ({ affected: 2, ms: 12 })),
+        runDdl: vi.fn(async () => ({ ms: 7 })),
         environment: vi.fn(
           async (): Promise<{ assessment: EnvironmentAssessment; allowWrites: boolean }> => ({
             assessment: { name: 'local', production: false, reasons: [] },
@@ -197,23 +198,93 @@ describe('projectTools', () => {
       }
       const denied = new Set<string>()
       const staged = new Set<string>()
+      const glass = {
+        on: false,
+        active: vi.fn((_p: string) => glass.on),
+        record: vi.fn(async () => {})
+      }
       const tools = createDatabaseTools(
         {
           conversationId: 'c',
           projectPath: '/proj',
           database: { projectPath: '/proj' },
           db,
-          requests
+          requests,
+          breakGlass: glass
         } as never,
         { denied, staged }
       )
-      return { requests, seen, db, tools, denied, staged }
+      return { requests, seen, db, tools, denied, staged, glass }
     }
     const call = (tools: Record<string, { execute?: unknown }>, sql: string, id = 'w1') =>
       (tools.database_write.execute as (i: unknown, o: unknown) => Promise<string>)(
         { sql },
         { toolCallId: id }
       )
+
+    it('in break glass: a production write gets its card, and the run is logged', async () => {
+      const { tools, seen, requests, db, glass } = setup()
+      glass.on = true
+      db.environment.mockResolvedValue({
+        assessment: { name: 'production', production: true, reasons: ['APP_ENV is production'] },
+        allowWrites: false
+      })
+      const pending = call(tools, 'delete from deployments where id = 3')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(seen[0].write).toMatchObject({
+        breakGlass: true,
+        production: ['APP_ENV is production']
+      })
+      requests.answer('w1', { behavior: 'commit' })
+      expect(await pending).toMatch(/^deleted/)
+      expect(glass.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'write',
+          sql: 'delete from deployments where id = 3',
+          ok: true
+        })
+      )
+      requests.stop()
+    })
+
+    it('in break glass: one DDL statement gets a not-dry-run card and runs on Commit', async () => {
+      const { tools, seen, requests, db, glass } = setup()
+      glass.on = true
+      const pending = call(tools, 'drop table waitlist')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(seen[0]).toMatchObject({ description: 'Drop waitlist' })
+      expect(seen[0].write).toMatchObject({
+        kind: 'ddl',
+        affected: null,
+        notDryRun: 'DDL commits on its own',
+        stageable: false,
+        breakGlass: true
+      })
+      expect(db.dryRun).not.toHaveBeenCalled()
+      requests.answer('w1', { behavior: 'commit' })
+      expect(await pending).toBe('ran drop (7 ms)')
+      expect(db.runDdl).toHaveBeenCalledWith({ projectPath: '/proj' }, 'drop table waitlist')
+      expect(await call(tools, 'drop table a; drop table b', 'w2')).toMatch(/^error:/)
+      requests.stop()
+    })
+
+    it('refuses Commit when break glass ended after the card was made', async () => {
+      const { tools, seen, requests, db, glass } = setup()
+      glass.on = true
+      const pending = call(tools, 'drop table waitlist')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      glass.on = false
+      requests.answer('w1', { behavior: 'commit' })
+      expect(await pending).toMatch(/^error: break glass ended/)
+      expect(db.runDdl).not.toHaveBeenCalled()
+      requests.stop()
+    })
+
+    it('unlocks nothing for another project, and DDL stays refused without break glass', async () => {
+      const { tools, glass } = setup()
+      glass.active.mockImplementation((p: string) => p === '/other')
+      expect(await call(tools, 'drop table waitlist')).toMatch(/propose_migration/)
+    })
 
     it('refuses DDL, reads and several statements without a dry run', async () => {
       const { tools, db } = setup()

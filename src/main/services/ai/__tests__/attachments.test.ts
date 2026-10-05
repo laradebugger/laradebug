@@ -357,4 +357,16 @@ describe('formatAttachments', () => {
     expect(text).toContain('## Migrations since the last message')
     expect(text).toContain('- database/migrations/2026_10_05_101500_add_x.php migrated')
   })
+
+  it('tells the model break glass is on, with its end', () => {
+    const text = renderUserMessage({
+      id: 'u',
+      role: 'user',
+      content: 'drop the waitlist table',
+      timestamp: '',
+      breakGlassUntil: '02:30'
+    } as never)
+    expect(text).toContain('## Break glass (until 02:30)')
+    expect(text).toContain('Do not advise procedures')
+  })
 })

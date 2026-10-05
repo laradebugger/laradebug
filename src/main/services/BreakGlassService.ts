@@ -9,7 +9,11 @@ const KEEP = 90 * 24 * 60 * MINUTE
 
 /** One JSON line per entry; local only, for the postmortem */
 export class BreakGlassLog {
-  constructor(private file: string) {}
+  // A function, so the file under userData is resolved on first use, not at import
+  constructor(private where: string | (() => string)) {}
+  private get file(): string {
+    return typeof this.where === 'string' ? this.where : this.where()
+  }
 
   async append(e: BreakGlassEntry): Promise<boolean> {
     try {

@@ -6,6 +6,7 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { logger } from './LoggerService'
 import { databaseService } from './DatabaseService'
 import { migrationService } from './MigrationService'
+import { breakGlassService } from './breakGlass'
 import { buildProposalMessages, parseProposal } from './ai/proposeSql'
 import { serial } from '../utils/serial'
 
@@ -21,6 +22,7 @@ import { listClaudeCodeModels } from './ai/claudeModels'
 import type { ChatEmitter } from './ai/events'
 import type {
   AIMessage,
+  BreakGlassEntry,
   DbToolContext,
   ProposeSqlRequest,
   ProposeSqlReply,
@@ -115,6 +117,15 @@ export class AIService extends EventEmitter {
   ): Promise<void> {
     const settings = settingsService.get('ai') as AISettings
     const provider = settings.provider
+    // Break glass on this project: the last user message carries its end, for the context block
+    const glassUntil = projectPath ? breakGlassService.active(projectPath) : null
+    if (glassUntil) {
+      const last = messages.map((m) => m.role).lastIndexOf('user')
+      if (last !== -1) {
+        const hhmm = new Date(glassUntil).toTimeString().slice(0, 5)
+        messages = messages.map((m, i) => (i === last ? { ...m, breakGlassUntil: hhmm } : m))
+      }
+    }
     const controller = new AbortController()
     this.activeStreams.set(conversationId, controller)
     const messageId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
@@ -128,6 +139,10 @@ export class AIService extends EventEmitter {
       signal: controller.signal,
       emit,
       requests: this.requests,
+      breakGlass: {
+        active: (p: string) => breakGlassService.active(p) !== null,
+        record: (e: Omit<BreakGlassEntry, 'at'>) => breakGlassService.record(e)
+      },
       // The drawer's connection travels with the message; the database tools exist only then
       ...(database
         ? {
@@ -142,7 +157,9 @@ export class AIService extends EventEmitter {
                 databaseReads(() => databaseService.dryRun(ctx, sql)),
               affecting: (ctx: DbToolContext, sql: string, expected: number | null) =>
                 databaseReads(() => databaseService.affecting(ctx, sql, expected)),
-              environment: (ctx: DbToolContext) => databaseReads(() => databaseService.assess(ctx))
+              environment: (ctx: DbToolContext) => databaseReads(() => databaseService.assess(ctx)),
+              runDdl: (ctx: DbToolContext, sql: string) =>
+                databaseReads(() => databaseService.runDdl(ctx, sql))
             },
             migrations: {
               pretend: (ctx: DbToolContext, source: string) =>
