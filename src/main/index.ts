@@ -32,6 +32,7 @@ import { fileWatcherService } from './services/FileWatcherService'
 import { gitService } from './services/GitService'
 import { databaseService, DRAWER_RUN_ID } from './services/DatabaseService'
 import { migrationService } from './services/MigrationService'
+import { breakGlassService, breakGlassLog } from './services/breakGlass'
 import { migrationLedger } from './services/ai/migrationLedger'
 import { migrationInputError } from '../shared/migration'
 import { phpRunner } from './services/PhpRunner'
@@ -1449,6 +1450,36 @@ ipcMain.handle('permissions:markModalShown', () => {
 
 ipcMain.handle('permissions:openSystemSettings', async () => {
   await permissionsService.openPrivacySettings()
+})
+
+// Break glass: per project, time-boxed; the typed name is checked in the service
+ipcMain.handle(
+  'breakGlass:start',
+  (_event, projectPath: string, minutes: number, typedName: string) => {
+    validatePathWithinProject(projectPath)
+    return breakGlassService.start(projectPath, minutes, typedName)
+  }
+)
+ipcMain.handle('breakGlass:extend', (_event, projectPath: string) =>
+  breakGlassService.extend(projectPath)
+)
+ipcMain.handle('breakGlass:end', (_event, projectPath: string) =>
+  breakGlassService.end(projectPath)
+)
+ipcMain.handle('breakGlass:status', () => breakGlassService.all())
+ipcMain.handle('breakGlass:log', (_event, projectPath: string) => {
+  validatePathWithinProject(projectPath)
+  return breakGlassLog.read(projectPath)
+})
+breakGlassService.on('changed', (change) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('breakGlass:changed', change)
+  }
+})
+breakGlassService.on('logFailed', (message) => {
+  if (mainWindow) {
+    mainWindow.webContents.send('breakGlass:logFailed', message)
+  }
 })
 
 // Forward AI events to renderer

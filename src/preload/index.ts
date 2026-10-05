@@ -59,6 +59,7 @@ import type {
   ProductionSettings,
   MigrationRunResult,
   PretendResult,
+  BreakGlassEntry,
   SshTestResult,
   DatabaseCommitPayload,
   DatabaseCommitResult,
@@ -121,6 +122,7 @@ export type {
   ProductionSettings,
   MigrationRunResult,
   PretendResult,
+  BreakGlassEntry,
   SshTestResult,
   DatabaseCommitPayload,
   DatabaseCommitResult,
@@ -451,6 +453,15 @@ export interface ElectronAPI {
   updateInstall: () => void
   updateGetStatus: () => Promise<UpdateStatus>
   onUpdateStatus: (callback: (status: UpdateStatus) => void) => () => void
+  breakGlassStart: (projectPath: string, minutes: number, typedName: string) => Promise<number>
+  breakGlassExtend: (projectPath: string) => Promise<number>
+  breakGlassEnd: (projectPath: string) => Promise<void>
+  breakGlassStatus: () => Promise<Record<string, number>>
+  breakGlassLog: (projectPath: string) => Promise<BreakGlassEntry[]>
+  onBreakGlassChanged: (
+    callback: (change: { projectPath: string; until: number | null }) => void
+  ) => () => void
+  onBreakGlassLogFailed: (callback: (message: string) => void) => () => void
 }
 
 export interface UpdateStatus {
@@ -941,6 +952,25 @@ const electronAPI: ElectronAPI = {
     }
     ipcRenderer.on('update:status', handler)
     return () => ipcRenderer.removeListener('update:status', handler)
+  },
+  breakGlassStart: (projectPath, minutes, typedName) =>
+    ipcRenderer.invoke('breakGlass:start', projectPath, minutes, typedName),
+  breakGlassExtend: (projectPath) => ipcRenderer.invoke('breakGlass:extend', projectPath),
+  breakGlassEnd: (projectPath) => ipcRenderer.invoke('breakGlass:end', projectPath),
+  breakGlassStatus: () => ipcRenderer.invoke('breakGlass:status'),
+  breakGlassLog: (projectPath) => ipcRenderer.invoke('breakGlass:log', projectPath),
+  onBreakGlassChanged: (callback) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      change: { projectPath: string; until: number | null }
+    ) => callback(change)
+    ipcRenderer.on('breakGlass:changed', handler)
+    return () => ipcRenderer.removeListener('breakGlass:changed', handler)
+  },
+  onBreakGlassLogFailed: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, message: string) => callback(message)
+    ipcRenderer.on('breakGlass:logFailed', handler)
+    return () => ipcRenderer.removeListener('breakGlass:logFailed', handler)
   }
 }
 
