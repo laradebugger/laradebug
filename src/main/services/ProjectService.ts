@@ -1,4 +1,5 @@
 import * as fs from 'fs/promises'
+import { existsSync } from 'fs'
 import * as path from 'path'
 import { spawn } from 'child_process'
 import Store from 'electron-store'
@@ -275,6 +276,27 @@ export class ProjectService {
     }
 
     this.store.set('projects', projects)
+  }
+
+  /** When it was last opened, for the welcome page's order */
+  markOpened(projectId: string): string {
+    const at = new Date().toISOString()
+    this.updateProject(projectId, { lastOpened: at })
+    return at
+  }
+
+  /** The versions a project info read found, so a closed project shows current ones */
+  setVersions(projectId: string, v: { php?: string; laravel?: string }): void {
+    const updates: Partial<Project> = {}
+    if (v.php) updates.phpVersion = v.php
+    if (v.laravel) updates.laravelVersion = v.laravel
+    if (Object.keys(updates).length) this.updateProject(projectId, updates)
+  }
+
+  /** Whether the stored project's folder is still there (by id: no path from the renderer) */
+  exists(projectId: string): boolean {
+    const p = this.getProjectById(projectId)
+    return !!p && existsSync(p.path)
   }
 }
 

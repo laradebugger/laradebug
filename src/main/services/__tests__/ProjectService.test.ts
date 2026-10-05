@@ -85,3 +85,30 @@ describe('ProjectService production switches', () => {
     ).toThrow()
   })
 })
+
+describe('ProjectService opened, versions, exists', () => {
+  let service: ProjectService
+
+  beforeEach(() => {
+    resetStores()
+    service = new ProjectService()
+    service.addProject(project({ path: process.cwd() }))
+  })
+
+  it('stamps lastOpened', () => {
+    const at = service.markOpened('id-1')
+    expect(service.getProjectById('id-1')?.lastOpened).toBe(at)
+  })
+
+  it('writes the versions it is given and keeps the rest', () => {
+    service.setVersions('id-1', { php: '8.4.2' })
+    expect(service.getProjectById('id-1')).toMatchObject({ phpVersion: '8.4.2', name: 'Shop' })
+  })
+
+  it('exists is true for a folder that is there, false for a gone one or an unknown id', () => {
+    expect(service.exists('id-1')).toBe(true)
+    service.addProject(project({ id: 'id-2', path: '/no/such/folder' }))
+    expect(service.exists('id-2')).toBe(false)
+    expect(service.exists('nope')).toBe(false)
+  })
+})

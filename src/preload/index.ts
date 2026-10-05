@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 // Import all types from shared module
 import type {
@@ -181,6 +181,11 @@ export interface ElectronAPI {
   removeProject: (id: string) => Promise<void>
   getProjectById: (id: string) => Promise<Project | null>
   getProjectByPath: (path: string) => Promise<Project | null>
+  projectExists: (id: string) => Promise<boolean>
+  markProjectOpened: (id: string) => Promise<string>
+  setProjectVersions: (id: string, v: { php?: string; laravel?: string }) => Promise<void>
+  gitBranch: (projectPath: string) => Promise<string | null>
+  getPathForFile: (file: File) => string
   updateProjectDocker: (projectId: string, docker: DockerSettings | undefined) => Promise<void>
   getProjectEnv: (projectPath: string) => Promise<{ env: string }>
   checkDebuggerInstalled: (projectPath: string) => Promise<boolean>
@@ -509,6 +514,11 @@ const electronAPI: ElectronAPI = {
   removeProject: (id) => ipcRenderer.invoke('project:remove', id),
   getProjectById: (id) => ipcRenderer.invoke('project:getById', id),
   getProjectByPath: (path) => ipcRenderer.invoke('project:getByPath', path),
+  projectExists: (id) => ipcRenderer.invoke('project:exists', id),
+  markProjectOpened: (id) => ipcRenderer.invoke('project:markOpened', id),
+  setProjectVersions: (id, v) => ipcRenderer.invoke('project:setVersions', id, v),
+  gitBranch: (projectPath) => ipcRenderer.invoke('git:branch', projectPath),
+  getPathForFile: (file) => webUtils.getPathForFile(file),
   updateProjectDocker: (projectId, docker) =>
     ipcRenderer.invoke('project:updateDocker', projectId, docker),
   getProjectEnv: (projectPath) => ipcRenderer.invoke('project:getEnv', projectPath),

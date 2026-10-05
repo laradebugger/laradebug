@@ -43,6 +43,8 @@ import { updateService } from './services/UpdateService'
 import { createMenu } from './menu'
 import { initPhpPath } from './utils/phpResolver'
 import { isAppUrl, isSafeExternalUrl } from './utils/navigation'
+import { readBranch } from './utils/gitBranch'
+import { validateProjectPath } from '../shared/validation'
 import type {
   AppSettings,
   AIMessage,
@@ -472,6 +474,21 @@ ipcMain.handle('project:getById', (_event, id: string) => {
 
 ipcMain.handle('project:getByPath', (_event, path: string) => {
   return projectService.getProjectByPath(path)
+})
+
+ipcMain.handle('project:exists', (_event, id: string) => projectService.exists(id))
+ipcMain.handle('project:markOpened', (_event, id: string) => projectService.markOpened(id))
+ipcMain.handle('project:setVersions', (_event, id: string, v: { php?: string; laravel?: string }) =>
+  projectService.setVersions(id, v)
+)
+// The branch of a project that may not be open; read-only, no watcher
+ipcMain.handle('git:branch', async (_event, projectPath: string) => {
+  try {
+    validateProjectPath(projectPath)
+  } catch {
+    return null
+  }
+  return readBranch(projectPath)
 })
 
 ipcMain.handle(
