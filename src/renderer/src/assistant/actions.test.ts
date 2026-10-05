@@ -79,4 +79,12 @@ describe('slashActions', () => {
     const fix = slashActions(chips).find((a) => a.id === 'fix')!
     expect(fix.description).toBe('Fix the QueryException and run again')
   })
+  it('describes /explain from a selection chip', () => {
+    const chips: AttachmentChip[] = [
+      toChip({ kind: 'code', text: '$a', lines: 3, hash: 'h' }, true),
+      toChip({ kind: 'selection', text: '$b = 2;', from: 2, to: 3 }, true)
+    ]
+    const explain = slashActions(chips).find((a) => a.id === 'explain')!
+    expect(explain.description).toBe('What lines 2–3 do')
+  })
 })

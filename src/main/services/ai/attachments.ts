@@ -143,6 +143,10 @@ function section(a: AIAttachment): string {
       return a.block.kind === 'warning'
         ? `## Warning on line ${a.block.line ?? '?'}\n${safe(cut(a.block.message, LINE_BYTES, '1 KB'))}`
         : ''
+    case 'selection': {
+      const where = a.from === a.to ? `line ${a.from}` : `lines ${a.from}–${a.to}`
+      return `## Selection (${where}) — the part of the code the user means\n${fence('php', a.text)}`
+    }
     case 'exception': {
       const e = a.exception
       const where = e.line ? ` (line ${e.line})` : ''

@@ -15,4 +15,11 @@ describe('uiStore', () => {
     ui.clearInsert()
     expect(ui.insertRequest).toBeNull()
   })
+  it('keeps the editor selection, and drops an empty one', () => {
+    const ui = useUIStore()
+    ui.setSelection({ text: '$a', from: 1, to: 1 })
+    expect(ui.selection).toEqual({ text: '$a', from: 1, to: 1 })
+    ui.setSelection(null)
+    expect(ui.selection).toBeNull()
+  })
 })

@@ -497,6 +497,19 @@ describe('useAI runs from an answer, Edit first, Retry', () => {
     expect(run.aiSendMessage).toHaveBeenCalledTimes(1)
   })
 
+  it('shows the editor selection as a chip and sends it with the message', async () => {
+    const ai = useAI()
+    useSessionStore().updateCode('p1', '$a = 1;\n$b = 2;')
+    useUIStore().setSelection({ text: '$b = 2;', from: 2, to: 2 })
+    expect(ai.chips.value.map((c) => c.label)).toContain('Selection · line 2')
+    await ai.sendMessage('what is this?')
+    const sent = run.aiSendMessage.mock.calls[0] as unknown as [
+      string,
+      { attachments: { kind: string }[] }[]
+    ]
+    expect(sent[1].at(-1)!.attachments.map((a) => a.kind)).toEqual(['code', 'selection'])
+  })
+
   it('insertCode and replaceCode hand the code to the editor through the ui store', () => {
     const ai = useAI()
     ai.insertCode('User::count();')

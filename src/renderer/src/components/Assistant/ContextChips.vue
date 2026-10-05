@@ -10,6 +10,7 @@ import {
   History,
   Plus,
   ScrollText,
+  TextSelect,
   TriangleAlert
 } from 'lucide-vue-next'
 import type { AIAttachment } from '@shared/types'
@@ -32,6 +33,7 @@ const ICONS: Record<AIAttachment['kind'], Component | null> = {
   request: Globe,
   warning: TriangleAlert,
   exception: TriangleAlert,
+  selection: TextSelect,
   file: FileText,
   log: ScrollText,
   dump: Bug,

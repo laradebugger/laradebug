@@ -13,6 +13,7 @@ import { runLineDecorations, type RunMarker } from '@renderer/utils/runMarkers'
 import { hoverLineDecorations, statementAt } from '@renderer/utils/hoverTrace'
 import { insertPlacement } from '@renderer/utils/insertPlacement'
 import { useMosaicStore } from '@renderer/stores/mosaicStore'
+import { useUIStore } from '@renderer/stores/uiStore'
 
 const props = withDefaults(
   defineProps<{
@@ -45,6 +46,7 @@ const emit = defineEmits<{
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
 const mosaicStore = useMosaicStore()
+const uiStore = useUIStore()
 const { settings } = storeToRefs(settingsStore)
 const projectPath = computed(() => projectStore.activeProject?.path)
 const {
@@ -463,6 +465,26 @@ function handleEditorMount(editor: any, monaco: any) {
   editor.onMouseMove((e: any) => hoverStatementAt(e.target?.position?.lineNumber ?? null))
   editor.onMouseLeave(() => hoverStatementAt(null))
 
+  // The selection, for the assistant's Selection chip: the lines the user means
+  let selectionTimer: ReturnType<typeof setTimeout> | null = null
+  editor.onDidChangeCursorSelection(() => {
+    if (selectionTimer) clearTimeout(selectionTimer)
+    selectionTimer = setTimeout(() => {
+      const sel = editor.getSelection()
+      const m = editor.getModel()
+      if (!sel || !m || sel.isEmpty()) return uiStore.setSelection(null)
+      uiStore.setSelection({
+        text: m.getValueInRange(sel),
+        from: sel.startLineNumber,
+        // a selection that ends at column 1 of the next line does not include that line
+        to:
+          sel.endColumn === 1 && sel.endLineNumber > sel.startLineNumber
+            ? sel.endLineNumber - 1
+            : sel.endLineNumber
+      })
+    }, 120)
+  })
+
   // Log model information for debugging
   const model = editor.getModel()
   console.log('[CodeEditor] Model URI:', model?.uri?.toString())
@@ -492,6 +514,8 @@ function handleChange(value: string | undefined) {
 
 // Clean up on unmount
 onUnmounted(() => {
+  // No editor, no selection
+  uiStore.setSelection(null)
   if (completionProviderDisposable) {
     try {
       completionProviderDisposable.dispose()

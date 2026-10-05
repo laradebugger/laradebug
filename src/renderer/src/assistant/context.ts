@@ -89,6 +89,10 @@ export function warningAttachment(result: ExecutionResult, block: RunBlock): AIA
   return { kind: 'warning', runId: result.runId, block }
 }
 
+export function selectionAttachment(sel: { text: string; from: number; to: number }): AIAttachment {
+  return { kind: 'selection', text: sel.text.replace(/\s+$/, ''), from: sel.from, to: sel.to }
+}
+
 export function exceptionAttachment(result: ExecutionResult): AIAttachment {
   return { kind: 'exception', runId: result.runId, exception: result.exception! }
 }
@@ -172,6 +176,8 @@ export function chipId(a: AIAttachment): string {
       return `warning:${a.runId}:${a.block.kind === 'warning' ? a.block.line : 0}`
     case 'exception':
       return `exception:${a.runId}`
+    case 'selection':
+      return 'selection'
     case 'file':
       return `file:${a.path}`
     case 'log':
@@ -212,6 +218,8 @@ export function chipLabel(a: AIAttachment): string {
       return a.block.kind === 'warning' ? `Warning · line ${a.block.line ?? '?'}` : 'Warning'
     case 'exception':
       return `Exception · ${a.exception.class.split('\\').pop()}`
+    case 'selection':
+      return a.from === a.to ? `Selection · line ${a.from}` : `Selection · lines ${a.from}–${a.to}`
     case 'file':
       return a.lines < a.totalLines
         ? `${a.path} · ${count(a.lines)} of ${count(a.totalLines)} lines`
@@ -240,7 +248,11 @@ export function toChip(a: AIAttachment, automatic = false): AttachmentChip {
 /** The automatic chips: what the model has not seen yet */
 export function contextDelta(
   seen: Seen,
-  current: { code: string; runs: ExecutionResult[] },
+  current: {
+    code: string
+    runs: ExecutionResult[]
+    selection?: { text: string; from: number; to: number } | null
+  },
   choice: RunsChoice
 ): AttachmentChip[] {
   const chips: AttachmentChip[] = []
@@ -253,6 +265,9 @@ export function contextDelta(
       chips.push(chip)
     }
   }
+  // The selection is a pointer into the code, cheap and always current: it goes every time
+  if (current.selection?.text.trim())
+    chips.push(toChip(selectionAttachment(current.selection), true))
   const seenRuns = new Set(seen.runIds)
   const fresh = current.runs.filter((r) => !seenRuns.has(r.runId))
   if (fresh.length && choice !== 'none') chips.push(toChip(runsAttachment(fresh, choice), true))

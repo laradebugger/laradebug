@@ -40,6 +40,7 @@ export function useAI() {
   const projectStore = useProjectStore()
   const settingsStore = useSettingsStore()
   const historyStore = useHistoryStore()
+  const uiStore = useUIStore()
   const claudeCodePermissionsModal = useClaudeCodePermissionsModal()
 
   // The store keeps the IPC listeners for the app's lifetime; several components call useAI()
@@ -55,7 +56,11 @@ export function useAI() {
   const chips = computed<AttachmentChip[]>(() => {
     const auto = contextDelta(
       aiStore.seen,
-      { code: session.value?.code ?? '', runs: session.value?.runLog ?? [] },
+      {
+        code: session.value?.code ?? '',
+        runs: session.value?.runLog ?? [],
+        selection: uiStore.selection
+      },
       aiStore.runsChoice
     ).filter((c) => !aiStore.dismissed.includes(c.id))
     return [...auto, ...aiStore.focused, ...aiStore.sticky]
@@ -520,12 +525,12 @@ export function useAI() {
 
   /** Insert from an answer: the editor puts it at the cursor */
   function insertCode(code: string): void {
-    useUIStore().requestInsert(code, 'cursor')
+    uiStore.requestInsert(code, 'cursor')
   }
 
   /** Replace from an answer: the block becomes the editor's code (one undoable edit) */
   function replaceCode(code: string): void {
-    useUIStore().requestInsert(code, 'all')
+    uiStore.requestInsert(code, 'all')
   }
 
   function finishRun(requestId: string, result: ExecutionResult): Promise<void> {

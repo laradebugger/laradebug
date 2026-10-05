@@ -45,6 +45,45 @@ describe('contextDelta', () => {
     )
   })
 
+  it('attaches the editor selection as its own chip, after the code, whatever the model has seen', () => {
+    const seen = { codeHash: hashCode('$a = 1;\n$b = 2;\n$c = 3;'), runIds: [] }
+    const chips = contextDelta(
+      seen,
+      {
+        code: '$a = 1;\n$b = 2;\n$c = 3;',
+        runs: [],
+        selection: { text: '$b = 2;\n$c = 3;', from: 2, to: 3 }
+      },
+      'latest'
+    )
+    expect(chips.map((c) => c.label)).toEqual(['Selection · lines 2–3'])
+    expect(chips[0]).toMatchObject({ id: 'selection', automatic: true, sticky: false })
+    expect(chips[0].attachment).toEqual({
+      kind: 'selection',
+      text: '$b = 2;\n$c = 3;',
+      from: 2,
+      to: 3
+    })
+    const one = contextDelta(
+      seenNothing,
+      { code: '$a = 1;', runs: [], selection: { text: '$a', from: 1, to: 1 } },
+      'latest'
+    )
+    expect(one.map((c) => c.label)).toEqual(['Code · 1 line', 'Selection · line 1'])
+    // a blank selection is no selection
+    expect(
+      contextDelta(
+        seen,
+        {
+          code: '$a = 1;\n$b = 2;\n$c = 3;',
+          runs: [],
+          selection: { text: '  \n', from: 1, to: 2 }
+        },
+        'latest'
+      )
+    ).toEqual([])
+  })
+
   it('ignores blank code and trailing whitespace', () => {
     expect(contextDelta(seenNothing, { code: '  \n', runs: [] }, 'latest')).toEqual([])
     const seen = { codeHash: hashCode('$a = 1;'), runIds: [] }

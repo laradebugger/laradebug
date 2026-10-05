@@ -794,6 +794,8 @@ export type AIAttachment =
     }
   | { kind: 'query'; runId: string; index: number; query: SQLQuery }
   | { kind: 'exception'; runId: string; exception: NormalizedException }
+  // the lines selected in the editor: the part of the code the user means
+  | { kind: 'selection'; text: string; from: number; to: number }
   // sticky attachments already sent in this conversation go again as one line (`unchanged`) until they change
   | { kind: 'request'; request: HttpRequest; unchanged?: true }
   | { kind: 'warning'; runId: string; block: RunBlock }

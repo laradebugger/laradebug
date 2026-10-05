@@ -36,11 +36,14 @@ export function slashActions(chips: AttachmentChip[]): SlashAction[] {
   const run = newestRun(chips)
   const query = focusedQuery(chips)
 
+  const selection = chips.find((c) => c.attachment.kind === 'selection')?.attachment
   const explain = result
     ? `What #${result.index} returned and why it ran ${queries(result.chips.queries)}`
-    : run
-      ? 'What this run did'
-      : 'What this code does'
+    : selection?.kind === 'selection'
+      ? `What ${selection.from === selection.to ? `line ${selection.from} does` : `lines ${selection.from}–${selection.to} do`}`
+      : run
+        ? 'What this run did'
+        : 'What this code does'
 
   const warning = run?.blocks.find((b) => b.kind === 'warning')
   const exception =

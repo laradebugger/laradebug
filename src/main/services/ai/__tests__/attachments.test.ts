@@ -263,4 +263,15 @@ describe('formatAttachments', () => {
     )
     expect(text.indexOf('eval():2 User::first()')).toBeLessThan(text.indexOf('Connection.php:760'))
   })
+  it('renders the selection as the part of the code the user means', () => {
+    const text = formatAttachments([
+      { kind: 'code', text: '$a = 1;\n$b = 2;', lines: 2, hash: 'h' },
+      { kind: 'selection', text: '$b = 2;', from: 2, to: 2 }
+    ])
+    expect(text).toContain('## Selection (line 2) — the part of the code the user means')
+    expect(text.indexOf('## Selection')).toBeGreaterThan(text.indexOf('## Code'))
+    expect(formatAttachments([{ kind: 'selection', text: 'x', from: 3, to: 5 }])).toContain(
+      '## Selection (lines 3–5)'
+    )
+  })
 })
