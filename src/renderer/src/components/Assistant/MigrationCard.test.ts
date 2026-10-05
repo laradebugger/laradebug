@@ -170,4 +170,12 @@ describe('MigrationCard', () => {
       'break glass: Migrate runs here'
     )
   })
+
+  it('shows a card whose request ended with the app as expired, without buttons', () => {
+    const w = mount(MigrationCard, { props: { card: card({ state: 'expired' }) } })
+    expect(buttons(w)).toEqual([])
+    expect(w.get('[data-test="migration-expired"]').text()).toContain(
+      'the request ended with the app; ask again'
+    )
+  })
 })

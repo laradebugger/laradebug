@@ -4,53 +4,27 @@ import { useProjectStore } from './projectStore'
 import { useSettingsStore } from './settingsStore'
 import { useDatabaseStore } from './databaseStore'
 import type {
-  MigrationRequest,
+  ToolActivityRow,
+  RunRecord,
+  MigrationCardState,
   AIAttachment,
   AIErrorInfo,
   AIMessage,
   AIStreamChunk,
   AttachmentChip,
-  ExecutionResult,
   TableDescription,
   ToolActivityEvent,
   ToolRequest
 } from '@shared/types'
 import { toChip, type RunsChoice, type Seen } from '../assistant/context'
 
-export interface ToolActivityRow {
-  toolCallId: string
-  toolName: string
-  input?: Record<string, unknown>
-  summary?: string
-  status: 'calling' | 'completed' | 'error'
-  outcome?: ToolActivityEvent['outcome'] // what main said happened, on the result phase
-  at: number // when the call was seen
-  doneAt?: number
-}
-
 /** A run the assistant caused — its own execute_tinker, or the user's Run on an answer's block */
-export interface RunRecord {
-  runId: string
-  code: string
-  result: ExecutionResult
-}
 
 function newId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
 }
 
-export interface MigrationCardState {
-  id: string // the tool call id
-  conversationId: string
-  projectPath: string
-  request: MigrationRequest
-  state: 'pending' | 'written' | 'migrated' | 'rolledBack' | 'denied' | 'replaced'
-  path: string | null
-  busy: boolean
-  result: string | null // the last action's line, e.g. "migrated in 12 ms"
-  error: string | null
-  output: string | null
-}
+export type { ToolActivityRow, RunRecord, MigrationCardState } from '@shared/types'
 
 export const useAIStore = defineStore('ai', () => {
   const messages = ref<AIMessage[]>([])

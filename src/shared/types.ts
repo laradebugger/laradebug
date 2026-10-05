@@ -1363,3 +1363,60 @@ export const EXTERNAL_EDITOR_OPTIONS: ExternalEditorOption[] = [
   { value: 'atom', label: 'Atom', command: 'atom' },
   { value: 'custom', label: 'Custom', command: '' }
 ]
+
+// ============ Assistant threads ============
+
+/** A tool call in the assistant's activity rows */
+export interface ToolActivityRow {
+  toolCallId: string
+  toolName: string
+  input?: Record<string, unknown>
+  summary?: string
+  status: 'calling' | 'completed' | 'error'
+  outcome?: ToolActivityEvent['outcome'] // what main said happened, on the result phase
+  at: number // when the call was seen
+  doneAt?: number
+}
+
+export interface RunRecord {
+  runId: string
+  code: string
+  result: ExecutionResult
+}
+
+export interface MigrationCardState {
+  id: string // the tool call id
+  conversationId: string
+  projectPath: string
+  request: MigrationRequest
+  state: 'pending' | 'written' | 'migrated' | 'rolledBack' | 'denied' | 'replaced' | 'expired'
+  path: string | null
+  busy: boolean
+  result: string | null // the last action's line, e.g. "migrated in 12 ms"
+  error: string | null
+  output: string | null
+}
+
+/** One assistant thread as it is kept on disk, per project */
+export interface SavedConversation {
+  id: string
+  projectId: string
+  title: string // first line of the first user message, 60 chars
+  createdAt: string
+  updatedAt: string
+  messages: AIMessage[]
+  toolActivity: Record<string, ToolActivityRow[]>
+  runs: Record<string, RunRecord[]>
+  migrations: Record<string, MigrationCardState>
+  migrationsByMessage: Record<string, string[]>
+  toolGroupOpen: Record<string, boolean>
+  claudeCodeSession: string | null // filled by main, never by the renderer
+}
+
+/** A row of the History list */
+export interface ConversationSummary {
+  id: string
+  title: string
+  updatedAt: string
+  messages: number
+}

@@ -35,7 +35,8 @@ const STATE_LABEL: Record<MigrationCardState['state'], string> = {
   migrated: 'migrated',
   rolledBack: 'rolled back',
   denied: 'declined',
-  replaced: 'replaced'
+  replaced: 'replaced',
+  expired: 'expired'
 }
 
 // Which buttons, in order; the first is ⌘↵ on a pending card
@@ -98,7 +99,7 @@ const ICONS = {
     class="rounded-lg border theme-border theme-bg-primary text-[12px] theme-text-primary"
     :class="{
       'card-production': req.production && card.state === 'pending',
-      'opacity-60': card.state === 'replaced' || card.state === 'denied'
+      'opacity-60': card.state === 'replaced' || card.state === 'denied' || card.state === 'expired'
     }"
   >
     <div class="flex h-8 items-center gap-2 px-3">
@@ -206,6 +207,13 @@ const ICONS = {
         >{{ card.output }}</pre
       >
     </template>
+    <p
+      v-if="card.state === 'expired'"
+      data-test="migration-expired"
+      class="m-0 border-t theme-border px-3 py-1.5 text-[11px] theme-text-muted"
+    >
+      Expired: the request ended with the app; ask again
+    </p>
     <p
       v-if="card.state === 'replaced'"
       class="m-0 border-t theme-border px-3 py-1.5 text-[11px] theme-text-muted"
