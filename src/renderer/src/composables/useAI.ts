@@ -8,11 +8,13 @@ import { notify } from '../stores/noticeStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { useUIStore } from '../stores/uiStore'
+import { useDatabaseStore } from '../stores/databaseStore'
 import { useClaudeCodePermissionsModal } from './useClaudeCodePermissionsModal'
 import { useConfirm } from './useConfirm'
 import {
   EDIT_FIRST_MESSAGE,
   type AIAttachment,
+  type DbToolContext,
   type AttachmentChip,
   type DebuggerEvent,
   type ExecutionResult,
@@ -41,6 +43,7 @@ export function useAI() {
   const settingsStore = useSettingsStore()
   const historyStore = useHistoryStore()
   const uiStore = useUIStore()
+  const databaseStore = useDatabaseStore()
   const claudeCodePermissionsModal = useClaudeCodePermissionsModal()
 
   // The store keeps the IPC listeners for the app's lifetime; several components call useAI()
@@ -250,6 +253,26 @@ export function useAI() {
     else void sendMessage(text, prompt)
   }
 
+  /**
+   * The database the model's tools may read: the drawer's connection when it has one, else the
+   * project's default. Main checks that it is about the same project.
+   */
+  function databaseContext(): DbToolContext | undefined {
+    const ctx = databaseStore.connectionContext
+    if (ctx) {
+      return JSON.parse(
+        JSON.stringify({
+          projectPath: ctx.projectPath,
+          ssh: ctx.ssh,
+          connection: ctx.connection,
+          database: ctx.database
+        })
+      )
+    }
+    const path = projectStore.activeProject?.path
+    return path ? { projectPath: path } : undefined
+  }
+
   /** Send the conversation as it stands to the main process; false when it could not be sent. */
   async function dispatch(): Promise<boolean> {
     try {
@@ -258,7 +281,8 @@ export function useAI() {
       await window.electronAPI.aiSendMessage(
         aiStore.conversationId!,
         plainMessages,
-        projectStore.activeProject?.path
+        projectStore.activeProject?.path,
+        databaseContext()
       )
       return true
     } catch (error) {

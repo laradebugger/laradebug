@@ -255,4 +255,41 @@ describe('rowView', () => {
       rowView(row({ toolName: 'Write', input: { file_path: '../x.php', content: 'x' } }), ctx).open
     ).toBeNull()
   })
+  it('shows the database reads by what they touched', () => {
+    expect(
+      rowView(
+        row({
+          toolName: 'database_describe',
+          input: { table: 'sites' },
+          summary: '8 columns · 31 rows'
+        }),
+        ctx
+      )
+    ).toMatchObject({
+      cls: 'read',
+      label: 'Described sites',
+      detail: '8 columns · 31 rows'
+    })
+    expect(
+      rowView(
+        row({
+          toolName: 'database_query',
+          input: { sql: 'select count(*) from deployments d join sites s on 1=1' },
+          summary: '12 rows · 4 ms'
+        }),
+        ctx
+      )
+    ).toMatchObject({ cls: 'read', label: 'Queried deployments', detail: '12 rows · 4 ms' })
+    expect(
+      rowView(
+        row({
+          toolName: 'mcp__laradebug__database_query',
+          input: { sql: 'select 1' },
+          summary: '1 row · 1 ms'
+        }),
+        ctx
+      ).label
+    ).toBe('Queried the database')
+    expect(classify('mcp__laradebug__database_describe')).toBe('read')
+  })
 })

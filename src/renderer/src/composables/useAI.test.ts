@@ -199,6 +199,17 @@ describe('useAI send pipeline', () => {
     session.setResult('p1', { ...errorResult(''), status: 'ok' })
   })
 
+  it("sends the drawer's connection with the message when it has one, and nothing otherwise", async () => {
+    const ai = useAI()
+    await ai.sendMessage('q')
+    const calls = send.aiSendMessage.mock.calls as unknown as unknown[][]
+    expect(calls[0][3]).toEqual({ projectPath: '/sites/shop' })
+    send.aiSendMessage.mockClear()
+    useProjectStore().activeProjectId = null as never
+    await ai.sendMessage('q')
+    expect((send.aiSendMessage.mock.calls as unknown as unknown[][])[0]?.[3]).toBeUndefined()
+  })
+
   it('sends the delta as attachments, then marks it seen so the next message carries nothing', async () => {
     const ai = useAI()
     expect(ai.chips.value.map((c) => c.id)).toEqual(['code', 'runs'])

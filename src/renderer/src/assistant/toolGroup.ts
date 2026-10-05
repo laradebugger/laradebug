@@ -3,6 +3,7 @@ import type { ToolActivityRow, RunRecord } from '../stores/aiStore'
 import { diffLines, diffStats } from '../utils/diff'
 import { formatMs } from '../utils/ledger'
 import { normalizeCode } from './answer'
+import { tablesIn } from '@shared/sql'
 
 /**
  * The folded record under an answer: one summary line, one row per tool call. Pure, so the
@@ -24,6 +25,7 @@ const EDIT = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 
 export function classify(toolName: string): ToolClass {
   if (READ.has(toolName)) return 'read'
+  if (toolName.endsWith('database_describe') || toolName.endsWith('database_query')) return 'read'
   if (EDIT.has(toolName)) return 'edit'
   if (toolName === 'Bash' || toolName.endsWith('execute_tinker')) return 'run'
   return 'other'
@@ -134,7 +136,12 @@ export function rowView(
   let detail = row.summary ?? ''
   let open: RowView['open'] = null
 
-  if (row.toolName.endsWith('execute_tinker')) {
+  if (row.toolName.endsWith('database_describe')) {
+    label = `Described ${str(input, 'table')}`.trimEnd()
+  } else if (row.toolName.endsWith('database_query')) {
+    const first = tablesIn(str(input, 'sql'))[0]
+    label = first ? `Queried ${first}` : 'Queried the database'
+  } else if (row.toolName.endsWith('execute_tinker')) {
     label = 'Ran in Tinker'
     const code = normalizeCode(str(input, 'code'))
     const run = ctx.runs.find((r) => normalizeCode(r.code) === code)
