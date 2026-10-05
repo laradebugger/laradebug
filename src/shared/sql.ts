@@ -1,0 +1,160 @@
+/**
+ * What a piece of SQL is, for both processes: the SQL tab's read-only badge, the model's query
+ * tool (reads only), the write tool (DML only, one statement). Comments and strings are
+ * respected; nothing here parses SQL beyond the first keyword and the names after FROM/JOIN.
+ */
+export type StatementKind = 'read' | 'write' | 'ddl' | 'multi' | 'empty'
+
+const READ = new Set(['select', 'show', 'describe', 'desc', 'explain', 'values'])
+const WRITE = new Set(['insert', 'update', 'delete', 'replace', 'merge', 'upsert'])
+const DDL = new Set(['create', 'alter', 'drop', 'truncate', 'rename', 'grant', 'revoke'])
+
+/** The text with comments removed and strings kept; `;` outside strings becomes a statement cut */
+function statements(sql: string): string[] {
+  const out: string[] = []
+  let cur = ''
+  let i = 0
+  const n = sql.length
+  while (i < n) {
+    const c = sql[i]
+    const next = sql[i + 1]
+    if (c === '-' && next === '-') {
+      while (i < n && sql[i] !== '\n') i++
+      continue
+    }
+    if (c === '#') {
+      while (i < n && sql[i] !== '\n') i++
+      continue
+    }
+    if (c === '/' && next === '*') {
+      const end = sql.indexOf('*/', i + 2)
+      i = end === -1 ? n : end + 2
+      cur += ' '
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`' || c === '[') {
+      const close = c === '[' ? ']' : c
+      let j = i + 1
+      while (j < n) {
+        if (sql[j] === '\\' && close === "'") {
+          j += 2
+          continue
+        }
+        if (sql[j] === close) {
+          if (sql[j + 1] === close && close !== ']') {
+            j += 2
+            continue
+          }
+          break
+        }
+        j++
+      }
+      cur += sql.slice(i, j + 1)
+      i = j + 1
+      continue
+    }
+    if (c === ';') {
+      out.push(cur)
+      cur = ''
+      i++
+      continue
+    }
+    cur += c
+    i++
+  }
+  out.push(cur)
+  return out.map((s) => s.trim()).filter(Boolean)
+}
+
+/** String contents replaced by spaces (quotes kept), so keywords inside strings are not seen */
+function blankStrings(text: string): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === "'" || c === '"' || c === '`' || c === '[') {
+      const close = c === '[' ? ']' : c
+      let j = i + 1
+      while (j < text.length) {
+        if (text[j] === '\\' && close === "'") {
+          j += 2
+          continue
+        }
+        if (text[j] === close) {
+          if (text[j + 1] === close && close !== ']') {
+            j += 2
+            continue
+          }
+          break
+        }
+        j++
+      }
+      // identifiers in quotes stay readable for tablesIn; string literals are blanked
+      out += c === "'" ? `'${' '.repeat(Math.max(0, j - i - 1))}'` : text.slice(i, j + 1)
+      i = j + 1
+      continue
+    }
+    out += c
+    i++
+  }
+  return out
+}
+
+/** The keyword that says what a statement does: for WITH, the first verb at paren depth 0 after the CTE list */
+function verbOf(statement: string): string {
+  const lower = blankStrings(statement).toLowerCase()
+  const first = /^\s*([a-z]+)/.exec(lower)?.[1] ?? ''
+  if (first !== 'with') return first
+  let depth = 0
+  const word = /[a-z_]+/g
+  let m: RegExpExecArray | null
+  // walk characters for depth, words for keywords
+  let pos = 0
+  while ((m = word.exec(lower))) {
+    for (; pos < m.index; pos++) {
+      if (lower[pos] === '(') depth++
+      else if (lower[pos] === ')') depth--
+    }
+    const w = m[0]
+    if (depth === 0 && w !== 'with' && (READ.has(w) || WRITE.has(w) || DDL.has(w))) return w
+  }
+  return first
+}
+
+export function statementKind(sql: string): StatementKind {
+  const parts = statements(sql)
+  if (parts.length === 0) return 'empty'
+  if (parts.length > 1) return 'multi'
+  const body = parts[0]
+  const verb = verbOf(body)
+  if (verb === 'pragma') return /=/.test(body) ? 'ddl' : 'read'
+  if (READ.has(verb)) return 'read'
+  if (WRITE.has(verb)) return 'write'
+  if (DDL.has(verb)) return 'ddl'
+  return 'write' // unknown verbs are treated as writes: never run them as a read
+}
+
+export const isWriteKind = (k: StatementKind): boolean => k === 'write'
+
+const IDENT = /^(?:`([^`]+)`|"([^"]+)"|\[([^\]]+)\]|([a-zA-Z_][\w.]*))/
+
+/** The tables a statement names after FROM, JOIN, UPDATE, INTO (subqueries skipped), once each, in order */
+export function tablesIn(sql: string): string[] {
+  const parts = statements(sql)
+  const text = blankStrings(parts.join(' '))
+  const out: string[] = []
+  const re = /\b(from|join|update|into)\b\s*/gi
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    const rest = text.slice(m.index + m[0].length)
+    if (rest.startsWith('(')) continue
+    const id = IDENT.exec(rest)
+    if (!id) continue
+    const name = id[1] ?? id[2] ?? id[3] ?? id[4]
+    if (!name) continue
+    const lower = name.toLowerCase()
+    if (READ.has(lower) || WRITE.has(lower) || lower === 'dual') continue
+    if (!out.includes(name)) out.push(name)
+  }
+  return out
+}

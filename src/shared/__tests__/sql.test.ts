@@ -1,0 +1,86 @@
+import { describe, it, expect } from 'vitest'
+import { statementKind, isWriteKind, tablesIn } from '../sql'
+
+describe('statementKind', () => {
+  it('names the reads, including CTEs that select, EXPLAIN and PRAGMA lookups', () => {
+    for (const sql of [
+      'select 1',
+      '  SELECT * FROM users',
+      'with x as (select 1) select * from x',
+      'WITH a AS (SELECT 1), b AS (SELECT 2) SELECT * FROM a, b',
+      'explain select 1',
+      'show tables',
+      'describe users',
+      'desc users',
+      'pragma table_info(users)',
+      'values (1, 2)'
+    ]) {
+      expect(statementKind(sql), sql).toBe('read')
+    }
+  })
+
+  it('names the writes, including a CTE that writes', () => {
+    for (const sql of [
+      'insert into t (a) values (1)',
+      'update t set a = 1',
+      'delete from t where id = 1',
+      'replace into t values (1)',
+      'with x as (select 1) delete from t where id in (select * from x)',
+      'merge into t using s on t.id = s.id when matched then update set a = 1'
+    ]) {
+      expect(statementKind(sql), sql).toBe('write')
+    }
+    expect(isWriteKind('write')).toBe(true)
+    expect(isWriteKind('read')).toBe(false)
+  })
+
+  it('names DDL, including a PRAGMA that sets something', () => {
+    for (const sql of [
+      'create table t (id int)',
+      'alter table t add column a int',
+      'drop table t',
+      'truncate t',
+      'truncate table t',
+      'rename table a to b',
+      'grant all on t to u',
+      'pragma writable_schema = 1'
+    ]) {
+      expect(statementKind(sql), sql).toBe('ddl')
+    }
+  })
+
+  it('names more than one statement, but not a semicolon inside a string or at the end', () => {
+    expect(statementKind('select 1; delete from t')).toBe('multi')
+    expect(statementKind('select 1;\n-- a comment\ndrop table t')).toBe('multi')
+    expect(statementKind("select ';' as x;")).toBe('read')
+    expect(statementKind('select 1;')).toBe('read')
+    expect(statementKind('select "a;b" from t; ')).toBe('read')
+  })
+
+  it('names nothing but comments and whitespace empty', () => {
+    expect(statementKind('')).toBe('empty')
+    expect(statementKind('  \n')).toBe('empty')
+    expect(statementKind('-- just a note')).toBe('empty')
+    expect(statementKind('/* block */')).toBe('empty')
+    expect(statementKind('/* lead */ select 1 -- trail')).toBe('read')
+  })
+})
+
+describe('tablesIn', () => {
+  it('lists the tables a query names, de-quoted, in order, once each', () => {
+    expect(
+      tablesIn(
+        'select s.name from deployments d join sites st on st.id = d.site_id join "servers" s on s.id = st.server_id join `sites` x on 1=1'
+      )
+    ).toEqual(['deployments', 'sites', 'servers'])
+    expect(tablesIn('update t set a = 1 where id = 1')).toEqual(['t'])
+    expect(tablesIn('insert into x.y (a) values (1)')).toEqual(['x.y'])
+    expect(tablesIn('delete from [users] where id = 1')).toEqual(['users'])
+  })
+
+  it('skips subqueries after FROM and returns nothing for no table', () => {
+    expect(tablesIn('select * from (select 1) as sub join other o on 1=1')).toEqual(['other'])
+    expect(tablesIn('select 1')).toEqual([])
+    expect(tablesIn("select * from t where name = 'from nowhere'")).toEqual(['t'])
+  })
+})

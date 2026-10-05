@@ -1,16 +1,11 @@
 import type { SqlTab } from './tabs'
 import type { DbContext } from './tableTab'
+import { statementKind as classify } from '@shared/sql'
 
-const READ = /^(select|show|describe|desc|explain|pragma|with|values)\b/i
-
-/** Read or write, by the first keyword after comments; `empty` for nothing to run */
+/** Read or write for the toolbar's badge; `empty` for nothing to run. DDL and several statements count as writes. */
 export function statementKind(sql: string): 'read' | 'write' | 'empty' {
-  const body = sql
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/--.*$/gm, '')
-    .trim()
-  if (!body) return 'empty'
-  return READ.test(body) ? 'read' : 'write'
+  const kind = classify(sql)
+  return kind === 'empty' ? 'empty' : kind === 'read' ? 'read' : 'write'
 }
 
 /** Runs the tab's SQL. A failure throws and leaves the previous result in place. */
