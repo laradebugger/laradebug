@@ -943,6 +943,8 @@ export interface MigrationRequest {
   production: string[] | null // why the database counts as production, when it does
   target: 'local' | 'ssh'
   driver: string | null // mysql, pgsql, sqlite…
+  held: string | null // why the preview did not run on its own: it would run the migration's PHP
+  context: DbToolContext // the connection it was proposed for: Migrate and Roll back use it
 }
 
 /** What the card did with a pending proposal; main turns it into the model's text */
@@ -958,11 +960,18 @@ export interface PretendResult {
   ms: number
   note: string | null
   driver: string | null
+  held: string | null // the preview did not run: running it would run more than Schema calls
 }
 
 export type MigrationRunResult =
   | { status: 'migrated' | 'rolledBack'; ms: number; output: string }
-  | { status: 'changed'; source: string; sql: string[]; previewNote: string | null }
+  | {
+      status: 'changed'
+      source: string
+      sql: string[]
+      previewNote: string | null
+      held: string | null
+    }
   | { status: 'failed'; error: string; output: string }
   | { status: 'refused'; reason: string }
 

@@ -70,6 +70,11 @@ export class ToolRequests extends EventEmitter {
     }
   }
 
+  /** Main settles one request itself; the renderer drops its card */
+  withdraw(id: string, reason: string): boolean {
+    return this.settle(id, { type: 'cancelled', reason })
+  }
+
   rejectAll(conversationId: string, reason: string): void {
     for (const [id, pending] of this.pending) {
       if (pending.request.conversationId === conversationId) {

@@ -80,6 +80,7 @@ defineExpose({ primaryCard, denyCard })
 
 // A migration card's buttons: answer its pending call, or act on the written file later
 type MigrationAction =
+  | 'preview'
   | 'writeAndMigrate'
   | 'write'
   | 'openInEditor'
@@ -89,7 +90,8 @@ type MigrationAction =
 function onMigration(id: string, action: MigrationAction): void {
   const card = aiStore.migrations[id]
   if (!card) return
-  if (action === 'migrate') void ai.migrateCard(id)
+  if (action === 'preview') void ai.previewMigration(id)
+  else if (action === 'migrate') void ai.migrateCard(id)
   else if (action === 'rollback') void ai.rollbackCard(id)
   else if (card.state !== 'pending') {
     if (action === 'openInEditor') ai.openMigration(id)

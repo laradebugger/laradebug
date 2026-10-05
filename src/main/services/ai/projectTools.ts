@@ -256,8 +256,10 @@ const QUERY_DESCRIPTION =
 const WRITE_DESCRIPTION =
   'Propose one UPDATE, DELETE or INSERT on the project database. It is run in a transaction and rolled back first; the user sees the statement and how many rows it changes, and commits it, stages it in the grid, or declines. Never use Tinker to change data. DDL (CREATE, ALTER, DROP, TRUNCATE) is never run here: propose a migration with propose_migration. On a production database writes are refused unless the user allowed them for the project.'
 
+const SUPERSEDED_TEXT = 'superseded by a later proposal with the same name'
+
 const MIGRATION_DESCRIPTION =
-  'Propose a schema change as a Laravel migration: the whole file, an anonymous class that extends Migration with up() and down(), where down() undoes up(). One change per migration. Describe the table first. It is previewed with migrate --pretend and shown to the user, who writes it, writes and runs it, opens it in the editor, or declines. A migration that has run is never edited: propose a follow-up migration instead. Never change the schema with SQL.'
+  'Propose a schema change as a Laravel migration: the whole file, an anonymous class that extends Migration with up() and down(), where down() undoes up(). One change per migration. Describe the table first. It is previewed with migrate --pretend and shown to the user, who writes it, writes and runs it, opens it in the editor, or declines. A proposal with the same name revises the last one; use a new name for a separate change. A migration that has run is never edited: propose a follow-up migration instead. Never change the schema with SQL.'
 
 const VERB_WORDS = { update: 'Update', delete: 'Delete', insert: 'Insert' } as const
 const PAST = { update: 'changed', delete: 'deleted', insert: 'inserted' } as const
@@ -383,7 +385,7 @@ export function createDatabaseTools(
         if (bad) return `error: ${bad}`
         const projectPath = ctx.projectPath
         // The file a written proposal left is the one this one replaces, so its name is free
-        const last = migrationLedger.last(run.conversationId)
+        const last = migrationLedger.last(run.conversationId, input.name)
         const replaceable = last?.state === 'written' ? last.path : null
         const clash = (await migrations.existing(projectPath)).find(
           (f) => f.endsWith(`_${input.name}.php`) && `database/migrations/${f}` !== replaceable
@@ -391,18 +393,34 @@ export function createDatabaseTools(
         if (clash) {
           return `error: database/migrations/${clash} already exists; pick another name, or propose a follow-up migration`
         }
-        let preview: PretendResult
-        try {
-          preview = await migrations.pretend(ctx, input.source)
-        } catch (e) {
-          return `error: the SQL preview failed: ${e instanceof Error ? e.message : String(e)}`
-        }
+        // The preview runs the migration's PHP (Laravel requires the file and calls up()): never on
+        // production or an SSH target, and locally on its own only for plain Schema calls
         const env = await db.environment(ctx)
-        const { previous, replacesFile } = migrationLedger.propose(run.conversationId, {
+        let preview: PretendResult
+        if (env.assessment.production || ctx.ssh) {
+          const where = ctx.ssh ? 'an SSH target' : 'production'
+          preview = {
+            sql: [],
+            output: '',
+            ms: 0,
+            note: null,
+            driver: null,
+            held: `the preview runs the migration's PHP, which never runs on ${where}`
+          }
+        } else {
+          try {
+            preview = await migrations.pretend(ctx, input.source)
+          } catch (e) {
+            return `error: the SQL preview failed: ${e instanceof Error ? e.message : String(e)}`
+          }
+        }
+        const { previous, replacesFile, supersedes } = migrationLedger.propose(run.conversationId, {
           id: toolCallId,
           name: input.name,
           source: input.source
         })
+        // A pending proposal of the same name is answered: this one replaces it
+        if (supersedes) run.requests.withdraw(supersedes, SUPERSEDED_TEXT)
         const outcome = await run.requests.request({
           id: toolCallId,
           conversationId: run.conversationId,
@@ -423,7 +441,9 @@ export function createDatabaseTools(
             previewNote: preview.note,
             production: env.assessment.production ? env.assessment.reasons : null,
             target: ctx.ssh ? 'ssh' : 'local',
-            driver: preview.driver
+            driver: preview.driver,
+            held: preview.held,
+            context: ctx
           }
         })
         if (outcome.type === 'migration') {
@@ -436,6 +456,8 @@ export function createDatabaseTools(
           )
           return migrationAnswerText(a)
         }
+        if (outcome.type === 'cancelled' && outcome.reason === SUPERSEDED_TEXT)
+          return SUPERSEDED_TEXT
         migrationLedger.settle(run.conversationId, toolCallId, 'denied', null)
         outcomes?.denied?.add(toolCallId)
         return outcome.type === 'deny' ? (outcome.message ?? DECLINED_TEXT) : CANCELLED_TEXT

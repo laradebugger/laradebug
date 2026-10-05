@@ -17,6 +17,14 @@ const api = {
   aiGetModels: vi.fn(async () => ({ available: true, models: [] })),
   readFile: vi.fn(async () => ({ content: '', editable: false })),
   migrationWrite: vi.fn(async () => 'database/migrations/2026_10_05_101500_add_x.php'),
+  migrationPreview: vi.fn(async () => ({
+    sql: ['alter table users add x int'],
+    output: '',
+    ms: 1,
+    note: null,
+    driver: 'sqlite',
+    held: null
+  })),
   platform: 'linux'
 }
 
@@ -234,7 +242,9 @@ describe('Thread', () => {
         previewNote: null,
         production: ['APP_ENV is production'],
         target: 'local',
-        driver: 'sqlite'
+        driver: 'sqlite',
+        held: null,
+        context: { projectPath: '/sites/shop' }
       }
     })
     const w = mount(Thread)
@@ -252,5 +262,40 @@ describe('Thread', () => {
     store.finishStreaming()
     await w.vm.$nextTick()
     expect(w.findAll('[data-test="migration-card"]')).toHaveLength(1)
+  })
+
+  it('Preview SQL on a held card asks main for the preview', async () => {
+    const store = useAIStore()
+    store.addUserMessage('add x')
+    store.addToolRequest({
+      id: 'm1',
+      conversationId: 'c',
+      kind: 'migration',
+      toolName: 'propose_migration',
+      input: {},
+      canAlwaysAllow: false,
+      description: 'Add x',
+      projectPath: '/sites/shop',
+      migration: {
+        description: 'Add x',
+        name: 'add_x',
+        source: '<?php',
+        previous: null,
+        replacesFile: null,
+        sql: [],
+        previewMs: 0,
+        previewNote: null,
+        production: null,
+        target: 'local',
+        driver: 'sqlite',
+        held: 'up() does more than Schema calls on literal values',
+        context: { projectPath: '/sites/shop' }
+      }
+    })
+    const w = mount(Thread)
+    await w.vm.$nextTick()
+    await w.get('[data-test="mig-preview"]').trigger('click')
+    await vi.waitFor(() => expect(store.migrations.m1.request.held).toBeNull())
+    expect(api.migrationPreview).toHaveBeenCalledWith({ projectPath: '/sites/shop' }, '<?php')
   })
 })

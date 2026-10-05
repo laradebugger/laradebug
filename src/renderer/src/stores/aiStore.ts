@@ -425,6 +425,7 @@ export const useAIStore = defineStore('ai', () => {
     for (const m of Object.values(migrations.value)) {
       if (
         m.conversationId === request.conversationId &&
+        m.request.name === request.migration!.name &&
         (m.state === 'pending' || m.state === 'denied' || m.state === 'written')
       ) {
         m.state = 'replaced'

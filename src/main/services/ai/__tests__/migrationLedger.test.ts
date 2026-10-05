@@ -6,44 +6,72 @@ const path = 'database/migrations/2026_10_05_101500_add_x.php'
 describe('migrationLedger', () => {
   beforeEach(() => migrationLedger.clear())
 
-  it('diffs a new proposal against a pending, declined or written one, not a migrated one', () => {
+  it('treats a proposal with the same name as a revision of a pending, declined or written one, not a migrated one', () => {
     expect(migrationLedger.propose('c', { id: 'a', name: 'add_x', source: 'v1' })).toEqual({
       previous: null,
-      replacesFile: null
+      replacesFile: null,
+      supersedes: null
     })
     migrationLedger.settle('c', 'a', 'denied', null)
     expect(migrationLedger.propose('c', { id: 'b', name: 'add_x', source: 'v2' })).toEqual({
       previous: 'v1',
-      replacesFile: null
+      replacesFile: null,
+      supersedes: null
     })
     migrationLedger.settle('c', 'b', 'written', path)
     expect(migrationLedger.propose('c', { id: 'c3', name: 'add_x', source: 'v3' })).toEqual({
       previous: 'v2',
-      replacesFile: path
+      replacesFile: path,
+      supersedes: null
     })
     migrationLedger.settle('c', 'c3', 'migrated', path)
-    expect(migrationLedger.propose('c', { id: 'd', name: 'add_y', source: 'v4' })).toEqual({
+    expect(migrationLedger.propose('c', { id: 'd', name: 'add_x', source: 'v4' })).toEqual({
       previous: null,
-      replacesFile: null
+      replacesFile: null,
+      supersedes: null
     })
   })
 
-  it('the ledger grants a replace only for the file the replaced proposal wrote, in that conversation', () => {
+  it('keeps proposals with another name apart: no diff, no replace', () => {
     migrationLedger.propose('c', { id: 'a', name: 'add_x', source: 'v1' })
     migrationLedger.settle('c', 'a', 'written', path)
-    expect(migrationLedger.mayReplace('c', path)).toBe(false) // nothing replaces it yet
-    migrationLedger.propose('c', { id: 'b', name: 'add_x', source: 'v2' })
-    expect(migrationLedger.mayReplace('c', path)).toBe(true)
-    expect(migrationLedger.mayReplace('other', path)).toBe(false)
-    expect(migrationLedger.mayReplace('c', 'database/migrations/2026_01_01_000000_other.php')).toBe(
-      false
+    expect(
+      migrationLedger.propose('c', { id: 'b', name: 'add_index_to_posts', source: 'p1' })
+    ).toEqual({
+      previous: null,
+      replacesFile: null,
+      supersedes: null
+    })
+    // the first one's grant is still its own
+    expect(
+      migrationLedger.propose('c', { id: 'c3', name: 'add_x', source: 'v2' }).replacesFile
+    ).toBe(path)
+  })
+
+  it('names a pending proposal of the same name as superseded, so its call can be settled', () => {
+    migrationLedger.propose('c', { id: 'a', name: 'add_x', source: 'v1' })
+    expect(migrationLedger.propose('c', { id: 'b', name: 'add_x', source: 'v2' }).supersedes).toBe(
+      'a'
     )
   })
 
-  it('follows Migrate and Roll back by path', () => {
+  it('grants a replace only for the file the replaced proposal wrote, with the source it wrote', () => {
     migrationLedger.propose('c', { id: 'a', name: 'add_x', source: 'v1' })
     migrationLedger.settle('c', 'a', 'written', path)
+    expect(migrationLedger.mayReplace('c', path)).toBeNull() // nothing replaces it yet
+    migrationLedger.propose('c', { id: 'b', name: 'add_x', source: 'v2' })
+    expect(migrationLedger.mayReplace('c', path)).toEqual({ source: 'v1' })
+    expect(migrationLedger.mayReplace('other', path)).toBeNull()
+    expect(
+      migrationLedger.mayReplace('c', 'database/migrations/2026_01_01_000000_other.php')
+    ).toBeNull()
+  })
+
+  it('withdraws a grant when the file is migrated after it was given', () => {
+    migrationLedger.propose('c', { id: 'a', name: 'add_x', source: 'v1' })
+    migrationLedger.settle('c', 'a', 'written', path)
+    migrationLedger.propose('c', { id: 'b', name: 'add_x', source: 'v2' })
     migrationLedger.markPath(path, 'migrated')
-    expect(migrationLedger.last('c')?.state).toBe('migrated')
+    expect(migrationLedger.mayReplace('c', path)).toBeNull()
   })
 })

@@ -58,6 +58,7 @@ import type {
   SshConfig,
   ProductionSettings,
   MigrationRunResult,
+  PretendResult,
   SshTestResult,
   DatabaseCommitPayload,
   DatabaseCommitResult,
@@ -119,6 +120,7 @@ export type {
   SshConfig,
   ProductionSettings,
   MigrationRunResult,
+  PretendResult,
   SshTestResult,
   DatabaseCommitPayload,
   DatabaseCommitResult,
@@ -183,7 +185,7 @@ export interface ElectronAPI {
   updateProjectProduction: (projectId: string, production: ProductionSettings) => Promise<void>
   migrationWrite: (req: {
     conversationId: string
-    projectPath: string
+    ctx: DbToolContext
     name: string
     source: string
     replaces: string | null
@@ -194,6 +196,7 @@ export interface ElectronAPI {
     previewed: string
   ) => Promise<MigrationRunResult>
   migrationRollback: (ctx: DbToolContext, path: string) => Promise<MigrationRunResult>
+  migrationPreview: (ctx: DbToolContext, source: string) => Promise<PretendResult>
   testSshConnection: (ssh: SshSettings) => Promise<SshTestResult>
   // Docker Detection
   detectDocker: (projectPath: string) => Promise<DockerDetectionResult>
@@ -501,6 +504,7 @@ const electronAPI: ElectronAPI = {
   migrationMigrate: (ctx, path, previewed) =>
     ipcRenderer.invoke('migration:migrate', ctx, path, previewed),
   migrationRollback: (ctx, path) => ipcRenderer.invoke('migration:rollback', ctx, path),
+  migrationPreview: (ctx, source) => ipcRenderer.invoke('migration:preview', ctx, source),
   testSshConnection: (ssh) => ipcRenderer.invoke('ssh:testConnection', ssh),
 
   // Docker Detection

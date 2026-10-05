@@ -410,7 +410,9 @@ describe('aiStore migration cards', () => {
       previewNote: null,
       production: null,
       target: 'local',
-      driver: 'sqlite'
+      driver: 'sqlite',
+      held: null,
+      context: { projectPath: '/p' }
     }
   })
   beforeEach(() => {
@@ -432,6 +434,17 @@ describe('aiStore migration cards', () => {
     s.finishStreaming()
     expect(s.migrationsFor('a1').map((m) => m.id)).toEqual(['m1', 'm2'])
     expect(s.migrationsInTurn).toEqual([])
+  })
+
+  it('replaces only an earlier proposal with the same name', () => {
+    const s = useAIStore()
+    s.conversationId = 'c1'
+    s.isWaiting = true
+    s.addToolRequest(request('m1'))
+    s.updateMigration('m1', { state: 'written' })
+    const other = request('m2')
+    s.addToolRequest({ ...other, migration: { ...other.migration!, name: 'add_index_to_posts' } })
+    expect(s.migrations.m1.state).toBe('written')
   })
 
   it('keeps a migrated card when a new proposal arrives, files a tool-only turn under the last message, and clears on a new conversation', () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { FileCode2, Loader2, Play, Check, FolderOpen, X, Undo2 } from 'lucide-vue-next'
+import { FileCode2, Loader2, Play, Check, FolderOpen, X, Undo2, Eye } from 'lucide-vue-next'
 import type { MigrationCardState } from '../../stores/aiStore'
 import { migrationGated } from '@shared/migration'
 import { highlightCode } from '../../assistant/markdown'
@@ -9,7 +9,14 @@ import DiffView from './DiffView.vue'
 
 // A migration the model proposed: the SQL --pretend printed, the PHP, and what can be done with it
 const props = defineProps<{ card: MigrationCardState }>()
-type Action = 'writeAndMigrate' | 'write' | 'openInEditor' | 'deny' | 'migrate' | 'rollback'
+type Action =
+  | 'preview'
+  | 'writeAndMigrate'
+  | 'write'
+  | 'openInEditor'
+  | 'deny'
+  | 'migrate'
+  | 'rollback'
 const emit = defineEmits<{ action: [a: Action] }>()
 
 const req = computed(() => props.card.request)
@@ -41,12 +48,20 @@ const actions = computed<{ id: Action; label: string; primary?: boolean }[]>(() 
           { id: 'openInEditor', label: 'Open in editor' },
           { id: 'deny', label: 'Deny' }
         ]
-      : [
-          { id: 'writeAndMigrate', label: 'Write and migrate', primary: true },
-          { id: 'write', label: 'Write file' },
-          { id: 'openInEditor', label: 'Open in editor' },
-          { id: 'deny', label: 'Deny' }
-        ]
+      : req.value.held
+        ? [
+            // the preview would run the migration's PHP: only on the user's word
+            { id: 'preview', label: 'Preview SQL', primary: true },
+            { id: 'write', label: 'Write file' },
+            { id: 'openInEditor', label: 'Open in editor' },
+            { id: 'deny', label: 'Deny' }
+          ]
+        : [
+            { id: 'writeAndMigrate', label: 'Write and migrate', primary: true },
+            { id: 'write', label: 'Write file' },
+            { id: 'openInEditor', label: 'Open in editor' },
+            { id: 'deny', label: 'Deny' }
+          ]
   }
   if (s === 'written' || s === 'rolledBack') {
     return gated.value
@@ -67,6 +82,7 @@ const actions = computed<{ id: Action; label: string; primary?: boolean }[]>(() 
   return []
 })
 const ICONS = {
+  preview: Eye,
   writeAndMigrate: Play,
   write: Check,
   openInEditor: FolderOpen,
@@ -120,6 +136,13 @@ const ICONS = {
         v-if="req.sql.length"
         class="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11.5px] leading-[18px]"
       ><code class="hljs" v-html="sqlHtml"></code></pre>
+      <p
+        v-else-if="req.held"
+        data-test="migration-held"
+        class="m-0 px-3 py-2 text-[11px] theme-text-muted"
+      >
+        Not previewed: {{ req.held }}
+      </p>
       <p v-else class="m-0 px-3 py-2 text-[11px] theme-text-muted">No SQL preview</p>
     </div>
     <p

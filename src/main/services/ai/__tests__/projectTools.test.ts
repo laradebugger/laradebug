@@ -403,7 +403,8 @@ return new class extends Migration {
           output: '',
           ms: 4,
           note: null,
-          driver: 'mysql'
+          driver: 'mysql',
+          held: null as string | null
         })),
         existing: vi.fn(async (): Promise<string[]> => [])
       }
@@ -464,7 +465,9 @@ return new class extends Migration {
           previewNote: null,
           production: null,
           target: 'local',
-          driver: 'mysql'
+          driver: 'mysql',
+          held: null,
+          context: { projectPath: '/proj' }
         }
       })
       // the card's input row carries no source: it would fill the activity record
@@ -474,7 +477,7 @@ return new class extends Migration {
         answer: { outcome: 'migrated', path, ms: 12 }
       })
       expect(await pending).toBe(`written ${path} and migrated (12 ms)`)
-      expect(migrationLedger.last('c')).toMatchObject({ state: 'migrated', path })
+      expect(migrationLedger.last('c', 'add_x_to_users')).toMatchObject({ state: 'migrated', path })
       requests.stop()
     })
 
@@ -494,17 +497,80 @@ return new class extends Migration {
       requests.stop()
     })
 
-    it('marks production and SSH on the card', async () => {
-      const { call, seen, requests, db } = setup()
+    it('never previews on production or SSH: the card says why and shows the PHP only', async () => {
+      const { call, seen, requests, db, migrations } = setup()
       db.environment.mockResolvedValueOnce({
         assessment: { name: 'production', production: true, reasons: ['APP_ENV is production'] },
         allowWrites: false
       })
       const pending = call(input)
       await vi.waitFor(() => expect(seen).toHaveLength(1))
-      expect(seen[0].migration?.production).toEqual(['APP_ENV is production'])
+      expect(seen[0].migration).toMatchObject({
+        production: ['APP_ENV is production'],
+        sql: [],
+        held: expect.stringMatching(/never runs on production/)
+      })
       requests.answer('m1', { behavior: 'deny' })
       await pending
+      const ssh = createDatabaseTools(
+        {
+          conversationId: 'c',
+          projectPath: '/proj',
+          database: { projectPath: '/proj', ssh: { host: 'h' } },
+          db,
+          migrations,
+          requests
+        } as never,
+        {}
+      )
+      const remote = (ssh.propose_migration.execute as (i: unknown, o: unknown) => Promise<string>)(
+        { ...input, name: 'add_y' },
+        { toolCallId: 'm2' }
+      )
+      await vi.waitFor(() => expect(seen).toHaveLength(2))
+      expect(seen[1].migration).toMatchObject({ target: 'ssh', held: expect.stringMatching(/SSH/) })
+      expect(migrations.pretend).not.toHaveBeenCalled()
+      requests.answer('m2', { behavior: 'deny' })
+      await remote
+      requests.stop()
+    })
+
+    it('puts a held preview on the card', async () => {
+      const { call, seen, requests, migrations } = setup()
+      migrations.pretend.mockResolvedValueOnce({
+        sql: [],
+        output: '',
+        ms: 0,
+        note: null,
+        driver: 'mysql',
+        held: 'up() does more than Schema calls on literal values'
+      })
+      const pending = call(input)
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(seen[0].migration?.held).toBe('up() does more than Schema calls on literal values')
+      requests.answer('m1', { behavior: 'deny' })
+      await pending
+      requests.stop()
+    })
+
+    it('settles a pending proposal that a later one with the same name supersedes; another name stands apart', async () => {
+      const { call, seen, requests } = setup()
+      const first = call(input, 'm1')
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      const withdrawn: string[] = []
+      requests.on('withdrawn', (w: { id: string }) => withdrawn.push(w.id))
+      const second = call({ ...input, source: SOURCE.replace("'x'", "'y'") }, 'm2')
+      await vi.waitFor(() => expect(seen).toHaveLength(2))
+      expect(withdrawn).toEqual(['m1'])
+      expect(await first).toMatch(/superseded/)
+      expect(seen[1].migration?.previous).toBe(SOURCE)
+      const other = call({ ...input, name: 'add_index_to_posts' }, 'm3')
+      await vi.waitFor(() => expect(seen).toHaveLength(3))
+      expect(seen[2].migration).toMatchObject({ previous: null, replacesFile: null })
+      expect(withdrawn).toEqual(['m1'])
+      requests.answer('m2', { behavior: 'deny' })
+      requests.answer('m3', { behavior: 'deny' })
+      await Promise.all([second, other])
       requests.stop()
     })
 

@@ -503,22 +503,34 @@ ipcMain.handle(
     _event,
     req: {
       conversationId: string
-      projectPath: string
+      ctx: DbToolContext
       name: string
       source: string
       replaces: string | null
     }
   ) => {
-    validatePathWithinProject(req.projectPath)
+    validatePathWithinProject(req.ctx.projectPath)
     const bad = migrationInputError({ description: 'x', name: req.name, source: req.source })
     if (bad) throw new Error(bad)
-    // The one overwrite: the file the replaced proposal of this conversation wrote
-    if (req.replaces !== null && !migrationLedger.mayReplace(req.conversationId, req.replaces)) {
-      throw new Error(`${req.replaces} is not the file this proposal replaces`)
+    // The one overwrite: the file the revised proposal of this conversation wrote, still as it was
+    // written and not run
+    if (req.replaces !== null) {
+      const grant = migrationLedger.mayReplace(req.conversationId, req.replaces)
+      if (!grant) throw new Error(`${req.replaces} is not the file this proposal replaces`)
+      const refused = await migrationService.replaceRefusal(req.ctx, req.replaces, grant.source)
+      if (refused) throw new Error(refused)
     }
-    return migrationService.write(req.projectPath, req.name, req.source, req.replaces)
+    return migrationService.write(req.ctx.projectPath, req.name, req.source, req.replaces)
   }
 )
+
+// Preview SQL on the card: the user asked, so it runs whatever the file holds; never on production
+// or SSH (the service refuses)
+ipcMain.handle('migration:preview', async (_event, ctx: DbToolContext, source: string) => {
+  checkRateLimit('migration:migrate')
+  validatePathWithinProject(ctx.projectPath)
+  return migrationService.preview(ctx, source)
+})
 
 ipcMain.handle(
   'migration:migrate',

@@ -746,7 +746,11 @@ export function useAI() {
     window.electronAPI.aiAnswerToolRequest(requestId, answer)
   }
 
-  // Migration cards: the pending one answers its tool call; Migrate and Roll back work after it
+  // Migration cards: the pending one answers its tool call; Migrate and Roll back work after it.
+  // Every action uses the connection the card was proposed for, and none leaves a card busy
+  const failure = (e: unknown) => (e instanceof Error ? e.message : String(e))
+  const plainCtx = (ctx: DbToolContext): DbToolContext => JSON.parse(JSON.stringify(toRaw(ctx)))
+
   async function answerMigration(
     id: string,
     action: 'writeAndMigrate' | 'write' | 'openInEditor' | 'deny'
@@ -762,21 +766,18 @@ export function useAI() {
     try {
       path = await window.electronAPI.migrationWrite({
         conversationId: card.conversationId,
-        projectPath: card.projectPath,
+        ctx: plainCtx(card.request.context),
         name: card.request.name,
         source: card.request.source,
         replaces: card.request.replacesFile
       })
     } catch (e) {
-      aiStore.updateMigration(id, {
-        busy: false,
-        error: e instanceof Error ? e.message : String(e)
-      })
+      aiStore.updateMigration(id, { busy: false, error: failure(e) })
       return
     }
     aiStore.updateMigration(id, { state: 'written', path })
     if (action === 'openInEditor') {
-      void fileStore.openFile(`${card.projectPath}/${path}`)
+      void fileStore.openFile(`${card.request.context.projectPath}/${path}`)
       aiStore.updateMigration(id, { busy: false, result: 'open in the editor' })
       return answerPermission(id, { behavior: 'migration', answer: { outcome: 'editing', path } })
     }
@@ -784,29 +785,65 @@ export function useAI() {
       aiStore.updateMigration(id, { busy: false, result: 'written' })
       return answerPermission(id, { behavior: 'migration', answer: { outcome: 'written', path } })
     }
-    const r = await runMigrate(id)
-    aiStore.updateMigration(id, { busy: false })
-    const answer: MigrationAnswer =
-      r?.status === 'migrated'
-        ? { outcome: 'migrated', path, ms: r.ms }
-        : r?.status === 'failed'
-          ? { outcome: 'migrateFailed', path, error: r.error, output: r.output }
-          : { outcome: 'written', path }
+    let answer: MigrationAnswer = { outcome: 'written', path }
+    try {
+      const r = await runMigrate(id)
+      if (r?.status === 'migrated') answer = { outcome: 'migrated', path, ms: r.ms }
+      else if (r?.status === 'failed') {
+        answer = { outcome: 'migrateFailed', path, error: r.error, output: r.output }
+      }
+    } catch (e) {
+      aiStore.updateMigration(id, { error: failure(e) })
+    } finally {
+      aiStore.updateMigration(id, { busy: false })
+    }
     answerPermission(id, { behavior: 'migration', answer })
   }
 
-  /** ⌘↵ on a pending card: write and run where that is allowed, else write */
+  /** ⌘↵ on a pending card: Preview SQL when it was held, else write and run where allowed */
   function migrationPrimary(id: string): Promise<void> {
     const card = aiStore.migrations[id]
     if (!card) return Promise.resolve()
+    if (card.request.held && !migrationGated(card.request)) return previewMigration(id)
     return answerMigration(id, migrationGated(card.request) ? 'write' : 'writeAndMigrate')
   }
 
+  /** Preview SQL: the user asked, so main runs the preview whatever the file holds */
+  async function previewMigration(id: string): Promise<void> {
+    const card = aiStore.migrations[id]
+    if (!card || card.busy || card.state !== 'pending') return
+    aiStore.updateMigration(id, { busy: true, error: null })
+    try {
+      const p = await window.electronAPI.migrationPreview(
+        plainCtx(card.request.context),
+        card.request.source
+      )
+      aiStore.updateMigration(id, {
+        request: {
+          ...card.request,
+          sql: p.sql,
+          previewMs: p.ms,
+          previewNote: p.note,
+          driver: p.driver ?? card.request.driver,
+          held: p.held
+        }
+      })
+    } catch (e) {
+      aiStore.updateMigration(id, { error: failure(e) })
+    } finally {
+      aiStore.updateMigration(id, { busy: false })
+    }
+  }
+
+  /** Throws when the IPC call does; callers keep the card from staying busy */
   async function runMigrate(id: string): Promise<MigrationRunResult | null> {
     const card = aiStore.migrations[id]
     if (!card?.path) return null
-    const ctx = databaseContext() ?? { projectPath: card.projectPath }
-    const r = await window.electronAPI.migrationMigrate(ctx, card.path, card.request.source)
+    const r = await window.electronAPI.migrationMigrate(
+      plainCtx(card.request.context),
+      card.path,
+      card.request.source
+    )
     if (r.status === 'migrated') {
       aiStore.updateMigration(id, {
         state: 'migrated',
@@ -817,8 +854,14 @@ export function useAI() {
       afterSchemaChange(card.request.sql)
     } else if (r.status === 'changed') {
       aiStore.updateMigration(id, {
-        request: { ...card.request, source: r.source, sql: r.sql, previewNote: r.previewNote },
-        result: 'the file changed in the editor; this is its SQL now. Migrate again to run it',
+        request: {
+          ...card.request,
+          source: r.source,
+          sql: r.sql,
+          previewNote: r.previewNote,
+          held: r.held
+        },
+        result: 'this is the SQL of the file as it is now. Migrate again to run it',
         error: null
       })
     } else if (r.status === 'failed') {
@@ -833,32 +876,44 @@ export function useAI() {
     const card = aiStore.migrations[id]
     if (!card || card.busy || (card.state !== 'written' && card.state !== 'rolledBack')) return
     aiStore.updateMigration(id, { busy: true, error: null, output: null })
-    const r = await runMigrate(id)
-    aiStore.updateMigration(id, { busy: false })
-    if (r?.status === 'migrated') aiStore.addMigrationNote(`${card.path} migrated`)
+    try {
+      const r = await runMigrate(id)
+      if (r?.status === 'migrated') aiStore.addMigrationNote(`${card.path} migrated`)
+    } catch (e) {
+      aiStore.updateMigration(id, { error: failure(e) })
+    } finally {
+      aiStore.updateMigration(id, { busy: false })
+    }
   }
 
   async function rollbackCard(id: string): Promise<void> {
     const card = aiStore.migrations[id]
     if (!card?.path || card.busy || card.state !== 'migrated') return
     aiStore.updateMigration(id, { busy: true, error: null, output: null })
-    const ctx = databaseContext() ?? { projectPath: card.projectPath }
-    const r = await window.electronAPI.migrationRollback(ctx, card.path)
-    if (r.status === 'rolledBack') {
-      aiStore.updateMigration(id, { state: 'rolledBack', result: `rolled back in ${r.ms} ms` })
-      aiStore.addMigrationNote(`${card.path} rolled back`)
-      afterSchemaChange(card.request.sql)
-    } else if (r.status === 'failed') {
-      aiStore.updateMigration(id, { error: r.error, output: r.output })
-    } else if (r.status === 'refused') {
-      aiStore.updateMigration(id, { error: r.reason })
+    try {
+      const r = await window.electronAPI.migrationRollback(
+        plainCtx(card.request.context),
+        card.path
+      )
+      if (r.status === 'rolledBack') {
+        aiStore.updateMigration(id, { state: 'rolledBack', result: `rolled back in ${r.ms} ms` })
+        aiStore.addMigrationNote(`${card.path} rolled back`)
+        afterSchemaChange(card.request.sql)
+      } else if (r.status === 'failed') {
+        aiStore.updateMigration(id, { error: r.error, output: r.output })
+      } else if (r.status === 'refused') {
+        aiStore.updateMigration(id, { error: r.reason })
+      }
+    } catch (e) {
+      aiStore.updateMigration(id, { error: failure(e) })
+    } finally {
+      aiStore.updateMigration(id, { busy: false })
     }
-    aiStore.updateMigration(id, { busy: false })
   }
 
   function openMigration(id: string): void {
     const card = aiStore.migrations[id]
-    if (card?.path) void fileStore.openFile(`${card.projectPath}/${card.path}`)
+    if (card?.path) void fileStore.openFile(`${card.request.context.projectPath}/${card.path}`)
   }
 
   /** The tables the SQL names: the drawer reads them again and the model's descriptions go */
@@ -875,6 +930,7 @@ export function useAI() {
 
   return {
     answerMigration,
+    previewMigration,
     migrationPrimary,
     migrateCard,
     rollbackCard,

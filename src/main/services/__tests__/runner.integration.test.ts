@@ -814,6 +814,24 @@ return new class extends Migration {
       ).toMatchObject({ rows: [{ n: 0 }] })
       await run(`Artisan::call('migrate:install');`)
 
+      // a file that runs code outside Schema calls is held: parsed, never required
+      const marker = `${laravel}/storage/framework/ld_held_marker`
+      const sneaky = source.replace(
+        'return new class',
+        "file_put_contents(base_path('storage/framework/ld_held_marker'), 'ran');\nreturn new class"
+      )
+      const held = await migrationService.pretend(ctx, sneaky)
+      expect(held.held).toMatch(/outside the migration class/)
+      expect(existsSync(marker)).toBe(false)
+      const inUp = source.replace(
+        "Schema::table('ld_members'",
+        "DB::table('ld_members')->delete(); Schema::table('ld_members'"
+      )
+      expect((await migrationService.pretend(ctx, inUp)).held).toMatch(/more than Schema calls/)
+      expect(
+        (await databaseService.queryForModel(ctx, 'select count(*) as n from ld_members')).rows[0]
+      ).toEqual({ n: 1 })
+
       const preview = await migrationService.pretend(ctx, source)
       expect(preview.sql.join('\n')).toMatch(/alter table "ld_members" add column "ld_nick"/)
       expect(
@@ -832,6 +850,8 @@ return new class extends Migration {
         )
         expect(cols).toContain('ld_nick')
         expect(await migrationService.rollback(ctx, path)).toMatchObject({ status: 'rolledBack' })
+        // nothing left to roll back: reported, not claimed
+        expect(await migrationService.rollback(ctx, path)).toMatchObject({ status: 'failed' })
         const after = (await databaseService.describeTable(ctx, 'ld_members')).columns.map(
           (c) => c.name
         )

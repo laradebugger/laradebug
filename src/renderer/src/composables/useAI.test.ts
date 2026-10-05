@@ -827,6 +827,14 @@ describe('useAI migration cards', () => {
     migrationMigrate: vi.fn(
       async (): Promise<MigrationRunResult> => ({ status: 'migrated', ms: 12, output: '' })
     ),
+    migrationPreview: vi.fn(async () => ({
+      sql: ['alter table users add x int'],
+      output: '',
+      ms: 2,
+      note: null,
+      driver: 'mysql',
+      held: null
+    })),
     migrationRollback: vi.fn(
       async (): Promise<MigrationRunResult> => ({ status: 'rolledBack', ms: 5, output: '' })
     ),
@@ -853,6 +861,8 @@ describe('useAI migration cards', () => {
       production: null,
       target: 'local',
       driver: 'mysql',
+      held: null,
+      context: { projectPath: '/sites/shop' },
       ...over
     }
   })
@@ -890,7 +900,7 @@ describe('useAI migration cards', () => {
     expect(m.migrationWrite).toHaveBeenCalledTimes(1)
     expect(m.migrationWrite).toHaveBeenCalledWith({
       conversationId: 'c1',
-      projectPath: '/sites/shop',
+      ctx: { projectPath: '/sites/shop' },
       name: 'add_x',
       source: '<?php // v1',
       replaces: null
@@ -954,13 +964,14 @@ describe('useAI migration cards', () => {
       status: 'changed',
       source: '<?php // v2',
       sql: ['alter table users add y int'],
-      previewNote: null
+      previewNote: null,
+      held: null
     })
     await ai.migrateCard('m1')
     expect(store.migrations.m1).toMatchObject({ state: 'written' })
     expect(store.migrations.m1.request.source).toBe('<?php // v2')
     expect(store.migrations.m1.request.sql).toEqual(['alter table users add y int'])
-    expect(store.migrations.m1.result).toMatch(/changed in the editor/)
+    expect(store.migrations.m1.result).toMatch(/Migrate again to run it/)
     await ai.migrateCard('m1')
     expect(m.migrationMigrate).toHaveBeenLastCalledWith(
       { projectPath: '/sites/shop' },
@@ -1000,5 +1011,61 @@ describe('useAI migration cards', () => {
     })
     await ai.migrateCard('m1')
     expect(store.migrations.m1.error).toBe('this database counts as production')
+  })
+
+  it("runs Migrate and Roll back on the connection the card was proposed for, not the drawer's", async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    const ctx = { projectPath: '/sites/shop', connection: 'mysql2', database: 'shop_copy' }
+    store.addToolRequest(request({ context: ctx }))
+    await ai.answerMigration('m1', 'writeAndMigrate')
+    expect(m.migrationWrite).toHaveBeenCalledWith(expect.objectContaining({ ctx }))
+    expect(m.migrationMigrate).toHaveBeenCalledWith(ctx, path, '<?php // v1')
+    await ai.rollbackCard('m1')
+    expect(m.migrationRollback).toHaveBeenCalledWith(ctx, path)
+  })
+
+  it('fails closed when an action is rejected: no card stays busy, and the model is answered', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    store.addToolRequest(request())
+    m.migrationMigrate.mockRejectedValueOnce(new Error('Too many requests'))
+    await ai.answerMigration('m1', 'writeAndMigrate')
+    expect(store.migrations.m1).toMatchObject({
+      busy: false,
+      error: 'Too many requests',
+      state: 'written'
+    })
+    expect(m.aiAnswerToolRequest).toHaveBeenCalledWith('m1', {
+      behavior: 'migration',
+      answer: { outcome: 'written', path }
+    })
+    m.migrationMigrate.mockRejectedValueOnce(new Error('ENOENT'))
+    await ai.migrateCard('m1')
+    expect(store.migrations.m1).toMatchObject({ busy: false, error: 'ENOENT' })
+    store.updateMigration('m1', { state: 'migrated' })
+    m.migrationRollback.mockRejectedValueOnce(new Error('Too many requests'))
+    await ai.rollbackCard('m1')
+    expect(store.migrations.m1).toMatchObject({ busy: false, error: 'Too many requests' })
+  })
+
+  it('previews a held proposal on request, and ⌘↵ on a held card is Preview SQL', async () => {
+    const ai = useAI()
+    const store = useAIStore()
+    store.addToolRequest(
+      request({ sql: [], held: 'up() does more than Schema calls on literal values' })
+    )
+    await ai.migrationPrimary('m1')
+    expect(m.migrationPreview).toHaveBeenCalledWith({ projectPath: '/sites/shop' }, '<?php // v1')
+    expect(m.migrationWrite).not.toHaveBeenCalled()
+    expect(store.migrations.m1.request).toMatchObject({
+      sql: ['alter table users add x int'],
+      held: null
+    })
+    expect(store.migrations.m1.busy).toBe(false)
+    m.migrationPreview.mockRejectedValueOnce(new Error('PHP Parse error'))
+    store.updateMigration('m1', { request: { ...store.migrations.m1.request, held: 'x' } })
+    await ai.previewMigration('m1')
+    expect(store.migrations.m1).toMatchObject({ busy: false, error: 'PHP Parse error' })
   })
 })

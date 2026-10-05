@@ -6,41 +6,64 @@ interface Entry {
   source: string
   state: LedgerState
   path: string | null
-  replacesFile: string | null // the file this proposal may overwrite
+  // the file this proposal may overwrite, and the source the replaced proposal wrote there
+  replaces: { path: string; source: string } | null
 }
 
-// The last migration proposal of each conversation: what a new one diffs against and may replace
-const byConversation = new Map<string, Entry>()
+// The last proposal of each name in each conversation. A proposal with the same name is a revision:
+// it diffs against the last one and may overwrite the file that one wrote; another name stands apart
+const byConversation = new Map<string, Map<string, Entry>>()
+
+const names = (conversationId: string): Map<string, Entry> => {
+  let m = byConversation.get(conversationId)
+  if (!m) byConversation.set(conversationId, (m = new Map()))
+  return m
+}
 
 export const migrationLedger = {
-  last(conversationId: string): Entry | undefined {
-    return byConversation.get(conversationId)
+  last(conversationId: string, name: string): Entry | undefined {
+    return byConversation.get(conversationId)?.get(name)
   },
 
   propose(
     conversationId: string,
     entry: { id: string; name: string; source: string }
-  ): { previous: string | null; replacesFile: string | null } {
-    const prev = byConversation.get(conversationId)
+  ): { previous: string | null; replacesFile: string | null; supersedes: string | null } {
+    const prev = names(conversationId).get(entry.name)
     const open =
       prev && (prev.state === 'pending' || prev.state === 'denied' || prev.state === 'written')
-    const previous = open ? prev.source : null
-    const replacesFile = prev?.state === 'written' ? prev.path : null
-    byConversation.set(conversationId, { ...entry, state: 'pending', path: null, replacesFile })
-    return { previous, replacesFile }
+    const replaces =
+      prev?.state === 'written' && prev.path ? { path: prev.path, source: prev.source } : null
+    names(conversationId).set(entry.name, { ...entry, state: 'pending', path: null, replaces })
+    return {
+      previous: open ? prev.source : null,
+      replacesFile: replaces?.path ?? null,
+      supersedes: prev?.state === 'pending' ? prev.id : null
+    }
   },
 
   settle(conversationId: string, id: string, state: LedgerState, path: string | null): void {
-    const e = byConversation.get(conversationId)
-    if (e && e.id === id) Object.assign(e, { state, path })
+    for (const e of byConversation.get(conversationId)?.values() ?? []) {
+      if (e.id === id) Object.assign(e, { state, path })
+    }
   },
 
+  /** Migrate and Roll back, by path; a migrated file is never replaced, so its grants go */
   markPath(path: string, state: LedgerState): void {
-    for (const e of byConversation.values()) if (e.path === path) e.state = state
+    for (const m of byConversation.values()) {
+      for (const e of m.values()) {
+        if (e.path === path) e.state = state
+        if (state === 'migrated' && e.replaces?.path === path) e.replaces = null
+      }
+    }
   },
 
-  mayReplace(conversationId: string, path: string): boolean {
-    return byConversation.get(conversationId)?.replacesFile === path
+  /** The source the replaced proposal wrote to `path`, when a pending proposal may overwrite it */
+  mayReplace(conversationId: string, path: string): { source: string } | null {
+    for (const e of byConversation.get(conversationId)?.values() ?? []) {
+      if (e.replaces?.path === path) return { source: e.replaces.source }
+    }
+    return null
   },
 
   clear(): void {

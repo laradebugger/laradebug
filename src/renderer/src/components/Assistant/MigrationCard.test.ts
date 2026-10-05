@@ -29,6 +29,8 @@ const card = (
     production: null,
     target: 'local',
     driver: 'mysql',
+    held: null,
+    context: { projectPath: '/p' },
     ...req
   }
 })
@@ -137,5 +139,23 @@ describe('MigrationCard', () => {
     const button = w.get('[data-test="mig-writeAndMigrate"]')
     expect(button.classes()).toContain('whitespace-nowrap')
     expect(button.element.parentElement!.classList.contains('flex-wrap')).toBe(true)
+  })
+
+  it('asks for the preview when it was held, and says why', async () => {
+    const held = card({}, { sql: [], held: 'up() does more than Schema calls on literal values' })
+    const w = mount(MigrationCard, { props: { card: held } })
+    expect(buttons(w)).toEqual(['mig-preview', 'mig-write', 'mig-openInEditor', 'mig-deny'])
+    expect(w.get('[data-test="migration-held"]').text()).toContain('does more than Schema calls')
+    await w.get('[data-test="mig-preview"]').trigger('click')
+    expect(w.emitted('action')).toEqual([['preview']])
+    const prod = card(
+      {},
+      { sql: [], production: ['APP_ENV is production'], held: 'not previewed on production' }
+    )
+    expect(buttons(mount(MigrationCard, { props: { card: prod } }))).toEqual([
+      'mig-write',
+      'mig-openInEditor',
+      'mig-deny'
+    ])
   })
 })
