@@ -5,6 +5,7 @@ import type { ExecutionResult } from '@shared/types'
 import OutputPanel from './OutputPanel.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useProjectStore } from '../../stores/projectStore'
+import { useAIStore } from '../../stores/aiStore'
 
 const result: ExecutionResult = {
   status: 'ok',
@@ -118,5 +119,24 @@ describe('OutputPanel', () => {
     expect(w.find('[data-test="format-json"]').exists()).toBe(true)
     await w.get('[data-test="format-json"]').trigger('click')
     expect(w.get('[data-test="single-output"]').text()).toContain('"a": 1')
+  })
+  it("marks the assistant's run in the header, with its code one click away", async () => {
+    const assistant: ExecutionResult = {
+      ...result,
+      source: { kind: 'assistant', code: 'User::count();', model: 'claude-sonnet-4-5' }
+    }
+    const w = mount(OutputPanel, {
+      props: { result: assistant, isExecuting: false, startedAt: null }
+    })
+    const header = w.get('[data-test="panel-header"]')
+    expect(header.get('[data-test="assistant-marker"]').text()).toBe('assistant · sonnet')
+    await header.get('[data-test="assistant-code"]').trigger('click')
+    expect(useAIStore().codeView).toEqual({
+      code: 'User::count();',
+      model: 'claude-sonnet-4-5',
+      line: null
+    })
+    const user = mount(OutputPanel, { props: { result, isExecuting: false, startedAt: null } })
+    expect(user.find('[data-test="assistant-marker"]').exists()).toBe(false)
   })
 })

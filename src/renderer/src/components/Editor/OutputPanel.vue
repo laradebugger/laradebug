@@ -16,6 +16,8 @@ import {
 } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useAIStore } from '../../stores/aiStore'
+import { shortModel } from '../../assistant/answer'
 import type { ExecutionResult, ResultMode } from '@shared/types'
 import { tryParseDataOnly } from '../../utils/bodySniffer'
 import { viewBlocks, headline, type ViewBlock } from '../../utils/resultView'
@@ -28,6 +30,7 @@ import Ledger from '../Mosaic/Ledger.vue'
 // The Output panel: the chrome, the header tools, what went wrong — the rows are the Ledger's
 const { pushDetailModal } = useModalStack()
 const settingsStore = useSettingsStore()
+const aiStore = useAIStore()
 
 // Which expression results a run shows; persisted with the settings
 const RESULT_MODES: { value: ResultMode; label: string; title: string }[] = [
@@ -126,6 +129,10 @@ onUnmounted(() => {
 const elapsed = computed(() =>
   props.isExecuting && props.startedAt ? ((now.value - props.startedAt) / 1000).toFixed(1) : null
 )
+// A run the assistant made: the header says so, and its code (not the editor's) is one click away
+const assistantRun = computed(() =>
+  props.result?.source.kind === 'assistant' ? props.result.source : null
+)
 const finishedIn = computed(() => {
   const ms = props.result?.executionTime
   if (ms === undefined || props.isExecuting) return null
@@ -213,7 +220,23 @@ defineExpose({ focus })
     :last-line="lastLine"
     empty-hint="⌘↵ to run"
   >
-    <template #extra>{{ finishedIn ?? '' }}</template>
+    <template #extra>
+      <template v-if="assistantRun">
+        <span data-test="assistant-marker" class="theme-text-secondary"
+          >assistant · {{ shortModel(assistantRun.model) }}</span
+        >
+        <button
+          data-test="assistant-code"
+          type="button"
+          class="rounded px-1 theme-accent hover:brightness-125"
+          title="The code the assistant ran"
+          @click="aiStore.showRunCode(assistantRun.code, assistantRun.model)"
+        >
+          code ↗
+        </button>
+      </template>
+      {{ finishedIn ?? '' }}
+    </template>
     <template #tools>
       <template v-if="isExecuting">
         <span class="font-mono text-[11px] theme-text-secondary">Running… {{ elapsed }} s</span>

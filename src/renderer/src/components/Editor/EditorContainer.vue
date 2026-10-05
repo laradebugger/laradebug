@@ -14,6 +14,7 @@ import { useExecutionTarget } from '../../composables/useExecutionTarget'
 import AIAssistantPanel from './AIAssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
 import DatabasePanel from '../Database/DatabasePanel.vue'
+import RunCodeModal from '../Assistant/RunCodeModal.vue'
 import RemoteServersModal from '../Settings/RemoteServersModal.vue'
 import {
   Play,
@@ -55,7 +56,7 @@ const httpStore = useHttpStore()
 const historyStore = useHistoryStore()
 const settingsStore = useSettingsStore()
 const databaseStore = useDatabaseStore()
-const { isEnabled: isAIEnabled, isConfigured: isAIConfigured } = useAI()
+const { isEnabled: isAIEnabled, isConfigured: isAIConfigured, insertCode: insertAtCursor } = useAI()
 
 // Computed for file editing mode
 const isFileEditMode = computed(() => !!fileStore.activeFileId)
@@ -457,12 +458,18 @@ const mosaicRef = ref<InstanceType<typeof Mosaic> | null>(null)
 const mosaicStore = useMosaicStore()
 const uiStore = useUIStore()
 
-// `line N` chips and warning rows land in the editor
+// `line N` chips and warning rows land in the editor — or, for an assistant run, in its code modal:
+// the editor holds the user's code, not what ran
 watch(
   () => mosaicStore.trace,
   async (trace) => {
     if (trace?.target.kind !== 'line') return
     const line = trace.target.line
+    const source = activeSession.value?.result?.source
+    if (source?.kind === 'assistant') {
+      aiStore.showRunCode(source.code, source.model, line)
+      return
+    }
     // The ref points at the Tinker editor only; a file tab has to give way first
     if (isFileEditMode.value) {
       handleBackToTinker()
@@ -971,6 +978,19 @@ defineExpose({
 
     <!-- Info Modal -->
     <InfoModal :show="showInfo" @close="showInfo = false" />
+    <RunCodeModal
+      v-if="aiStore.codeView"
+      :code="aiStore.codeView.code"
+      :model="aiStore.codeView.model"
+      :line="aiStore.codeView.line"
+      @close="aiStore.closeRunCode()"
+      @insert="
+        (code) => {
+          insertAtCursor(code)
+          aiStore.closeRunCode()
+        }
+      "
+    />
 
     <!-- Remote Servers Modal (from execution target dropdown) -->
     <RemoteServersModal
