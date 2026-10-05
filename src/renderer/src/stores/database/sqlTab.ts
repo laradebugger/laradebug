@@ -69,13 +69,17 @@ export async function proposeSql(
   const token = ++tab.askToken
   tab.asking = true
   try {
-    const reply = await window.electronAPI.aiProposeSql({
-      sql: tab.sql,
-      ask,
-      tables,
-      earlier: tab.proposals.map((p) => ({ ask: p.ask, sql: p.sql })),
-      driver
-    })
+    // Plain data across IPC: the tab and the cached descriptions are reactive proxies
+    const request = JSON.parse(
+      JSON.stringify({
+        sql: tab.sql,
+        ask,
+        tables,
+        earlier: tab.proposals.map((p) => ({ ask: p.ask, sql: p.sql })),
+        driver
+      })
+    )
+    const reply = await window.electronAPI.aiProposeSql(request)
     if (token !== tab.askToken) return
     if ('error' in reply) {
       notify({ kind: 'error', scope: 'database', message: `The ask failed: ${reply.error}` })

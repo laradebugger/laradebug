@@ -254,6 +254,30 @@ describe('useAI send pipeline', () => {
     expect(ai.chips.value.filter((c) => c.attachment.kind === 'table')).toEqual([])
   })
 
+  it('describes tables one at a time, so the runner is never flooded', async () => {
+    const ai = useAI()
+    const db = useDatabaseStore()
+    await new Promise((r) => setTimeout(r, 0))
+    db.tables = [{ name: 'a' }, { name: 'b' }]
+    const releases: Array<() => void> = []
+    const getColumns = vi.fn(() => new Promise((r) => releases.push(() => r([]))))
+    ;(send as Record<string, unknown>).databaseGetColumns = getColumns
+    ;(send as Record<string, unknown>).databaseGetForeignKeys = vi.fn(async () => [])
+    const both = Promise.all([ai.describeTable('a'), ai.describeTable('b')])
+    await new Promise((r) => setTimeout(r, 0))
+    expect(getColumns).toHaveBeenCalledTimes(1)
+    releases[0]()
+    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(getColumns).toHaveBeenCalledTimes(2)
+    releases[1]()
+    const [a, b] = await both
+    expect(a?.table).toBe('a')
+    expect(b?.table).toBe('b')
+    delete (send as Record<string, unknown>).databaseGetColumns
+    delete (send as Record<string, unknown>).databaseGetForeignKeys
+  })
+
   it('attachTable reads the columns and keys and adds a sticky chip', async () => {
     const ai = useAI()
     const db = useDatabaseStore()

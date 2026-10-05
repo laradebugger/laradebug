@@ -36,6 +36,9 @@ import {
   tableAttachment
 } from '../assistant/context'
 
+// One queue for the whole app: every useAI() caller describes through it
+let describeQueue: Promise<unknown> = Promise.resolve()
+
 export function useAI() {
   const aiStore = useAIStore()
   const sessionStore = useSessionStore()
@@ -87,8 +90,18 @@ export function useAI() {
     return out
   })
 
-  /** One table's description through the drawer's readers, kept in the store */
-  async function describeTable(name: string): Promise<TableDescription | null> {
+  /**
+   * One table's description through the drawer's readers, kept in the store. Describes run one
+   * at a time (each is two runner calls): the drawer's own loads share the runner's pool of five.
+   */
+  function describeTable(name: string): Promise<TableDescription | null> {
+    const cached = aiStore.schema[name]
+    if (cached) return Promise.resolve(cached)
+    const next = describeQueue.then(() => readDescription(name))
+    describeQueue = next.catch(() => null)
+    return next
+  }
+  async function readDescription(name: string): Promise<TableDescription | null> {
     const cached = aiStore.schema[name]
     if (cached) return cached
     const ctx = databaseStore.connectionContext

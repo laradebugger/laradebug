@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { isProxy } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import AskLine from './AskLine.vue'
 import { useDatabaseStore } from '../../stores/databaseStore'
@@ -41,7 +42,16 @@ describe('AskLine', () => {
     tab.proposals = [{ ask: 'earlier one', explanation: '', sql: null, at: '' }]
     db.tabs = [tab]
     db.activeTabId = tab.id
-    const w = mount(AskLine, { props: { tab }, attachTo: '#app' })
+    // as in the app: the tab comes out of the store (reactive), one description is already cached
+    useAIStore().setSchema({
+      table: 'sites',
+      columns: [],
+      foreignKeys: [],
+      rowCount: null,
+      timestamps: []
+    })
+    const live = db.tabs[0] as typeof tab
+    const w = mount(AskLine, { props: { tab: live }, attachTo: '#app' })
     expect(w.findAll('[data-test="ask-table"]').map((c) => c.text())).toEqual([
       'deployments',
       'sites'
@@ -56,16 +66,22 @@ describe('AskLine', () => {
     const req = (api.aiProposeSql.mock.calls as unknown as unknown[][])[0][0] as {
       ask: string
       sql: string
-      tables: { table: string }[]
+      tables: { table: string; columns: unknown[] }[]
       earlier: unknown[]
     }
     expect(req.ask).toBe('only failed')
-    expect(req.sql).toBe(tab.sql)
+    expect(req.sql).toBe(live.sql)
     expect(req.tables.map((t) => t.table).sort()).toEqual(['deployments', 'sites'])
     expect(req.earlier).toHaveLength(1)
+    // what crosses IPC is plain data: a reactive proxy cannot be cloned
+    for (const t of req.tables) {
+      expect(isProxy(t)).toBe(false)
+      expect(isProxy(t.columns)).toBe(false)
+    }
+    expect(isProxy(req.earlier)).toBe(false)
     expect(useAIStore().schema.deployments).toBeDefined()
     expect((input.element as HTMLTextAreaElement | HTMLInputElement).value).toBe('')
-    expect(tab.proposals[0]).toMatchObject({ ask: 'only failed', sql: 'select 2' })
+    expect(live.proposals[0]).toMatchObject({ ask: 'only failed', sql: 'select 2' })
   })
 
   it('is disabled without a connection', async () => {
