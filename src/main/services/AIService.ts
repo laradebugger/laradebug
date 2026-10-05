@@ -4,6 +4,7 @@ import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { logger } from './LoggerService'
+import { databaseService } from './DatabaseService'
 import { settingsService } from './SettingsService'
 import { ToolRequests } from './ai/toolRequests'
 import { streamVercel } from './ai/vercelChat'
@@ -14,6 +15,7 @@ import { listClaudeCodeModels } from './ai/claudeModels'
 import type { ChatEmitter } from './ai/events'
 import type {
   AIMessage,
+  DbToolContext,
   AISettings,
   AIProvider,
   AIModelInfo,
@@ -100,7 +102,8 @@ export class AIService extends EventEmitter {
   async streamMessage(
     conversationId: string,
     messages: AIMessage[],
-    projectPath?: string
+    projectPath?: string,
+    database?: DbToolContext
   ): Promise<void> {
     const settings = settingsService.get('ai') as AISettings
     const provider = settings.provider
@@ -116,7 +119,18 @@ export class AIService extends EventEmitter {
       settings,
       signal: controller.signal,
       emit,
-      requests: this.requests
+      requests: this.requests,
+      // The drawer's connection travels with the message; the database tools exist only then
+      ...(database
+        ? {
+            database,
+            db: {
+              describe: (ctx: DbToolContext, table: string) =>
+                databaseService.describeTable(ctx, table),
+              query: (ctx: DbToolContext, sql: string) => databaseService.queryForModel(ctx, sql)
+            }
+          }
+        : {})
     }
 
     try {

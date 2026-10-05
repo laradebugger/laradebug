@@ -4,7 +4,10 @@ import {
   withinProject,
   runRequestText,
   describeToolResult,
-  createProjectTools
+  createProjectTools,
+  createDatabaseTools,
+  describeTableText,
+  queryResultText
 } from '../projectTools'
 import { ToolRequests } from '../toolRequests'
 import { EDIT_FIRST_MESSAGE } from '../../../../shared/types'
@@ -74,5 +77,88 @@ describe('projectTools', () => {
     expect(await p).toBe(DECLINED_TEXT)
     expect(denied.has('tc1')).toBe(true)
     requests.stop()
+  })
+  describe('database tools', () => {
+    const description = {
+      table: 'sites',
+      columns: [
+        { name: 'id', type: 'int', nullable: false, default: null, isPrimary: true },
+        { name: 'name', type: 'varchar(191)', nullable: true, default: null, isPrimary: false },
+        { name: 'server_id', type: 'int', nullable: false, default: null, isPrimary: false }
+      ],
+      foreignKeys: [{ column: 'server_id', referencedTable: 'servers', referencedColumn: 'id' }],
+      rowCount: 31,
+      timestamps: ['created_at', 'updated_at']
+    }
+    const db = {
+      describe: vi.fn(async () => description),
+      query: vi.fn(async () => ({
+        columns: ['id', 'name'],
+        rows: [
+          { id: 1, name: 'a' },
+          { id: 2, name: 'b' }
+        ],
+        total: 2,
+        truncated: true,
+        ms: 4
+      }))
+    }
+    const run = (database?: unknown) =>
+      ({ conversationId: 'c', database, db, requests: new ToolRequests() }) as never
+
+    it('exists only when the run has a database context', () => {
+      expect(Object.keys(createDatabaseTools(run()))).toEqual([])
+      expect(Object.keys(createDatabaseTools(run({ projectPath: '/proj' })))).toEqual([
+        'database_describe',
+        'database_query'
+      ])
+    })
+
+    it('describes a table as text the model reads, and names a missing one', async () => {
+      const tools = createDatabaseTools(run({ projectPath: '/proj' }))
+      const text = await tools.database_describe.execute!({ table: 'sites' }, {
+        toolCallId: 't'
+      } as never)
+      expect(text).toContain('table sites (31 rows)')
+      expect(text).toContain('id int pk')
+      expect(text).toContain('name varchar(191) null')
+      expect(text).toContain('server_id int → servers.id')
+      expect(text).toContain('timestamps: created_at, updated_at')
+      db.describe.mockRejectedValueOnce(new Error('No table named nope'))
+      expect(
+        await tools.database_describe.execute!({ table: 'nope' }, { toolCallId: 't' } as never)
+      ).toBe('error: No table named nope')
+    })
+
+    it('runs a read as a bounded table and refuses a write without calling the reader', async () => {
+      const tools = createDatabaseTools(run({ projectPath: '/proj' }))
+      db.query.mockClear()
+      const text = await tools.database_query.execute!({ sql: 'select id, name from sites' }, {
+        toolCallId: 't'
+      } as never)
+      expect(text).toMatch(/^2 rows \(4 ms\), more not shown/)
+      expect(text).toContain('| id | name |')
+      expect(text).toContain('| 1 | a |')
+      expect(db.query).toHaveBeenCalledWith({ projectPath: '/proj' }, 'select id, name from sites')
+      db.query.mockClear()
+      const refused = await tools.database_query.execute!({ sql: 'delete from sites' }, {
+        toolCallId: 't'
+      } as never)
+      expect(refused).toMatch(/^error: .*database_write/)
+      expect(db.query).not.toHaveBeenCalled()
+    })
+
+    it('summarises the tool results in one line', () => {
+      expect(describeToolResult('database_describe', describeTableText(description))).toBe(
+        '3 columns · 31 rows'
+      )
+      expect(
+        describeToolResult(
+          'database_query',
+          queryResultText({ columns: ['id'], rows: [{ id: 1 }], total: 1, truncated: false, ms: 3 })
+        )
+      ).toBe('1 row · 3 ms')
+      expect(describeToolResult('database_query', 'error: boom')).toBe('error: boom')
+    })
   })
 })

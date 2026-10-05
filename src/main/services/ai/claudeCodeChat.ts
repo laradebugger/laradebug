@@ -8,6 +8,7 @@ import {
   isBlacklisted,
   withinProject,
   runRequestText,
+  createDatabaseTools,
   EXECUTE_TINKER_DESCRIPTION
 } from './projectTools'
 import { buildSystemPrompt } from './systemPrompt'
@@ -263,6 +264,22 @@ export async function streamClaudeCode(
         return { content: [{ type: 'text', text: runRequestText(outcome) }] }
       }
     )
+    // The database read tools, when the run carries the drawer's connection: the same handlers as
+    // the Vercel path, wrapped as MCP tools
+    const databaseTools = Object.entries(createDatabaseTools(run)).map(([name, tool]) =>
+      agent.tool(
+        name,
+        tool.description ?? '',
+        (tool.inputSchema as z.ZodObject<z.ZodRawShape>).shape,
+        async (input: Record<string, unknown>) => {
+          const text = await tool.execute!(input as never, {
+            toolCallId: `${name}-${Date.now()}`,
+            messages: []
+          })
+          return { content: [{ type: 'text', text: String(text) }] }
+        }
+      )
+    )
     Object.assign(options, {
       cwd: projectPath,
       tools: { type: 'preset', preset: 'claude_code' },
@@ -272,10 +289,13 @@ export async function streamClaudeCode(
         laradebug: agent.createSdkMcpServer({
           name: 'laradebug',
           version: '1.0.0',
-          tools: [executeTinker]
+          tools: [executeTinker, ...databaseTools]
         })
       },
-      allowedTools: ['mcp__laradebug__execute_tinker']
+      allowedTools: [
+        'mcp__laradebug__execute_tinker',
+        ...databaseTools.map((t) => `mcp__laradebug__${t.name}`)
+      ]
     })
   } else {
     options.tools = []

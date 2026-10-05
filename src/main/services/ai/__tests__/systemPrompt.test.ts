@@ -9,4 +9,12 @@ describe('buildSystemPrompt', () => {
       expect(prompt).toMatch(/complete updated code/i)
     }
   })
+  it('names the database tools and their bounds', () => {
+    for (const provider of ['anthropic', 'claude-code'] as const) {
+      const prompt = buildSystemPrompt(provider, '')
+      expect(prompt).toContain('database_describe')
+      expect(prompt).toContain('database_query')
+      expect(prompt).toMatch(/50 rows/)
+    }
+  })
 })

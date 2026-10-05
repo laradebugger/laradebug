@@ -41,6 +41,7 @@ import { isAppUrl, isSafeExternalUrl } from './utils/navigation'
 import type {
   AppSettings,
   AIMessage,
+  DbToolContext,
   ToolAnswer,
   ExecutionResult,
   QueryOptions,
@@ -1257,8 +1258,16 @@ ipcMain.handle('window:confirmCloseResult', (_event, discard: boolean) => {
 // AI Service
 ipcMain.handle(
   'ai:sendMessage',
-  async (_event, conversationId: string, messages: AIMessage[], projectPath?: string) => {
-    await aiService.streamMessage(conversationId, messages, projectPath)
+  async (
+    _event,
+    conversationId: string,
+    messages: AIMessage[],
+    projectPath?: string,
+    database?: DbToolContext
+  ) => {
+    // The drawer's connection, when the renderer has one: it must be about the same project
+    const db = database && database.projectPath === projectPath ? database : undefined
+    await aiService.streamMessage(conversationId, messages, projectPath, db)
   }
 )
 

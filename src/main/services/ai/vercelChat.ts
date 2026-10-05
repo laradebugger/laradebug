@@ -1,7 +1,7 @@
 import { streamText, stepCountIs, type LanguageModel, type ModelMessage } from 'ai'
 import type { AIMessage, AIProvider } from '../../../shared/types'
 import type { ChatRun } from './events'
-import { createProjectTools, describeToolResult } from './projectTools'
+import { createProjectTools, createDatabaseTools, describeToolResult } from './projectTools'
 import { describeAIError } from './errors'
 import { buildSystemPrompt } from './systemPrompt'
 import { renderUserMessage } from './attachments'
@@ -32,7 +32,9 @@ export async function streamVercel(
   // Many Ollama models reject tool definitions
   const denied = new Set<string>() // runs the user did not let through
   const tools =
-    projectPath && provider !== 'ollama' ? createProjectTools(run, projectPath, denied) : undefined
+    projectPath && provider !== 'ollama'
+      ? { ...createProjectTools(run, projectPath, denied), ...createDatabaseTools(run) }
+      : undefined
   let failed = false
   let usage: { tokens: number } | undefined
 

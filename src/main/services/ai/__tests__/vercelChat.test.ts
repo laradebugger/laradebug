@@ -280,6 +280,28 @@ describe('streamVercel', () => {
     expect(h.errors).toEqual([])
   })
 
+  it('adds the database tools when the run carries a database context', async () => {
+    const h = harness([textStep('x')])
+    const names = (calls: typeof h.model.doStreamCalls) =>
+      ((calls.at(-1)?.tools ?? []) as { name: string }[]).map((t) => t.name).sort()
+    await streamVercel(h.run, h.model, 'anthropic', project())
+    expect(names(h.model.doStreamCalls)).not.toContain('database_query')
+    const h2 = harness([textStep('x')])
+    h2.run.database = { projectPath: '/proj' }
+    h2.run.db = { describe: vi.fn(), query: vi.fn() } as never
+    await streamVercel(h2.run, h2.model, 'anthropic', project())
+    expect(
+      ((h2.model.doStreamCalls[0].tools ?? []) as { name: string }[]).map((t) => t.name).sort()
+    ).toEqual([
+      'database_describe',
+      'database_query',
+      'execute_tinker',
+      'find_file',
+      'list_directory',
+      'read_file'
+    ])
+  })
+
   it('sends no tools without a project path', async () => {
     const h = harness([textStep('hello')])
     await streamVercel(h.run, h.model, 'anthropic', undefined)

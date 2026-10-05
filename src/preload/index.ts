@@ -35,6 +35,7 @@ import type {
   FileReadResult,
   FileWriteResult,
   AIMessage,
+  DbToolContext,
   AIStreamChunk,
   GitStatus,
   GitFileStatus,
@@ -379,7 +380,8 @@ export interface ElectronAPI {
   aiSendMessage: (
     conversationId: string,
     messages: AIMessage[],
-    projectPath?: string
+    projectPath?: string,
+    database?: DbToolContext
   ) => Promise<void>
   aiCancelStream: (conversationId: string) => void
   aiClearConversation: (conversationId: string) => Promise<void>
@@ -815,8 +817,8 @@ const electronAPI: ElectronAPI = {
   },
 
   // AI Assistant
-  aiSendMessage: (conversationId, messages, projectPath) =>
-    ipcRenderer.invoke('ai:sendMessage', conversationId, messages, projectPath),
+  aiSendMessage: (conversationId, messages, projectPath, database) =>
+    ipcRenderer.invoke('ai:sendMessage', conversationId, messages, projectPath, database),
   aiCancelStream: (conversationId) => ipcRenderer.invoke('ai:cancelStream', conversationId),
   aiClearConversation: (conversationId) =>
     ipcRenderer.invoke('ai:clearConversation', conversationId),

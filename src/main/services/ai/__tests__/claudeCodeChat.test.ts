@@ -125,6 +125,28 @@ describe('streamClaudeCode', () => {
     expect(h.chunks.at(-1)?.done).toBe(true)
   })
 
+  it('registers the database tools on the MCP server only when the run has a database', async () => {
+    const h = harness([init, ok])
+    await h.start()
+    expect(h.options().mcpServers.laradebug.tools.map((t: { name: string }) => t.name)).toEqual([
+      'execute_tinker'
+    ])
+    const h2 = harness([init, ok])
+    h2.run.database = { projectPath: '/proj' }
+    h2.run.db = { describe: vi.fn(), query: vi.fn() } as never
+    await h2.start()
+    expect(h2.options().mcpServers.laradebug.tools.map((t: { name: string }) => t.name)).toEqual([
+      'execute_tinker',
+      'database_describe',
+      'database_query'
+    ])
+    expect(h2.options().allowedTools).toEqual([
+      'mcp__laradebug__execute_tinker',
+      'mcp__laradebug__database_describe',
+      'mcp__laradebug__database_query'
+    ])
+  })
+
   it('reads the project CLAUDE.md into the prompt instead of loading project settings', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ld-cc-'))
     writeFileSync(join(dir, 'CLAUDE.md'), '# House rules\nAlways use enums.\n')

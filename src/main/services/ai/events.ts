@@ -3,8 +3,17 @@ import type {
   AISettings,
   AIStreamChunk,
   AIStreamErrorEvent,
+  DbToolContext,
+  ModelQueryResult,
+  TableDescription,
   ToolActivityEvent
 } from '../../../shared/types'
+
+/** The database readers the model's tools call — injected, so this module never imports the service */
+export interface DatabaseReaders {
+  describe(ctx: DbToolContext, table: string): Promise<TableDescription>
+  query(ctx: DbToolContext, sql: string): Promise<ModelQueryResult>
+}
 import type { ToolRequests } from './toolRequests'
 
 export interface ChatEmitter {
@@ -23,4 +32,7 @@ export interface ChatRun {
   signal: AbortSignal
   emit: ChatEmitter
   requests: ToolRequests
+  /** The drawer's connection, when the renderer has one: the database tools exist only then */
+  database?: DbToolContext
+  db?: DatabaseReaders
 }

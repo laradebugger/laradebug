@@ -10,6 +10,8 @@ You have access to tools to interact with the Laravel project:
 When the user asks about specific files (like "update the User model"), use these tools to read the actual file first before providing suggestions. Always read the file to understand the current implementation.
 
 When the user asks you to run or test code, use **execute_tinker** to run it and see the results. The user will be asked to approve execution before it runs.
+
+Database (when the project has one): **database_describe** (columns, keys, row count) before you query a table you have not seen; **database_query** for data questions instead of Tinker — reads only, capped at 50 rows, so aggregate or filter. Writes are not available here yet; ask the user.
 `
 
 const CLAUDE_CODE_TOOLS = `## Available Tools
@@ -20,6 +22,7 @@ You can read, search and edit files in the project with your built-in tools, run
 - Read and edit project files with your built-in tools. The user approves every edit and every command before it runs, so explain briefly what an edit does.
 - The .env files and credential files are off limits.
 - Any claude.ai connectors (Gmail, Calendar, Drive and the like) are not part of this project: do not use them and do not mention them.
+- Database (when the project has one): **database_describe** (columns, keys, row count) before you query a table you have not seen; **database_query** for data questions instead of Tinker — reads only, capped at 50 rows, so aggregate or filter. Writes are not available here yet; ask the user.
 `
 
 /**

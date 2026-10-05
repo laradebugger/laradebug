@@ -4,6 +4,8 @@ import { join, relative, resolve, isAbsolute } from 'path'
 import type { Tool } from 'ai'
 import type { ChatRun } from './events'
 import type { ToolRequestOutcome } from './toolRequests'
+import type { ModelQueryResult, TableDescription } from '../../../shared/types'
+import { statementKind } from '../../../shared/sql'
 import { summarizeRun, DECLINED_TEXT, CANCELLED_TEXT } from './runSummary'
 
 // Files the AI may never read, by exact name
@@ -48,7 +50,20 @@ export function runRequestText(outcome: ToolRequestOutcome): string {
 
 /** One line for the activity row. */
 export function describeToolResult(toolName: string, output: unknown): string {
-  if (typeof output === 'string') return output.split('\n')[0].slice(0, 200)
+  if (typeof output === 'string') {
+    const first = output.split('\n')[0].slice(0, 200)
+    if (toolName === 'database_describe' && !first.startsWith('error:')) {
+      // "table sites (31 rows)" + the column count from the lines
+      const columns = output.split('\n').filter((l) => l.startsWith('  ')).length
+      const rows = /\((\d+|\?) rows?\)/.exec(first)?.[1] ?? '?'
+      return `${columns} column${columns === 1 ? '' : 's'} · ${rows} rows`
+    }
+    if (toolName === 'database_query' && !first.startsWith('error:')) {
+      const m = /^(\d+) rows? \(([\d.]+) ms\)/.exec(first)
+      return m ? `${m[1]} row${m[1] === '1' ? '' : 's'} · ${m[2]} ms` : first
+    }
+    return first
+  }
   if (!output || typeof output !== 'object') return ''
   const o = output as Record<string, unknown>
   if (typeof o.error === 'string') return o.error
@@ -170,6 +185,92 @@ export function createProjectTools(
         })
         if (outcome.type !== 'result') denied?.add(toolCallId)
         return runRequestText(outcome)
+      }
+    }
+  }
+}
+
+const CELL_MAX = 80
+const TEXT_MAX = 8 * 1024
+
+/** A table description as the model reads it */
+export function describeTableText(d: TableDescription): string {
+  const count = d.rowCount === null ? '? rows' : `${d.rowCount} rows`
+  const fk = new Map(
+    d.foreignKeys.map((k) => [k.column, `${k.referencedTable}.${k.referencedColumn}`])
+  )
+  const lines = d.columns.slice(0, 60).map((c) => {
+    const parts = [c.name, c.type]
+    if (c.isPrimary) parts.push('pk')
+    if (c.nullable) parts.push('null')
+    if (fk.has(c.name)) parts.push(`→ ${fk.get(c.name)}`)
+    return `  ${parts.join(' ')}`
+  })
+  if (d.columns.length > 60) lines.push(`  … ${d.columns.length - 60} more columns`)
+  const out = [`table ${d.table} (${count})`, 'columns:', ...lines]
+  if (d.timestamps.length) out.push(`timestamps: ${d.timestamps.join(', ')}`)
+  return out.join('\n')
+}
+
+/** A bounded result as a markdown table the model reads */
+export function queryResultText(r: ModelQueryResult): string {
+  const cell = (v: unknown): string => {
+    const text =
+      v === null || v === undefined ? 'NULL' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+    return (text.length > CELL_MAX ? `${text.slice(0, CELL_MAX)}…` : text)
+      .replace(/\|/g, '\\|')
+      .replace(/\n/g, ' ')
+  }
+  const head = `${r.rows.length} row${r.rows.length === 1 ? '' : 's'} (${r.ms} ms)${r.truncated ? ', more not shown' : ''}`
+  if (r.rows.length === 0) return head
+  const lines = [
+    head,
+    `| ${r.columns.join(' | ')} |`,
+    `| ${r.columns.map(() => '---').join(' | ')} |`,
+    ...r.rows.map((row) => `| ${r.columns.map((c) => cell(row[c])).join(' | ')} |`)
+  ]
+  let text = lines.join('\n')
+  if (text.length > TEXT_MAX) text = `${text.slice(0, TEXT_MAX)}\n… cut at 8 KB`
+  return text
+}
+
+const DESCRIBE_DESCRIPTION =
+  'Describe a table of the project database: its columns with types and keys, foreign keys, approximate row count and timestamp columns. Call it before querying a table you have not seen.'
+const QUERY_DESCRIPTION =
+  'Run one read-only SQL statement (SELECT, SHOW, EXPLAIN, DESCRIBE, PRAGMA lookup) on the project database and read up to 50 rows. Aggregate or filter instead of selecting everything. Writes are not run here.'
+
+/** The database read tools, present only while the run carries the drawer's connection */
+export function createDatabaseTools(run: ChatRun): Record<string, Tool> {
+  const ctx = run.database
+  const db = run.db
+  if (!ctx || !db) return {}
+  return {
+    database_describe: {
+      description: DESCRIBE_DESCRIPTION,
+      inputSchema: z.object({ table: z.string().describe('The table name, e.g. "users"') }),
+      execute: async ({ table }: { table: string }) => {
+        try {
+          return describeTableText(await db.describe(ctx, table))
+        } catch (error) {
+          return `error: ${error instanceof Error ? error.message : String(error)}`
+        }
+      }
+    },
+    database_query: {
+      description: QUERY_DESCRIPTION,
+      inputSchema: z.object({ sql: z.string().describe('One read-only SQL statement') }),
+      execute: async ({ sql }: { sql: string }) => {
+        const kind = statementKind(sql)
+        if (kind !== 'read') {
+          return kind === 'multi'
+            ? 'error: one statement at a time'
+            : 'error: only reads run here (SELECT, SHOW, EXPLAIN, DESCRIBE, PRAGMA); writes go through database_write'
+        }
+        try {
+          return queryResultText(await db.query(ctx, sql))
+        } catch (error) {
+          return `error: ${error instanceof Error ? error.message : String(error)}`
+        }
       }
     }
   }
