@@ -48,6 +48,8 @@ async function send(): Promise<void> {
   const ctx = databaseStore.connectionContext
   if (!ask || !ctx || props.tab.asking) return
   text.value = ''
+  // busy from here: describing the tables comes first, and a second Enter must not send again
+  props.tab.asking = true
   const descriptions = (await Promise.all(tables.value.map((t) => ai.describeTable(t)))).filter(
     (d): d is TableDescription => !!d
   )

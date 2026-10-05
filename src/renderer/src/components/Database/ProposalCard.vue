@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Play, Check, X, Sparkles } from 'lucide-vue-next'
 import type { SqlProposal } from '@shared/types'
 import DiffView from '../Assistant/DiffView.vue'
 import { diffLines, hunks } from '../../utils/diff'
+import { statementKind } from '@shared/sql'
 
 // What the ask line answered: one line, the query as a diff against the editor, Apply and run
 const props = defineProps<{ proposal: SqlProposal; current: string }>()
@@ -17,8 +18,14 @@ const unchanged = computed(
   () => props.proposal.sql !== null && props.proposal.sql.trim() === props.current.trim()
 )
 
+// A proposal that writes is applied, never run from here: the user reads it in the editor first
+const kind = computed(() =>
+  props.proposal.sql === null ? null : statementKind(props.proposal.sql)
+)
+const canRun = computed(() => kind.value === 'read')
+
 function onKeydown(e: KeyboardEvent): void {
-  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && props.proposal.sql !== null) {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && canRun.value && props.proposal.sql) {
     e.preventDefault()
     emit('applyRun', props.proposal.sql)
   } else if (e.key === 'Escape') {
@@ -26,7 +33,6 @@ function onKeydown(e: KeyboardEvent): void {
     emit('dismiss')
   }
 }
-onMounted(() => rootRef.value?.focus({ preventScroll: true }))
 </script>
 
 <template>
@@ -42,6 +48,13 @@ onMounted(() => rootRef.value?.focus({ preventScroll: true }))
       <p data-test="proposal-explanation" class="m-0 min-w-0 flex-1 theme-text-primary">
         {{ proposal.explanation || (proposal.sql ? 'A new query' : 'No answer') }}
       </p>
+      <span
+        v-if="kind"
+        data-test="proposal-kind"
+        class="flex-none rounded px-1.5 text-[10px] uppercase tracking-[.06em]"
+        :class="kind === 'read' ? 'kind-read' : 'kind-write'"
+        >{{ kind === 'read' ? 'read-only' : 'write' }}</span
+      >
       <span class="flex-none text-[10px] uppercase tracking-[.08em] theme-text-muted"
         >proposal</span
       >
@@ -54,7 +67,7 @@ onMounted(() => rootRef.value?.focus({ preventScroll: true }))
     </div>
     <div class="flex items-center gap-1.5 border-t theme-border px-3 py-1.5">
       <button
-        v-if="proposal.sql !== null"
+        v-if="canRun"
         data-test="proposal-apply-run"
         type="button"
         class="flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold theme-accent-bg"
@@ -84,3 +97,14 @@ onMounted(() => rootRef.value?.focus({ preventScroll: true }))
     </div>
   </div>
 </template>
+
+<style scoped>
+.kind-read {
+  background: color-mix(in srgb, var(--success-color) 15%, transparent);
+  color: var(--success-color);
+}
+.kind-write {
+  background: color-mix(in srgb, var(--warning-color) 15%, transparent);
+  color: var(--warning-color);
+}
+</style>

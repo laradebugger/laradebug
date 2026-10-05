@@ -278,6 +278,31 @@ describe('useAI send pipeline', () => {
     delete (send as Record<string, unknown>).databaseGetForeignKeys
   })
 
+  it('drops a description that lands after the drawer moved to another connection, and forgets the old ones', async () => {
+    const ai = useAI()
+    const db = useDatabaseStore()
+    const aiStore = useAIStore()
+    await new Promise((r) => setTimeout(r, 0))
+    db.setProjectPath('/sites/shop')
+    db.tables = [{ name: 'a' }]
+    aiStore.setSchema({ table: 'old', columns: [], foreignKeys: [], rowCount: 1, timestamps: [] })
+    let release!: (v: unknown) => void
+    ;(send as Record<string, unknown>).databaseGetColumns = vi.fn(
+      () => new Promise((r) => (release = r))
+    )
+    ;(send as Record<string, unknown>).databaseGetForeignKeys = vi.fn(async () => [])
+    const pending = ai.describeTable('a')
+    await new Promise((r) => setTimeout(r, 0))
+    db.setProjectPath('/sites/other')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(aiStore.schema.old).toBeUndefined()
+    release([])
+    expect(await pending).toBeNull()
+    expect(aiStore.schema.a).toBeUndefined()
+    delete (send as Record<string, unknown>).databaseGetColumns
+    delete (send as Record<string, unknown>).databaseGetForeignKeys
+  })
+
   it('attachTable reads the columns and keys and adds a sticky chip', async () => {
     const ai = useAI()
     const db = useDatabaseStore()

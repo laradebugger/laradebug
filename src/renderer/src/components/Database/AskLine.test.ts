@@ -92,4 +92,29 @@ describe('AskLine', () => {
     expect(w.get('[data-test="ask-input"]').attributes('disabled')).toBeDefined()
     expect(w.text()).toContain('No database connection')
   })
+  it('sends one ask when Enter comes twice while the tables are being described', async () => {
+    const db = useDatabaseStore()
+    db.setProjectPath('/proj')
+    db.tables = [{ name: 'users' }]
+    const tab = newSqlTab('select * from users')
+    db.tabs = [tab]
+    db.activeTabId = tab.id
+    const live = db.tabs[0] as typeof tab
+    // the describe hangs until both Enters have landed
+    let release!: (v: unknown) => void
+    api.databaseGetColumns.mockImplementationOnce(() => new Promise((r) => (release = r)) as never)
+    const w = mount(AskLine, { props: { tab: live } })
+    const input = w.get('[data-test="ask-input"]')
+    await input.setValue('a')
+    await input.trigger('keydown', { key: 'Enter' })
+    await new Promise((r) => setTimeout(r, 0))
+    ;(input.element as HTMLInputElement).disabled = false // a real user can still press Enter mid-flight
+    await input.setValue('b')
+    await input.trigger('keydown', { key: 'Enter' })
+    await new Promise((r) => setTimeout(r, 0))
+    release([])
+    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(api.aiProposeSql).toHaveBeenCalledTimes(1)
+  })
 })

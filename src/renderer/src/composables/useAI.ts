@@ -97,15 +97,17 @@ export function useAI() {
   function describeTable(name: string): Promise<TableDescription | null> {
     const cached = aiStore.schema[name]
     if (cached) return Promise.resolve(cached)
-    const next = describeQueue.then(() => readDescription(name))
+    // the connection as it is now: a describe that finishes on another one is dropped
+    const key = contextKey.value
+    const next = describeQueue.then(() => readDescription(name, key))
     describeQueue = next.catch(() => null)
     return next
   }
-  async function readDescription(name: string): Promise<TableDescription | null> {
+  async function readDescription(name: string, key: string): Promise<TableDescription | null> {
     const cached = aiStore.schema[name]
     if (cached) return cached
     const ctx = databaseStore.connectionContext
-    if (!ctx) return null
+    if (!ctx || contextKey.value !== key) return null
     try {
       const [columns, foreignKeys] = await Promise.all([
         window.electronAPI.databaseGetColumns(
@@ -131,12 +133,19 @@ export function useAI() {
         rowCount: info?.rowCount ?? null,
         timestamps: info?.timestamps ?? []
       }
+      if (contextKey.value !== key) return null
       aiStore.setSchema(d)
       return d
     } catch {
       return null
     }
   }
+  // Descriptions belong to one connection: another project, connection or database forgets them
+  const contextKey = computed(() => JSON.stringify(databaseStore.connectionContext ?? null))
+  watch(contextKey, () => {
+    aiStore.schema = {}
+  })
+
   // Descriptions the automatic chips need, read once each
   const describing = new Set<string>()
   watch(
