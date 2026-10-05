@@ -8,6 +8,7 @@ import { useProjectStore } from '../../stores/projectStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useOverlays } from '../../composables/useOverlays'
+import { useDatabaseStore } from '../../stores/databaseStore'
 
 const api = {
   aiAnswerToolRequest: vi.fn(async () => {}),
@@ -151,5 +152,20 @@ describe('AssistantPanel', () => {
     const input = w.get('[data-test="composer-input"]').element
     expect(document.activeElement).toBe(input)
     w.unmount()
+  })
+  it('docked in the drawer, names the database scope and docks back beside the code', async () => {
+    const db = useDatabaseStore()
+    db.setAssistantDock('drawer')
+    const w = mount(AssistantPanel, { props: { show: true, docked: true }, attachTo: '#app' })
+    expect(w.get('header').text()).toContain('database')
+    const before = useAIStore().focusRequest
+    await w.get('[data-test="undock-assistant"]').trigger('click')
+    expect(db.assistantDock).toBe('code')
+    expect(useAIStore().focusRequest).toBe(before + 1)
+    const plain = mount(AssistantPanel, { props: { show: true }, attachTo: '#app' })
+    expect(plain.find('[data-test="undock-assistant"]').exists()).toBe(false)
+    expect(plain.get('header').text()).not.toContain('database')
+    w.unmount()
+    plain.unmount()
   })
 })

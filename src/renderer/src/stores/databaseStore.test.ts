@@ -584,3 +584,44 @@ describe('databaseStore staging a write', () => {
     expect(a.databaseGetData.mock.calls.length).toBe(before + 1)
   })
 })
+
+describe('databaseStore docking', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    useProjectStore().activeProjectId = 'p1'
+  })
+
+  it('keeps the dock and its width in the layout, defaults old layouts to beside the code', async () => {
+    vi.useFakeTimers()
+    try {
+      const a = api({
+        getDatabaseLayout: vi.fn(async () => ({
+          view: 'open',
+          height: 40,
+          columnWidth: 230,
+          pinned: [],
+          recent: [],
+          tabs: [],
+          activeTab: null
+        }))
+      })
+      const s = useDatabaseStore()
+      s.setProjectPath('/p')
+      await s.switchProject('p1')
+      expect(s.assistantDock).toBe('code')
+      expect(s.assistantWidth).toBe(380)
+      a.saveDatabaseLayout.mockClear()
+      s.setAssistantDock('drawer')
+      s.setAssistantWidth(9999)
+      expect(s.assistantWidth).toBe(600)
+      await vi.advanceTimersByTimeAsync(400)
+      const saved = (a.saveDatabaseLayout.mock.calls.at(-1) as unknown[])[1] as Record<
+        string,
+        unknown
+      >
+      expect(saved).toMatchObject({ assistantDock: 'drawer', assistantWidth: 600 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

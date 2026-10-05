@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { X, Settings, Trash2 } from 'lucide-vue-next'
+import { X, Settings, Trash2, ArrowUpFromLine } from 'lucide-vue-next'
 import { useAI } from '../../composables/useAI'
 import { useAIStore } from '../../stores/aiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useDatabaseStore } from '../../stores/databaseStore'
 import { useOverlays } from '../../composables/useOverlays'
 import { useClaudeCodePermissionsModal } from '../../composables/useClaudeCodePermissionsModal'
 import { shortModel } from '../../assistant/answer'
@@ -14,12 +15,13 @@ import StatusLine from './StatusLine.vue'
 import Composer from './Composer.vue'
 
 // The assistant column: the chrome header, the thread, the status line, the composer
-defineProps<{ show: boolean }>()
+defineProps<{ show: boolean; docked?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const ai = useAI()
 const aiStore = useAIStore()
 const settingsStore = useSettingsStore()
+const databaseStore = useDatabaseStore()
 const overlays = useOverlays()
 const { show: showPermissionsModal, close: closePermissionsModal } = useClaudeCodePermissionsModal()
 
@@ -92,6 +94,10 @@ watch(
 function openSettings(): void {
   settingsStore.openModal('ai')
 }
+function undock(): void {
+  databaseStore.setAssistantDock('code')
+  aiStore.requestFocus()
+}
 
 defineExpose({ focus: () => composerRef.value?.focus() })
 </script>
@@ -110,9 +116,19 @@ defineExpose({ focus: () => composerRef.value?.focus() })
         >Assistant</span
       >
       <span class="min-w-0 truncate font-mono text-[11px] theme-text-muted">
-        {{ providerLabel }} · {{ modelLabel }}
+        {{ providerLabel }} · {{ modelLabel
+        }}<span v-if="docked" data-test="scope-badge" class="theme-accent"> · database</span>
       </span>
       <span class="ml-auto flex flex-none items-center gap-1">
+        <button
+          v-if="docked"
+          data-test="undock-assistant"
+          class="flex h-5 items-center gap-1 rounded px-1.5 text-[11px] theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          title="Dock beside the code"
+          @click="undock"
+        >
+          <ArrowUpFromLine class="h-3 w-3" /> beside code
+        </button>
         <button
           v-if="aiStore.hasMessages"
           class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"

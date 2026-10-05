@@ -11,6 +11,7 @@ import { useSessionStore, errorResult } from '../../stores/sessionStore'
 import { useAIStore } from '../../stores/aiStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useDatabaseStore } from '../../stores/databaseStore'
 
 // Every onX listener returns an unsubscribe; every other call resolves to an empty array, which reads
 // as "nothing" for the status, env and list lookups the container makes on mount
@@ -199,5 +200,36 @@ describe('EditorContainer', () => {
     await w.vm.$nextTick()
     await w.vm.$nextTick()
     expect(useSessionStore().getSession('p1')?.code).toBe('User::all();')
+  })
+  it('docked in the drawer: no column beside the code, and ⌘J opens the drawer with the composer focused', async () => {
+    useSettingsStore().settings.ai = {
+      enabled: true,
+      provider: 'anthropic',
+      anthropicApiKey: 'k',
+      model: 'm',
+      ollamaBaseUrl: '',
+      basePrompt: '',
+      autocomplete: {} as never,
+      claudeCodePermissions: { modalShown: true } as never
+    }
+    const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    const db = useDatabaseStore()
+    const ai = useAIStore()
+    db.setAssistantDock('drawer')
+    db.closePanel()
+    const before = ai.focusRequest
+    menu.onMenuAssistant('toggle')
+    await w.vm.$nextTick()
+    expect(db.isOpen).toBe(true)
+    expect(ai.showPanel).toBe(true)
+    expect(ai.focusRequest).toBe(before + 1)
+    expect(w.find('assistant-panel-stub').exists()).toBe(false)
+    // a collapsed drawer shows only its header: ⌘J opens it all the way
+    ai.closePanel()
+    db.setView('collapsed')
+    menu.onMenuAssistant('toggle')
+    await w.vm.$nextTick()
+    expect(db.view).toBe('open')
   })
 })

@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted } from 'vue'
-import { X, RefreshCw, ChevronDown, Maximize2, Minimize2, Activity } from 'lucide-vue-next'
+import {
+  X,
+  RefreshCw,
+  ChevronDown,
+  Maximize2,
+  Minimize2,
+  Activity,
+  Sparkles
+} from 'lucide-vue-next'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import ConnectionChip from './ConnectionChip.vue'
 import TablesColumn from './TablesColumn.vue'
@@ -12,6 +20,8 @@ import SqlTab from './SqlTab.vue'
 import ActivityTab from './ActivityTab.vue'
 import RowInspectorModal from './RowInspectorModal.vue'
 import NoticeBar from '../UI/NoticeBar.vue'
+import AssistantPanel from '../Assistant/AssistantPanel.vue'
+import { useAIStore } from '../../stores/aiStore'
 
 // The drawer: a 34 px header (the connection chip, refresh, collapse, expand, close), then the
 // tables column beside the tabs and the active tab's content. View and sizes live in the store.
@@ -20,6 +30,7 @@ const emit = defineEmits<{
 }>()
 
 const databaseStore = useDatabaseStore()
+const aiStore = useAIStore()
 
 const bodyRef = ref<HTMLDivElement | null>(null)
 const tablesColumn = ref<InstanceType<typeof TablesColumn> | null>(null)
@@ -37,6 +48,33 @@ watch(
   },
   { immediate: true }
 )
+
+// The assistant docked here: a right column, as wide as the store says, dragged from its left edge
+function dockAssistant() {
+  databaseStore.setAssistantDock('drawer')
+  aiStore.openPanel()
+  aiStore.requestFocus()
+}
+const resizingAssistant = ref(false)
+function startAssistantResize(e: MouseEvent) {
+  e.preventDefault()
+  resizingAssistant.value = true
+  const onMove = (ev: MouseEvent) => {
+    if (!bodyRef.value) return
+    databaseStore.setAssistantWidth(bodyRef.value.getBoundingClientRect().right - ev.clientX)
+  }
+  const onUp = () => {
+    resizingAssistant.value = false
+    document.removeEventListener('mousemove', onMove)
+    document.removeEventListener('mouseup', onUp)
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
+  }
+  document.addEventListener('mousemove', onMove)
+  document.addEventListener('mouseup', onUp)
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+}
 
 function handleClose() {
   databaseStore.closePanel()
@@ -96,6 +134,16 @@ defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
         @click="databaseStore.openActivity()"
       >
         <Activity class="h-3.5 w-3.5" /> Activity
+      </button>
+      <button
+        v-if="!(databaseStore.assistantDock === 'drawer' && aiStore.showPanel)"
+        data-test="dock-assistant"
+        type="button"
+        class="flex h-6 items-center gap-1.5 rounded px-2 text-xs theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+        title="Dock the assistant in the drawer"
+        @click="dockAssistant"
+      >
+        <Sparkles class="h-3.5 w-3.5" /> Assistant
       </button>
       <span class="ml-auto flex items-center gap-0.5">
         <button
@@ -178,6 +226,20 @@ defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
           <p class="text-xs opacity-70">or open a SQL tab with +</p>
         </div>
       </div>
+      <template v-if="databaseStore.assistantDock === 'drawer' && aiStore.showPanel">
+        <div
+          class="w-1 flex-none cursor-col-resize transition-colors hover:bg-[var(--accent-color)]/50"
+          :class="{ 'bg-[var(--accent-color)]/50': resizingAssistant }"
+          @mousedown="startAssistantResize"
+        />
+        <div
+          data-test="docked-assistant"
+          class="flex-none overflow-hidden"
+          :style="{ width: databaseStore.assistantWidth + 'px' }"
+        >
+          <AssistantPanel :show="true" docked @close="aiStore.closePanel()" />
+        </div>
+      </template>
     </div>
     <RowInspectorModal />
   </div>

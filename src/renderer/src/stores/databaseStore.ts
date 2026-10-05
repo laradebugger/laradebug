@@ -43,6 +43,9 @@ export const useDatabaseStore = defineStore('database', () => {
   const view = ref<DatabaseLayout['view']>('closed')
   const height = ref(DEFAULT_DATABASE_LAYOUT.height)
   const columnWidth = ref(DEFAULT_DATABASE_LAYOUT.columnWidth)
+  // Where the assistant column lives (beside the code or docked here), per project
+  const assistantDock = ref<'code' | 'drawer'>('code')
+  const assistantWidth = ref(380)
   const isOpen = computed(() => view.value !== 'closed')
 
   // ============ Connection ============
@@ -259,7 +262,9 @@ export const useDatabaseStore = defineStore('database', () => {
       pinned: [...pinned.value],
       recent: [...recent.value],
       tabs: tabSnapshots,
-      activeTab: active === -1 ? null : active
+      activeTab: active === -1 ? null : active,
+      assistantDock: assistantDock.value,
+      assistantWidth: assistantWidth.value
     }
   }
   function scheduleSave() {
@@ -278,6 +283,8 @@ export const useDatabaseStore = defineStore('database', () => {
     columnWidth.value = layout.columnWidth
     pinned.value = [...layout.pinned]
     recent.value = [...layout.recent]
+    assistantDock.value = layout.assistantDock ?? 'code'
+    assistantWidth.value = layout.assistantWidth ?? 380
     tabs.value = layout.tabs.map((t) =>
       t.kind === 'table'
         ? newTableTab(t.table)
@@ -538,6 +545,15 @@ export const useDatabaseStore = defineStore('database', () => {
     for (const tab of tabs.value) {
       if (tab.kind === 'table' && tab.table === table && tab.loaded) await loadPage(ctx, tab)
     }
+  }
+
+  function setAssistantDock(dock: 'code' | 'drawer') {
+    assistantDock.value = dock
+    scheduleSave()
+  }
+  function setAssistantWidth(px: number) {
+    assistantWidth.value = Math.min(600, Math.max(280, Math.round(px)))
+    scheduleSave()
   }
 
   function findTableTab(table: string): TableTab | undefined {
@@ -1148,6 +1164,10 @@ export const useDatabaseStore = defineStore('database', () => {
     view,
     height,
     columnWidth,
+    assistantDock,
+    assistantWidth,
+    setAssistantDock,
+    setAssistantWidth,
     isOpen,
     setView,
     openPanel,

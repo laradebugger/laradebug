@@ -124,4 +124,15 @@ describe('Composer', () => {
     )
     expect(w.find('[data-test="composer-queued"]').exists()).toBe(false)
   })
+  it('keeps the draft in the store, so it survives the panel moving', async () => {
+    const w = mount(Composer, { attachTo: '#app' })
+    await w.get('[data-test="composer-input"]').setValue('half a question')
+    expect(useAIStore().draft).toBe('half a question')
+    w.unmount()
+    const again = mount(Composer, { attachTo: '#app' })
+    expect((again.get('[data-test="composer-input"]').element as HTMLTextAreaElement).value).toBe(
+      'half a question'
+    )
+    again.unmount()
+  })
 })

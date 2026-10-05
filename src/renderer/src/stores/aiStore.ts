@@ -70,6 +70,7 @@ export const useAIStore = defineStore('ai', () => {
   const runsChoice = ref<RunsChoice>('latest')
   const queued = ref<{ text: string; prompt?: string } | null>(null) // one follow-up typed while a turn runs
   const restoredText = ref<string | null>(null) // a queued message handed back to the textarea after an error or Stop
+  const draft = ref('') // the composer's text: in the store so it survives the column moving
   const sentSticky = ref<Record<string, string>>({}) // chip id → content hash the model already has
   // The store cannot call useAI, so the composable hands it one sender for the queue
   let queueSender: ((text: string, prompt?: string) => void) | null = null
@@ -469,6 +470,7 @@ export const useAIStore = defineStore('ai', () => {
     runsChoice,
     queued,
     restoredText,
+    draft,
     sentSticky,
     hasMessages,
     lastMessage,

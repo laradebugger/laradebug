@@ -95,15 +95,27 @@ function toggleAIAssistant() {
   aiStore.togglePanel()
 }
 
-// ⌘J and the palette: open with the composer ready to type into, or close
+// ⌘J and the palette: open with the composer ready to type into, or close. Docked in the
+// drawer, opening means the drawer opens too (collapsed or closed, it is not visible)
+function revealDockedAssistant() {
+  if (databaseStore.assistantDock !== 'drawer') return
+  if (databaseStore.view === 'closed') databaseStore.openPanel()
+  if (databaseStore.view === 'collapsed') databaseStore.setView('open')
+}
 function toggleAssistant() {
   const wasOpen = aiStore.showPanel
   toggleAIAssistant()
-  if (!wasOpen && aiStore.showPanel) aiStore.requestFocus()
+  if (!wasOpen && aiStore.showPanel) {
+    revealDockedAssistant()
+    aiStore.requestFocus()
+  }
 }
 function askAssistant() {
   if (!aiStore.showPanel) toggleAIAssistant()
-  if (aiStore.showPanel) aiStore.requestFocus()
+  if (aiStore.showPanel) {
+    revealDockedAssistant()
+    aiStore.requestFocus()
+  }
 }
 
 // Loading overlay for project transitions
@@ -928,7 +940,7 @@ defineExpose({
         </div>
 
         <!-- AI Assistant Panel (between code and output) -->
-        <template v-if="showAIAssistant">
+        <template v-if="showAIAssistant && databaseStore.assistantDock === 'code'">
           <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${aiPanelWidth}%` }">
             <AssistantPanel :show="showAIAssistant" @close="showAIAssistant = false" />
           </div>

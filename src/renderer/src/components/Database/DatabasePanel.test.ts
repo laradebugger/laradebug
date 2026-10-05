@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { useAIStore } from '../../stores/aiStore'
 import { setActivePinia, createPinia } from 'pinia'
 import DatabasePanel from './DatabasePanel.vue'
 import { useDatabaseStore } from '../../stores/databaseStore'
@@ -50,6 +51,29 @@ describe('DatabasePanel', () => {
     const w = mount(DatabasePanel)
     await w.get('[data-test="open-activity"]').trigger('click')
     expect(s.activeTab?.kind).toBe('activity')
+    w.unmount()
+  })
+  it('holds the assistant in a right column when it is docked here, and offers to dock it otherwise', async () => {
+    const db = useDatabaseStore()
+    const ai = useAIStore()
+    const stubs = {
+      AssistantPanel: { template: '<div data-test="assistant-stub" />', props: ['show', 'docked'] }
+    }
+    const w = mount(DatabasePanel, { global: { stubs }, attachTo: '#app' })
+    expect(w.find('[data-test="docked-assistant"]').exists()).toBe(false)
+    const before = ai.focusRequest
+    await w.get('[data-test="dock-assistant"]').trigger('click')
+    expect(db.assistantDock).toBe('drawer')
+    expect(ai.showPanel).toBe(true)
+    expect(ai.focusRequest).toBe(before + 1)
+    await w.vm.$nextTick()
+    const column = w.get('[data-test="docked-assistant"]')
+    expect(column.attributes('style')).toContain('width: 380px')
+    expect(column.find('[data-test="assistant-stub"]').exists()).toBe(true)
+    expect(w.find('[data-test="dock-assistant"]').exists()).toBe(false)
+    ai.closePanel()
+    await w.vm.$nextTick()
+    expect(w.find('[data-test="docked-assistant"]').exists()).toBe(false)
     w.unmount()
   })
 })

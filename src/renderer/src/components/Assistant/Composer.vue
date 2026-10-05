@@ -11,7 +11,13 @@ import ModelPicker from './ModelPicker.vue'
 // Three rows: the chips, the question, the controls
 const ai = useAI()
 const store = useAIStore()
-const text = ref('')
+// The text lives in the store, so it survives the column moving between the code and the drawer
+const text = computed({
+  get: () => store.draft,
+  set: (v: string) => {
+    store.draft = v
+  }
+})
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const slashRef = ref<InstanceType<typeof SlashMenu> | null>(null)
 const pickerRef = ref<InstanceType<typeof ModelPicker> | null>(null)
