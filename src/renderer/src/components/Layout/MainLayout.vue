@@ -12,7 +12,7 @@ import { useHistoryStore } from '../../stores/historyStore'
 import { useConfirm } from '../../composables/useConfirm'
 import { useTheme } from '../../composables/useTheme'
 import type { SshSettings } from '../../../../shared/types'
-import ProjectList from '../Sidebar/ProjectList.vue'
+import Welcome from './Welcome.vue'
 import SnippetsList from '../Sidebar/SnippetsList.vue'
 import FileBrowser from '../Sidebar/FileBrowser.vue'
 import EditorContainer from '../Editor/EditorContainer.vue'
@@ -345,6 +345,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
     <div class="flex flex-1 overflow-hidden">
       <!-- Sidebar -->
       <aside
+        v-if="hasActiveProject"
         class="theme-bg-secondary border-r theme-border flex flex-col overflow-hidden transition-all duration-200 no-drag"
         :class="sidebarCollapsed ? 'w-0 border-r-0' : 'w-60'"
       >
@@ -385,8 +386,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
         </div>
         <div class="flex-1 overflow-hidden flex flex-col">
           <template v-if="activeTab === 'files'">
-            <FileBrowser v-if="hasActiveProject" @back="handleFileBrowserBack" />
-            <ProjectList v-else />
+            <FileBrowser @back="handleFileBrowserBack" />
           </template>
           <SnippetsList
             v-else-if="activeTab === 'snippets'"
@@ -399,20 +399,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
 
       <!-- Main content area -->
       <main class="flex-1 flex flex-col overflow-hidden no-drag">
-        <div v-if="!hasActiveProject" class="flex-1 flex items-center justify-center p-10">
-          <div class="text-center max-w-md">
-            <h1 class="text-2xl font-semibold mb-3 theme-text-primary">Welcome to Laradebug</h1>
-            <p class="theme-text-muted mb-6 leading-relaxed">
-              Select a Laravel project from the sidebar or add a new one to get started.
-            </p>
-            <button class="btn btn-primary" @click="projectStore.selectProject()">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M14 7H9V2H7v5H2v2h5v5h2V9h5z" />
-              </svg>
-              Add Laravel Project
-            </button>
-          </div>
-        </div>
+        <Welcome v-if="!hasActiveProject" />
 
         <EditorContainer
           v-else
