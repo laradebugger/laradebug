@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, toRaw } from 'vue'
 import { useProjectStore } from './projectStore'
 import { useSettingsStore } from './settingsStore'
 import { useDatabaseStore } from './databaseStore'
 import type {
+  SavedConversation,
   ToolActivityRow,
   RunRecord,
   MigrationCardState,
@@ -43,6 +44,7 @@ export const useAIStore = defineStore('ai', () => {
   const turnMigrations = ref<string[]>([])
   const migrationsByMessage = ref<Record<string, string[]>>({})
   const migrationNotes = ref<string[]>([]) // what the user did on cards after their call returned
+  const createdAt = ref(new Date().toISOString())
   // What each answer did: the runs of its turn (and later Run clicks), the tool group's open state
   const runsByMessage = ref<Record<string, RunRecord[]>>({})
   const turnRuns = ref<RunRecord[]>([]) // runs of the turn in progress, filed under the answer when it ends
@@ -76,6 +78,7 @@ export const useAIStore = defineStore('ai', () => {
 
   function newConversation(): string {
     conversationId.value = newId('conv')
+    createdAt.value = new Date().toISOString()
     messages.value = []
     streamingContent.value = ''
     streamingMessageId.value = null
@@ -391,6 +394,46 @@ export const useAIStore = defineStore('ai', () => {
     if (request.kind === 'migration' && request.migration) trackMigration(request)
   }
 
+  /** The thread as it is kept on disk; null when there is nothing to keep */
+  function snapshot(projectId: string): SavedConversation | null {
+    if (!conversationId.value || messages.value.length === 0) return null
+    const first = messages.value.find((m) => m.role === 'user')
+    const title = (first?.content ?? '').split('\n')[0].trim().slice(0, 60) || 'Conversation'
+    const plain = <T>(v: T): T => JSON.parse(JSON.stringify(toRaw(v)))
+    return {
+      id: conversationId.value,
+      projectId,
+      title,
+      createdAt: createdAt.value,
+      updatedAt: new Date().toISOString(),
+      messages: plain(messages.value),
+      toolActivity: plain(messageToolActivity.value),
+      runs: plain(runsByMessage.value),
+      migrations: plain(migrations.value),
+      migrationsByMessage: plain(migrationsByMessage.value),
+      toolGroupOpen: plain(toolGroupOpen.value),
+      claudeCodeSession: null
+    }
+  }
+
+  /** A saved thread back on screen: its calls ended with the app, so pending cards are expired */
+  function restore(saved: SavedConversation): void {
+    newConversation()
+    conversationId.value = saved.id
+    createdAt.value = saved.createdAt
+    messages.value = saved.messages
+    messageToolActivity.value = saved.toolActivity ?? {}
+    runsByMessage.value = saved.runs ?? {}
+    migrations.value = Object.fromEntries(
+      Object.entries(saved.migrations ?? {}).map(([id, m]) => [
+        id,
+        { ...m, busy: false, state: m.state === 'pending' ? ('expired' as const) : m.state }
+      ])
+    )
+    migrationsByMessage.value = saved.migrationsByMessage ?? {}
+    toolGroupOpen.value = saved.toolGroupOpen ?? {}
+  }
+
   const migrationsInTurn = computed(() => turnMigrations.value.map((id) => migrations.value[id]))
   function migrationsFor(messageId: string): MigrationCardState[] {
     return (migrationsByMessage.value[messageId] ?? []).map((id) => migrations.value[id])
@@ -516,6 +559,9 @@ export const useAIStore = defineStore('ai', () => {
     toolRequests,
     runsByMessage,
     migrations,
+    snapshot,
+    restore,
+    createdAt,
     migrationsInTurn,
     migrationsFor,
     updateMigration,

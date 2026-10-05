@@ -467,3 +467,72 @@ describe('aiStore migration cards', () => {
     expect(s.migrationNotes).toEqual([])
   })
 })
+
+describe('aiStore snapshot and restore', () => {
+  const request = (id: string): ToolRequest => ({
+    id,
+    conversationId: 'c1',
+    kind: 'migration',
+    toolName: 'propose_migration',
+    input: {},
+    canAlwaysAllow: false,
+    description: 'Add x',
+    projectPath: '/p',
+    migration: {
+      description: 'Add x',
+      name: 'add_x',
+      source: '<?php',
+      previous: null,
+      replacesFile: null,
+      sql: [],
+      previewMs: 1,
+      previewNote: null,
+      production: null,
+      target: 'local',
+      driver: 'sqlite',
+      held: null,
+      context: { projectPath: '/p' },
+      breakGlass: false
+    }
+  })
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    window.electronAPI = api as unknown as typeof window.electronAPI
+  })
+
+  it('round-trips a thread, as plain data with a title from the first user message', () => {
+    const s = useAIStore()
+    s.conversationId = 'c1'
+    s.addUserMessage('Add a nullable nickname column to users\nand index it', [])
+    s.isWaiting = true
+    s.addToolRequest(request('m1'))
+    s.updateMigration('m1', { state: 'written', path: 'database/migrations/a.php' })
+    s.addToolRequest(request('m2'))
+    s.startStreaming('a1')
+    s.appendStreamContent('Done.')
+    s.finishStreaming()
+    const snap = s.snapshot('p1')!
+    expect(snap).toMatchObject({
+      id: 'c1',
+      projectId: 'p1',
+      title: 'Add a nullable nickname column to users',
+      claudeCodeSession: null
+    })
+    expect(snap.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+    expect(snap.migrationsByMessage.a1).toEqual(['m1', 'm2'])
+    expect(() => structuredClone(snap)).not.toThrow()
+
+    setActivePinia(createPinia())
+    const t = useAIStore()
+    t.restore(snap)
+    expect(t.conversationId).toBe('c1')
+    expect(t.messages.map((m) => m.id)).toEqual(snap.messages.map((m) => m.id))
+    expect(t.migrationsFor('a1').map((m) => m.state)).toEqual(['replaced', 'expired'])
+    expect(t.toolRequests).toEqual([])
+    expect(t.isWaiting || t.isStreaming).toBe(false)
+  })
+
+  it('has nothing to snapshot without messages', () => {
+    expect(useAIStore().snapshot('p1')).toBeNull()
+  })
+})
