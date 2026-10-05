@@ -15,7 +15,7 @@ import StatusLine from './StatusLine.vue'
 import Composer from './Composer.vue'
 
 // The assistant column: the chrome header, the thread, the status line, the composer
-defineProps<{ show: boolean; docked?: boolean }>()
+const props = defineProps<{ show: boolean; docked?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const ai = useAI()
@@ -84,6 +84,8 @@ watch(
   () => aiStore.focusRequest,
   async (request) => {
     if (request === aiStore.focusConsumed) return
+    // only the panel in the assistant's current home takes it (the other one may be leaving)
+    if (!!props.docked !== (databaseStore.assistantDock === 'drawer')) return
     aiStore.consumeFocus()
     await nextTick()
     composerRef.value?.focus()
@@ -116,9 +118,14 @@ defineExpose({ focus: () => composerRef.value?.focus() })
         >Assistant</span
       >
       <span class="min-w-0 truncate font-mono text-[11px] theme-text-muted">
-        {{ providerLabel }} · {{ modelLabel
-        }}<span v-if="docked" data-test="scope-badge" class="theme-accent"> · database</span>
+        {{ providerLabel }} · {{ modelLabel }}
       </span>
+      <span
+        v-if="docked"
+        data-test="scope-badge"
+        class="flex-none font-mono text-[11px] theme-accent"
+        >database</span
+      >
       <span class="ml-auto flex flex-none items-center gap-1">
         <button
           v-if="docked"

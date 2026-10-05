@@ -51,7 +51,9 @@ const dryRunLine = computed(() => {
   return `would ${verb} ${n} row${n === 1 ? '' : 's'} · ran in a transaction and rolled back`
 })
 const writeHtml = computed(() => (write.value ? highlightCode(write.value.sql, 'sql') : ''))
-const isEdit = computed(() => classify(props.request.toolName) === 'edit')
+const isEdit = computed(
+  () => props.request.kind !== 'write' && classify(props.request.toolName) === 'edit'
+)
 const isBash = computed(() => props.request.toolName === 'Bash')
 const isFetch = computed(
   () => props.request.toolName === 'WebFetch' || props.request.toolName === 'WebSearch'
@@ -196,7 +198,7 @@ defineExpose({ primary })
       <template v-if="write">
         <pre
           data-test="card-code"
-          class="m-0 max-h-64 overflow-auto px-3 py-2 font-mono text-[11.5px] leading-[18px]"
+          class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11.5px] leading-[18px]"
         ><code class="hljs" v-html="writeHtml"></code></pre>
         <p
           data-test="card-dry-run"

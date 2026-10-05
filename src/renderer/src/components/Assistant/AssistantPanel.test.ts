@@ -158,6 +158,10 @@ describe('AssistantPanel', () => {
     db.setAssistantDock('drawer')
     const w = mount(AssistantPanel, { props: { show: true, docked: true }, attachTo: '#app' })
     expect(w.get('header').text()).toContain('database')
+    // the badge is not inside the truncating model label, so it stays visible in a narrow column
+    expect(w.get('[data-test="scope-badge"]').element.parentElement!.className).not.toContain(
+      'truncate'
+    )
     const before = useAIStore().focusRequest
     await w.get('[data-test="undock-assistant"]').trigger('click')
     expect(db.assistantDock).toBe('code')
@@ -167,5 +171,17 @@ describe('AssistantPanel', () => {
     expect(plain.get('header').text()).not.toContain('database')
     w.unmount()
     plain.unmount()
+  })
+  it('hands the focus to the panel beside the code when undocked, not to the one going away', async () => {
+    const db = useDatabaseStore()
+    db.setAssistantDock('drawer')
+    const docked = mount(AssistantPanel, { props: { show: true, docked: true }, attachTo: '#app' })
+    const beside = mount(AssistantPanel, { props: { show: true }, attachTo: '#app' })
+    await docked.get('[data-test="undock-assistant"]').trigger('click')
+    await beside.vm.$nextTick()
+    await beside.vm.$nextTick()
+    expect(document.activeElement).toBe(beside.get('[data-test="composer-input"]').element)
+    docked.unmount()
+    beside.unmount()
   })
 })

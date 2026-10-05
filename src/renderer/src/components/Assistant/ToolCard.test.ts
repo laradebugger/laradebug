@@ -229,6 +229,9 @@ describe('ToolCard', () => {
       expect(w.get('[data-test="card-dry-run"]').text()).toBe(
         'would change 7 rows · ran in a transaction and rolled back'
       )
+      // not a file edit: no line counts; long SQL wraps instead of scrolling sideways
+      expect(w.find('[data-test="card-stats"]').exists()).toBe(false)
+      expect(w.get('[data-test="card-code"]').classes()).toContain('whitespace-pre-wrap')
       await w.get('[data-test="commit"]').trigger('click')
       expect(w.emitted('commit')).toHaveLength(1)
       await w.get('[data-test="stage"]').trigger('click')
