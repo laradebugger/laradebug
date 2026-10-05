@@ -1,12 +1,14 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { useProjectStore } from './projectStore'
+import { useSettingsStore } from './settingsStore'
 import type {
   AIAttachment,
   AIErrorInfo,
   AIMessage,
   AIStreamChunk,
   AttachmentChip,
+  ExecutionResult,
   ToolActivityEvent,
   ToolRequest
 } from '@shared/types'
@@ -18,6 +20,16 @@ export interface ToolActivityRow {
   input?: Record<string, unknown>
   summary?: string
   status: 'calling' | 'completed' | 'error'
+  outcome?: ToolActivityEvent['outcome'] // what main said happened, on the result phase
+  at: number // when the call was seen
+  doneAt?: number
+}
+
+/** A run the assistant caused — its own execute_tinker, or the user's Run on an answer's block */
+export interface RunRecord {
+  runId: string
+  code: string
+  result: ExecutionResult
 }
 
 function newId(prefix: string): string {
@@ -36,6 +48,14 @@ export const useAIStore = defineStore('ai', () => {
   const showPanel = ref(false)
   const error = ref<AIErrorInfo | null>(null)
   const toolRequests = ref<ToolRequest[]>([]) // cards waiting for the user
+  // What each answer did: the runs of its turn (and later Run clicks), the tool group's open state
+  const runsByMessage = ref<Record<string, RunRecord[]>>({})
+  const turnRuns = ref<RunRecord[]>([]) // runs of the turn in progress, filed under the answer when it ends
+  const toolGroupOpen = ref<Record<string, boolean>>({})
+  const turnStartedAt = ref<number | null>(null) // for the answer's duration
+  // An assistant run's code, shown read-only in a modal (from the Output header or a `line N` chip)
+  const codeView = ref<{ code: string; model: string; line: number | null } | null>(null)
+  const focusRequest = ref(0) // bumped by Ask; the panel focuses the composer
 
   // What the composer will send besides the delta, and what the model has already seen
   const seen = ref<Seen>({ codeHash: null, runIds: [] })
@@ -63,6 +83,11 @@ export const useAIStore = defineStore('ai', () => {
     streamingActivity.value = []
     messageToolActivity.value = {}
     toolRequests.value = []
+    runsByMessage.value = {}
+    turnRuns.value = []
+    toolGroupOpen.value = {}
+    turnStartedAt.value = null
+    codeView.value = null
     error.value = null
     isWaiting.value = false
     isStreaming.value = false
@@ -99,6 +124,7 @@ export const useAIStore = defineStore('ai', () => {
     messages.value.push(message)
     isWaiting.value = true
     streamingActivity.value = []
+    turnStartedAt.value = Date.now()
     error.value = null
     return message
   }
@@ -118,6 +144,7 @@ export const useAIStore = defineStore('ai', () => {
   // One row per tool call; later phases update the row
   function applyActivity(event: ToolActivityEvent): void {
     const row = streamingActivity.value.find((r) => r.toolCallId === event.toolCallId)
+    const now = Date.now()
     if (event.phase === 'call') {
       if (row) return
       streamingActivity.value.push({
@@ -125,7 +152,9 @@ export const useAIStore = defineStore('ai', () => {
         toolName: event.toolName,
         input: event.input,
         summary: undefined,
-        status: 'calling'
+        status: 'calling',
+        outcome: undefined,
+        at: now
       })
       return
     }
@@ -133,13 +162,18 @@ export const useAIStore = defineStore('ai', () => {
     if (row) {
       row.status = status
       row.summary = event.summary
+      row.outcome = event.outcome
+      row.doneAt = now
     } else {
       streamingActivity.value.push({
         toolCallId: event.toolCallId,
         toolName: event.toolName,
         input: event.input,
         summary: event.summary,
-        status
+        status,
+        outcome: event.outcome,
+        at: now,
+        doneAt: now
       })
     }
   }
@@ -148,23 +182,31 @@ export const useAIStore = defineStore('ai', () => {
     return messageToolActivity.value[messageId] || []
   }
 
-  function finishStreaming(): AIMessage | null {
+  function finishStreaming(usage?: { tokens: number }): AIMessage | null {
     const id = streamingMessageId.value
     if (!id) {
       // a turn of tool calls only still ends the waiting state
       isWaiting.value = false
+      turnRuns.value = []
       return null
     }
     const message: AIMessage = {
       id,
       role: 'assistant',
       content: streamingContent.value,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      meta: {
+        model: useSettingsStore().settings.ai.model,
+        ms: turnStartedAt.value ? Date.now() - turnStartedAt.value : 0,
+        ...(usage ? { tokens: usage.tokens } : {})
+      }
     }
     messages.value.push(message)
     if (streamingActivity.value.length > 0) {
       messageToolActivity.value[id] = [...streamingActivity.value]
     }
+    if (turnRuns.value.length > 0) runsByMessage.value[id] = [...turnRuns.value]
+    turnRuns.value = []
     isStreaming.value = false
     isWaiting.value = false
     streamingContent.value = ''
@@ -172,6 +214,37 @@ export const useAIStore = defineStore('ai', () => {
     streamingActivity.value = []
     flushQueue()
     return message
+  }
+
+  /** A run the assistant caused: under its message when known, else under the turn in progress */
+  function recordRun(record: RunRecord, messageId?: string): void {
+    if (messageId) {
+      runsByMessage.value[messageId] = [...(runsByMessage.value[messageId] ?? []), record]
+    } else {
+      turnRuns.value.push(record)
+    }
+  }
+
+  function setToolGroupOpen(messageId: string, open: boolean): void {
+    toolGroupOpen.value[messageId] = open
+  }
+
+  /** Before a Retry: the answer goes, with everything that hung off it */
+  function removeAnswer(messageId: string): void {
+    messages.value = messages.value.filter((m) => m.id !== messageId)
+    delete messageToolActivity.value[messageId]
+    delete runsByMessage.value[messageId]
+    delete toolGroupOpen.value[messageId]
+  }
+
+  function showRunCode(code: string, model: string, line: number | null = null): void {
+    codeView.value = { code, model, line }
+  }
+  function closeRunCode(): void {
+    codeView.value = null
+  }
+  function requestFocus(): void {
+    focusRequest.value++
   }
 
   // A follow-up typed during the turn goes out now that the turn ended cleanly
@@ -244,6 +317,7 @@ export const useAIStore = defineStore('ai', () => {
     streamingContent.value = ''
     streamingMessageId.value = null
     streamingActivity.value = []
+    turnRuns.value = []
     toolRequests.value = []
     restoreQueued()
   }
@@ -269,6 +343,7 @@ export const useAIStore = defineStore('ai', () => {
     toolRequests.value = []
     isStreaming.value = false
     isWaiting.value = true
+    turnStartedAt.value = Date.now()
   }
 
   function clearMessages(): void {
@@ -320,7 +395,7 @@ export const useAIStore = defineStore('ai', () => {
       window.electronAPI.onAIStreamChunk((chunk: AIStreamChunk) => {
         if (chunk.conversationId !== conversationId.value) return
         if (!isStreaming.value && !chunk.done) startStreaming(chunk.messageId)
-        if (chunk.done) finishStreaming()
+        if (chunk.done) finishStreaming(chunk.usage)
         else appendStreamContent(chunk.delta)
       }),
       window.electronAPI.onAIStreamError((event) => {
@@ -350,6 +425,12 @@ export const useAIStore = defineStore('ai', () => {
     showPanel,
     error,
     toolRequests,
+    runsByMessage,
+    turnRuns,
+    toolGroupOpen,
+    turnStartedAt,
+    codeView,
+    focusRequest,
     seen,
     focused,
     sticky,
@@ -380,6 +461,12 @@ export const useAIStore = defineStore('ai', () => {
     applyActivity,
     getToolActivityForMessage,
     finishStreaming,
+    recordRun,
+    setToolGroupOpen,
+    removeAnswer,
+    showRunCode,
+    closeRunCode,
+    requestFocus,
     cancelStreaming,
     setError,
     clearError,

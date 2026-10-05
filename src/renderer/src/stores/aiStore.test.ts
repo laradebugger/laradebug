@@ -85,16 +85,101 @@ describe('aiStore', () => {
         toolName: 'read_file',
         input: undefined,
         summary: 'denied',
-        status: 'error'
+        status: 'error',
+        outcome: undefined,
+        at: expect.any(Number),
+        doneAt: expect.any(Number)
       },
       {
         toolCallId: 'b',
         toolName: 'read_file',
         input: undefined,
         summary: '2 lines',
-        status: 'completed'
+        status: 'completed',
+        outcome: undefined,
+        at: expect.any(Number),
+        doneAt: expect.any(Number)
       }
     ])
+  })
+
+  it('stamps activity rows with their outcome and times, and files the turn meta on the answer', () => {
+    const store = useAIStore()
+    store.ensureListeners()
+    store.ensureConversation()
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(1000)
+      store.addUserMessage('q')
+      const c = store.conversationId!
+      listeners.activity!(activity({ conversationId: c, toolCallId: 'a', phase: 'call' }))
+      vi.setSystemTime(3000)
+      listeners.activity!(
+        activity({ conversationId: c, toolCallId: 'a', phase: 'result', outcome: 'denied' })
+      )
+      listeners.chunk!({ conversationId: c, messageId: 'm1', delta: 'hi', done: false })
+      vi.setSystemTime(10000)
+      listeners.chunk!({
+        conversationId: c,
+        messageId: 'm1',
+        delta: '',
+        done: true,
+        usage: { tokens: 4100 }
+      })
+      expect(store.getToolActivityForMessage('m1')[0]).toMatchObject({
+        outcome: 'denied',
+        at: 1000,
+        doneAt: 3000
+      })
+      expect(store.messages[1].meta).toEqual({ model: expect.any(String), ms: 9000, tokens: 4100 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('records runs under the turn until it ends, then under the message; a later Run goes to its message', () => {
+    const store = useAIStore()
+    store.ensureListeners()
+    store.ensureConversation()
+    const c = store.conversationId!
+    store.addUserMessage('q')
+    store.recordRun({ runId: 'r1', code: '1', result: {} as never })
+    expect(store.turnRuns).toHaveLength(1)
+    listeners.chunk!({ conversationId: c, messageId: 'm1', delta: 'x', done: false })
+    listeners.chunk!({ conversationId: c, messageId: 'm1', delta: '', done: true })
+    expect(store.runsByMessage.m1.map((r) => r.runId)).toEqual(['r1'])
+    expect(store.turnRuns).toEqual([])
+    store.recordRun({ runId: 'r2', code: '2', result: {} as never }, 'm1')
+    expect(store.runsByMessage.m1).toHaveLength(2)
+  })
+
+  it('removeAnswer drops the message, its activity, runs and open state', () => {
+    const store = useAIStore()
+    store.newConversation()
+    store.addUserMessage('q')
+    store.applyActivity(activity({ conversationId: store.conversationId!, toolCallId: 'a' }))
+    store.recordRun({ runId: 'r1', code: '1', result: {} as never })
+    store.startStreaming('m1')
+    store.appendStreamContent('x')
+    store.finishStreaming()
+    store.setToolGroupOpen('m1', true)
+    store.removeAnswer('m1')
+    expect(store.messages.map((m) => m.id)).not.toContain('m1')
+    expect(store.getToolActivityForMessage('m1')).toEqual([])
+    expect(store.runsByMessage.m1).toBeUndefined()
+    expect(store.toolGroupOpen.m1).toBeUndefined()
+    expect(store.messages).toHaveLength(1)
+  })
+
+  it('showRunCode and requestFocus are plain state the panel watches', () => {
+    const store = useAIStore()
+    store.showRunCode('1+1', 'sonnet', 3)
+    expect(store.codeView).toEqual({ code: '1+1', model: 'sonnet', line: 3 })
+    store.closeRunCode()
+    expect(store.codeView).toBeNull()
+    const before = store.focusRequest
+    store.requestFocus()
+    expect(store.focusRequest).toBe(before + 1)
   })
 
   it('files the activity under the message when streaming finishes', () => {
