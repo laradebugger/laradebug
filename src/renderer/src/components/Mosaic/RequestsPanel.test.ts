@@ -5,6 +5,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import RequestsPanel from './RequestsPanel.vue'
 import { useHttpStore } from '../../stores/httpStore'
 import { useMosaicStore } from '../../stores/mosaicStore'
+import { useAIStore } from '../../stores/aiStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore, errorResult } from '../../stores/sessionStore'
 import { useNoticeStore } from '../../stores/noticeStore'
@@ -208,5 +209,14 @@ describe('RequestsPanel', () => {
     await w.vm.$nextTick()
     expect(rows[0].classes()).not.toContain('trace-hit')
     expect(rows[2].classes()).toContain('trace-hit')
+  })
+  it('gives a row an Ask that attaches the request as a sticky chip', async () => {
+    const w = mount(RequestsPanel)
+    const row = w.findAll('[data-test="request-row"]')[0]
+    await row.get('[data-test="ask"]').trigger('click')
+    const ai = useAIStore()
+    expect(ai.sticky[0].attachment).toMatchObject({ kind: 'request', request: { id: 'a' } })
+    expect(ai.showPanel).toBe(true)
+    expect(w.find('[data-test="request-open"]').exists()).toBe(false)
   })
 })

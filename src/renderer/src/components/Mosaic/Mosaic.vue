@@ -190,6 +190,7 @@ defineExpose({ focusOutput })
           <QueriesPanel
             v-if="id === 'queries'"
             :queries="queries"
+            :result="result"
             :off="!(sessionStore.activeSession?.captureSql ?? true)"
             @toggle-capture="sessionStore.toggleCaptureSql(projectId)"
           />

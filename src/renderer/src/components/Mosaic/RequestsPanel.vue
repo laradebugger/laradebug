@@ -14,6 +14,8 @@ import { formatBytes } from '../../utils/valueTree'
 import { notify } from '../../stores/noticeStore'
 import MosaicPanel from './MosaicPanel.vue'
 import TraceChip from './TraceChip.vue'
+import AskButton from '../Assistant/AskButton.vue'
+import { requestAttachment } from '../../assistant/context'
 
 // Outgoing requests the runner captured, kept across runs until cleared; chips lead back to the result that sent them
 const httpStore = useHttpStore()
@@ -418,7 +420,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
           :key="request.id"
           data-test="request-row"
           :data-request-id="request.id"
-          class="request-row border-b theme-border transition-colors"
+          class="request-row group border-b theme-border transition-colors"
           :class="{ 'trace-hit': isHit(request) }"
         >
           <!-- Two lines, as on the boards: method · status · time · origin · size, then the url -->
@@ -451,6 +453,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
               <span class="ml-auto flex-shrink-0 text-[10px] theme-text-muted">{{
                 responseSize(request)
               }}</span>
+              <AskButton :attachment="() => requestAttachment(request)" />
               <button
                 class="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded theme-text-muted transition-colors hover:theme-bg-tertiary hover:theme-text-primary"
                 @click="openDetailModal(request, $event)"

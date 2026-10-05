@@ -5,6 +5,8 @@ import QueriesPanel from './QueriesPanel.vue'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useDatabaseStore } from '../../stores/databaseStore'
+import { useAIStore } from '../../stores/aiStore'
+import { errorResult } from '../../stores/sessionStore'
 
 const queries = [
   {
@@ -121,5 +123,26 @@ describe('QueriesPanel', () => {
       props: { queries: [{ query: 'select 1', bindings: [], time: 240 }] }
     })
     expect(w.get('[data-test="query-time"]').classes().join(' ')).toContain('warning')
+  })
+  it('gives a row an Ask when the panel knows the run, attaching that query', async () => {
+    const result = {
+      ...errorResult(''),
+      status: 'ok' as const,
+      runId: 'run_q',
+      sqlQueries: queries
+    }
+    const w = mount(QueriesPanel, { props: { queries, result } })
+    const asks = w.findAll('[data-test="ask"]')
+    expect(asks).toHaveLength(3)
+    await asks[1].trigger('click')
+    expect(useAIStore().focused[0].attachment).toMatchObject({
+      kind: 'query',
+      runId: 'run_q',
+      index: 1,
+      query: { query: 'select * from "sites"' }
+    })
+    // the row did not open
+    expect(w.find('[data-test="query-open"]').exists()).toBe(false)
+    expect(mount(QueriesPanel, { props: { queries } }).findAll('[data-test="ask"]')).toHaveLength(0)
   })
 })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
 import { ChevronDown, ChevronRight, Copy, Search, Database } from 'lucide-vue-next'
-import type { SQLQuery, RunOrigin } from '@shared/types'
+import type { ExecutionResult, SQLQuery, RunOrigin } from '@shared/types'
 import { useModalStack } from '../../composables/useModalStack'
 import { usePalette } from '../../composables/usePalette'
 import { useDatabaseStore } from '../../stores/databaseStore'
@@ -12,6 +12,8 @@ import { useProjectStore } from '../../stores/projectStore'
 import { shapeOf, formatMs } from '../../utils/ledger'
 import MosaicPanel from './MosaicPanel.vue'
 import TraceChip from './TraceChip.vue'
+import AskButton from '../Assistant/AskButton.vue'
+import { queryAttachment } from '../../assistant/context'
 
 // The queries of the last run, one line each until clicked; chips lead back to the result that ran them
 const { pushDetailModal } = useModalStack()
@@ -24,7 +26,7 @@ interface Token {
   type: 'keyword' | 'string' | 'number' | 'placeholder' | 'identifier' | 'plain'
 }
 
-const props = defineProps<{ queries: SQLQuery[]; off?: boolean }>()
+const props = defineProps<{ queries: SQLQuery[]; off?: boolean; result?: ExecutionResult | null }>()
 const emit = defineEmits<{ toggleCapture: [] }>()
 
 const rootRef = ref<HTMLDivElement | null>(null)
@@ -310,9 +312,14 @@ function tokenize(query: string): Token[] {
         v-for="(query, index) in queries"
         :key="index"
         data-test="query-row"
-        class="query-row border-b theme-border font-mono text-[11px] transition-colors"
+        class="query-row group relative border-b theme-border font-mono text-[11px] transition-colors"
         :class="{ 'trace-hit': isHit(query) }"
       >
+        <AskButton
+          v-if="result && result.sqlQueries[index] === query"
+          :attachment="() => queryAttachment(result!, index)"
+          class="absolute right-2 top-[6px]"
+        />
         <button
           type="button"
           class="flex w-full items-center gap-2 py-[7px] pl-2.5 pr-3 text-left hover:theme-bg-hover"

@@ -5,6 +5,8 @@ import type { ViewBlock } from '../../utils/resultView'
 import type { RowChips } from '../../utils/ledger'
 import { formatMs } from '../../utils/ledger'
 import { summary } from '../../utils/valueTree'
+import type { AIAttachment } from '@shared/types'
+import AskButton from '../Assistant/AskButton.vue'
 
 // One row of the ledger: a numbered result (closed: label and a few preview lines; open: chips and
 // the full dump), a warning, or printed text. The accent rail on the left is the row's kind.
@@ -16,6 +18,7 @@ const props = defineProps<{
   html: string // the full body, already highlighted
   preview: string // the closed row's lines, already highlighted
   hit: boolean
+  attachment: (() => AIAttachment) | null // what Ask hands the assistant for this row
 }>()
 const emit = defineEmits<{
   toggle: []
@@ -60,15 +63,18 @@ const warningsLabel = computed(() =>
   <div
     v-if="block.kind === 'warning'"
     data-test="warning-row"
-    class="ledger-row ledger-row-warning flex cursor-pointer gap-2 border-b theme-border py-2 pl-2 pr-2.5 font-mono text-[11.5px] leading-[18px]"
+    class="ledger-row ledger-row-warning group flex cursor-pointer gap-2 border-b theme-border py-2 pl-2 pr-2.5 font-mono text-[11.5px] leading-[18px]"
     :title="block.line ? `Go to line ${block.line}` : undefined"
     @click="block.line && emit('revealLine', block.line)"
   >
     <span class="w-[14px] flex-none text-right text-[var(--warning-color)]">!</span>
     <div class="min-w-0 flex-1">
-      <div class="truncate text-[var(--warning-color)]">
-        {{ block.label
-        }}<span v-if="block.line" class="theme-text-muted"> · line {{ block.line }}</span>
+      <div class="flex items-start gap-2">
+        <div class="min-w-0 flex-1 truncate text-[var(--warning-color)]">
+          {{ block.label
+          }}<span v-if="block.line" class="theme-text-muted"> · line {{ block.line }}</span>
+        </div>
+        <AskButton v-if="attachment" :attachment="attachment" />
       </div>
       <div class="mt-0.5 whitespace-pre-wrap break-words theme-text-primary">{{ block.text }}</div>
     </div>
@@ -89,7 +95,7 @@ const warningsLabel = computed(() =>
   <div
     v-else
     :data-test="`row-${block.index}`"
-    class="ledger-row flex gap-2 border-b theme-border py-2 pl-2 pr-2.5 font-mono text-[11.5px] leading-[18px] transition-colors"
+    class="ledger-row group flex gap-2 border-b theme-border py-2 pl-2 pr-2.5 font-mono text-[11.5px] leading-[18px] transition-colors"
     :class="{ 'ledger-hit': hit }"
     @mouseenter="emit('hover', true)"
     @mouseleave="emit('hover', false)"
@@ -113,6 +119,7 @@ const warningsLabel = computed(() =>
             v-html="preview"
           ></span>
         </button>
+        <AskButton v-if="attachment" :attachment="attachment" class="mt-px" />
         <button
           v-if="open"
           data-test="row-format"

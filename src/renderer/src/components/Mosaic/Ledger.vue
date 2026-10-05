@@ -6,8 +6,9 @@ let handledTraceAt = 0
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch, nextTick } from 'vue'
-import type { ExecutionResult } from '@shared/types'
+import type { AIAttachment, ExecutionResult } from '@shared/types'
 import { viewBlocks, type ViewBlock } from '../../utils/resultView'
+import { resultAttachment, warningAttachment } from '../../assistant/context'
 import { chipsFor, type RowChips } from '../../utils/ledger'
 import { preview, previewHtml, previewText } from '../../utils/preview'
 import { detectBlockFormat, highlightBlock, highlightJson } from '../../utils/highlight'
@@ -95,6 +96,22 @@ const previewByRow = computed(() => {
   return map
 })
 
+// What Ask attaches for a row: the numbered result with its captures, or the warning block
+function attachmentFor(block: ViewBlock): (() => AIAttachment) | null {
+  const result = props.result
+  if (!result) return null
+  if (block.kind === 'expression' && block.index !== null) {
+    return () => resultAttachment(result, block.index!)
+  }
+  if (block.kind === 'warning') {
+    // viewBlocks keys warnings `w1`, `w2`… in order
+    const n = Number(block.key.slice(1))
+    const raw = result.blocks.filter((b) => b.kind === 'warning')[n - 1]
+    if (raw) return () => warningAttachment(result, raw)
+  }
+  return null
+}
+
 function openDetail(block: ViewBlock) {
   pushDetailModal(
     'output',
@@ -157,6 +174,7 @@ defineExpose({ focus, toggleAll, allCollapsed, openRow })
       :html="block.index !== null ? (htmlByRow.get(block.index) ?? '') : ''"
       :preview="block.index !== null ? (previewByRow.get(block.index) ?? '') : ''"
       :hit="block.index !== null && hitRow === block.index"
+      :attachment="attachmentFor(block)"
       @toggle="toggleRow(block.index!)"
       @open-detail="openDetail(block)"
       @toggle-format="toggleFormat(block)"

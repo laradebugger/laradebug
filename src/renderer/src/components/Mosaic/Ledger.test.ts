@@ -16,6 +16,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import type { ExecutionResult } from '@shared/types'
 import Ledger from './Ledger.vue'
 import { useMosaicStore } from '../../stores/mosaicStore'
+import { useAIStore } from '../../stores/aiStore'
 import { useModalStack } from '../../composables/useModalStack'
 
 const result: ExecutionResult = {
@@ -196,5 +197,21 @@ describe('Ledger', () => {
     await again.vm.$nextTick()
     await again.vm.$nextTick()
     expect(again.get('[data-test="row-2"]').classes()).not.toContain('ledger-hit')
+  })
+  it('gives every result row and warning row an Ask that attaches it', async () => {
+    const ai = useAIStore()
+    const w = mount(Ledger, { props: { result, format: 'php' } })
+    await w.get('[data-test="row-2"] [data-test="ask"]').trigger('click')
+    expect(ai.focused[0].attachment).toMatchObject({ kind: 'result', index: 2, runId: 'run_test' })
+    await w.get('[data-test="warning-row"] [data-test="ask"]').trigger('click')
+    expect(ai.focused[1].attachment).toMatchObject({
+      kind: 'warning',
+      block: { kind: 'warning', message: 'Undefined array key "missing"' }
+    })
+    expect(ai.showPanel).toBe(true)
+    // the row itself did not toggle open
+    expect(w.get('[data-test="row-2"] [data-test="toggle"]').attributes('aria-expanded')).toBe(
+      'false'
+    )
   })
 })

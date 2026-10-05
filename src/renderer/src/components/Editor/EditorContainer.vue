@@ -35,6 +35,7 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { useUIStore } from '../../stores/uiStore'
+import { useAIStore } from '../../stores/aiStore'
 import { useAI } from '../../composables/useAI'
 import { formatPhpCode } from '../../utils/phpFormatter'
 import NoticeBar from '../UI/NoticeBar.vue'
@@ -77,8 +78,12 @@ const showInfo = ref(false)
 // Capture settings modal
 const showCaptureSettings = ref(false)
 
-// AI Assistant panel
-const showAIAssistant = ref(false)
+// AI Assistant panel: the store owns whether the column shows, so an Ask in a panel can open it
+const aiStore = useAIStore()
+const showAIAssistant = computed({
+  get: () => aiStore.showPanel,
+  set: (open: boolean) => (open ? aiStore.openPanel() : aiStore.closePanel())
+})
 
 function toggleAIAssistant() {
   // If AI is not enabled or not configured, open settings instead
@@ -86,7 +91,7 @@ function toggleAIAssistant() {
     settingsStore.openModal('ai')
     return
   }
-  showAIAssistant.value = !showAIAssistant.value
+  aiStore.togglePanel()
 }
 
 // Loading overlay for project transitions
