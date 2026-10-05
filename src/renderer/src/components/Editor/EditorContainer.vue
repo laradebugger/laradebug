@@ -11,7 +11,7 @@ import DebuggerInstallModal from './DebuggerInstallModal.vue'
 import CaptureSettingsModal from './CaptureSettingsModal.vue'
 import InfoModal from '../UI/InfoModal.vue'
 import { useExecutionTarget } from '../../composables/useExecutionTarget'
-import AIAssistantPanel from './AIAssistantPanel.vue'
+import AssistantPanel from '../Assistant/AssistantPanel.vue'
 import FileTabs from '../Tabs/FileTabs.vue'
 import DatabasePanel from '../Database/DatabasePanel.vue'
 import RunCodeModal from '../Assistant/RunCodeModal.vue'
@@ -910,7 +910,7 @@ defineExpose({
         <!-- AI Assistant Panel (between code and output) -->
         <template v-if="showAIAssistant">
           <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${aiPanelWidth}%` }">
-            <AIAssistantPanel :show="showAIAssistant" @close="showAIAssistant = false" />
+            <AssistantPanel :show="showAIAssistant" @close="showAIAssistant = false" />
           </div>
 
           <!-- Resize Handle (AI ↔ Output) -->

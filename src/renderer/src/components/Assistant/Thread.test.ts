@@ -1,0 +1,129 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
+import type { ToolRequest } from '@shared/types'
+import Thread from './Thread.vue'
+import { useAIStore } from '../../stores/aiStore'
+import { useProjectStore } from '../../stores/projectStore'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { useSessionStore } from '../../stores/sessionStore'
+
+const api = {
+  aiAnswerToolRequest: vi.fn(async () => {}),
+  aiResolveToolResult: vi.fn(async () => {}),
+  aiSendMessage: vi.fn(async () => {}),
+  aiGetModels: vi.fn(async () => ({ available: true, models: [] })),
+  readFile: vi.fn(async () => ({ content: '', editable: false })),
+  platform: 'linux'
+}
+
+function permission(id: string): ToolRequest {
+  return {
+    id,
+    conversationId: 'c',
+    kind: 'permission',
+    toolName: 'Bash',
+    input: { command: 'ls' },
+    canAlwaysAllow: false,
+    description: 'Run a command',
+    projectPath: '/sites/shop'
+  }
+}
+
+type Exposed = { primaryCard: () => void; denyCard: () => void }
+
+describe('Thread', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    api.aiAnswerToolRequest.mockClear()
+    window.electronAPI = new Proxy(api, {
+      get: (t, k: string) =>
+        k in t
+          ? t[k as keyof typeof t]
+          : k.startsWith('on')
+            ? () => () => {}
+            : vi.fn(async () => null)
+    }) as never
+    useProjectStore().projects = [{ id: 'p1', name: 'Shop', path: '/sites/shop' }] as never
+    useProjectStore().activeProjectId = 'p1'
+    useSettingsStore().settings.ai = {
+      enabled: true,
+      provider: 'anthropic',
+      anthropicApiKey: 'k',
+      model: 'sonnet',
+      ollamaBaseUrl: '',
+      basePrompt: '',
+      autocomplete: {} as never,
+      claudeCodePermissions: { modalShown: true } as never
+    }
+    useSessionStore().setActiveProject('p1')
+    const store = useAIStore()
+    store.newConversation()
+    store.conversationId = 'c'
+  })
+
+  it('renders the user bubble, the answer and its tool group in order', () => {
+    const store = useAIStore()
+    store.addUserMessage('why?', [{ kind: 'code', text: '$a', lines: 1, hash: 'h' }])
+    store.applyActivity({
+      conversationId: 'c',
+      messageId: 'a1',
+      toolCallId: 't1',
+      toolName: 'Read',
+      phase: 'call',
+      input: { file_path: '/sites/shop/a.php' }
+    })
+    store.startStreaming('a1')
+    store.appendStreamContent('Because.')
+    store.finishStreaming()
+    const w = mount(Thread)
+    const kinds = [...w.get('[data-test="thread"]').element.children].map((c) =>
+      c.getAttribute('data-test')
+    )
+    expect(kinds).toEqual(['user-message', 'answer', 'tool-group'])
+    expect(w.get('[data-test="user-message"]').text()).toContain('Code · 1 line')
+    expect(w.get('[data-test="user-message"]').text()).toContain('why?')
+    expect(w.find('[data-test="answer-retry"]').exists()).toBe(true)
+  })
+
+  it('shows one card at a time and acts on the first with primaryCard / denyCard', async () => {
+    const store = useAIStore()
+    store.addUserMessage('do it')
+    store.addToolRequest(permission('p1'))
+    store.addToolRequest(permission('p2'))
+    const w = mount(Thread)
+    expect(w.findAll('[data-test="tool-card"]')).toHaveLength(1)
+    expect(w.get('[data-test="card-queued"]').text()).toBe('1 more waiting')
+    ;(w.vm as unknown as Exposed).primaryCard()
+    expect(api.aiAnswerToolRequest).toHaveBeenCalledWith('p1', { behavior: 'allow' })
+    await w.vm.$nextTick()
+    expect(w.findAll('[data-test="tool-card"]')).toHaveLength(1)
+    expect(w.find('[data-test="card-queued"]').exists()).toBe(false)
+    ;(w.vm as unknown as Exposed).denyCard()
+    expect(api.aiAnswerToolRequest).toHaveBeenCalledWith('p2', { behavior: 'deny' })
+    await w.vm.$nextTick()
+    expect(w.findAll('[data-test="tool-card"]')).toHaveLength(0)
+  })
+
+  it('shows the dots before the first chunk, then the live group and the streaming answer without a footer', async () => {
+    const store = useAIStore()
+    store.addUserMessage('go')
+    const w = mount(Thread)
+    expect(w.find('[data-test="thinking"]').exists()).toBe(true)
+    store.applyActivity({
+      conversationId: 'c',
+      messageId: 'a2',
+      toolCallId: 't1',
+      toolName: 'Grep',
+      phase: 'call',
+      input: { pattern: 'x' }
+    })
+    store.startStreaming('a2')
+    store.appendStreamContent('Looking…')
+    await w.vm.$nextTick()
+    expect(w.find('[data-test="thinking"]').exists()).toBe(false)
+    expect(w.get('[data-test="tool-group"]').text()).toContain('1 tool call')
+    expect(w.get('[data-test="answer"]').text()).toContain('Looking…')
+    expect(w.find('[data-test="answer-footer"]').exists()).toBe(false)
+  })
+})

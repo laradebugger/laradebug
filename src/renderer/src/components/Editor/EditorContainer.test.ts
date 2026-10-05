@@ -7,7 +7,9 @@ import EditorContainer from './EditorContainer.vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { useFileStore } from '../../stores/fileStore'
-import { useSessionStore } from '../../stores/sessionStore'
+import { useSessionStore, errorResult } from '../../stores/sessionStore'
+import { useAIStore } from '../../stores/aiStore'
+import { useUIStore } from '../../stores/uiStore'
 
 // Every onX listener returns an unsubscribe; every other call resolves to an empty array, which reads
 // as "nothing" for the status, env and list lookups the container makes on mount
@@ -20,16 +22,18 @@ const api = new Proxy({} as Record<string, unknown>, {
 })
 
 const revealLine = vi.fn()
+const insertText = vi.fn()
 const CodeEditorStub = defineComponent({
   name: 'CodeEditor',
   template: '<div data-test="code-editor" />',
-  methods: { focus() {}, setRunMarkers() {}, revealLine }
+  methods: { focus() {}, setRunMarkers() {}, revealLine, insertText }
 })
 
 const stubs = {
   CodeEditor: CodeEditorStub,
   Mosaic: { template: '<div data-test="mosaic-stub" />', methods: { focusOutput() {} } },
-  AIAssistantPanel: true,
+  AssistantPanel: true,
+  RunCodeModal: true,
   FileTabs: true,
   DatabasePanel: true,
   RemoteServersModal: true,
@@ -44,6 +48,7 @@ describe('EditorContainer', () => {
     setActivePinia(createPinia())
     window.electronAPI = api as unknown as typeof window.electronAPI
     revealLine.mockClear()
+    insertText.mockClear()
     const projects = useProjectStore()
     projects.projects = [{ id: 'p1', name: 'Shop', path: '/sites/shop' }] as never
     projects.activeProjectId = 'p1'
@@ -100,5 +105,36 @@ describe('EditorContainer', () => {
     await w.vm.$nextTick()
     expect(files.activeFileId).toBeNull()
     expect(revealLine).toHaveBeenCalledWith(7)
+  })
+  it("opens the assistant run's code at the traced line instead of the editor, which holds the user's code", async () => {
+    const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    const session = useSessionStore()
+    session.setActiveProject('p1')
+    session.setResult('p1', {
+      ...errorResult(''),
+      status: 'ok',
+      source: { kind: 'assistant', code: 'User::count();', model: 'claude-sonnet-4-5' }
+    })
+    await w.vm.$nextTick()
+    useMosaicStore().follow({ kind: 'line', line: 1 })
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(revealLine).not.toHaveBeenCalled()
+    expect(useAIStore().codeView).toEqual({
+      code: 'User::count();',
+      model: 'claude-sonnet-4-5',
+      line: 1
+    })
+  })
+
+  it('hands an insert request from the assistant to the editor and clears it', async () => {
+    const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    useUIStore().requestInsert('User::count();')
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(insertText).toHaveBeenCalledWith('User::count();')
+    expect(useUIStore().insertRequest).toBeNull()
   })
 })

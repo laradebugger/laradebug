@@ -6,7 +6,7 @@ let resolver: (() => void) | null = null
 /**
  * Opens the Claude Code permissions modal and returns a promise that
  * resolves once the user dismisses it. Also serves as the shared state
- * read by the modal component mounted in AIAssistantPanel.
+ * read by the modal component mounted in AssistantPanel.
  */
 export function useClaudeCodePermissionsModal(): {
   show: typeof show

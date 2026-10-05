@@ -1,0 +1,135 @@
+<script setup lang="ts">
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { X, Settings, Trash2 } from 'lucide-vue-next'
+import { useAI } from '../../composables/useAI'
+import { useAIStore } from '../../stores/aiStore'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { useOverlays } from '../../composables/useOverlays'
+import { useClaudeCodePermissionsModal } from '../../composables/useClaudeCodePermissionsModal'
+import { shortModel } from '../../assistant/answer'
+import ClaudeCodePermissionsModal from '../Onboarding/ClaudeCodePermissionsModal.vue'
+import NoticeBar from '../UI/NoticeBar.vue'
+import Thread from './Thread.vue'
+import StatusLine from './StatusLine.vue'
+import Composer from './Composer.vue'
+
+// The assistant column: the chrome header, the thread, the status line, the composer
+defineProps<{ show: boolean }>()
+const emit = defineEmits<{ close: [] }>()
+
+const ai = useAI()
+const aiStore = useAIStore()
+const settingsStore = useSettingsStore()
+const overlays = useOverlays()
+const { show: showPermissionsModal, close: closePermissionsModal } = useClaudeCodePermissionsModal()
+
+const threadRef = ref<InstanceType<typeof Thread> | null>(null)
+const composerRef = ref<InstanceType<typeof Composer> | null>(null)
+
+const PROVIDER_LABELS: Record<string, string> = {
+  'claude-code': 'Claude Code',
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  google: 'Google',
+  ollama: 'Ollama'
+}
+const providerLabel = computed(() => PROVIDER_LABELS[settingsStore.settings.ai.provider] ?? '')
+const modelLabel = computed(() => shortModel(settingsStore.settings.ai.model))
+
+// ⌘↵ and ⎋ act on the first pending card — before the composer sees them, and never under a modal
+function onCardKey(e: KeyboardEvent): void {
+  if (aiStore.toolRequests.length === 0 || overlays.top.value) return
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    e.preventDefault()
+    e.stopPropagation()
+    threadRef.value?.primaryCard()
+  } else if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    threadRef.value?.denyCard()
+  }
+}
+let listening = false
+watch(
+  () => aiStore.toolRequests.length > 0,
+  (pending) => {
+    if (pending && !listening) {
+      window.addEventListener('keydown', onCardKey, true)
+      listening = true
+    } else if (!pending && listening) {
+      window.removeEventListener('keydown', onCardKey, true)
+      listening = false
+    }
+  },
+  { immediate: true }
+)
+onUnmounted(() => {
+  if (listening) window.removeEventListener('keydown', onCardKey, true)
+})
+
+// Ask from a panel: the composer takes focus
+watch(
+  () => aiStore.focusRequest,
+  async () => {
+    await nextTick()
+    composerRef.value?.focus()
+  }
+)
+
+function openSettings(): void {
+  settingsStore.openModal('ai')
+}
+
+defineExpose({ focus: () => composerRef.value?.focus() })
+</script>
+
+<template>
+  <div v-if="show" class="flex h-full flex-col border-l theme-border theme-bg-secondary">
+    <!-- Header: the mosaic's chrome -->
+    <header
+      class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border px-3 theme-bg-secondary"
+    >
+      <span class="flex-none text-[10px] font-medium uppercase tracking-[.1em] theme-text-secondary"
+        >Assistant</span
+      >
+      <span class="min-w-0 truncate font-mono text-[11px] theme-text-muted">
+        {{ providerLabel }} · {{ modelLabel }}
+      </span>
+      <span class="ml-auto flex flex-none items-center gap-1">
+        <button
+          v-if="aiStore.hasMessages"
+          class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          title="New conversation"
+          aria-label="New conversation"
+          @click="ai.newConversation()"
+        >
+          <Trash2 class="h-3 w-3" />
+        </button>
+        <button
+          class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          title="AI Settings"
+          aria-label="AI Settings"
+          @click="openSettings"
+        >
+          <Settings class="h-3 w-3" />
+        </button>
+        <button
+          class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          title="Close"
+          aria-label="Close the assistant"
+          @click="emit('close')"
+        >
+          <X class="h-3 w-3" />
+        </button>
+      </span>
+    </header>
+    <NoticeBar scope="assistant" />
+
+    <Thread ref="threadRef" @open-model-picker="composerRef?.openModelPicker()" />
+
+    <StatusLine />
+    <Composer ref="composerRef" />
+  </div>
+
+  <ClaudeCodePermissionsModal :show="showPermissionsModal" @close="closePermissionsModal" />
+</template>
