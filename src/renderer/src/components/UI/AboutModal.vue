@@ -2,6 +2,7 @@
 import { ref, watch, onUnmounted } from 'vue'
 import { ExternalLink, Loader2, Download, RotateCcw, Check } from 'lucide-vue-next'
 import BaseModal from './BaseModal.vue'
+import LogoMark from './LogoMark.vue'
 import type { UpdateStatus } from '../../../../preload/index'
 
 const props = defineProps<{
@@ -97,26 +98,10 @@ onUnmounted(() => {
 <template>
   <BaseModal :open="show" title="About" size="sm" @close="emit('close')">
           <!-- App Info -->
-          <div class="px-6 pb-6 text-center">
-            <!-- App Icon -->
-            <div class="flex justify-center mb-4">
-              <div
-                class="w-20 h-20 rounded-2xl theme-accent-bg flex items-center justify-center shadow-lg"
-              >
-                <svg
-                  class="w-12 h-12 theme-accent-text"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5"
-                  />
-                </svg>
-              </div>
+          <div class="px-6 pb-6 pt-8 text-center">
+            <!-- The mark, as on the welcome step: no tile behind it -->
+            <div class="mb-4 flex justify-center">
+              <LogoMark :size="56" />
             </div>
 
             <!-- App Name & Version -->
