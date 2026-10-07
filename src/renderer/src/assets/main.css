@@ -130,8 +130,11 @@
     background: var(--scrollbar-thumb-hover);
   }
 
+  /* border: 0, not @apply border-none: that sets --tw-border-style: none on every button, and the
+     border utilities read it, so a button's border class drew nothing */
   button {
-    @apply cursor-pointer border-none bg-transparent text-inherit;
+    @apply cursor-pointer bg-transparent text-inherit;
+    border: 0;
     font-family: inherit;
     font-size: inherit;
   }

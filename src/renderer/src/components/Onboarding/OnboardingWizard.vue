@@ -42,7 +42,14 @@ function next(): void {
 </script>
 
 <template>
-  <BaseModal :open="props.show" title="Set up Laradebug" size="setup" @close="done" @confirm="next">
+  <BaseModal
+    :open="props.show"
+    title="Set up Laradebug"
+    size="setup"
+    initial-focus="[data-test='wizard-next']"
+    @close="done"
+    @confirm="next"
+  >
     <template #header>
       <span data-test="wizard-count" class="font-mono text-[11px] theme-text-muted"
         >{{ index + 1 }} of {{ STEPS.length }}</span
