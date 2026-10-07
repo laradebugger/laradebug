@@ -1,4 +1,6 @@
 import { spawn } from 'child_process'
+import { readFile } from 'fs/promises'
+import { join } from 'path'
 import {
   validateProjectPath,
   validatePhpClassName,
@@ -15,6 +17,7 @@ import type {
 } from '../../shared/types'
 import { logger } from './LoggerService'
 import { resolvePhpPath } from '../utils/phpResolver'
+import { envNames } from '../utils/envNames'
 import { mergeClassMembers, type RawClassMembers } from '../utils/phpDocMethods'
 
 // Re-export types for backwards compatibility
@@ -874,8 +877,8 @@ export class AutocompleteService {
 
   /**
    * The keys a string argument takes: config keys (dotted, 4 deep), route names, the names in
-   * the project's .env (never a value) and table names (none when the database is down).
-   * Boots the app, so cached a minute.
+   * the project's .env (read here, never a value) and table names (none when the database is
+   * down). Config, routes and tables boot the app, so all are cached a minute.
    */
   async getStringKeys(kind: StringKeyKind, projectPath: string): Promise<string[]> {
     if (!STRING_KEY_KINDS.includes(kind)) throw new Error(`Unknown key kind: ${String(kind)}`)
@@ -884,6 +887,15 @@ export class AutocompleteService {
     const cacheKey = `${projectPath}:${kind}`
     const cached = this.keysCache.get(cacheKey)
     if (this.isCacheValid(cached, KEYS_TTL_MS)) return cached.data
+
+    // .env is read here, never by PHP: only its names are kept (envNames skips multi-line values)
+    if (kind === 'env') {
+      const names = await readFile(join(projectPath, '.env'), 'utf8')
+        .then(envNames)
+        .catch(() => [] as string[])
+      this.keysCache.set(cacheKey, { data: names, timestamp: Date.now() })
+      return names
+    }
 
     const sanitizedPath = sanitizeProjectPath(projectPath)
     const phpScript = `
@@ -905,13 +917,6 @@ export class AutocompleteService {
           $walk(config()->all(), '', 0);
         } elseif ($kind === 'route') {
           foreach (app('router')->getRoutes()->getRoutesByName() as $name => $route) $out[] = $name;
-        } elseif ($kind === 'env') {
-          $file = base_path('.env');
-          if (is_file($file)) {
-            foreach (file($file) as $line) {
-              if (preg_match('#^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=#', $line, $m)) $out[] = $m[1];
-            }
-          }
         } elseif ($kind === 'table') {
           // getTables() since Laravel 11; getAllTables() before it (rows whose first value is the name)
           $schema = app('db')->connection()->getSchemaBuilder();
