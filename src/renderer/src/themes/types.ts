@@ -63,6 +63,9 @@ export interface AppThemeColors {
   hlLink: string
   hlMeta: string
 
+  // How strong the accent tint under a selected or traced row is (0–1); text reads on top of it
+  accentSoftPct: number
+
   // Scrollbar
   scrollbarTrack: string
   scrollbarThumb: string

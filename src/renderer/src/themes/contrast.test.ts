@@ -45,6 +45,12 @@ function failures(mode: ThemeMode): string[] {
     need(`${k} on its soft`, t[k], soft(t[k]), 4.5)
   for (const k of ['success', 'warning'] as const)
     need(`${k} icon on its soft`, t[k], soft(t[k]), 3)
+  // The accent tint under a selected row, an edited cell or a traced row: everything that reads on it
+  for (const s of ['bgPrimary', 'bgSecondary'] as const) {
+    const tint = over(t.accent, t[s], t.accentSoftPct)
+    for (const k of [...TEXT, ...HL, 'error', 'info', 'query', 'request'] as const)
+      need(`${k} on the accent tint over ${s}`, t[k], tint, 4.5)
+  }
   return out
 }
 
@@ -92,7 +98,8 @@ describe('the values from the spec', () => {
       hlConst: '#f87171',
       hlKeyword: '#c084fc',
       hlLink: '#60a5fa',
-      hlMeta: '#909099'
+      hlMeta: '#909099',
+      accentSoftPct: 0.1
     })
   })
   it('light is Mist · ink', () => {
@@ -119,15 +126,16 @@ describe('the values from the spec', () => {
       query: '#7e22ce',
       request: '#1d4ed8',
       log: '#c2410c',
-      dump: '#0e7490',
-      hlKey: '#a16207',
-      hlString: '#047857',
+      dump: '#155e75',
+      hlKey: '#854d0e',
+      hlString: '#065f46',
       hlNumber: '#9a3412',
-      hlClass: '#0e7490',
+      hlClass: '#155e75',
       hlConst: '#b91c1c',
       hlKeyword: '#7e22ce',
       hlLink: '#1d4ed8',
-      hlMeta: '#62626b'
+      hlMeta: '#62626b',
+      accentSoftPct: 0.06
     })
   })
   it('syntax colours as in the spec', () => {

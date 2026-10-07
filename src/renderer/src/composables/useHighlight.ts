@@ -14,7 +14,7 @@ async function loadHljs(): Promise<HLJSApi> {
       import('highlight.js/lib/languages/json'),
       import('highlight.js/lib/languages/sql')
     ])
-    await import('highlight.js/styles/atom-one-dark.css')
+    // No highlight.js theme: .hljs-* is coloured from the hl tokens in main.css, in both themes
     hljs.registerLanguage('json', json)
     hljs.registerLanguage('sql', sql)
     hljsInstance = hljs

@@ -39,8 +39,9 @@ defineProps<{ hunks: Hunk[] }>()
 
 <style>
 .diff-view .diff-add {
+  /* Green on its own fill fails AA in light: the fill marks the line, the text stays readable */
   background: color-mix(in srgb, var(--success-color) 10%, transparent);
-  color: var(--success-color);
+  color: var(--text-primary);
 }
 .diff-view .diff-del {
   background: color-mix(in srgb, var(--error-color) 10%, transparent);

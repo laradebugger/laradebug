@@ -375,7 +375,7 @@ onMounted(async () => {
   line-height: 1.4;
   font-family: inherit;
   color: var(--text-primary);
-  background: color-mix(in srgb, var(--accent-color) 8%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
   border: none;
   border-radius: 3px;
   outline: none;
@@ -384,7 +384,7 @@ onMounted(async () => {
 
 .cell-input:focus {
   box-shadow: 0 0 0 1.5px var(--accent-color);
-  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
 }
 
 .cell-select {
@@ -453,7 +453,7 @@ onMounted(async () => {
 
 .null-toggle.active {
   color: var(--accent-color);
-  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
   border-color: color-mix(in srgb, var(--accent-color) 45%, transparent);
 }
 

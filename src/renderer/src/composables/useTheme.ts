@@ -62,6 +62,7 @@ export function useTheme() {
     root.style.setProperty('--hl-keyword', theme.hlKeyword)
     root.style.setProperty('--hl-link', theme.hlLink)
     root.style.setProperty('--hl-meta', theme.hlMeta)
+    root.style.setProperty('--accent-soft-pct', `${Math.round(theme.accentSoftPct * 100)}%`)
 
     // Apply scrollbar CSS variables
     root.style.setProperty('--scrollbar-track', theme.scrollbarTrack)

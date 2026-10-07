@@ -129,7 +129,9 @@ defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
         data-test="open-activity"
         type="button"
         class="flex h-6 items-center gap-1.5 rounded px-2 text-xs theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
-        :class="{ 'theme-accent': databaseStore.activeTab?.kind === 'activity' }"
+        :class="{
+          'theme-bg-tertiary theme-accent': databaseStore.activeTab?.kind === 'activity'
+        }"
         title="What changed across the database in a range"
         @click="databaseStore.openActivity()"
       >

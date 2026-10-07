@@ -267,7 +267,7 @@ async function copyAnswer(): Promise<void> {
   line-height: 1;
   vertical-align: 1px;
   color: var(--accent-color);
-  background: color-mix(in srgb, var(--accent-color) 15%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
 }
 .answer button.ref-chip:hover {
   filter: brightness(1.25);

@@ -202,7 +202,7 @@ onMounted(async () => {
 })
 
 const input =
-  'h-[26px] w-full rounded-[5px] border theme-border px-2 text-xs theme-bg-primary theme-text-primary'
+  'h-[26px] w-full rounded-[5px] border theme-edge px-2 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus'
 const label = 'mb-1 block text-[11px] theme-text-muted'
 </script>
 

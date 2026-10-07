@@ -276,7 +276,7 @@ defineExpose({ focus })
           class="h-5 rounded px-1.5 uppercase"
           :class="
             format === f
-              ? 'theme-accent'
+              ? 'theme-bg-tertiary theme-accent'
               : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
           "
           @click="format = f"

@@ -58,7 +58,7 @@ function getStatusColor(status: ServiceStatus): string {
       return 'theme-warn-bg animate-pulse'
     case 'unknown':
     default:
-      return 'theme-bg-active'
+      return 'bg-[var(--text-muted)]'
   }
 }
 

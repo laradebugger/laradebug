@@ -38,17 +38,19 @@ export const lightTheme: AppThemeColors = {
   query: '#7e22ce',
   request: '#1d4ed8',
   log: '#c2410c',
-  dump: '#0e7490',
+  dump: '#155e75',
 
   // Value colouring
-  hlKey: '#a16207',
-  hlString: '#047857',
+  hlKey: '#854d0e',
+  hlString: '#065f46',
   hlNumber: '#9a3412',
-  hlClass: '#0e7490',
+  hlClass: '#155e75',
   hlConst: '#b91c1c',
   hlKeyword: '#7e22ce',
   hlLink: '#1d4ed8',
   hlMeta: '#62626b',
+  // Ink tints darken fast: past 6% the value colours on a selected row drop under AA
+  accentSoftPct: 0.06,
 
   // Scrollbar
   scrollbarTrack: '#ececee',

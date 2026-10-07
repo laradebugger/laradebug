@@ -80,6 +80,7 @@
   --hl-keyword: #c084fc;
   --hl-link: #60a5fa;
   --hl-meta: #909099;
+  --accent-soft-pct: 10%;
 
   --scrollbar-track: #18181b;
   --scrollbar-thumb: #3f3f46;
@@ -226,9 +227,6 @@
     background-color: var(--bg-secondary);
   }
 
-  .theme-bg-tertiary {
-    background-color: var(--bg-tertiary);
-  }
 
   .theme-bg-hover {
     background-color: var(--bg-hover);
@@ -260,13 +258,7 @@
     color: var(--text-primary);
   }
 
-  .theme-text-secondary {
-    color: var(--text-secondary);
-  }
 
-  .theme-text-muted {
-    color: var(--text-muted);
-  }
 
   /* Theme-aware border utilities */
   .theme-border {
@@ -326,9 +318,6 @@
     color: var(--accent-color);
   }
 
-  .theme-accent-bg {
-    background-color: var(--accent-color);
-  }
 
   /* Range input styling - remove all focus/active outlines */
   input[type="range"] {
@@ -414,7 +403,7 @@
 @utility theme-err-soft { background-color: color-mix(in srgb, var(--error-color) 12%, transparent); }
 @utility theme-warn-soft { background-color: color-mix(in srgb, var(--warning-color) 12%, transparent); }
 @utility theme-info-soft { background-color: color-mix(in srgb, var(--info-color) 12%, transparent); }
-@utility theme-accent-soft { background-color: color-mix(in srgb, var(--accent-color) 12%, transparent); }
+@utility theme-accent-soft { background-color: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent); }
 @utility theme-query-soft { background-color: color-mix(in srgb, var(--query-color) 12%, transparent); }
 @utility theme-request-soft { background-color: color-mix(in srgb, var(--request-color) 12%, transparent); }
 @utility theme-log-soft { background-color: color-mix(in srgb, var(--log-color) 12%, transparent); }
@@ -425,3 +414,25 @@
 @utility theme-warn-line { border-color: color-mix(in srgb, var(--warning-color) 45%, transparent); }
 @utility theme-ok-line { border-color: color-mix(in srgb, var(--success-color) 45%, transparent); }
 @utility theme-accent-ring { --tw-ring-color: var(--accent-color); }
+
+/* Older theme classes that take variants (placeholder:, hover:, focus:, peer-checked:) */
+@utility theme-text-muted { color: var(--text-muted); }
+@utility theme-text-secondary { color: var(--text-secondary); }
+@utility theme-accent-bg { background-color: var(--accent-color); }
+@utility theme-bg-tertiary { background-color: var(--bg-tertiary); }
+
+/* highlight.js tokens (JSON cells, the row inspector, migration cards, answers) in the theme's value
+   colours; replaces the fixed One Dark stylesheet, which ignored light mode */
+@layer components {
+  .hljs { color: var(--text-primary); background: transparent; }
+  .hljs-comment, .hljs-quote { color: var(--text-muted); font-style: italic; }
+  .hljs-keyword, .hljs-selector-tag, .hljs-doctag { color: var(--hl-keyword); }
+  .hljs-string, .hljs-regexp, .hljs-addition { color: var(--hl-string); }
+  .hljs-number { color: var(--hl-number); }
+  .hljs-literal { color: var(--hl-const); }
+  .hljs-title, .hljs-title.class_, .hljs-type, .hljs-section { color: var(--hl-class); }
+  .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-property, .hljs-template-variable { color: var(--hl-key); }
+  .hljs-built_in, .hljs-link, .hljs-symbol { color: var(--hl-link); }
+  .hljs-meta, .hljs-punctuation, .hljs-operator { color: var(--hl-meta); }
+  .hljs-deletion { color: var(--error-color); }
+}

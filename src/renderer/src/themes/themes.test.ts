@@ -30,7 +30,7 @@ describe('status tokens', () => {
     const css = (n: string) => document.documentElement.style.getPropertyValue(n)
     expect(css('--edge-color')).toBe('#8a8a93')
     expect(css('--query-color')).toBe('#7e22ce')
-    expect(css('--hl-key')).toBe('#a16207')
+    expect(css('--hl-key')).toBe('#854d0e')
     expect(css('--hl-meta')).toBe('#62626b')
     useTheme().applyTheme('dark')
     expect(css('--dump-color')).toBe('#22d3ee')

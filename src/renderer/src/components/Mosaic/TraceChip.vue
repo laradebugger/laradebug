@@ -46,10 +46,10 @@ function follow() {
 
 <style>
 .trace-chip {
-  background: color-mix(in srgb, var(--accent-color) 15%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
 }
 .trace-hit {
-  background: color-mix(in srgb, var(--accent-color) 25%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
   color: var(--accent-color);
 }
 </style>

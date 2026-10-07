@@ -29,7 +29,7 @@ function ask(): void {
 
 <style>
 .ask-button {
-  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
 }
 .ask-button:hover {
   filter: brightness(1.25);

@@ -10,7 +10,19 @@ const SKIP_FILES = ['utils/fileIcons.ts', 'utils/icon_associations.json']
 /** Exact tokens a file may keep, each with its reason. */
 const ALLOWED: Record<string, string[]> = {
   // The dim behind a modal is black in both themes: a shade, not a theme colour
-  'components/UI/BaseModal.vue': ['bg-black']
+  'components/UI/BaseModal.vue': ['bg-black'],
+  // Search matches: the found text's own colour stays on top of a strong mark, as the global mark does
+  'components/Database/renderers/JsonRenderer.vue': [
+    'color-mix(in srgb, var(--accent-color) 35%',
+    'color-mix(in srgb, var(--accent-color) 50%'
+  ],
+  // A border and a hover glow, not fills under text
+  'components/Database/CellEditor.vue': ['color-mix(in srgb, var(--accent-color) 45%'],
+  'components/Mosaic/Mosaic.vue': ['color-mix(in srgb, var(--accent-color) 20%'],
+  'components/Database/renderers/HighlightedText.vue': [
+    'color-mix(in srgb, var(--accent-color) 35%',
+    'color-mix(in srgb, var(--accent-color) 50%'
+  ]
 }
 
 const HUES =
@@ -40,6 +52,15 @@ const RULES: Array<[string, RegExp]> = [
   ],
   // rgb()/rgba() with a hue; greys (equal channels: shadows, dims) are fine
   ['rgb colour', /rgba?\(\s*(?!(\d+)\s*,\s*\1\s*,\s*\1\b)\d+\s*,\s*\d+\s*,\s*\d+/g],
+  // Highlight.js themes are fixed palettes: .hljs-* is coloured from the hl tokens in main.css
+  ['highlight.js theme import', /highlight\.js\/styles\//g],
+  // Status text on a fill of its own colour, via an inline style next to the class
+  [
+    'status text on its soft fill (inline)',
+    /text-\[var\(--(success|warning)-color\)\][^>]*color-mix\(in srgb, var\(--\1-color\)|color-mix\(in srgb, var\(--(success|warning)-color\)[^>]*text-\[var\(--\2-color\)\]/g
+  ],
+  // An accent tint under text uses the theme's own strength (--accent-soft-pct); stronger fails AA
+  ['accent tint', /color-mix\(in srgb, var\(--accent-color\) \d+%/g],
   ['runtime theme class', /`theme-\$\{|'theme-'\s*\+|"theme-"\s*\+/g]
 ]
 /** Status-coloured text on its own soft fill (ok, warn) or on a chip (ok, warn, log, dump) fails AA in light. */
@@ -59,10 +80,19 @@ function files(dir: string): string[] {
 /** A text field's edge is the input edge (3:1); theme-border is for decorative lines (1.5:1). */
 function fieldEdges(rel: string, text: string): string[] {
   const out: string[] = []
-  for (const m of text.matchAll(/<(input|select|textarea)\b[^>]*>/g)) {
+  const constants: Record<string, string> = {}
+  for (const c of text.matchAll(/\bconst\s+(\w+)\s*=\s*\n?\s*['"`]([^'"`]*)['"`]/g))
+    constants[c[1]] = c[2]
+  // Quote-aware: a `>` inside an attribute value does not end the tag
+  for (const m of text.matchAll(/<(input|select|textarea)\b(?:[^>"']|"[^"]*"|'[^']*')*>/g)) {
     const tag = m[0]
     if (/type="(checkbox|radio|range|hidden|file)"|sr-only/.test(tag)) continue
-    const classes = [...tag.matchAll(/class="([^"]*)"/g)].map((c) => c[1]).join(' ')
+    const literal = [...tag.matchAll(/\bclass="([^"]*)"/g)].map((c) => c[1])
+    // A bound class names constants (`:class="input"`, `:class="[input, 'font-mono']"`): read their strings
+    const bound = [...tag.matchAll(/:class="([^"]*)"/g)].flatMap((c) =>
+      [...c[1].matchAll(/\b([A-Za-z_]\w*)\b/g)].map((id) => constants[id[1]] ?? '')
+    )
+    const classes = [...literal, ...bound].join(' ')
     if (/\btheme-border\b/.test(classes) && !/\btheme-edge\b/.test(classes)) {
       const line = text.slice(0, m.index).split('\n').length
       out.push(`${rel}:${line} field edge: <${m[1]}> with theme-border, not theme-edge`)
@@ -71,11 +101,36 @@ function fieldEdges(rel: string, text: string): string[] {
   return out
 }
 
+/** CSS rules (style blocks): ok or warn text on a fill of its own colour fails AA in light. */
+function cssClashes(rel: string, text: string): string[] {
+  const out: string[] = []
+  for (const m of text.matchAll(/\{[^{}]*\}/g)) {
+    const body = m[0]
+    const own = body.match(/(?:^|[;\s{])color:\s*var\(--(success|warning)-color\)/)
+    if (own && new RegExp(`color-mix\\([^)]*var\\(--${own[1]}-color\\)`).test(body)) {
+      const line = text.slice(0, m.index).split('\n').length
+      out.push(`${rel}:${line} status text on its soft fill (css): ${own[1]}`)
+    }
+  }
+  return out
+}
+
+/** Variant-prefixed theme classes need a generator: an @utility, or a hand-written escaped rule. */
+const MAIN_CSS = readFileSync(join(ROOT, 'assets/main.css'), 'utf8')
+const UTILITIES = new Set([...MAIN_CSS.matchAll(/@utility\s+([\w-]+)/g)].map((m) => m[1]))
+function generated(cls: string): boolean {
+  const name = cls.slice(cls.lastIndexOf(':') + 1)
+  if (UTILITIES.has(name)) return true
+  return MAIN_CSS.includes('.' + cls.replace(/:/g, '\\:'))
+}
+
 function violations(): string[] {
   const out: string[] = []
   for (const rel of files(ROOT)) {
     const text = readFileSync(join(ROOT, rel), 'utf8')
-    out.push(...fieldEdges(rel, text))
+    out.push(...fieldEdges(rel, text), ...cssClashes(rel, text))
+    for (const m of text.matchAll(/(?<![\w-])((?:[a-z-]+:)+theme-[\w-]+)/g))
+      if (!generated(m[1])) out.push(`${rel} variant with no rule: ${m[1]}`)
     const lines = text.split('\n')
     lines.forEach((line, i) => {
       for (const [name, re] of RULES) {

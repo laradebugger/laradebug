@@ -388,7 +388,7 @@ watch(
 <style>
 /* The row a search result opened, for a moment */
 [data-pref].pref-highlight {
-  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
   transition: background-color 0.3s;
 }
 </style>

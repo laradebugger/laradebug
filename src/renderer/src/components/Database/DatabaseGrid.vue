@@ -489,12 +489,12 @@ table {
 
 /* Row states as on the board: the marker column says what, the row shows it quietly */
 .row-selected {
-  background: color-mix(in srgb, var(--accent-color) 15%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
   box-shadow: inset 2px 0 0 var(--accent-color);
 }
 
 .row-edited {
-  background: color-mix(in srgb, var(--accent-color) 4%, transparent);
+  background: color-mix(in srgb, var(--accent-color) calc(var(--accent-soft-pct) / 2), transparent);
 }
 
 .row-deleted {
@@ -510,7 +510,7 @@ table {
 
 /* An edited cell: tinted, with a hairline in the accent */
 .cell-edited {
-  background: color-mix(in srgb, var(--accent-color) 18%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
   box-shadow: inset 0 0 0 1px var(--accent-color);
 }
 

@@ -217,13 +217,14 @@ defineExpose({ focus })
 </template>
 
 <style scoped>
+/* The fill says read or write; ok and warn text on their own fill fails AA in light */
 .kind-read {
-  background: color-mix(in srgb, var(--success-color) 15%, transparent);
-  color: var(--success-color);
+  background: color-mix(in srgb, var(--success-color) 12%, transparent);
+  color: var(--text-primary);
 }
 .kind-write {
-  background: color-mix(in srgb, var(--warning-color) 15%, transparent);
-  color: var(--warning-color);
+  background: color-mix(in srgb, var(--warning-color) 12%, transparent);
+  color: var(--text-primary);
 }
 .sql-editor :deep(.monaco-editor),
 .sql-editor :deep(.monaco-editor-background),

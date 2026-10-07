@@ -841,7 +841,7 @@ defineExpose({
 <style>
 /* A snippet field, ${1:'failed'} in the file: highlighted where Monaco renders it (outside scoped CSS) */
 .snippet-field {
-  background: color-mix(in srgb, var(--accent-color) 18%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
   box-shadow: inset 0 -1px 0 var(--accent-color);
   border-radius: 2px;
 }

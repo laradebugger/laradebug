@@ -49,6 +49,7 @@ export const darkTheme: AppThemeColors = {
   hlKeyword: '#c084fc',
   hlLink: '#60a5fa',
   hlMeta: '#909099',
+  accentSoftPct: 0.1,
 
   // Scrollbar
   scrollbarTrack: zinc[900],

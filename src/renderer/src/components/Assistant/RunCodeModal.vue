@@ -77,6 +77,6 @@ async function copy(): Promise<void> {
 
 <style>
 .run-code .line-hit {
-  background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
 }
 </style>

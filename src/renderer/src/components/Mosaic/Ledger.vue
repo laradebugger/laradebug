@@ -192,6 +192,6 @@ defineExpose({ focus, toggleAll, allCollapsed, openRow })
 
 <style>
 .ledger-hit {
-  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
 }
 </style>

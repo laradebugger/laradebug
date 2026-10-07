@@ -51,6 +51,8 @@ describe('DatabasePanel', () => {
     const w = mount(DatabasePanel)
     await w.get('[data-test="open-activity"]').trigger('click')
     expect(s.activeTab?.kind).toBe('activity')
+    await w.vm.$nextTick()
+    expect(w.get('[data-test="open-activity"]').classes()).toContain('theme-bg-tertiary')
     w.unmount()
   })
   it('holds the assistant in a right column when it is docked here, and offers to dock it otherwise', async () => {

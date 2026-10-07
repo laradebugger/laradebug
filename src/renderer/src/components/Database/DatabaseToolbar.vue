@@ -129,7 +129,7 @@ const databaseStore = useDatabaseStore()
   color: var(--text-muted);
 }
 .tb-on {
-  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
   color: var(--accent-color);
 }
 </style>

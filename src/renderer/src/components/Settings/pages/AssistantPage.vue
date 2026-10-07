@@ -183,7 +183,7 @@ onMounted(() => {
 })
 
 const select =
-  'h-[26px] max-w-56 rounded-[5px] border theme-border px-2 text-xs theme-bg-primary theme-text-primary'
+  'h-[26px] max-w-56 rounded-[5px] border theme-edge px-2 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus'
 const iconBtn =
   'grid h-6 w-6 place-items-center rounded theme-text-muted hover:theme-text-primary disabled:opacity-40'
 </script>

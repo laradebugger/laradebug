@@ -163,8 +163,7 @@ const warningsLabel = computed(() =>
           <span
             v-if="chips.warnings"
             data-test="chip-warnings"
-            class="rounded px-1.5 leading-4 text-[var(--warning-color)]"
-            style="background: color-mix(in srgb, var(--warning-color) 15%, transparent)"
+            class="rounded px-1.5 leading-4 theme-warn-soft theme-text-primary"
             >{{ warningsLabel }}</span
           >
           <button

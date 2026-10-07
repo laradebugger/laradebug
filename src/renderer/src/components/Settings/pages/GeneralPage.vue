@@ -24,7 +24,7 @@ async function reset(): Promise<void> {
 defineExpose({ reset })
 
 const select =
-  'h-[26px] rounded-[5px] border theme-border px-2 text-xs theme-bg-primary theme-text-primary'
+  'h-[26px] rounded-[5px] border theme-edge px-2 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus'
 </script>
 
 <template>
