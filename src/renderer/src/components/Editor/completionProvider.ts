@@ -111,6 +111,10 @@ export function createPhpCompletionProvider(
   let loadedFor: string | undefined
   // A class created while the app is open shows up on the first request after this
   const FRESH_MS = 30_000
+  // A project that does not load (no vendor/, a bad .env) is asked again after this, not on
+  // every keystroke: each attempt boots Laravel in PHP
+  const RETRY_MS = 10_000
+  let attemptAt = 0
 
   // Another project: nothing cached for the last one applies
   function followProject(): void {
@@ -124,6 +128,7 @@ export function createPhpCompletionProvider(
     propsCache.clear()
     keysCache.clear()
     dataLoaded = false
+    attemptAt = 0
   }
 
   // One load at a time; a request while one runs waits for it
@@ -131,7 +136,12 @@ export function createPhpCompletionProvider(
   function loadDynamicData(): Promise<void> {
     followProject()
     if (dataLoaded && Date.now() - loadedAt < FRESH_MS) return Promise.resolve()
-    if (!inflight) inflight = fetchDynamicData().finally(() => (inflight = null))
+    if (!dataLoaded && !inflight && attemptAt && Date.now() - attemptAt < RETRY_MS)
+      return Promise.resolve()
+    if (!inflight) {
+      attemptAt = Date.now()
+      inflight = fetchDynamicData().finally(() => (inflight = null))
+    }
     return inflight
   }
 

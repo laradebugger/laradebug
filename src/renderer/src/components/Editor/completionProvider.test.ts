@@ -146,6 +146,25 @@ describe('createPhpCompletionProvider', () => {
       }
     })
 
+    it('a project that does not load is retried at most every 10 s, not on every keystroke', async () => {
+      vi.useFakeTimers()
+      try {
+        project = 'broken'
+        classesFor.broken = []
+        const p = provider()
+        await vi.runAllTimersAsync()
+        await labels(p, 'A')
+        await labels(p, 'Ap')
+        await labels(p, 'App')
+        expect(getClasses).toHaveBeenCalledTimes(1) // the load at creation, nothing since
+        vi.advanceTimersByTime(10_001)
+        await labels(p, 'Appl')
+        expect(getClasses).toHaveBeenCalledTimes(2)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it("a class's members are asked once while the list is fresh", async () => {
       project = 'a'
       const p = provider()
