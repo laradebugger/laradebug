@@ -77,7 +77,7 @@ watch(() => [pretty.value, props.query], refresh, { immediate: true })
   <div class="json-renderer" :class="{ 'is-focused': focused }">
     <div v-if="!focused" class="text-[10px] theme-text-muted mb-1 font-mono">{{ summary }}</div>
     <pre
-      class="hljs rounded border theme-border text-[11px] leading-relaxed overflow-auto p-2 bg-zinc-900/40"
+      class="hljs rounded border theme-border text-[11px] leading-relaxed overflow-auto p-2 theme-bg-secondary"
       :class="focused ? 'max-h-full' : 'max-h-[240px]'"
     ><code v-html="highlighted" /></pre>
   </div>

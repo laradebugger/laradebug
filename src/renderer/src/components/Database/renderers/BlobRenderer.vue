@@ -45,7 +45,7 @@ async function copyAsHex() {
 
 <template>
   <span class="inline-flex items-center gap-2">
-    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono theme-text-muted bg-zinc-500/10 border border-zinc-500/20">
+    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono theme-text-muted theme-bg-tertiary border theme-border">
       {{ sizeLabel }} binary
     </span>
     <button
@@ -53,7 +53,7 @@ async function copyAsHex() {
       title="Copy as hex"
       @click="copyAsHex"
     >
-      <Check v-if="copied" class="w-3 h-3 text-green-400" />
+      <Check v-if="copied" class="w-3 h-3 theme-ok" />
       <Copy v-else class="w-3 h-3" />
     </button>
   </span>

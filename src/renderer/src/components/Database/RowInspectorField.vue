@@ -94,7 +94,7 @@ async function copyValue() {
   >
     <div class="field-header">
       <div class="field-label">
-        <Key v-if="column.isPrimary" class="w-3 h-3 text-amber-400 flex-shrink-0" />
+        <Key v-if="column.isPrimary" class="w-3 h-3 theme-hl-key flex-shrink-0" />
         <span class="font-medium theme-text-primary truncate" :title="column.name">
           <HighlightedText :text="column.name" :query="query" />
         </span>
@@ -108,10 +108,10 @@ async function copyValue() {
           title="Jump to referenced record"
           @click="emit('fkJump')"
         >
-          <ArrowUpRight class="w-3.5 h-3.5 text-blue-400" />
+          <ArrowUpRight class="w-3.5 h-3.5 theme-hl-link" />
         </button>
         <button class="action-btn" title="Copy value" @click="copyValue">
-          <Check v-if="copied" class="w-3.5 h-3.5 text-green-400" />
+          <Check v-if="copied" class="w-3.5 h-3.5 theme-ok" />
           <Copy v-else class="w-3.5 h-3.5" />
         </button>
         <button

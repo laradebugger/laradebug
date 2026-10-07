@@ -19,11 +19,14 @@ const isTrue = computed(() => {
     class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium border"
     :class="
       isTrue
-        ? 'text-green-400 bg-green-500/10 border-green-500/30'
-        : 'text-red-400 bg-red-500/10 border-red-500/30'
+        ? 'theme-text-primary theme-ok-soft theme-ok-line'
+        : 'theme-err theme-err-soft theme-err-line'
     "
   >
-    <span class="w-1.5 h-1.5 rounded-full mr-1.5" :class="isTrue ? 'bg-green-400' : 'bg-red-400'" />
+    <span
+      class="w-1.5 h-1.5 rounded-full mr-1.5"
+      :class="isTrue ? 'theme-ok-bg' : 'theme-err-bg'"
+    />
     {{ isTrue ? 'true' : 'false' }}
   </span>
 </template>

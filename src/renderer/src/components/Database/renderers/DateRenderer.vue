@@ -38,7 +38,7 @@ const relative = computed(() => {
 
 <template>
   <span class="inline-flex items-baseline gap-2">
-    <span class="font-mono text-amber-200">
+    <span class="font-mono theme-hl-key">
       <HighlightedText :text="primary" :query="query" />
     </span>
     <span v-if="relative" class="text-[10px] theme-text-muted">{{ relative }}</span>

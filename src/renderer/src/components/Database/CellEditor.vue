@@ -374,17 +374,17 @@ onMounted(async () => {
   font-size: 12px;
   line-height: 1.4;
   font-family: inherit;
-  color: var(--text-primary, #fff);
-  background: rgba(59, 130, 246, 0.08);
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent-color) 8%, transparent);
   border: none;
   border-radius: 3px;
   outline: none;
-  box-shadow: 0 0 0 1.5px rgba(59, 130, 246, 0.7);
+  box-shadow: 0 0 0 1.5px var(--edge-color);
 }
 
 .cell-input:focus {
-  box-shadow: 0 0 0 1.5px rgba(59, 130, 246, 1);
-  background: rgba(59, 130, 246, 0.12);
+  box-shadow: 0 0 0 1.5px var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
 }
 
 .cell-select {
@@ -393,8 +393,8 @@ onMounted(async () => {
 }
 
 .cell-select option {
-  background: var(--bg-primary, #1a1a2e);
-  color: var(--text-primary, #fff);
+  background: var(--bg-primary);
+  color: var(--text-primary);
 }
 
 .cell-textarea {
@@ -452,9 +452,9 @@ onMounted(async () => {
 }
 
 .null-toggle.active {
-  color: #fbbf24;
-  background: rgba(251, 191, 36, 0.15);
-  border-color: rgba(251, 191, 36, 0.4);
+  color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent-color) 45%, transparent);
 }
 
 .json-expand-btn {

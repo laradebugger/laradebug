@@ -34,7 +34,7 @@ function openUrl(e: Event) {
   <a
     v-if="isUrl"
     href="#"
-    class="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 underline underline-offset-2 break-all"
+    class="inline-flex items-center gap-1 theme-info hover:opacity-80 underline underline-offset-2 break-all"
     @click="openUrl"
   >
     <HighlightedText :text="str" :query="query" />
@@ -43,14 +43,14 @@ function openUrl(e: Event) {
 
   <div
     v-else-if="isLong && !focused"
-    class="string-card rounded border theme-border bg-zinc-900/40 overflow-auto max-h-[240px] p-2"
+    class="string-card rounded border theme-border theme-bg-secondary overflow-auto max-h-[240px] p-2"
   >
     <pre class="text-[11px] leading-relaxed whitespace-pre-wrap break-words font-mono"><HighlightedText :text="str" :query="query" /></pre>
   </div>
 
   <div
     v-else-if="isLong && focused"
-    class="string-card rounded border theme-border bg-zinc-900/40 overflow-auto p-2 flex-1 min-h-0"
+    class="string-card rounded border theme-border theme-bg-secondary overflow-auto p-2 flex-1 min-h-0"
   >
     <pre class="text-[11px] leading-relaxed whitespace-pre-wrap break-words font-mono h-full"><HighlightedText :text="str" :query="query" /></pre>
   </div>

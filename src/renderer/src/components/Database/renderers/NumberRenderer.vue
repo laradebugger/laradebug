@@ -22,7 +22,7 @@ const formatted = computed(() => {
 </script>
 
 <template>
-  <span class="font-mono text-sky-300 tabular-nums">
+  <span class="font-mono theme-hl-number tabular-nums">
     <HighlightedText :text="formatted" :query="query" />
   </span>
 </template>

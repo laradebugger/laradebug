@@ -478,13 +478,13 @@ table {
   font-family: 'Geist Mono', ui-monospace, monospace;
 }
 .pv-str {
-  color: #34d399;
+  color: var(--hl-string);
 }
 .pv-num {
-  color: #fb923c;
+  color: var(--hl-number);
 }
 .pv-kw {
-  color: #f87171;
+  color: var(--hl-const);
 }
 
 /* Row states as on the board: the marker column says what, the row shows it quietly */

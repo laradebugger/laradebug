@@ -248,7 +248,7 @@ function handleFkJump(colName: string) {
                 v-model="filter"
                 type="text"
                 placeholder="Filter fields by name or value…"
-                class="w-full pl-7 pr-2 py-1 text-xs rounded theme-bg-primary border theme-border theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-purple-500/60"
+                class="w-full pl-7 pr-2 py-1 text-xs rounded theme-bg-primary border theme-edge theme-text-primary placeholder:theme-text-muted focus:outline-none focus:theme-edge-focus"
               />
             </div>
             <label class="flex items-center gap-1.5 text-[11px] theme-text-secondary cursor-pointer select-none">
