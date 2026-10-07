@@ -9,8 +9,8 @@ import AssistantStep from './steps/AssistantStep.vue'
 import EditorStep from './steps/EditorStep.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
 
-// First launch: four steps over the welcome page. Every choice saves as it is made, so leaving
-// part-way (Skip, ✕, ⎋) keeps it; leaving any way marks setup done.
+// First launch: four steps over the welcome page. Only Finish and Skip setup close it (no ✕, the
+// backdrop and ⎋ do nothing); every choice saves as it is made, so skipping part-way keeps it.
 const props = defineProps<{ show: boolean }>()
 const emit = defineEmits<{ complete: [] }>()
 
@@ -55,7 +55,7 @@ function next(): void {
     title="Set up Laradebug"
     size="setup"
     initial-focus="[data-test='wizard-next']"
-    @close="done"
+    :closable="false"
     @confirm="next"
   >
     <template #header>

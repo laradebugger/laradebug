@@ -106,23 +106,32 @@ describe('OnboardingWizard', () => {
     w.unmount()
   })
 
-  it('Skip setup, ✕ and ⎋ mark it done and close, keeping what was chosen', async () => {
-    for (const how of ['skip', 'close', 'escape'] as const) {
-      const w = setup()
-      await flushPromises()
-      primary().click()
-      await flushPromises()
-      all('[data-test="theme-card"]')[2].click()
-      await flushPromises()
-      if (how === 'skip') q('[data-test="wizard-skip"]')!.click()
-      if (how === 'close') q('[aria-label="Close"]')!.click()
-      if (how === 'escape') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-      await flushPromises()
-      expect(updateSettings).toHaveBeenCalledWith({ onboardingComplete: true })
-      expect(useSettingsStore().settings.theme).toBe('light')
-      expect(w.emitted('complete')).toBeTruthy()
-      w.unmount()
-    }
+  it('Skip setup marks it done and closes, keeping what was chosen', async () => {
+    const w = setup()
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    all('[data-test="theme-card"]')[2].click()
+    await flushPromises()
+    q('[data-test="wizard-skip"]')!.click()
+    await flushPromises()
+    expect(updateSettings).toHaveBeenCalledWith({ onboardingComplete: true })
+    expect(useSettingsStore().settings.theme).toBe('light')
+    expect(w.emitted('complete')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('only Finish or Skip close it: no ✕, and the backdrop and ⎋ leave it open', async () => {
+    const w = setup()
+    await flushPromises()
+    expect(q('[aria-label="Close"]')).toBeNull()
+    q('[data-test="backdrop"]')!.click()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(updateSettings).not.toHaveBeenCalled()
+    expect(w.emitted('complete')).toBeFalsy()
+    expect(q('[data-test="wizard-count"]')).not.toBeNull()
+    w.unmount()
   })
 })
 
@@ -215,11 +224,11 @@ describe('OnboardingWizard: the assistant', () => {
     }
   })
 
-  it('leaving with ⎋ after choosing a provider keeps it', async () => {
+  it('skipping after choosing a provider keeps it', async () => {
     const w = await toAssistant()
     all('[data-test="provider-card"]')[2].click()
     await flushPromises()
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    q('[data-test="wizard-skip"]')!.click()
     await flushPromises()
     expect(useSettingsStore().settings.ai.provider).toBe('openai')
     expect(updateSettings).toHaveBeenCalledWith({ onboardingComplete: true })
@@ -290,13 +299,15 @@ describe('OnboardingWizard: the editor', () => {
     w.unmount()
   })
 
-  it('a custom command still focused is saved when ⎋ closes the setup', async () => {
+  it('a custom command still focused is saved when ⌘↵ finishes', async () => {
     const w = await toEditor()
     const input = q('[data-test="editor-custom"]') as HTMLInputElement
     input.focus()
     input.value = '/Applications/Nova.app'
     input.dispatchEvent(new Event('input'))
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    q('[role="dialog"]')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true })
+    )
     await flushPromises()
     expect(useSettingsStore().settings.externalEditorCustomCommand).toBe('/Applications/Nova.app')
     w.unmount()
