@@ -1,0 +1,114 @@
+import { describe, it, expect } from 'vitest'
+import { parseDocMethods, mergeClassMethods } from '../phpDocMethods'
+
+// Lines as Laravel writes them in Illuminate/Support/Facades/Http.php and Artisan.php
+const HTTP_DOC = `/**
+ * @method static \\Illuminate\\Http\\Client\\Factory globalMiddleware(callable $middleware)
+ * @method static \\Illuminate\\Http\\Client\\PendingRequest withToken(string $token, string $type = 'Bearer')
+ * @method static \\Illuminate\\Http\\Client\\Response|\\GuzzleHttp\\Promise\\PromiseInterface get(string $url, array|string|null $query = null)
+ * @method static \\Illuminate\\Http\\Client\\Response|\\GuzzleHttp\\Promise\\PromiseInterface post(string $url, array|\\JsonSerializable|\\Illuminate\\Contracts\\Support\\Arrayable $data = [])
+ * @method static \\Illuminate\\Http\\Client\\PendingRequest createPendingRequest()
+ *
+ * @see \\Illuminate\\Http\\Client\\Factory
+ */`
+
+describe('parseDocMethods', () => {
+  it('reads every @method line: name, static, return type and parameters', () => {
+    const methods = parseDocMethods(HTTP_DOC)
+    expect(methods.map((m) => m.name)).toEqual([
+      'globalMiddleware',
+      'withToken',
+      'get',
+      'post',
+      'createPendingRequest'
+    ])
+    const get = methods.find((m) => m.name === 'get')!
+    expect(get).toEqual({
+      name: 'get',
+      isStatic: true,
+      visibility: 'public',
+      returnType: '\\Illuminate\\Http\\Client\\Response|\\GuzzleHttp\\Promise\\PromiseInterface',
+      parameters: [
+        { name: 'url', type: 'string', hasDefault: false },
+        { name: 'query', type: 'array|string|null', hasDefault: true }
+      ]
+    })
+    expect(methods.find((m) => m.name === 'createPendingRequest')!.parameters).toEqual([])
+  })
+
+  it('keeps a default that holds a comma, and a parameter with no type', () => {
+    const [m] = parseDocMethods(
+      ' * @method static int call(string $command, array $parameters = [1, 2], $outputBuffer = null)'
+    )
+    expect(m.parameters).toEqual([
+      { name: 'command', type: 'string', hasDefault: false },
+      { name: 'parameters', type: 'array', hasDefault: true },
+      { name: 'outputBuffer', type: null, hasDefault: true }
+    ])
+  })
+
+  it('reads a generic return type with a space, an instance method and no return type', () => {
+    const methods = parseDocMethods(`/**
+ * @method array<string, mixed> attributes()
+ * @method where(string $column, mixed ...$values)
+ */`)
+    expect(methods[0]).toMatchObject({
+      name: 'attributes',
+      isStatic: false,
+      returnType: 'array<string, mixed>'
+    })
+    expect(methods[1]).toMatchObject({ name: 'where', returnType: null })
+    expect(methods[1].parameters[1]).toEqual({ name: 'values', type: 'mixed', hasDefault: false })
+  })
+
+  it('an arrow in a default is not a closing generic', () => {
+    const [m] = parseDocMethods(" * @method static void each(array $map = ['a' => 1], int $n = 2)")
+    expect(m.parameters.map((p) => p.name)).toEqual(['map', 'n'])
+  })
+
+  it('ignores an empty docblock and lines that are not @method', () => {
+    expect(parseDocMethods('')).toEqual([])
+    expect(parseDocMethods('/** @see Foo */')).toEqual([])
+  })
+})
+
+describe('mergeClassMethods', () => {
+  const reflected = (name: string, declaringClass: string) => ({
+    name,
+    parameters: [],
+    returnType: null,
+    visibility: 'public' as const,
+    isStatic: true,
+    declaringClass
+  })
+
+  it("adds the docblock's methods, drops the Facade base plumbing, keeps its test helpers", () => {
+    const FACADE = 'Illuminate\\Support\\Facades\\Facade'
+    const merged = mergeClassMethods(
+      [
+        reflected('fake', 'Illuminate\\Support\\Facades\\Http'),
+        reflected('__callStatic', FACADE),
+        reflected('getFacadeRoot', FACADE),
+        reflected('clearResolvedInstance', FACADE),
+        reflected('spy', FACADE)
+      ],
+      HTTP_DOC
+    )
+    const names = merged.map((m) => m.name)
+    expect(names).toContain('get')
+    expect(names).toContain('fake')
+    expect(names).toContain('spy')
+    expect(names).not.toContain('__callStatic')
+    expect(names).not.toContain('getFacadeRoot')
+    expect(names).not.toContain('clearResolvedInstance')
+    expect(merged.every((m) => !('declaringClass' in m))).toBe(true)
+  })
+
+  it('a real method wins over a docblock line with the same name, and the list is sorted', () => {
+    const merged = mergeClassMethods([reflected('get', 'X')], HTTP_DOC)
+    expect(merged.filter((m) => m.name === 'get')).toHaveLength(1)
+    expect(merged.find((m) => m.name === 'get')!.parameters).toEqual([])
+    const names = merged.map((m) => m.name)
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
+  })
+})

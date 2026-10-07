@@ -14,6 +14,7 @@ import type {
 } from '../../shared/types'
 import { logger } from './LoggerService'
 import { resolvePhpPath } from '../utils/phpResolver'
+import { mergeClassMethods } from '../utils/phpDocMethods'
 
 // Re-export types for backwards compatibility
 export type {
@@ -167,22 +168,22 @@ export class AutocompleteService {
             'parameters' => $params,
             'returnType' => $returnTypeName,
             'visibility' => 'public',
-            'isStatic' => $method->isStatic()
+            'isStatic' => $method->isStatic(),
+            'declaringClass' => $method->getDeclaringClass()->getName()
           ];
         }
 
-        echo json_encode($methods);
+        // The docblock's @method lines: what a facade or __call forwards (Http::get, post…)
+        echo json_encode(['methods' => $methods, 'doc' => $reflection->getDocComment() ?: '']);
       } catch (Exception $e) {
-        echo json_encode([]);
+        echo json_encode(['methods' => [], 'doc' => '']);
       }
     `
 
     try {
       const output = await this.executePhp(projectPath, phpScript)
-      const methods: MethodInfo[] = JSON.parse(output)
-
-      // Sort by name
-      methods.sort((a, b) => a.name.localeCompare(b.name))
+      const found = JSON.parse(output) as { methods?: MethodInfo[]; doc?: string }
+      const methods = mergeClassMethods(found.methods ?? [], found.doc ?? '')
 
       this.methodCache.set(cacheKey, { data: methods, timestamp: Date.now() })
       return methods
