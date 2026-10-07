@@ -86,6 +86,18 @@ describe('databaseStore tabs', () => {
     expect(s.pendingChangeCount).toBe(1)
   })
 
+  it('a row marked for deletion is not opened for editing', async () => {
+    const s = useDatabaseStore()
+    await s.openTable('users')
+    expect(s.isEditable).toBe(true)
+    s.pendingDeletes.add('{"id":1}')
+    s.pendingDeletes = new Set(s.pendingDeletes)
+    s.startEditing('{"id":1}', 'name')
+    expect(s.editingCell).toBeNull()
+    s.startEditing('{"id":2}', 'name')
+    expect(s.editingCell).toEqual({ rowKey: '{"id":2}', column: 'name' })
+  })
+
   it('commits only the active tab and reloads only it', async () => {
     const a = api()
     const s = useDatabaseStore()

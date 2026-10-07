@@ -92,10 +92,10 @@ export function highlightDump(output: string): string {
     /^(\s*)(\d+)(\s*=&gt;)/gm,
     '$1<span class="theme-hl-meta">$2</span><span class="theme-hl-meta">$3</span>'
   )
-  // Highlight string values
+  // Highlight string values (the arrow may already sit in its meta span; the spacing stays as it was)
   result = result.replace(
-    /=&gt;\s*(&quot;[^&]*&quot;)/g,
-    '=&gt; <span class="theme-hl-string">$1</span>'
+    /=&gt;((?:<\/span>)?\s*)(&quot;[^&]*&quot;)/g,
+    '=&gt;$1<span class="theme-hl-string">$2</span>'
   )
   // Highlight array:N notation
   result = result.replace(/(array:\d+)/g, '<span class="theme-hl-link">$1</span>')

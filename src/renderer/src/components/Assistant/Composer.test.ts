@@ -41,6 +41,14 @@ describe('Composer', () => {
     useAIStore().newConversation()
   })
 
+  it('the message box has the input edge, accent on focus', () => {
+    const w = mount(Composer, { attachTo: '#app' })
+    const box = w.get('[data-test="composer-input"]').element.closest('.rounded-lg') as HTMLElement
+    expect(box.className).toContain('theme-edge')
+    expect(box.className).not.toMatch(/(^|\s)theme-border(\s|$)/)
+    w.unmount()
+  })
+
   it('sends on Enter, breaks the line on Shift+Enter, and does not send an empty message', async () => {
     const w = mount(Composer, { attachTo: '#app' })
     const input = w.get('[data-test="composer-input"]')

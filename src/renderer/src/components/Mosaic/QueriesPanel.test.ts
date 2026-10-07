@@ -104,6 +104,19 @@ describe('QueriesPanel', () => {
     expect(w.emitted('toggleCapture')).toHaveLength(1)
   })
 
+  it('numbers and ? in SQL take the value colour, not the accent (ink reads as text in light)', () => {
+    const w = mount(QueriesPanel, {
+      props: {
+        queries: [{ query: 'select * from t where id = ? limit 5', bindings: [1], time: 1 }]
+      }
+    })
+    const spans = w.findAll('[data-test="query-row"] span span')
+    const cls = (text: string) => spans.find((x) => x.text() === text)?.classes() ?? []
+    expect(cls('5')).toContain('theme-hl-key')
+    expect(cls('?')).toContain('theme-hl-key')
+    expect(cls('5')).not.toContain('theme-accent')
+  })
+
   it('numbers the rows, shows the time as text and colours the SQL keywords', () => {
     const w = mount(QueriesPanel, { props: { queries } })
     const rows = w.findAll('[data-test="query-row"]')

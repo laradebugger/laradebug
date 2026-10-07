@@ -136,7 +136,7 @@ defineExpose({ focus, openModelPicker: () => pickerRef.value?.open() })
         </button>
       </div>
       <div
-        class="relative rounded-lg border theme-border theme-bg-primary focus-within:border-[var(--accent-color)]"
+        class="relative rounded-lg border theme-edge theme-bg-primary focus-within:theme-edge-focus"
       >
         <SlashMenu
           v-if="slashOpen"

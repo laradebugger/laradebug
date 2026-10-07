@@ -916,7 +916,8 @@ export const useDatabaseStore = defineStore('database', () => {
   }
 
   function startEditing(rowKey: string, column: string) {
-    if (!isEditable.value) return
+    // A row marked for deletion is not edited; unmark it first
+    if (!isEditable.value || pendingDeletes.value.has(rowKey)) return
     const currentValue = getCellDisplayValue(rowKey, column)
     editingCell.value = { rowKey, column }
     editingValue.value = currentValue === null ? '' : String(currentValue)

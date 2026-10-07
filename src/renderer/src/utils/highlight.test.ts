@@ -91,4 +91,10 @@ describe('markMatches', () => {
     expect(html).toContain('theme-hl-const')
     expect(html).toContain('theme-hl-meta')
   })
+
+  it('colours a quoted string value after a key, and keeps its spacing', () => {
+    const html = highlightBlock('array:1 [\n  "c" => "text"\n]', 'php-dump')
+    expect(html).toContain('<span class="theme-hl-string">&quot;text&quot;</span>')
+    expect(html.replace(/<[^>]+>/g, '')).toContain('&quot;c&quot; =&gt; &quot;text&quot;')
+  })
 })

@@ -116,12 +116,13 @@ const SLOW_MS = 100
 function timeClass(timeMs: number): string {
   return timeMs >= SLOW_MS ? 'theme-warn' : 'theme-query'
 }
-// Token colours shared by the one-line shape and the opened SQL: keywords purple, numbers amber, strings green
+// Token colours shared by the one-line shape and the opened SQL: keywords purple, numbers and ? in the
+// value colour (amber in dark; the accent is ink in light and would read as plain text), strings green
 const TOKEN_CLASS: Record<Token['type'], string> = {
   keyword: 'theme-query',
   string: 'text-[var(--success-color)]',
-  number: 'theme-accent',
-  placeholder: 'theme-accent font-bold',
+  number: 'theme-hl-key',
+  placeholder: 'theme-hl-key font-bold',
   identifier: 'theme-text-secondary',
   plain: ''
 }

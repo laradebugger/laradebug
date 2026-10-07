@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { appThemes } from './app'
 import { syntaxDark, syntaxLight } from './colors'
 import { contrast, over } from './contrast'
+import { monacoThemes } from './monaco'
 import type { AppThemeColors, ThemeMode } from './types'
 
 const SURFACES = ['bgPrimary', 'bgSecondary', 'bgTertiary'] as const
@@ -154,6 +155,19 @@ describe('the values from the spec', () => {
       string: '#15803d',
       operator: '#475569',
       delimiter: '#62626b'
+    })
+  })
+
+  describe('editor line numbers', () => {
+    it('the current line number stands out from the others in both themes', () => {
+      for (const mode of ['dark', 'light'] as const) {
+        const c = monacoThemes[mode].colors
+        const bg = appThemes[mode].bgPrimary
+        const gap =
+          contrast(c['editorLineNumber.activeForeground'], bg) /
+          contrast(c['editorLineNumber.foreground'], bg)
+        expect(gap, mode).toBeGreaterThan(1.8)
+      }
     })
   })
 })

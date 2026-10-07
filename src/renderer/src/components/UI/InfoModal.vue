@@ -23,7 +23,8 @@ const shortcutGroups: ShortcutGroup[] = [
       { keys: ['⌘', ','], description: 'Open Settings' },
       { keys: ['⌘', 'K'], description: 'Command Palette' },
       { keys: ['⌘', 'I'], description: 'Keyboard Shortcuts' },
-      { keys: ['⌘', 'F'], description: 'Search Files' },
+      { keys: ['⌘', '⇧', 'F'], description: 'Search Files' },
+      { keys: ['⌘', 'P'], description: 'Switch Project' },
       { keys: ['⌘', 'O'], description: 'Open Project' }
     ]
   },
@@ -55,7 +56,7 @@ const shortcutGroups: ShortcutGroup[] = [
   {
     title: 'Editor',
     shortcuts: [
-      { keys: ['⌘', 'S'], description: 'Save File / Save as Snippet' },
+      { keys: ['⌘', 'S'], description: 'Save File' },
       { keys: ['⌘', '⇧', 'S'], description: 'Search Snippets' },
       { keys: ['⌥', '⌘', 'F'], description: 'Make the Selection a Snippet Field' },
       { keys: ['⌘', 'Z'], description: 'Undo' },

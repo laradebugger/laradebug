@@ -52,7 +52,7 @@ export const monacoDarkTheme: MonacoTheme = {
     'editor.selectionBackground': zinc[700],
     'editor.inactiveSelectionBackground': zinc[700] + '80',
     'editorLineNumber.foreground': '#909099',
-    'editorLineNumber.activeForeground': zinc[400],
+    'editorLineNumber.activeForeground': zinc[50],
     'editorCursor.foreground': amber[400],
     'editorWhitespace.foreground': zinc[700],
     'editorIndentGuide.background': zinc[800],
