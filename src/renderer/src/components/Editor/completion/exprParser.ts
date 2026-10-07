@@ -25,6 +25,8 @@ export interface Access {
   operator: '->' | '?->' | '::'
   partial: string
   chain: Chain | null
+  /** Where the expression starts in the text (its variable is looked up before this) */
+  start: number
 }
 
 export type TokenKind = 'var' | 'id' | 'str' | 'num' | 'op'
@@ -126,12 +128,12 @@ export function parseAccess(text: string): Access | null {
   const operator = tail[1] as Access['operator']
   const exprText = text.slice(0, tail.index)
   const tokens = tokenize(exprText)
-  if (tokens.length === 0) return { operator, partial: tail[2], chain: null }
+  if (tokens.length === 0) return { operator, partial: tail[2], chain: null, start: tail.index }
   const pairs = matchBrackets(tokens)
   const start = expressionStart(tokens, pairs, tokens.length - 1)
-  if (start === null) return { operator, partial: tail[2], chain: null }
+  if (start === null) return { operator, partial: tail[2], chain: null, start: tail.index }
   const chain = parseTokens(tokens.slice(start), exprText)
-  return { operator, partial: tail[2], chain }
+  return { operator, partial: tail[2], chain, start: tokens[start].start }
 }
 
 /** A whole expression, as written on the right of `=` or inside `foreach (… as` */
