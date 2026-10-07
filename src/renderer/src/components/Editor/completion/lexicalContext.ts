@@ -5,7 +5,8 @@
 export type KeyKind = 'config' | 'route' | 'env' | 'table'
 
 export type LexicalContext =
-  | { kind: 'code' }
+  // `from`: code inside a double-quoted string ("{$user->", "$user->") starts there
+  | { kind: 'code'; from?: number }
   | { kind: 'comment' }
   | { kind: 'string'; key: KeyKind | null; prefix: string }
 
@@ -47,8 +48,22 @@ export function lexicalContext(text: string): LexicalContext {
     } else if (c === "'" || c === '"') {
       const start = i
       i++
-      while (i < n && text[i] !== c) i += text[i] === '\\' ? 2 : 1
-      if (i >= n) return stringAt(text, start)
+      while (i < n && text[i] !== c) {
+        if (c === '"' && text[i] === '{' && text[i + 1] === '$') {
+          // {$…}: code until its closing brace
+          const close = closingBrace(text, i)
+          if (close === -1) return { kind: 'code', from: i + 1 }
+          i = close + 1
+          continue
+        }
+        i += text[i] === '\\' ? 2 : 1
+      }
+      if (i >= n) {
+        // "$user->name": PHP reads one property access without braces
+        const simple = c === '"' ? /\$\w+->\w*$/.exec(text.slice(start)) : null
+        if (simple && text[start + simple.index - 1] !== '\\') return { kind: 'code', from: start + simple.index }
+        return stringAt(text, start)
+      }
       i++
     } else if (c === '<' && text.startsWith('<<<', i)) {
       const head = /^<<<[ \t]*(['"]?)(\w+)\1\r?\n/.exec(text.slice(i))
@@ -74,4 +89,14 @@ function stringAt(text: string, quoteAt: number): LexicalContext {
   const prefix = text.slice(quoteAt + 1)
   const hit = KEY_CALLS.find(({ re }) => re.test(before))
   return { kind: 'string', key: hit ? hit.key : null, prefix }
+}
+
+/** The `}` closing a `{$` interpolation at `open`, braces inside counted; -1 when still open */
+function closingBrace(text: string, open: number): number {
+  let depth = 0
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '{') depth++
+    else if (text[i] === '}' && --depth === 0) return i
+  }
+  return -1
 }

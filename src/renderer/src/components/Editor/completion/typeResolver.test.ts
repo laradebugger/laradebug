@@ -210,3 +210,71 @@ describe('resolveAccess: facades, enums, plain classes', () => {
     expect(await typeAt('now()' + '->copy()'.repeat(40) + '->')).toBeNull()
   })
 })
+
+describe('resolveAccess: factories', () => {
+  it('a model factory: create() and make() are the model, after count() a collection', async () => {
+    expect(await typeAt('User::factory()->')).toEqual({
+      kind: 'factory',
+      model: 'App\\Models\\User',
+      cls: 'Database\\Factories\\UserFactory',
+      many: false
+    })
+    expect(await typeAt('User::factory()->unverified()->create()->')).toEqual(model('User'))
+    expect(await typeAt('User::factory()->make()->')).toEqual(model('User'))
+    expect(await typeAt('User::factory()->count(3)->create()->')).toEqual(
+      collectionOf(model('User'))
+    )
+    expect(await typeAt('User::factory(3)->create()->')).toEqual(collectionOf(model('User')))
+    expect(await typeAt('User::factory()->createMany([])->')).toEqual(collectionOf(model('User')))
+  })
+})
+
+describe('resolveAccess: closure parameters without a type', () => {
+  it("a collection's callbacks get the item", async () => {
+    const pre = '$users = User::all();\n'
+    expect(await typeAt(pre + '$users->each(fn ($u) => $u->')).toEqual(model('User'))
+    expect(await typeAt(pre + '$users->map(function ($user) {\n  return $user->')).toEqual(
+      model('User')
+    )
+    expect(await typeAt(pre + '$users->filter(fn ($u, $key) => $u->')).toEqual(model('User'))
+    expect(await typeAt(pre + '$users->reduce(fn ($carry, $u) => $u->')).toEqual(model('User'))
+    expect(await typeAt(pre + '$users->each(fn ($u, $key) => $key->')).toBeNull()
+  })
+
+  it("a builder's where() and when() get the same builder; whereHas() the relation's", async () => {
+    expect(await typeAt('Invoice::where(fn ($q) => $q->')).toEqual(builder('Invoice'))
+    expect(await typeAt('Invoice::query()->when(true, function ($query) {\n  $query->')).toEqual(
+      builder('Invoice')
+    )
+    expect(await typeAt("Invoice::whereHas('lines', fn ($q) => $q->")).toEqual(
+      builder('Deployment', HAS_MANY)
+    )
+    expect(await typeAt("Invoice::with(['lines' => fn ($q) => $q->")).toEqual(
+      builder('Deployment', HAS_MANY)
+    )
+  })
+
+  it("a builder's chunk() gets a collection, each() the model", async () => {
+    expect(
+      await typeAt('Invoice::query()->chunk(100, function ($invoices) {\n  $invoices->')
+    ).toEqual(collectionOf(model('Invoice')))
+    expect(await typeAt('Invoice::query()->each(fn ($invoice) => $invoice->')).toEqual(
+      model('Invoice')
+    )
+  })
+
+  it('a closure parameter shadows an outer variable of the same name only inside the closure', async () => {
+    expect(await typeAt('$u = now();\nUser::all()->each(fn ($u) => $u->')).toEqual(model('User'))
+    expect(await typeAt('$u = now();\nUser::all()->each(fn ($u) => 1);\n$u->')).toEqual(
+      klass(CARBON)
+    )
+  })
+})
+
+describe('resolveAccess: instanceof', () => {
+  it('narrows a variable inside the if', async () => {
+    expect(await typeAt('$x = request()->input();\nif ($x instanceof Invoice) {\n  $x->')).toEqual(
+      model('Invoice')
+    )
+  })
+})

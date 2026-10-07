@@ -97,4 +97,14 @@ describe('memberItems', () => {
     expect(got).toEqual(expect.arrayContaining(['where', 'get']))
     expect(got).not.toContain('wheres')
   })
+
+  it('a factory: its methods (state methods, create, make), not statics', async () => {
+    const got = await labels({
+      kind: 'factory',
+      model: 'App\\Models\\User',
+      cls: 'Database\\Factories\\UserFactory',
+      many: false
+    })
+    expect(got).toEqual(expect.arrayContaining(['unverified', 'create', 'definition']))
+  })
 })

@@ -125,6 +125,14 @@ export async function memberItems(
       break
     }
 
+    case 'factory': {
+      for (const m of (await oracle.members(type.cls))?.methods ?? []) {
+        if (m.isStatic || isMagic(m.name)) continue
+        push(method(m, '1', short(type.cls)))
+      }
+      break
+    }
+
     case 'class': {
       const members = await oracle.members(type.name)
       for (const p of members?.properties ?? []) {

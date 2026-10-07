@@ -190,6 +190,18 @@ describe('createPhpCompletionProvider', () => {
       expect(await labels(provider(), "route('")).toEqual(['home', 'invoices.show'])
     })
 
+    it('interpolation in a double-quoted string completes like code', async () => {
+      project = 'a'
+      const names = await labels(
+        provider(),
+        '$invoice = Invoice::first();\necho "Total {$invoice->'
+      )
+      expect(names).toEqual(expect.arrayContaining(['paid_at', 'customer']))
+      expect(
+        await labels(provider(), '$invoice = Invoice::first();\necho "Total $invoice->')
+      ).toContain('paid_at')
+    })
+
     it('after -> on something unknown: nothing, never every class', async () => {
       project = 'a'
       const res = await list(provider(), '$nope->')

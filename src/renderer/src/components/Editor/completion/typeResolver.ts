@@ -23,6 +23,8 @@ export type PhpType =
   | { kind: 'builder'; model: string | null; cls: string }
   | { kind: 'collection'; cls: string; item: PhpType | null }
   | { kind: 'static'; name: string }
+  // User::factory(): create() and make() are the model, or a collection when `many`
+  | { kind: 'factory'; model: string; cls: string; many: boolean }
 
 export interface Oracle {
   members(cls: string): Promise<ClassMembers | null>
@@ -279,10 +281,13 @@ interface Ctx {
 /** The access at the end of `text` and the type of what it is on */
 export async function resolveAccess(
   text: string,
-  oracle: Oracle
+  oracle: Oracle,
+  // where the code starts: inside a string, "{$user->" is code from its `$`
+  from = 0
 ): Promise<{ access: Access; type: PhpType | null } | null> {
-  const access = parseAccess(text)
-  if (!access) return null
+  const found = parseAccess(text.slice(from))
+  if (!found) return null
+  const access = { ...found, start: found.start + from }
   if (!access.chain) return { access, type: null }
   const before = text.slice(0, text.length - (/(\?->|->|::)\s*\w*$/.exec(text)?.[0].length ?? 0))
   const ctx: Ctx = {
@@ -356,6 +361,8 @@ async function applyStep(type: PhpType, step: Step, ctx: Ctx): Promise<PhpType |
       return null
     case 'static':
       return null
+    case 'factory':
+      return step.kind === 'call' ? factoryCall(type, step.name, step.args, ctx) : null
   }
 }
 
@@ -378,6 +385,8 @@ async function typeOfVariable(name: string, ctx: Ctx, at: number): Promise<PhpTy
     }
     case 'typed':
       return typeFromDeclared(found.type, ctx)
+    case 'callback':
+      return typeOfCallbackParam(found, inner)
   }
 }
 
@@ -385,6 +394,20 @@ type Binding =
   | { kind: 'assign'; expr: string; at: number }
   | { kind: 'foreach'; expr: string; at: number }
   | { kind: 'typed'; type: string; at: number }
+  | CallbackBinding
+
+// An untyped closure parameter: its type comes from the call the closure is passed to
+interface CallbackBinding {
+  kind: 'callback'
+  at: number
+  /** The code up to and including the -> or :: before the call */
+  receiver: string
+  method: string
+  argIndex: number
+  paramIndex: number
+  /** The call's first argument as written (whereHas('lines', …)), or the array key (with(['lines' => …])) */
+  relation: string | null
+}
 
 /** The last place before `at` that gives $name its value or its type */
 function latestBinding(name: string, ctx: Ctx, at: number): Binding | null {
@@ -398,6 +421,22 @@ function latestBinding(name: string, ctx: Ctx, at: number): Binding | null {
     if (tok.t !== 'var' || tok.v !== name || tok.start >= at) return
     const next = tokens[k + 1]
     const prev = tokens[k - 1]
+    // $x instanceof Type: inside the if that tests it
+    if (
+      next &&
+      next.t === 'id' &&
+      next.v.toLowerCase() === 'instanceof' &&
+      tokens[k + 2]?.t === 'id'
+    ) {
+      consider({ kind: 'typed', type: tokens[k + 2].v, at: tok.start })
+      return
+    }
+    // an untyped parameter of a closure passed to a call still open at the cursor
+    const callback = callbackBinding(tokens, pairs, k, text)
+    if (callback) {
+      consider(callback)
+      return
+    }
     // $name = <expr>;
     if (next && next.t === 'op' && next.v === '=') {
       let end = k + 2
@@ -465,6 +504,205 @@ function latestBinding(name: string, ctx: Ctx, at: number): Binding | null {
   let m: RegExpExecArray | null
   while ((m = re.exec(text))) consider({ kind: 'typed', type: m[1], at: m.index })
   return best
+}
+
+function callbackBinding(
+  tokens: Token[],
+  pairs: Map<number, number>,
+  k: number,
+  text: string
+): CallbackBinding | null {
+  const prev = tokens[k - 1]
+  if (!prev || prev.t !== 'op' || !['(', ',', '&'].includes(prev.v)) return null
+  // the parameter list holding $name, opened right after fn / function (use (…) is not one)
+  let open = -1
+  let commas = 0
+  for (let j = k - 1; j >= 0; j--) {
+    const t = tokens[j]
+    if (t.t !== 'op') continue
+    if (t.v === ')' || t.v === ']') {
+      const o = pairs.get(j)
+      if (o === undefined) return null
+      j = o
+    } else if (t.v === ',') commas++
+    else if (t.v === '(') {
+      open = j
+      break
+    }
+  }
+  if (open < 1) return null
+  const kw = tokens[open - 1]
+  if (!(kw.t === 'id' && /^(fn|function)$/i.test(kw.v))) return null
+  const fnAt = open - 1
+  // the call it is passed to: the nearest ( before fn that is still open at the cursor
+  let argIndex = 0
+  let relation: string | null = null
+  let call = -1
+  for (let j = fnAt - 1; j >= 0; j--) {
+    const t = tokens[j]
+    if (t.t === 'op' && (t.v === ')' || t.v === ']')) {
+      const o = pairs.get(j)
+      if (o === undefined) return null
+      j = o
+      continue
+    }
+    if (t.t === 'op' && t.v === ',') argIndex++
+    if (t.t === 'op' && t.v === '=>' && tokens[j - 1]?.t === 'str' && relation === null) {
+      relation = unquote(tokens[j - 1].v)
+    }
+    if (t.t === 'op' && t.v === '[' && !pairs.has(j)) {
+      // with(['lines' => fn …]): an array argument still open; its commas are not the call's
+      argIndex = 0
+      continue
+    }
+    if (t.t === 'op' && t.v === '(') {
+      if (pairs.has(j)) return null // closed before the cursor: the closure is over
+      call = j
+      break
+    }
+  }
+  if (call < 2) return null
+  const name = tokens[call - 1]
+  const op = tokens[call - 2]
+  if (name.t !== 'id' || op.t !== 'op' || !['->', '?->', '::'].includes(op.v)) return null
+  // the first argument, when it is a string: whereHas('lines', …)
+  if (relation === null && tokens[call + 1]?.t === 'str' && call + 1 < fnAt)
+    relation = unquote(tokens[call + 1].v)
+  return {
+    kind: 'callback',
+    at: tokens[k].start,
+    receiver: text.slice(0, op.end),
+    method: name.v,
+    argIndex,
+    paramIndex: commas,
+    relation
+  }
+}
+
+const unquote = (s: string) => s.replace(/^['"]|['"]$/g, '')
+
+// What a closure's parameters are, by the method it is passed to
+const COLLECTION_ITEM_CALLBACKS = new Set([
+  'each',
+  'map',
+  'filter',
+  'reject',
+  'first',
+  'last',
+  'sortBy',
+  'sortByDesc',
+  'groupBy',
+  'keyBy',
+  'sum',
+  'avg',
+  'average',
+  'max',
+  'min',
+  'contains',
+  'every',
+  'some',
+  'partition',
+  'flatMap',
+  'mapWithKeys',
+  'mapToGroups',
+  'mapToDictionary',
+  'unique',
+  'search',
+  'takeUntil',
+  'takeWhile',
+  'skipUntil',
+  'skipWhile',
+  'doesntContain',
+  'sole',
+  'firstOrFail',
+  'countBy',
+  'eachSpread',
+  'mapSpread',
+  'pluck',
+  'sortBy',
+  'where',
+  'firstWhere',
+  'containsStrict',
+  'when',
+  'unless'
+])
+const SAME_BUILDER_CALLBACKS = new Set([
+  'where',
+  'orWhere',
+  'whereNot',
+  'orWhereNot',
+  'when',
+  'unless',
+  'tap',
+  'whereNested',
+  'having',
+  'orHaving',
+  'whereAny',
+  'whereAll',
+  'whereNone'
+])
+const RELATION_CALLBACKS = new Set([
+  'whereHas',
+  'orWhereHas',
+  'whereDoesntHave',
+  'orWhereDoesntHave',
+  'withWhereHas',
+  'has',
+  'orHas',
+  'doesntHave',
+  'with',
+  'withCount',
+  'load',
+  'loadMissing',
+  'loadCount',
+  'whereRelation'
+])
+
+async function typeOfCallbackParam(b: CallbackBinding, ctx: Ctx): Promise<PhpType | null> {
+  const access = parseAccess(b.receiver)
+  if (!access?.chain) return null
+  let receiver = await typeOfChain(access.chain, ctx, access.start)
+  if (!receiver) return null
+  // Model::where(fn …): a new query of the model
+  if (receiver.kind === 'static') {
+    const members = await ctx.oracle.members(receiver.name)
+    if (!members?.ancestors.includes(MODEL)) return null
+    receiver = { kind: 'builder', model: receiver.name, cls: EB }
+  }
+  const m = b.method
+  if (receiver.kind === 'collection') {
+    if (m === 'when' || m === 'unless' || m === 'tap' || m === 'pipe')
+      return b.paramIndex === 0 ? receiver : null
+    if (m === 'reduce') return b.paramIndex === 1 ? receiver.item : null
+    return COLLECTION_ITEM_CALLBACKS.has(m) && b.paramIndex === 0 ? receiver.item : null
+  }
+  if (receiver.kind === 'builder' || receiver.kind === 'model') {
+    const model = receiver.kind === 'model' ? receiver.name : receiver.model
+    if (b.paramIndex !== 0) return null
+    if (RELATION_CALLBACKS.has(m) && model && b.relation) {
+      // a nested relation (lines.items) is followed one model at a time
+      let related: PhpType | null = { kind: 'model', name: model }
+      for (const segment of b.relation.split('.')) {
+        if (!related) return null
+        const owner: string | null =
+          related.kind === 'model'
+            ? related.name
+            : related.kind === 'builder'
+              ? related.model
+              : null
+        related = owner ? await modelCall(owner, segment, ctx) : null
+      }
+      return related
+    }
+    if (receiver.kind === 'builder' && SAME_BUILDER_CALLBACKS.has(m)) return receiver
+    if (receiver.kind === 'builder' && model) {
+      if (/^chunk(ById(Desc)?)?$|^chunkMap$/.test(m)) {
+        return { kind: 'collection', cls: EC, item: { kind: 'model', name: model } }
+      }
+      if (/^each(ById)?$|^lazy/.test(m)) return { kind: 'model', name: model }
+    }
+  }
+  return null
 }
 
 // ── names ──
@@ -596,6 +834,7 @@ function modelOf(t: PhpType): string | null {
   if (t.kind === 'builder') return t.model
   if (t.kind === 'static') return t.name
   if (t.kind === 'collection' && t.item?.kind === 'model') return t.item.name
+  if (t.kind === 'factory') return t.model
   return null
 }
 
@@ -668,7 +907,7 @@ async function staticCall(
   ctx: Ctx
 ): Promise<PhpType | null> {
   const members = await ctx.oracle.members(fq)
-  if (members?.ancestors.includes(MODEL)) return modelStatic(fq, name, ctx)
+  if (members?.ancestors.includes(MODEL)) return modelStatic(fq, name, ctx, args)
   const own = members?.methods.find((m) => m.name === name)
   const accessor = ctx.oracle.facadeAccessor(fq)
   if (own && (own.isStatic || accessor === undefined)) {
@@ -699,7 +938,16 @@ function byName(name: string, model: string): PhpType | null | undefined {
   return undefined
 }
 
-async function modelStatic(model: string, name: string, ctx: Ctx): Promise<PhpType | null> {
+async function modelStatic(
+  model: string,
+  name: string,
+  ctx: Ctx,
+  args = ''
+): Promise<PhpType | null> {
+  if (name === 'factory') {
+    const cls = factoryOf(model, ctx)
+    return cls ? { kind: 'factory', model, cls, many: /^\s*\d/.test(args) } : null
+  }
   const known = byName(name, model)
   if (known !== undefined) return known
   if (await isScope(model, name, ctx)) return { kind: 'builder', model, cls: EB }
@@ -782,6 +1030,56 @@ async function modelCall(model: string, name: string, ctx: Ctx): Promise<PhpType
 function relationClass(type: string | undefined): string {
   if (!type) return EB
   return `Illuminate\\Database\\Eloquent\\Relations\\${type[0].toUpperCase()}${type.slice(1)}`
+}
+
+/** Laravel's convention: App\\Models\\User → Database\\Factories\\UserFactory */
+function factoryOf(model: string, ctx: Ctx): string | null {
+  const short = model.split('\\').pop()!
+  const sub = model.replace(/^App\\Models\\/, '').replace(/\\?[^\\]+$/, '')
+  return (
+    ctx.oracle.resolveClass(`Database\\Factories\\${sub ? sub + '\\' : ''}${short}Factory`) ??
+    ctx.oracle.resolveClass(`${short}Factory`)
+  )
+}
+
+const FACTORY_ONE = new Set(['create', 'make', 'createQuietly', 'makeQuietly'])
+const FACTORY_SINGLE = new Set(['createOne', 'makeOne', 'createOneQuietly'])
+const FACTORY_MANY = new Set(['createMany', 'makeMany', 'createManyQuietly'])
+const FACTORY_SAME = new Set([
+  'state',
+  'has',
+  'hasAttached',
+  'for',
+  'sequence',
+  'afterCreating',
+  'afterMaking',
+  'recycle',
+  'trashed',
+  'connection',
+  'set',
+  'forEachSequence',
+  'crossJoinSequence',
+  'withoutParents'
+])
+
+async function factoryCall(
+  f: { kind: 'factory'; model: string; cls: string; many: boolean },
+  name: string,
+  args: string,
+  ctx: Ctx
+): Promise<PhpType | null> {
+  const model: PhpType = { kind: 'model', name: f.model }
+  const many: PhpType = { kind: 'collection', cls: EC, item: model }
+  if (FACTORY_SINGLE.has(name)) return model
+  if (FACTORY_MANY.has(name)) return many
+  if (FACTORY_ONE.has(name)) return f.many ? many : model
+  if (name === 'count' || name === 'times') return { ...f, many: !/^\s*1\s*$/.test(args) }
+  if (FACTORY_SAME.has(name)) return f
+  const m = await methodOf(f.cls, name, ctx)
+  if (!m) return null
+  // a state method (unverified()) returns static: the same factory
+  if (/^(\\?static|\$this|self)$/.test((m.returnType ?? '').trim())) return f
+  return typeFromReturn(m.returnType, { kind: 'class', name: f.cls }, ctx)
 }
 
 // ── collections and plain classes ──

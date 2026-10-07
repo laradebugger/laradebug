@@ -78,4 +78,14 @@ describe('lexicalContext', () => {
     })
     expect(lexicalContext("$sql = <<<'SQL'\nselect\nSQL;\n$x->")).toEqual({ kind: 'code' })
   })
+
+  it('interpolation inside a double-quoted string is code, from where it starts', () => {
+    expect(lexicalContext('echo "Hi {$user->')).toEqual({ kind: 'code', from: 10 })
+    expect(lexicalContext('echo "Hi $user->')).toEqual({ kind: 'code', from: 9 })
+    expect(lexicalContext('echo "Hi {$user->name} and ')).toMatchObject({
+      kind: 'string',
+      key: null
+    })
+    expect(lexicalContext("echo 'Hi {$user->")).toMatchObject({ kind: 'string' })
+  })
 })

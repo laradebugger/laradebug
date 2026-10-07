@@ -46,7 +46,17 @@ export const modelMembers = (more: MethodInfo[] = []) =>
   )
 
 export const MEMBERS: Record<string, ClassMembers> = {
-  'App\\Models\\User': modelMembers(),
+  'App\\Models\\User': modelMembers([
+    m('factory', 'TFactory', true, 'Illuminate\\Database\\Eloquent\\Factories\\HasFactory')
+  ]),
+  'Database\\Factories\\UserFactory': cls(
+    [
+      m('definition', 'array'),
+      m('unverified', 'static'),
+      m('create', '\\Illuminate\\Database\\Eloquent\\Collection<int, TModel>|TModel')
+    ],
+    ['Illuminate\\Database\\Eloquent\\Factories\\Factory']
+  ),
   'App\\Models\\Deployment': modelMembers(),
   'App\\Models\\Invoice': modelMembers([
     m('active', EB, true, 'App\\Models\\Invoice'),
@@ -170,7 +180,8 @@ export const SHORT: Record<string, string> = {
   Http: 'Illuminate\\Support\\Facades\\Http',
   DB: 'Illuminate\\Support\\Facades\\DB',
   Payments: 'App\\Facades\\Payments',
-  Str: 'Illuminate\\Support\\Str'
+  Str: 'Illuminate\\Support\\Str',
+  UserFactory: 'Database\\Factories\\UserFactory'
 }
 
 export const oracle: Oracle = {

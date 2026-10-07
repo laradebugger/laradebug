@@ -318,9 +318,11 @@ export function createPhpCompletionProvider(
 
       // After ->, ?-> or ::, what the expression before it is; unknown offers nothing (never
       // every class). incomplete: what is offered depends on how much is typed.
-      const access = parseAccess(before)
+      // inside a string, interpolation ("{$user->") is code from where it starts
+      const from = lexical.from ?? 0
+      const access = parseAccess(before.slice(from))
       if (access) {
-        const resolved = await resolveAccess(before, oracle)
+        const resolved = await resolveAccess(before, oracle, from)
         if (!resolved?.type) return { suggestions: [], incomplete: true }
         const methodRange: Monaco.IRange = {
           startLineNumber: position.lineNumber,
