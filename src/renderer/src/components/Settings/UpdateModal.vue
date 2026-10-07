@@ -65,9 +65,9 @@ const hasSections = computed(
 
 const dateLabel = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''
-const versionsLabel = computed(() => {
+const countLabel = computed(() => {
   const n = releases.value.length
-  return `v${current.value} → v${newest.value} · ${n} ${n === 1 ? 'version' : 'versions'}`
+  return `${n} ${n === 1 ? 'version' : 'versions'}`
 })
 
 const isDownloading = computed(() => status.value.state === 'downloading')
@@ -133,7 +133,9 @@ onUnmounted(() => cleanup?.())
 <template>
   <BaseModal :open="show" title="Update available" size="update" @close="show = false">
     <template #header>
-      <span class="truncate font-mono text-[11px] theme-text-muted">{{ versionsLabel }}</span>
+      <span class="truncate font-mono text-[11px] theme-text-muted"
+        >v{{ current }} → <span class="theme-accent">v{{ newest }}</span> · {{ countLabel }}</span
+      >
     </template>
     <div class="flex h-full min-h-0">
       <div class="flex w-[190px] flex-none flex-col border-r theme-border p-2 theme-bg-primary">
@@ -166,7 +168,9 @@ onUnmounted(() => cleanup?.())
             "
             @click="selectedVersion = r.version"
           >
-            <span class="min-w-0 truncate">v{{ r.version }}</span>
+            <span class="min-w-0 truncate" :class="{ 'theme-accent': i === 0 }"
+              >v{{ r.version }}</span
+            >
             <span class="ml-auto text-[10px] theme-text-muted">{{ dateLabel(r.date) }}</span>
           </button>
         </div>
@@ -243,9 +247,9 @@ onUnmounted(() => cleanup?.())
               v-for="(h, i) in selected?.highlights ?? []"
               :key="i"
               data-test="update-highlight"
-              class="flex gap-2.5 border-b py-2 text-[12.5px] leading-relaxed theme-text-primary border-[color-mix(in_srgb,var(--border-color)_60%,transparent)]"
+              class="flex gap-2.5 py-1.5 text-[12.5px] leading-relaxed theme-text-primary"
             >
-              <span class="mt-[7px] h-[5px] w-[5px] flex-none rounded-full theme-accent-bg"></span>
+              <span class="dash flex-none theme-text-muted" aria-hidden="true"></span>
               <span>{{ h }}</span>
             </div>
             <p
@@ -329,6 +333,9 @@ onUnmounted(() => cleanup?.())
 </template>
 
 <style scoped>
+.dash::before {
+  content: '–';
+}
 /* The active tab's line: an inset shadow, since the global button reset drops borders */
 .tab-on {
   box-shadow: inset 0 -2px 0 var(--accent-color);
