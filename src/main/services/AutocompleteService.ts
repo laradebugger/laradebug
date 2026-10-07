@@ -14,7 +14,7 @@ import type {
 } from '../../shared/types'
 import { logger } from './LoggerService'
 import { resolvePhpPath } from '../utils/phpResolver'
-import { mergeClassMethods } from '../utils/phpDocMethods'
+import { mergeClassMethods, type OwnedDoc } from '../utils/phpDocMethods'
 
 // Re-export types for backwards compatibility
 export type {
@@ -178,7 +178,16 @@ export class AutocompleteService {
 
       try {
         $reflection = new ReflectionClass('${sanitizedClass}');
-        $describe = function (ReflectionMethod $method) {
+
+        // The traits it uses: their docblocks, and which methods they brought (PHP reports a
+        // trait's method as the using class's own; its file says otherwise)
+        $traits = function_exists('class_uses_recursive') ? class_uses_recursive($reflection->getName()) : [];
+        $traitFiles = [];
+        foreach ($traits as $trait) {
+          $traitFiles[(new ReflectionClass($trait))->getFileName()] = $trait;
+        }
+
+        $describe = function (ReflectionMethod $method) use ($traitFiles) {
           $params = [];
           foreach ($method->getParameters() as $param) {
             $type = $param->getType();
@@ -208,7 +217,7 @@ export class AutocompleteService {
             'returnType' => $returnTypeName,
             'visibility' => 'public',
             'isStatic' => $method->isStatic(),
-            'declaringClass' => $method->getDeclaringClass()->getName()
+            'declaringClass' => $traitFiles[$method->getFileName()] ?? $method->getDeclaringClass()->getName()
           ];
         };
 
@@ -229,14 +238,15 @@ export class AutocompleteService {
           }
         }
 
-        // The docblock's @method lines: what a facade or __call forwards (Http::get, post…)
-        echo json_encode([
-          'methods' => $methods,
-          'scopes' => $scopes,
-          'doc' => $reflection->getDocComment() ?: ''
-        ]);
+        // The docblocks' @method lines: what a facade or __call forwards (Http::get, post…), with
+        // those of the traits it uses (SoftDeletes lists withTrashed, onlyTrashed)
+        $docs = [['owner' => $reflection->getName(), 'doc' => $reflection->getDocComment() ?: '']];
+        foreach ($traits as $trait) {
+          $docs[] = ['owner' => $trait, 'doc' => (new ReflectionClass($trait))->getDocComment() ?: ''];
+        }
+        echo json_encode(['methods' => $methods, 'scopes' => $scopes, 'docs' => $docs]);
       } catch (Exception $e) {
-        echo json_encode(['methods' => [], 'doc' => '']);
+        echo json_encode(['methods' => [], 'scopes' => [], 'docs' => []]);
       }
     `
 
@@ -245,9 +255,9 @@ export class AutocompleteService {
       const found = JSON.parse(output) as {
         methods?: MethodInfo[]
         scopes?: MethodInfo[]
-        doc?: string
+        docs?: OwnedDoc[]
       }
-      const methods = mergeClassMethods(found.methods ?? [], found.doc ?? '', found.scopes ?? [])
+      const methods = mergeClassMethods(found.methods ?? [], found.docs ?? [], found.scopes ?? [])
 
       this.methodCache.set(cacheKey, { data: methods, timestamp: Date.now() })
       return methods
@@ -596,12 +606,13 @@ export class AutocompleteService {
       $result = [];
       $seen = [];
 
-      // Classes to extract methods from
+      // What Model::foo() forwards to: the builders. SoftDeletes' withTrashed comes with the
+      // model that uses it (its trait docblock, in getClassMethods). Model's own
+      // statics come from reflecting the model; its instance methods (save, load, belongsTo) do
+      // not belong after ::
       $classes = [
         'Illuminate\\Database\\Eloquent\\Builder',
         'Illuminate\\Database\\Query\\Builder',
-        'Illuminate\\Database\\Eloquent\\Model',
-        'Illuminate\\Database\\Eloquent\\SoftDeletes',
       ];
 
       foreach ($classes as $className) {

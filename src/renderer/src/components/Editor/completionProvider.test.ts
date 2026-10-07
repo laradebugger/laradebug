@@ -116,4 +116,60 @@ describe('createPhpCompletionProvider', () => {
     expect(money.filterText?.startsWith('Money')).toBe(true)
     expect(money.filterText).toContain('App\\Support\\Money')
   })
+
+  describe('a model after ::', () => {
+    const m = (name: string, declaringClass: string, isStatic = true): MethodInfo => ({
+      name,
+      parameters: [],
+      returnType: null,
+      visibility: 'public',
+      isStatic,
+      declaringClass
+    })
+    const MODEL = 'Illuminate\\Database\\Eloquent\\Model'
+    const BUILDER = 'Illuminate\\Database\\Eloquent\\Builder'
+    const providerFor = () =>
+      createPhpCompletionProvider(
+        async () => [cls('App\\Models\\Project')],
+        async () => [
+          m('active', 'App\\Models\\Project'),
+          m('archive', 'App\\Models\\Project'),
+          m('all', MODEL),
+          m('bootHasEvents', MODEL),
+          m('setConnectionResolver', MODEL),
+          m('withoutEvents', MODEL)
+        ],
+        async () => [],
+        facades,
+        async () => [
+          m('where', BUILDER),
+          m('find', BUILDER),
+          m('lockForUpdate', BUILDER),
+          m('addNestedHavingQuery', BUILDER)
+        ],
+        async () => [],
+        monaco,
+        () => 'a'
+      )
+
+    it('opens on your scopes and methods, then the everyday calls; no plumbing, no rare builder calls', async () => {
+      const names = await labels(providerFor(), 'Project::')
+      expect(names.slice(0, 2)).toEqual(['active', 'archive'])
+      expect(names).toEqual(expect.arrayContaining(['all', 'where', 'find']))
+      for (const hidden of [
+        'bootHasEvents',
+        'setConnectionResolver',
+        'addNestedHavingQuery',
+        'lockForUpdate',
+        'withoutEvents'
+      ])
+        expect(names, hidden).not.toContain(hidden)
+    })
+
+    it('two letters in, the rest of the builder is there too, the plumbing still is not', async () => {
+      expect(await labels(providerFor(), 'Project::lo')).toContain('lockForUpdate')
+      expect(await labels(providerFor(), 'Project::bo')).not.toContain('bootHasEvents')
+      expect(await labels(providerFor(), 'Project::ad')).not.toContain('addNestedHavingQuery')
+    })
+  })
 })

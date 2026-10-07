@@ -30,8 +30,6 @@ export function parseDocMethods(doc: string): MethodInfo[] {
   return methods
 }
 
-type Reflected = MethodInfo & { declaringClass?: string }
-
 // What every facade inherits: its plumbing, and the Mockery helpers for PHPUnit tests (spy,
 // shouldReceive, expects, partialMock, swap) that do nothing useful in Tinker. A facade's own
 // methods stay, Http::fake() among them.
@@ -58,10 +56,16 @@ const FACADE_PLUMBING = new Set([
  * model's `scopes` (scopeX methods, or Laravel 12's #[Scope]) are listed as they are called:
  * `Project::active()` for `scopeActive(Builder $query)`, static, without the builder.
  */
+/** A docblock and the class or trait it belongs to */
+export interface OwnedDoc {
+  owner: string
+  doc: string
+}
+
 export function mergeClassMethods(
-  reflected: Reflected[],
-  doc: string,
-  scopes: Reflected[] = []
+  reflected: MethodInfo[],
+  docs: string | OwnedDoc[],
+  scopes: MethodInfo[] = []
 ): MethodInfo[] {
   const byName = new Map<string, MethodInfo>()
   for (const s of scopes) {
@@ -72,18 +76,25 @@ export function mergeClassMethods(
       parameters: s.parameters.slice(1),
       returnType: 'Illuminate\\Database\\Eloquent\\Builder',
       visibility: 'public',
-      isStatic: true
+      isStatic: true,
+      declaringClass: s.declaringClass
     })
   }
   const scopeNames = new Set(scopes.map((s) => s.name))
-  for (const { declaringClass, ...m } of reflected) {
-    if (declaringClass === FACADE_BASE && FACADE_PLUMBING.has(m.name)) continue
+  for (const m of reflected) {
+    if (m.declaringClass === FACADE_BASE && FACADE_PLUMBING.has(m.name)) continue
     // PHP calls magic methods itself (__callStatic, __call, __get); nobody types them
     if (m.name.startsWith('__')) continue
     if (scopeNames.has(m.name) || byName.has(m.name)) continue
     byName.set(m.name, m)
   }
-  for (const m of parseDocMethods(doc)) if (!byName.has(m.name)) byName.set(m.name, m)
+  const owned = typeof docs === 'string' ? [{ owner: undefined, doc: docs }] : docs
+  for (const { owner, doc } of owned) {
+    for (const m of parseDocMethods(doc)) {
+      if (byName.has(m.name)) continue
+      byName.set(m.name, owner ? { ...m, declaringClass: owner } : m)
+    }
+  }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 

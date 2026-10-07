@@ -101,7 +101,9 @@ describe('mergeClassMethods', () => {
     expect(names).not.toContain('__callStatic')
     expect(names).not.toContain('getFacadeRoot')
     expect(names).not.toContain('clearResolvedInstance')
-    expect(merged.every((m) => !('declaringClass' in m))).toBe(true)
+    expect(merged.find((m) => m.name === 'fake')?.declaringClass).toBe(
+      'Illuminate\\Support\\Facades\\Http'
+    )
   })
 
   it('a real method wins over a docblock line with the same name, and the list is sorted', () => {
@@ -167,5 +169,22 @@ describe('mergeClassMethods', () => {
       ''
     )
     expect(merged.map((m) => m.name)).toEqual(['format'])
+  })
+
+  it("a docblock's methods carry the class or trait it came from", () => {
+    const merged = mergeClassMethods(
+      [],
+      [
+        { owner: 'App\\Support\\Settings', doc: ' * @method static void put(string $key)' },
+        {
+          owner: 'Illuminate\\Database\\Eloquent\\SoftDeletes',
+          doc: ' * @method static Builder withTrashed()'
+        }
+      ]
+    )
+    expect(merged.map((m) => [m.name, m.declaringClass])).toEqual([
+      ['put', 'App\\Support\\Settings'],
+      ['withTrashed', 'Illuminate\\Database\\Eloquent\\SoftDeletes']
+    ])
   })
 })

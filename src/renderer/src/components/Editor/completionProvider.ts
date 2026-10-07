@@ -1,4 +1,5 @@
 import type * as Monaco from 'monaco-editor'
+import { eloquentTier, isFrameworkMethod } from './eloquentMembers'
 import type {
   ClassInfo,
   MethodInfo,
@@ -584,10 +585,21 @@ export function createPhpCompletionProvider(
             // Track methods we've added to avoid duplicates
             const addedMethods = new Set<string>()
 
+            // A model after `::`: its own methods and scopes, then the everyday Eloquent calls;
+            // the rest of the builder once two letters are typed; framework plumbing never
+            const modelStatic = isAfterDoubleColon && isEloquentModel(shortClassName)
+            const typed = word.word.length
+            const offered = (name: string) => {
+              const tier = eloquentTier(name)
+              return tier === 'common' || (tier === 'more' && typed >= 2)
+            }
+
             // Add methods to suggestions
             for (const method of methods) {
               // For ::, only show static methods; for ->, show all public methods
               if (isAfterDoubleColon && !method.isStatic) continue
+              const framework = isFrameworkMethod(method.declaringClass)
+              if (modelStatic && framework && !offered(method.name)) continue
 
               addedMethods.add(method.name)
               suggestions.push({
@@ -600,18 +612,18 @@ export function createPhpCompletionProvider(
                 detail: method.isStatic ? 'static method' : 'method',
                 documentation: formatMethodSignature(method),
                 range: methodRange,
-                sortText: '0' + method.name, // Methods first when in method context
+                // the model's own first, then the framework's
+                sortText: (modelStatic && framework ? '1' : '0') + method.name,
                 filterText: method.name
               })
             }
 
             // For Eloquent models, also add query builder methods (they're callable via __callStatic)
-            if (isAfterDoubleColon && isEloquentModel(shortClassName)) {
-              console.log('[CompletionProvider] Adding Eloquent methods for model:', shortClassName)
-
+            if (modelStatic) {
               for (const method of cachedEloquentMethods) {
                 // Skip if we already have this method from reflection
-                if (addedMethods.has(method.name)) continue
+                if (addedMethods.has(method.name) || !offered(method.name)) continue
+                addedMethods.add(method.name)
 
                 suggestions.push({
                   label: method.name,

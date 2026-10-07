@@ -462,6 +462,7 @@ export interface MethodInfo {
   returnType: string | null
   visibility: 'public' | 'protected' | 'private'
   isStatic: boolean
+  declaringClass?: string // where reflection found it; absent for a docblock @method line
 }
 
 export interface FunctionInfo {

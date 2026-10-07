@@ -56,4 +56,46 @@ describe.skipIf(!laravel)('autocomplete against a real Laravel project', () => {
       accessorClass: 'App\\Services\\Payments\\StripeGateway'
     })
   }, 60000)
+
+  it("the Eloquent list is the builders' methods, not a model's instance methods", async () => {
+    const { AutocompleteService } = await import('../AutocompleteService')
+    const names = (await new AutocompleteService().getEloquentMethods(laravel!)).map((m) => m.name)
+    expect(names).toEqual(expect.arrayContaining(['where', 'lockForUpdate', 'firstOrCreate']))
+    // withTrashed is for soft-deleting models only: it comes with the trait, below
+    for (const instance of [
+      'belongsTo',
+      'load',
+      'loadCount',
+      'broadcastChannel',
+      'save',
+      'withTrashed'
+    ])
+      expect(names, instance).not.toContain(instance)
+  }, 30000)
+
+  it('a soft-deleting model offers withTrashed and onlyTrashed, read from its traits; others do not', async () => {
+    const { AutocompleteService } = await import('../AutocompleteService')
+    const service = new AutocompleteService()
+    const soft = (await service.getClassMethods('App\\Models\\Deployment', laravel!)).map(
+      (m) => m.name
+    )
+    expect(soft).toEqual(expect.arrayContaining(['withTrashed', 'onlyTrashed']))
+    const plain = (await service.getClassMethods('App\\Models\\Project', laravel!)).map(
+      (m) => m.name
+    )
+    expect(plain).not.toContain('withTrashed')
+  }, 30000)
+
+  it("a trait's methods belong to the trait, so a model's own list holds only its own", async () => {
+    const { AutocompleteService } = await import('../AutocompleteService')
+    const methods = await new AutocompleteService().getClassMethods(
+      'App\\Models\\Deployment',
+      laravel!
+    )
+    const owner = (name: string) => methods.find((m) => m.name === name)?.declaringClass
+    const SOFT = 'Illuminate\\Database\\Eloquent\\SoftDeletes'
+    expect(owner('bootSoftDeletes')).toBe(SOFT)
+    expect(owner('withTrashed')).toBe(SOFT) // from the trait's docblock
+    expect(owner('all')).toBe('Illuminate\\Database\\Eloquent\\Model')
+  }, 30000)
 })
