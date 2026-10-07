@@ -1,12 +1,16 @@
 import type * as Monaco from 'monaco-editor'
-import { eloquentTier, eloquentInstanceTier, isFrameworkMethod } from './eloquentMembers'
 import type {
   ClassInfo,
+  ClassMembers,
   MethodInfo,
   FunctionInfo,
   FacadeInfo,
   ModelPropertyInfo
 } from '../../types'
+import { lexicalContext, type KeyKind } from './completion/lexicalContext'
+import { parseAccess } from './completion/exprParser'
+import { resolveAccess, type Oracle } from './completion/typeResolver'
+import { memberItems, type MemberItem } from './completion/memberItems'
 
 // prettier-ignore
 const phpKeywords = [
@@ -78,24 +82,30 @@ function formatMethodSignature(method: MethodInfo): string {
   return `${staticPrefix}${method.name}(${params})${returnType}`
 }
 
-export function createPhpCompletionProvider(
-  getClasses: () => Promise<ClassInfo[]>,
-  getMethods: (className: string) => Promise<MethodInfo[]>,
-  getFunctions: () => Promise<FunctionInfo[]>,
-  getFacades: () => Promise<FacadeInfo[]>,
-  getEloquentMethods: () => Promise<MethodInfo[]>,
-  getModelProperties: (modelClass: string) => Promise<ModelPropertyInfo[]>,
-  monaco: typeof Monaco,
+/** What the provider asks main for (through useAutocomplete) */
+export interface CompletionDeps {
+  getClasses: () => Promise<ClassInfo[]>
+  getFunctions: () => Promise<FunctionInfo[]>
+  getFacades: () => Promise<FacadeInfo[]>
+  getMembers: (className: string) => Promise<ClassMembers | null>
+  getModelProperties: (modelClass: string) => Promise<ModelPropertyInfo[]>
+  getStringKeys: (kind: KeyKind) => Promise<string[]>
   // The open project: the provider is registered once for the app, so its caches follow this
-  projectKey: () => string | undefined = () => undefined
+  projectKey: () => string | undefined
+}
+
+export function createPhpCompletionProvider(
+  deps: CompletionDeps,
+  monaco: typeof Monaco
 ): Monaco.languages.CompletionItemProvider {
   // Cache for dynamic data
   let cachedClasses: ClassInfo[] = []
   let cachedFunctions: FunctionInfo[] = []
   let cachedFacades: FacadeInfo[] = []
-  let cachedEloquentMethods: MethodInfo[] = []
-  const methodCache = new Map<string, MethodInfo[]>()
-  const modelPropertiesCache = new Map<string, ModelPropertyInfo[]>()
+  // a class's members and a model's properties, per class, for as long as the class list is fresh
+  const membersCache = new Map<string, Promise<ClassMembers | null>>()
+  const propsCache = new Map<string, Promise<ModelPropertyInfo[]>>()
+  const keysCache = new Map<KeyKind, { at: number; keys: Promise<string[]> }>()
   let dataLoaded = false
   let loadedAt = 0
   let loadedFor: string | undefined
@@ -104,74 +114,18 @@ export function createPhpCompletionProvider(
 
   // Another project: nothing cached for the last one applies
   function followProject(): void {
-    const key = projectKey()
+    const key = deps.projectKey()
     if (key === loadedFor) return
     loadedFor = key
     cachedClasses = []
     cachedFunctions = []
     cachedFacades = []
-    cachedEloquentMethods = []
-    methodCache.clear()
-    modelPropertiesCache.clear()
+    membersCache.clear()
+    propsCache.clear()
+    keysCache.clear()
     dataLoaded = false
   }
 
-  // Infer variable types from the code
-  // Patterns to detect:
-  // - $user = User::first() / find() / findOrFail() / create() etc.
-  // - $user = new User()
-  // - $users = User::all() / get() / paginate() - these return collections, not single models
-  function inferVariableType(fullCode: string, variableName: string): string | null {
-    // Remove the $ from variable name for matching
-    const varName = variableName.replace(/^\$/, '')
-
-    // Pattern: $var = ClassName::method() where method returns single model
-    const singleModelMethods = [
-      'first',
-      'firstOrFail',
-      'find',
-      'findOrFail',
-      'findOrNew',
-      'firstOrNew',
-      'firstOrCreate',
-      'updateOrCreate',
-      'sole',
-      'create'
-    ]
-    const singleModelPattern = new RegExp(
-      `\\$${varName}\\s*=\\s*([A-Z][a-zA-Z0-9_\\\\]*)::(?:${singleModelMethods.join('|')})\\s*\\(`,
-      'g'
-    )
-
-    let match = singleModelPattern.exec(fullCode)
-    if (match) {
-      return match[1]
-    }
-
-    // Pattern: $var = new ClassName()
-    const newPattern = new RegExp(
-      `\\$${varName}\\s*=\\s*new\\s+([A-Z][a-zA-Z0-9_\\\\]*)\\s*\\(`,
-      'g'
-    )
-    match = newPattern.exec(fullCode)
-    if (match) {
-      return match[1]
-    }
-
-    // Pattern: $var = ClassName::query()->first() or similar chained calls ending in single model method
-    const chainedPattern = new RegExp(
-      `\\$${varName}\\s*=\\s*([A-Z][a-zA-Z0-9_\\\\]*)::.*->(?:${singleModelMethods.join('|')})\\s*\\(`,
-      'g'
-    )
-    match = chainedPattern.exec(fullCode)
-    if (match) {
-      return match[1]
-    }
-
-    return null
-  }
-
-  // Pre-load dynamic data
   // One load at a time; a request while one runs waits for it
   let inflight: Promise<void> | null = null
   function loadDynamicData(): Promise<void> {
@@ -184,106 +138,151 @@ export function createPhpCompletionProvider(
   async function fetchDynamicData() {
     const key = loadedFor
     try {
-      const [classes, functions, facades, eloquentMethods] = await Promise.all([
-        getClasses(),
-        getFunctions(),
-        getFacades(),
-        getEloquentMethods()
+      const [classes, functions, facades] = await Promise.all([
+        deps.getClasses(),
+        deps.getFunctions(),
+        deps.getFacades()
       ])
       // a load that raced a project switch is dropped
-      if (key !== projectKey()) return
+      if (key !== deps.projectKey()) return
       cachedClasses = classes
       cachedFunctions = functions
       cachedFacades = facades
-      cachedEloquentMethods = eloquentMethods
       // nothing back (no project yet, PHP failed) is asked again on the next request
       dataLoaded = classes.length > 0
       loadedAt = Date.now()
-      // methods may have changed with the classes; the old list stays until the new one is in
-      methodCache.clear()
-      modelPropertiesCache.clear()
-      console.log(
-        '[CompletionProvider] Loaded',
-        cachedClasses.length,
-        'classes,',
-        cachedFunctions.length,
-        'functions,',
-        cachedFacades.length,
-        'facades and',
-        cachedEloquentMethods.length,
-        'Eloquent methods'
-      )
+      // members may have changed with the classes; the old ones stay until asked again
+      membersCache.clear()
+      propsCache.clear()
     } catch (e) {
       console.error('[CompletionProvider] Failed to load dynamic data:', e)
     }
   }
 
-  // Check if a class is an Eloquent model
-  function isEloquentModel(className: string): boolean {
-    // Check if the class is in Models namespace or extends Model
-    const classInfo = cachedClasses.find((c) => c.name === className || c.shortName === className)
-    if (!classInfo) return false
-
-    // Classes in Models namespace are likely Eloquent models
-    return classInfo.namespace.includes('Models') || classInfo.name.includes('\\Models\\')
-  }
-
-  // Check if a class is an Action class (reserved for future use)
-  function _isActionClass(className: string): boolean {
-    const classInfo = cachedClasses.find((c) => c.name === className || c.shortName === className)
-    if (!classInfo) return false
-
-    // Classes in Actions namespace are Action classes
-    return classInfo.namespace.includes('Actions') || classInfo.name.includes('\\Actions\\')
-  }
-  void _isActionClass // Suppress unused warning
-
-  // Check if a class is a Facade and get its accessor class
-  function getFacadeAccessor(className: string): string | null {
-    const facade = cachedFacades.find(
-      (f) =>
-        f.name === className || f.fullName === className || f.fullName.endsWith('\\' + className)
-    )
-    return facade?.accessorClass || null
-  }
-
-  // Resolve a short class name to full class name
-  function resolveClassName(shortName: string): string | null {
-    // First check if it's already a fully qualified name
-    if (shortName.includes('\\')) {
-      return shortName
+  const cached = <T>(
+    map: Map<string, Promise<T>>,
+    key: string,
+    load: () => Promise<T>,
+    empty: T
+  ) => {
+    let hit = map.get(key)
+    if (!hit) {
+      hit = load().catch(() => empty)
+      map.set(key, hit)
     }
+    return hit
+  }
 
-    // Look for matching class in cached classes (project classes first)
-    const projectMatch = cachedClasses.find((c) => c.shortName === shortName && !c.isVendor)
-    if (projectMatch) return projectMatch.name
+  // What the type resolver and the member lists ask about the project
+  const oracle: Oracle = {
+    members: (cls) => cached(membersCache, cls, () => deps.getMembers(cls), null),
+    modelProperties: (cls) => cached(propsCache, cls, () => deps.getModelProperties(cls), []),
+    resolveClass(name) {
+      const clean = name.replace(/^\\/, '')
+      if (clean.includes('\\')) return clean
+      // Tinker aliases the project's classes and the facades by their short names
+      const project = cachedClasses.find((c) => c.shortName === clean && !c.isVendor)
+      if (project) return project.name
+      const facade = cachedFacades.find((f) => f.name === clean)
+      if (facade) return facade.fullName
+      const vendor = cachedClasses.filter((c) => c.shortName === clean)
+      return vendor.length === 1 ? vendor[0].name : null
+    },
+    facadeAccessor(fq) {
+      const facade = cachedFacades.find((f) => f.fullName === fq)
+      // Str, Arr, Collection, Carbon are listed with themselves as accessor: not facades
+      if (!facade || facade.accessorClass === facade.fullName) return undefined
+      return facade.accessorClass ?? null
+    },
+    functionReturn: (name) => cachedFunctions.find((f) => f.name === name)?.returnType ?? null,
+    userModel: () =>
+      cachedClasses.some((c) => c.name === 'App\\Models\\User') ? 'App\\Models\\User' : null
+  }
 
-    // Look in facades
-    const facadeMatch = cachedFacades.find((f) => f.name === shortName)
-    if (facadeMatch) return facadeMatch.fullName
+  function keysFor(kind: KeyKind): Promise<string[]> {
+    const hit = keysCache.get(kind)
+    if (hit && Date.now() - hit.at < 60_000) return hit.keys
+    const keys = deps.getStringKeys(kind).catch(() => [] as string[])
+    keysCache.set(kind, { at: Date.now(), keys })
+    return keys
+  }
 
-    // Fall back to any class with matching short name
-    const anyMatch = cachedClasses.find((c) => c.shortName === shortName)
-    if (anyMatch) return anyMatch.name
+  const KIND: Record<MemberItem['kind'], keyof typeof monaco.languages.CompletionItemKind> = {
+    method: 'Method',
+    property: 'Property',
+    relation: 'Reference',
+    relationQuery: 'Method',
+    case: 'EnumMember',
+    constant: 'Constant',
+    keyword: 'Keyword'
+  }
 
-    return null
+  function toSuggestion(item: MemberItem, range: Monaco.IRange): Monaco.languages.CompletionItem {
+    const base = {
+      label: item.label,
+      kind: monaco.languages.CompletionItemKind[
+        KIND[item.kind]
+      ] as Monaco.languages.CompletionItemKind,
+      detail: item.detail,
+      range,
+      sortText: item.sort,
+      filterText: item.label.replace(/\(\)$/, '')
+    }
+    if (item.method) {
+      return {
+        ...base,
+        insertText: generateMethodSnippet(item.method),
+        insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+        documentation: formatMethodSignature(item.method)
+      }
+    }
+    return { ...base, insertText: item.label }
   }
 
   // Start loading immediately
   loadDynamicData()
 
   return {
-    triggerCharacters: ['\\', ':', '>', '$', '.'],
+    triggerCharacters: ['\\', ':', '>', '$', '.', "'", '"'],
 
     async provideCompletionItems(
       model: Monaco.editor.ITextModel,
       position: Monaco.Position
     ): Promise<Monaco.languages.CompletionList> {
-      console.log('[CompletionProvider] provideCompletionItems called')
-
       const word = model.getWordUntilPosition(position)
       const lineContent = model.getLineContent(position.lineNumber)
       const textBeforeCursor = lineContent.substring(0, position.column - 1)
+      const before = model.getValueInRange({
+        startLineNumber: 1,
+        startColumn: 1,
+        endLineNumber: position.lineNumber,
+        endColumn: position.column
+      })
+
+      // A comment or a plain string gets nothing; a key argument gets its keys
+      const lexical = lexicalContext(before)
+      if (lexical.kind === 'comment') return { suggestions: [] }
+      if (lexical.kind === 'string') {
+        if (!lexical.key || lexical.prefix.includes('\n')) return { suggestions: [] }
+        const keys = await keysFor(lexical.key)
+        const range: Monaco.IRange = {
+          startLineNumber: position.lineNumber,
+          endLineNumber: position.lineNumber,
+          startColumn: position.column - lexical.prefix.length,
+          endColumn: position.column
+        }
+        return {
+          suggestions: keys.map((key) => ({
+            label: key,
+            kind: monaco.languages.CompletionItemKind.Value,
+            insertText: key,
+            filterText: key,
+            sortText: key,
+            detail: lexical.key!,
+            range
+          }))
+        }
+      }
 
       // Check if we're typing a namespace path (e.g., App\Actions\Te)
       // If so, we need to expand the range to include the full namespace path
@@ -309,23 +308,7 @@ export function createPhpCompletionProvider(
         }
       }
 
-      console.log(
-        '[CompletionProvider] word:',
-        word.word,
-        'namespacePrefix:',
-        namespacePrefix,
-        'textBeforeCursor:',
-        textBeforeCursor
-      )
-
       const suggestions: Monaco.languages.CompletionItem[] = []
-
-      // Check context
-      const _isAfterNew = /\bnew\s+[\w\\]*$/.test(textBeforeCursor)
-      const isAfterArrow = /->[\w]*$/.test(textBeforeCursor)
-      const isAfterDoubleColon = /::[\w]*$/.test(textBeforeCursor)
-      const _isInNamespace = /\\[\w\\]*$/.test(textBeforeCursor)
-      ;(void _isAfterNew, _isInNamespace) // Reserved for future use
 
       // This project's data: loaded first; once there, a stale list answers now and refreshes
       // in the background; a project switch loads afresh
@@ -333,376 +316,20 @@ export function createPhpCompletionProvider(
       if (dataLoaded) void loadDynamicData()
       else await loadDynamicData()
 
-      // If we're after :: or ->, show methods for the class
-      if (isAfterDoubleColon || isAfterArrow) {
-        // Check if this is a variable access (e.g., $user->)
-        const variableMatch = textBeforeCursor.match(/(\$\w+)-> *[\w]*$/)
-
-        if (isAfterArrow && variableMatch) {
-          // Variable access - try to infer the type
-          const variableName = variableMatch[1]
-          const fullCode = model.getValue()
-          const inferredType = inferVariableType(fullCode, variableName)
-
-          console.log(
-            '[CompletionProvider] Variable access:',
-            variableName,
-            'inferred type:',
-            inferredType
-          )
-
-          if (inferredType) {
-            const fullClassName = resolveClassName(inferredType)
-
-            if (fullClassName) {
-              // Calculate the proper range for property/method suggestions
-              const methodRange: Monaco.IRange = {
-                startLineNumber: position.lineNumber,
-                endLineNumber: position.lineNumber,
-                startColumn: word.startColumn,
-                endColumn: position.column
-              }
-
-              // Handle Eloquent models specially (show properties + methods)
-              if (isEloquentModel(inferredType)) {
-                console.log('[CompletionProvider] Variable is Eloquent model:', fullClassName)
-
-                // Get model properties (attributes, relationships, accessors)
-                let properties = modelPropertiesCache.get(fullClassName)
-                if (!properties) {
-                  try {
-                    properties = await getModelProperties(fullClassName)
-                    modelPropertiesCache.set(fullClassName, properties)
-                    console.log(
-                      '[CompletionProvider] Loaded',
-                      properties.length,
-                      'properties for',
-                      fullClassName
-                    )
-                  } catch (e) {
-                    console.error(
-                      '[CompletionProvider] Failed to get properties for',
-                      fullClassName,
-                      e
-                    )
-                    properties = []
-                  }
-                }
-
-                const addedItems = new Set<string>()
-
-                // Add model properties (attributes first, then relationships)
-                for (const prop of properties) {
-                  addedItems.add(prop.name)
-
-                  let detail = ''
-                  let documentation = ''
-                  let insertText = prop.name
-
-                  if (prop.type === 'attribute') {
-                    detail = prop.dataType || 'attribute'
-                    documentation = `Model attribute: ${prop.name}`
-                    if (prop.dataType) {
-                      documentation += `\n\nType: ${prop.dataType}`
-                    }
-                  } else if (prop.type === 'relationship') {
-                    detail = prop.relationshipType || 'relationship'
-                    documentation = `Relationship: ${prop.relationshipType || 'relation'}`
-                    if (prop.relatedModel) {
-                      documentation += `\n\nRelated model: ${prop.relatedModel}`
-                    }
-                    // For relationships, also offer the method call version
-                  } else if (prop.type === 'accessor') {
-                    detail = 'accessor'
-                    documentation = `Accessor attribute: ${prop.name}`
-                  }
-
-                  // Add property access
-                  suggestions.push({
-                    label: prop.name,
-                    kind:
-                      prop.type === 'relationship'
-                        ? monaco.languages.CompletionItemKind.Reference
-                        : monaco.languages.CompletionItemKind.Property,
-                    insertText: insertText,
-                    detail: detail,
-                    documentation: documentation,
-                    range: methodRange,
-                    sortText: prop.type === 'attribute' ? '0' + prop.name : '1' + prop.name,
-                    filterText: prop.name
-                  })
-
-                  // For relationships, also add method call version (e.g., ->teams())
-                  if (prop.type === 'relationship') {
-                    suggestions.push({
-                      label: prop.name + '()',
-                      kind: monaco.languages.CompletionItemKind.Method,
-                      insertText: prop.name + '()',
-                      detail: `${prop.relationshipType || 'relationship'} query`,
-                      documentation: `Query the ${prop.name} relationship\n\nReturns: Query builder for ${prop.relatedModel || 'related model'}`,
-                      range: methodRange,
-                      sortText: '2' + prop.name,
-                      filterText: prop.name
-                    })
-                  }
-                }
-
-                // Also add instance methods from the model class
-                let methods = methodCache.get(fullClassName)
-                if (!methods) {
-                  try {
-                    methods = await getMethods(fullClassName)
-                    methodCache.set(fullClassName, methods)
-                  } catch (e) {
-                    methods = []
-                  }
-                }
-
-                // Your own methods after the properties, then the everyday calls; the rest of
-                // Model once two letters are typed; its plumbing never
-                const typed = word.word.length
-                for (const method of methods) {
-                  if (method.isStatic) continue // Skip static methods for instance access
-                  if (addedItems.has(method.name)) continue
-                  // getTitleAttribute / setTitleAttribute: the title property, listed above
-                  if (/^(get|set)[A-Z]\w*Attribute$/.test(method.name)) continue
-                  const framework = isFrameworkMethod(method.declaringClass)
-                  const tier = framework ? eloquentInstanceTier(method.name) : 'common'
-                  if (tier === 'hidden' || (tier === 'more' && typed < 2)) continue
-
-                  addedItems.add(method.name)
-                  suggestions.push({
-                    label: method.name,
-                    kind: monaco.languages.CompletionItemKind.Method,
-                    insertText: generateMethodSnippet(method),
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: 'method',
-                    documentation: formatMethodSignature(method),
-                    range: methodRange,
-                    sortText: (!framework ? '3' : tier === 'common' ? '4' : '5') + method.name,
-                    filterText: method.name
-                  })
-                }
-
-                if (suggestions.length > 0) {
-                  return { suggestions, incomplete: true }
-                }
-              } else {
-                // Handle non-model classes (Actions, Services, etc.)
-                // Get type label for better documentation
-                const classInfo = cachedClasses.find(
-                  (c) => c.name === fullClassName || c.shortName === inferredType
-                )
-                let typeLabel = 'class'
-                if (classInfo) {
-                  if (classInfo.namespace.includes('Actions')) typeLabel = 'Action'
-                  else if (classInfo.namespace.includes('Services')) typeLabel = 'Service'
-                  else if (classInfo.namespace.includes('Jobs')) typeLabel = 'Job'
-                }
-
-                console.log('[CompletionProvider] Variable is', typeLabel + ':', fullClassName)
-
-                // Get instance methods
-                let methods = methodCache.get(fullClassName)
-                if (!methods) {
-                  try {
-                    methods = await getMethods(fullClassName)
-                    methodCache.set(fullClassName, methods)
-                    console.log(
-                      '[CompletionProvider] Loaded',
-                      methods.length,
-                      'methods for',
-                      fullClassName
-                    )
-                  } catch (e) {
-                    console.error(
-                      '[CompletionProvider] Failed to get methods for',
-                      fullClassName,
-                      e
-                    )
-                    methods = []
-                  }
-                }
-
-                for (const method of methods) {
-                  if (method.isStatic) continue // Skip static methods for instance access
-
-                  suggestions.push({
-                    label: method.name,
-                    kind: monaco.languages.CompletionItemKind.Method,
-                    insertText: generateMethodSnippet(method),
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: typeLabel + ' method',
-                    documentation: formatMethodSignature(method),
-                    range: methodRange,
-                    sortText: '0' + method.name,
-                    filterText: method.name
-                  })
-                }
-
-                if (suggestions.length > 0) {
-                  return { suggestions, incomplete: true }
-                }
-              }
-            }
-          }
+      // After ->, ?-> or ::, what the expression before it is; unknown offers nothing (never
+      // every class). incomplete: what is offered depends on how much is typed.
+      const access = parseAccess(before)
+      if (access) {
+        const resolved = await resolveAccess(before, oracle)
+        if (!resolved?.type) return { suggestions: [], incomplete: true }
+        const methodRange: Monaco.IRange = {
+          startLineNumber: position.lineNumber,
+          endLineNumber: position.lineNumber,
+          startColumn: position.column - access.partial.length,
+          endColumn: position.column
         }
-
-        // Extract the class name before :: or ->
-        const classMatch = textBeforeCursor.match(/([\w\\]+)(?:::|->) *[\w]*$/)
-        if (classMatch) {
-          const shortClassName = classMatch[1]
-          const fullClassName = resolveClassName(shortClassName)
-
-          // Calculate the proper range for method suggestions
-          // The range should only cover the method name part (after :: or ->)
-          const methodRange: Monaco.IRange = {
-            startLineNumber: position.lineNumber,
-            endLineNumber: position.lineNumber,
-            startColumn: word.startColumn,
-            endColumn: position.column
-          }
-
-          console.log(
-            '[CompletionProvider] Looking up methods for:',
-            shortClassName,
-            '->',
-            fullClassName
-          )
-          console.log('[CompletionProvider] methodRange:', methodRange, 'word:', word)
-
-          if (fullClassName) {
-            // Check cache first
-            let methods = methodCache.get(fullClassName)
-            if (!methods) {
-              try {
-                methods = await getMethods(fullClassName)
-                methodCache.set(fullClassName, methods)
-                console.log(
-                  '[CompletionProvider] Loaded',
-                  methods.length,
-                  'methods for',
-                  fullClassName
-                )
-              } catch (e) {
-                console.error('[CompletionProvider] Failed to get methods for', fullClassName, e)
-                methods = []
-              }
-            }
-
-            // Track methods we've added to avoid duplicates
-            const addedMethods = new Set<string>()
-
-            // A model after `::`: its own methods and scopes, then the everyday Eloquent calls;
-            // the rest of the builder once two letters are typed; framework plumbing never
-            const modelStatic = isAfterDoubleColon && isEloquentModel(shortClassName)
-            const typed = word.word.length
-            const offered = (name: string) => {
-              const tier = eloquentTier(name)
-              return tier === 'common' || (tier === 'more' && typed >= 2)
-            }
-
-            // Add methods to suggestions
-            for (const method of methods) {
-              // For ::, only show static methods; for ->, show all public methods
-              if (isAfterDoubleColon && !method.isStatic) continue
-              const framework = isFrameworkMethod(method.declaringClass)
-              if (modelStatic && framework && !offered(method.name)) continue
-
-              addedMethods.add(method.name)
-              suggestions.push({
-                label: method.name,
-                kind: method.isStatic
-                  ? monaco.languages.CompletionItemKind.Function
-                  : monaco.languages.CompletionItemKind.Method,
-                insertText: generateMethodSnippet(method),
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                detail: method.isStatic ? 'static method' : 'method',
-                documentation: formatMethodSignature(method),
-                range: methodRange,
-                // the model's own first, then the framework's
-                sortText: (modelStatic && framework ? '1' : '0') + method.name,
-                filterText: method.name
-              })
-            }
-
-            // For Eloquent models, also add query builder methods (they're callable via __callStatic)
-            if (modelStatic) {
-              for (const method of cachedEloquentMethods) {
-                // Skip if we already have this method from reflection
-                if (addedMethods.has(method.name) || !offered(method.name)) continue
-                addedMethods.add(method.name)
-
-                suggestions.push({
-                  label: method.name,
-                  kind: monaco.languages.CompletionItemKind.Method,
-                  insertText: generateMethodSnippet(method),
-                  insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                  detail: 'Eloquent',
-                  documentation: formatMethodSignature(method),
-                  range: methodRange,
-                  sortText: '1' + method.name, // After direct static methods
-                  filterText: method.name
-                })
-              }
-            }
-
-            // For Facades, get methods from the underlying accessor class
-            if (isAfterDoubleColon) {
-              const accessorClass = getFacadeAccessor(shortClassName)
-              if (accessorClass) {
-                // Get methods from the accessor class
-                let accessorMethods = methodCache.get(accessorClass)
-                if (!accessorMethods) {
-                  try {
-                    accessorMethods = await getMethods(accessorClass)
-                    methodCache.set(accessorClass, accessorMethods)
-                    console.log(
-                      '[CompletionProvider] Loaded',
-                      accessorMethods.length,
-                      'accessor methods for',
-                      accessorClass
-                    )
-                  } catch (e) {
-                    console.error(
-                      '[CompletionProvider] Failed to get accessor methods for',
-                      accessorClass,
-                      e
-                    )
-                    accessorMethods = []
-                  }
-                }
-
-                // Add public methods from accessor (facades forward all public methods)
-                for (const method of accessorMethods) {
-                  // Skip if we already have this method
-                  if (addedMethods.has(method.name)) continue
-                  // Skip magic methods
-                  if (method.name.startsWith('__')) continue
-
-                  addedMethods.add(method.name)
-                  suggestions.push({
-                    label: method.name,
-                    kind: monaco.languages.CompletionItemKind.Method,
-                    insertText: generateMethodSnippet(method),
-                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                    detail: `via ${accessorClass.split('\\').pop()}`,
-                    documentation: formatMethodSignature(method),
-                    range: methodRange,
-                    sortText: '1' + method.name, // After direct static methods
-                    filterText: method.name
-                  })
-                }
-              }
-            }
-
-            // Return early with just methods if we're in method context
-            if (suggestions.length > 0) {
-              // Mark as incomplete to force Monaco to show all results
-              return { suggestions, incomplete: true }
-            }
-          }
-        }
+        const items = await memberItems(resolved.type, access.partial, oracle)
+        return { suggestions: items.map((i) => toSuggestion(i, methodRange)), incomplete: true }
       }
 
       // Add project classes (App\Models\User, etc.)

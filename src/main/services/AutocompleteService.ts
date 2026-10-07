@@ -45,7 +45,6 @@ export class AutocompleteService {
   private methodCache: Map<string, CacheEntry<ClassMembers>> = new Map()
   private functionCache: Map<string, CacheEntry<FunctionInfo[]>> = new Map()
   private facadeCache: Map<string, CacheEntry<FacadeInfo[]>> = new Map()
-  private eloquentMethodsCache: Map<string, CacheEntry<MethodInfo[]>> = new Map()
   private modelPropertiesCache: Map<string, CacheEntry<ModelPropertyInfo[]>> = new Map()
   private keysCache: Map<string, CacheEntry<string[]>> = new Map()
 
@@ -643,111 +642,6 @@ export class AutocompleteService {
     }
   }
 
-  async getEloquentMethods(projectPath: string): Promise<MethodInfo[]> {
-    // Validate project path to prevent injection
-    validateProjectPath(projectPath)
-
-    // Check cache first (with TTL)
-    const cached = this.eloquentMethodsCache.get(projectPath)
-    if (this.isCacheValid(cached)) {
-      return cached.data
-    }
-
-    // Sanitize for use in PHP strings
-    const sanitizedPath = sanitizeProjectPath(projectPath)
-
-    // Get all public methods from Eloquent Builder, Query Builder, and Model
-    // These are the methods that can be called statically on Eloquent models via __callStatic
-    const phpScript = `
-      require_once '${sanitizedPath}/vendor/autoload.php';
-
-      $result = [];
-      $seen = [];
-
-      // What Model::foo() forwards to: the builders. SoftDeletes' withTrashed comes with the
-      // model that uses it (its trait docblock, in getClassMethods). Model's own
-      // statics come from reflecting the model; its instance methods (save, load, belongsTo) do
-      // not belong after ::
-      $classes = [
-        'Illuminate\\Database\\Eloquent\\Builder',
-        'Illuminate\\Database\\Query\\Builder',
-      ];
-
-      foreach ($classes as $className) {
-        if (!class_exists($className) && !trait_exists($className)) continue;
-
-        try {
-          $reflection = new ReflectionClass($className);
-          $methods = $reflection->getMethods(ReflectionMethod::IS_PUBLIC);
-
-          foreach ($methods as $method) {
-            // Skip magic methods and already seen methods
-            $name = $method->getName();
-            if (strpos($name, '__') === 0) continue;
-            if (isset($seen[$name])) continue;
-            $seen[$name] = true;
-
-            // Skip methods that start with "get" followed by uppercase (getters)
-            // but keep useful ones like "getQuery", "get"
-            if (preg_match('/^get[A-Z]/', $name) && $name !== 'get') continue;
-
-            // Skip internal/protected-like named methods
-            if (preg_match('/^(set|boot|init|fire|dispatch|observe)/', $name)) continue;
-
-            $params = [];
-            foreach ($method->getParameters() as $param) {
-              $type = $param->getType();
-              $typeName = null;
-              if ($type instanceof ReflectionNamedType) {
-                $typeName = $type->getName();
-              } elseif ($type instanceof ReflectionUnionType) {
-                $typeName = implode('|', array_map(fn($t) => $t->getName(), $type->getTypes()));
-              }
-
-              $params[] = [
-                'name' => $param->getName(),
-                'type' => $typeName,
-                'hasDefault' => $param->isDefaultValueAvailable()
-              ];
-            }
-
-            $returnType = $method->getReturnType();
-            $returnTypeName = null;
-            if ($returnType instanceof ReflectionNamedType) {
-              $returnTypeName = $returnType->getName();
-            }
-
-            $result[] = [
-              'name' => $name,
-              'parameters' => $params,
-              'returnType' => $returnTypeName,
-              'visibility' => 'public',
-              'isStatic' => true
-            ];
-          }
-        } catch (Exception $e) {
-          // Skip classes that can't be reflected
-        }
-      }
-
-      // Sort by name
-      usort($result, fn($a, $b) => strcmp($a['name'], $b['name']));
-
-      echo json_encode($result);
-    `
-
-    try {
-      const output = await this.executePhp(projectPath, phpScript)
-      const methods: MethodInfo[] = JSON.parse(output)
-
-      this.eloquentMethodsCache.set(projectPath, { data: methods, timestamp: Date.now() })
-      return methods
-    } catch (error) {
-      logger.error('Failed to get Eloquent methods:', error)
-      return []
-    }
-  }
-
   async getModelProperties(modelClass: string, projectPath: string): Promise<ModelPropertyInfo[]> {
     // Validate inputs to prevent injection
     validateProjectPath(projectPath)
@@ -1044,7 +938,6 @@ export class AutocompleteService {
       this.classCache.delete(projectPath)
       this.functionCache.delete(projectPath)
       this.facadeCache.delete(projectPath)
-      this.eloquentMethodsCache.delete(projectPath)
       for (const key of this.keysCache.keys()) {
         if (key.startsWith(projectPath)) this.keysCache.delete(key)
       }
@@ -1065,7 +958,6 @@ export class AutocompleteService {
       this.methodCache.clear()
       this.functionCache.clear()
       this.facadeCache.clear()
-      this.eloquentMethodsCache.clear()
       this.modelPropertiesCache.clear()
       this.keysCache.clear()
     }

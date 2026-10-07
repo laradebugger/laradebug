@@ -1,16 +1,13 @@
 import { ref, watch, onMounted } from 'vue'
-import type { ClassInfo, MethodInfo, FunctionInfo, FacadeInfo, ModelPropertyInfo } from '../types'
+import type { ClassInfo, ClassMembers, FunctionInfo, FacadeInfo, ModelPropertyInfo } from '../types'
 
 export function useAutocomplete(projectPath: () => string | undefined) {
   const classes = ref<ClassInfo[]>([])
   const functions = ref<FunctionInfo[]>([])
   const facades = ref<FacadeInfo[]>([])
-  const eloquentMethods = ref<MethodInfo[]>([])
   const isLoading = ref(false)
   const error = ref<string | null>(null)
 
-  // Cache for method info
-  const methodCache = new Map<string, MethodInfo[]>()
   // Cache for model properties
   const modelPropertiesCache = new Map<string, ModelPropertyInfo[]>()
 
@@ -35,23 +32,6 @@ export function useAutocomplete(projectPath: () => string | undefined) {
   async function getClasses(): Promise<ClassInfo[]> {
     await loadClasses()
     return classes.value
-  }
-
-  async function getMethods(className: string): Promise<MethodInfo[]> {
-    const path = projectPath()
-    if (!path) return []
-
-    const cacheKey = `${path}:${className}`
-
-    try {
-      // main caches for 30 s; an edited class shows its new methods after that
-      const methods = await window.electronAPI.getClassMethods(className, path)
-      methodCache.set(cacheKey, methods)
-      return methods
-    } catch (e) {
-      console.error(`Failed to get methods for ${className}:`, e)
-      return []
-    }
   }
 
   async function loadFunctions(): Promise<void> {
@@ -90,22 +70,27 @@ export function useAutocomplete(projectPath: () => string | undefined) {
     return facades.value
   }
 
-  async function loadEloquentMethods(): Promise<void> {
+  /** A class's members (methods with return types, properties, constants); main caches them */
+  async function getMembers(className: string): Promise<ClassMembers | null> {
     const path = projectPath()
-    if (!path) return
-
+    if (!path) return null
     try {
-      eloquentMethods.value = await window.electronAPI.getEloquentMethods(path)
+      return await window.electronAPI.getClassMembers(className, path)
     } catch (e) {
-      console.error('Failed to load Eloquent methods:', e)
+      console.error(`Failed to get members of ${className}:`, e)
+      return null
     }
   }
 
-  async function getEloquentMethods(): Promise<MethodInfo[]> {
-    if (eloquentMethods.value.length === 0) {
-      await loadEloquentMethods()
+  /** Config keys, route names, .env names or tables, for a string argument */
+  async function getStringKeys(kind: 'config' | 'route' | 'env' | 'table'): Promise<string[]> {
+    const path = projectPath()
+    if (!path) return []
+    try {
+      return await window.electronAPI.getStringKeys(kind, path)
+    } catch {
+      return []
     }
-    return eloquentMethods.value
   }
 
   async function getModelProperties(modelClass: string): Promise<ModelPropertyInfo[]> {
@@ -132,8 +117,6 @@ export function useAutocomplete(projectPath: () => string | undefined) {
     classes.value = []
     functions.value = []
     facades.value = []
-    eloquentMethods.value = []
-    methodCache.clear()
     modelPropertiesCache.clear()
   }
 
@@ -158,19 +141,17 @@ export function useAutocomplete(projectPath: () => string | undefined) {
     classes,
     functions,
     facades,
-    eloquentMethods,
     isLoading,
     error,
     getClasses,
-    getMethods,
     getFunctions,
     getFacades,
-    getEloquentMethods,
     getModelProperties,
+    getMembers,
+    getStringKeys,
     loadClasses,
     loadFunctions,
     loadFacades,
-    loadEloquentMethods,
     clearCache
   }
 }

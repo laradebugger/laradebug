@@ -16,7 +16,6 @@ import type {
   Project,
   ExecutionResult,
   ClassInfo,
-  MethodInfo,
   ClassMembers,
   FunctionInfo,
   FacadeInfo,
@@ -255,12 +254,10 @@ export interface ElectronAPI {
 
   // Autocomplete
   getProjectClasses: (projectPath: string) => Promise<ClassInfo[]>
-  getClassMethods: (className: string, projectPath: string) => Promise<MethodInfo[]>
   getClassMembers: (className: string, projectPath: string) => Promise<ClassMembers>
   getStringKeys: (kind: 'config' | 'route' | 'env' | 'table', projectPath: string) => Promise<string[]>
   getProjectFunctions: (projectPath: string) => Promise<FunctionInfo[]>
   getProjectFacades: (projectPath: string) => Promise<FacadeInfo[]>
-  getEloquentMethods: (projectPath: string) => Promise<MethodInfo[]>
   getModelProperties: (modelClass: string, projectPath: string) => Promise<ModelPropertyInfo[]>
 
   // Menu Events
@@ -574,14 +571,11 @@ const electronAPI: ElectronAPI = {
 
   // Autocomplete
   getProjectClasses: (projectPath) => ipcRenderer.invoke('autocomplete:classes', projectPath),
-  getClassMethods: (className, projectPath) =>
-    ipcRenderer.invoke('autocomplete:methods', className, projectPath),
   getClassMembers: (className, projectPath) =>
     ipcRenderer.invoke('autocomplete:members', className, projectPath),
   getStringKeys: (kind, projectPath) => ipcRenderer.invoke('autocomplete:keys', kind, projectPath),
   getProjectFunctions: (projectPath) => ipcRenderer.invoke('autocomplete:functions', projectPath),
   getProjectFacades: (projectPath) => ipcRenderer.invoke('autocomplete:facades', projectPath),
-  getEloquentMethods: (projectPath) => ipcRenderer.invoke('autocomplete:eloquent', projectPath),
   getModelProperties: (modelClass, projectPath) =>
     ipcRenderer.invoke('autocomplete:modelProperties', modelClass, projectPath),
 

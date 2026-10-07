@@ -61,22 +61,6 @@ describe.skipIf(!laravel)('autocomplete against a real Laravel project', () => {
     })
   }, 60000)
 
-  it("the Eloquent list is the builders' methods, not a model's instance methods", async () => {
-    const { AutocompleteService } = await import('../AutocompleteService')
-    const names = (await new AutocompleteService().getEloquentMethods(laravel!)).map((m) => m.name)
-    expect(names).toEqual(expect.arrayContaining(['where', 'lockForUpdate', 'firstOrCreate']))
-    // withTrashed is for soft-deleting models only: it comes with the trait, below
-    for (const instance of [
-      'belongsTo',
-      'load',
-      'loadCount',
-      'broadcastChannel',
-      'save',
-      'withTrashed'
-    ])
-      expect(names, instance).not.toContain(instance)
-  }, 30000)
-
   it('a soft-deleting model offers withTrashed and onlyTrashed, read from its traits; others do not', async () => {
     const { AutocompleteService } = await import('../AutocompleteService')
     const service = new AutocompleteService()

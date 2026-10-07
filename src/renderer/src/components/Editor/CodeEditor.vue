@@ -59,11 +59,11 @@ const { settings } = storeToRefs(settingsStore)
 const projectPath = computed(() => projectStore.activeProject?.path)
 const {
   getClasses,
-  getMethods,
   getFunctions,
   getFacades,
-  getEloquentMethods,
   getModelProperties,
+  getMembers,
+  getStringKeys,
   loadClasses
 } = useAutocomplete(() => projectPath.value)
 
@@ -400,14 +400,16 @@ function handleBeforeMount(monaco: any) {
 
   try {
     const provider = createPhpCompletionProvider(
-      getClasses,
-      getMethods,
-      getFunctions,
-      getFacades,
-      getEloquentMethods,
-      getModelProperties,
-      monaco,
-      () => projectPath.value
+      {
+        getClasses,
+        getFunctions,
+        getFacades,
+        getMembers,
+        getModelProperties,
+        getStringKeys,
+        projectKey: () => projectPath.value
+      },
+      monaco
     )
 
     // Register for 'php' language globally before editor is created
