@@ -31,7 +31,7 @@ describe('memberItems', () => {
   it("a builder of a model: the model's scopes first, then the everyday builder calls; the rest after two letters, plumbing never", async () => {
     const b: PhpType = { kind: 'builder', model: 'App\\Models\\Invoice', cls: EB }
     const got = await labels(b)
-    expect(got[0]).toBe('active')
+    expect(got.slice(0, 2)).toEqual(['active', 'published'])
     expect(got).toEqual(expect.arrayContaining(['where', 'with', 'latest', 'get', 'first']))
     expect(got).not.toContain('lockForUpdate')
     expect(await labels(b, 'lo')).toContain('lockForUpdate')

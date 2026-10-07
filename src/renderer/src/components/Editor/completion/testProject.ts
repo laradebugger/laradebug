@@ -62,7 +62,9 @@ export const MEMBERS: Record<string, ClassMembers> = {
     m('active', EB, true, 'App\\Models\\Invoice'),
     m('customer', BELONGS_TO, false, 'App\\Models\\Invoice'),
     m('lines', HAS_MANY, false, 'App\\Models\\Invoice'),
-    m('label', 'string', false, 'App\\Models\\Invoice')
+    m('label', 'string', false, 'App\\Models\\Invoice'),
+    // a scope from a trait: main lists it with the trait as its declaring class
+    m('published', EB, true, 'App\\Models\\Concerns\\Publishable')
   ]),
   [EB]: cls([
     m('lockForUpdate', '$this', false, QB),

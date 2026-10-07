@@ -7,7 +7,7 @@
 // Plumbing never: magic methods, the Eloquent/collection internals in the tier lists.
 
 import type { MethodInfo } from '@shared/types'
-import type { Oracle, PhpType } from './typeResolver'
+import { isScopeMethod, type Oracle, type PhpType } from './typeResolver'
 import {
   eloquentTier,
   eloquentInstanceTier,
@@ -208,10 +208,8 @@ export async function memberItems(
   return out
 }
 
-/** A model's scopes, as main lists them: its own methods returning the Eloquent builder */
+/** A model's scopes, as main lists them: its own or a trait's methods returning the builder */
 async function scopesOf(model: string, oracle: Oracle): Promise<MethodInfo[]> {
   const members = await oracle.members(model)
-  return (members?.methods ?? []).filter(
-    (m) => m.declaringClass === model && (m.returnType ?? '').replace(/^\\/, '') === EB
-  )
+  return (members?.methods ?? []).filter(isScopeMethod)
 }

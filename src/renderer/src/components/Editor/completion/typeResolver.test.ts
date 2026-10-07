@@ -338,3 +338,28 @@ describe('resolveAccess: scope', () => {
     ).toEqual(model('Invoice'))
   })
 })
+
+describe('resolveAccess: review fixes', () => {
+  it('a keyword before a variable in parentheses is not a type: (clone $u), (print $u)', async () => {
+    expect(await typeAt('$u = User::first();\n$c = (clone $u);\n$u->')).toEqual(model('User'))
+  })
+
+  it('a typed parameter with a default keeps its type', async () => {
+    expect(await typeAt('$f = function (?Invoice $inv = null) {\n  $inv->')).toEqual(
+      model('Invoice')
+    )
+  })
+
+  it('a parenthesised expression and tap() look their variables up where they are, not at the cursor', async () => {
+    expect(await typeAt('$a = User::first();\n$b = ($a);\n$a = Invoice::first();\n$b->')).toEqual(
+      model('User')
+    )
+    expect(
+      await typeAt('$u = User::first();\n$t = tap($u);\n$u = Invoice::first();\n$t->')
+    ).toEqual(model('User'))
+  })
+
+  it('a scope from a trait the model uses is a scope', async () => {
+    expect(await typeAt('Invoice::query()->published()->')).toEqual(builder('Invoice'))
+  })
+})

@@ -332,7 +332,7 @@ async function typeOfBase(base: Base, ctx: Ctx, at: number): Promise<PhpType | n
       return fq ? instanceOf(fq, ctx) : null
     }
     case 'func':
-      return typeOfHelper(base.name, base.args, ctx)
+      return typeOfHelper(base.name, base.args, ctx, at)
     case 'static': {
       const fq = resolveName(base.class, ctx)
       if (!fq) return null
@@ -341,7 +341,7 @@ async function typeOfBase(base: Base, ctx: Ctx, at: number): Promise<PhpType | n
     }
     case 'paren': {
       const inner = parseChain(base.inner)
-      return inner ? typeOfChain(inner, ctx, ctx.text.length) : null
+      return inner ? typeOfChain(inner, ctx, at) : null
     }
   }
 }
@@ -391,6 +391,9 @@ async function typeOfVariable(name: string, ctx: Ctx, at: number): Promise<PhpTy
       return typeOfCallbackParam(found, inner)
   }
 }
+
+const TYPE_KEYWORDS =
+  /^(clone|new|print|echo|return|yield|throw|include|require|instanceof|and|or|xor|not|as|global|static|use)$/i
 
 type Binding =
   | { kind: 'assign'; expr: string; at: number }
@@ -446,6 +449,20 @@ function latestBinding(name: string, ctx: Ctx, at: number): Binding | null {
       consider(callback)
       return
     }
+    // a typed parameter: (Type $name, ?Type $name = null, A|B $name, catch (E $name); a keyword
+    // in that place (clone $u, print $u) is not a type
+    const beforeType = tokens[k - 2]
+    if (
+      prev &&
+      prev.t === 'id' &&
+      !TYPE_KEYWORDS.test(prev.v) &&
+      beforeType &&
+      beforeType.t === 'op' &&
+      ['(', ',', '|', '?'].includes(beforeType.v)
+    ) {
+      consider({ kind: 'typed', type: prev.v, at: tok.start })
+      return
+    }
     // $name = <expr>;
     if (next && next.t === 'op' && next.v === '=') {
       let end = k + 2
@@ -494,18 +511,6 @@ function latestBinding(name: string, ctx: Ctx, at: number): Binding | null {
         }
       }
       return
-    }
-    // a typed parameter: (Type $name, ?Type $name, A|B $name, catch (E $name); a word in
-    // another place (clone $u, print $u) is not a type
-    const beforeType = tokens[k - 2]
-    if (
-      prev &&
-      prev.t === 'id' &&
-      beforeType &&
-      beforeType.t === 'op' &&
-      ['(', ',', '|', '?'].includes(beforeType.v)
-    ) {
-      consider({ kind: 'typed', type: prev.v, at: tok.start })
     }
   })
   // /** @var Type $name */
@@ -791,7 +796,7 @@ async function typeOfCallbackParam(b: CallbackBinding, ctx: Ctx): Promise<PhpTyp
     // tap/with/optional: the closure gets the first argument
     const chain =
       b.relation && b.paramIndex === 0 && b.argIndex === 1 ? parseChain(b.relation) : null
-    return chain ? typeOfChain(chain, ctx, ctx.text.length) : null
+    return chain ? typeOfChain(chain, ctx, b.at) : null
   }
   const access = parseAccess(b.receiver)
   if (!access?.chain) return null
@@ -1004,7 +1009,12 @@ async function methodOf(cls: string, name: string, ctx: Ctx): Promise<MethodInfo
 
 const CLASS_ARG = /^\s*\\?([\w\\]+)::class\s*(?:,|$)/
 
-async function typeOfHelper(name: string, args: string, ctx: Ctx): Promise<PhpType | null> {
+async function typeOfHelper(
+  name: string,
+  args: string,
+  ctx: Ctx,
+  at: number
+): Promise<PhpType | null> {
   const lower = name.replace(/^\\/, '')
   if ((lower === 'app' || lower === 'resolve') && CLASS_ARG.test(args)) {
     const fq = resolveName(CLASS_ARG.exec(args)![1], ctx)
@@ -1013,7 +1023,7 @@ async function typeOfHelper(name: string, args: string, ctx: Ctx): Promise<PhpTy
   if (lower === 'tap' || lower === 'optional' || lower === 'with') {
     const first = splitTop(args, ',')[0]
     const chain = first ? parseChain(first) : null
-    return chain ? typeOfChain(chain, ctx, ctx.text.length) : null
+    return chain ? typeOfChain(chain, ctx, at) : null
   }
   const helper = HELPERS[lower]
   if (helper) {
@@ -1062,7 +1072,17 @@ async function staticCall(
 
 async function isScope(model: string, name: string, ctx: Ctx): Promise<boolean> {
   const m = await methodOf(model, name, ctx)
-  return !!m && m.declaringClass === model && (m.returnType ?? '').replace(/^\\/, '') === EB
+  return !!m && isScopeMethod(m)
+}
+
+/** A scope as main lists it: static, returning the Eloquent builder, from the model or a trait it uses (not Laravel's own) */
+export function isScopeMethod(m: MethodInfo): boolean {
+  return (
+    m.isStatic &&
+    (m.returnType ?? '').replace(/^\\/, '') === EB &&
+    !!m.declaringClass &&
+    !m.declaringClass.startsWith('Illuminate\\')
+  )
 }
 
 function byName(name: string, model: string): PhpType | null | undefined {
