@@ -406,7 +406,8 @@ function handleBeforeMount(monaco: any) {
       getFacades,
       getEloquentMethods,
       getModelProperties,
-      monaco
+      monaco,
+      () => projectPath.value
     )
 
     // Register for 'php' language globally before editor is created

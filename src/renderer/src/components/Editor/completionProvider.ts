@@ -84,7 +84,9 @@ export function createPhpCompletionProvider(
   getFacades: () => Promise<FacadeInfo[]>,
   getEloquentMethods: () => Promise<MethodInfo[]>,
   getModelProperties: (modelClass: string) => Promise<ModelPropertyInfo[]>,
-  monaco: typeof Monaco
+  monaco: typeof Monaco,
+  // The open project: the provider is registered once for the app, so its caches follow this
+  projectKey: () => string | undefined = () => undefined
 ): Monaco.languages.CompletionItemProvider {
   // Cache for dynamic data
   let cachedClasses: ClassInfo[] = []
@@ -94,6 +96,21 @@ export function createPhpCompletionProvider(
   const methodCache = new Map<string, MethodInfo[]>()
   const modelPropertiesCache = new Map<string, ModelPropertyInfo[]>()
   let dataLoaded = false
+  let loadedFor: string | undefined
+
+  // Another project: nothing cached for the last one applies
+  function followProject(): void {
+    const key = projectKey()
+    if (key === loadedFor) return
+    loadedFor = key
+    cachedClasses = []
+    cachedFunctions = []
+    cachedFacades = []
+    cachedEloquentMethods = []
+    methodCache.clear()
+    modelPropertiesCache.clear()
+    dataLoaded = false
+  }
 
   // Infer variable types from the code
   // Patterns to detect:
@@ -152,7 +169,9 @@ export function createPhpCompletionProvider(
 
   // Pre-load dynamic data
   async function loadDynamicData() {
+    followProject()
     if (dataLoaded) return
+    const key = loadedFor
     try {
       const [classes, functions, facades, eloquentMethods] = await Promise.all([
         getClasses(),
@@ -160,11 +179,14 @@ export function createPhpCompletionProvider(
         getFacades(),
         getEloquentMethods()
       ])
+      // a load that raced a project switch is dropped
+      if (key !== projectKey()) return
       cachedClasses = classes
       cachedFunctions = functions
       cachedFacades = facades
       cachedEloquentMethods = eloquentMethods
-      dataLoaded = true
+      // nothing back (no project yet, PHP failed) is asked again on the next request
+      dataLoaded = classes.length > 0
       console.log(
         '[CompletionProvider] Loaded',
         cachedClasses.length,
@@ -290,10 +312,8 @@ export function createPhpCompletionProvider(
       const _isInNamespace = /\\[\w\\]*$/.test(textBeforeCursor)
       ;(void _isAfterNew, _isInNamespace) // Reserved for future use
 
-      // Trigger data load if not loaded yet
-      if (!dataLoaded) {
-        await loadDynamicData()
-      }
+      // Returns at once when this project's data is loaded; reloads after a switch
+      await loadDynamicData()
 
       // If we're after :: or ->, show methods for the class
       if (isAfterDoubleColon || isAfterArrow) {
