@@ -440,6 +440,8 @@ function handleClearAllPanels() {
   httpStore.clearRequests()
   debuggerStore.clearEvents()
   pailStore.clearLogs()
+  // the capture column waits for its next row again
+  mosaicStore.forgetCaptures()
 }
 
 async function handleToggleDebugger() {

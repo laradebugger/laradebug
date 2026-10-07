@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultTimeout: 30000,
   resultMode: 'auto',
   valueCapture: DEFAULT_VALUE_CAPTURE,
+  hideEmptyCaptures: true,
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,

@@ -76,4 +76,21 @@ describe('mosaicStore', () => {
     store.clearTrace()
     expect(store.trace).toBeNull()
   })
+
+  it('remembers that a capture panel had rows until clear-all or a project switch', async () => {
+    const store = useMosaicStore()
+    expect(store.captured).toBe(false)
+    store.reportState('output', 'open')
+    expect(store.captured).toBe(false) // Output is not the capture column
+    store.reportState('logs', 'open')
+    expect(store.captured).toBe(true)
+    store.reportState('logs', 'empty')
+    expect(store.captured).toBe(true) // a later run without logs keeps it
+    store.forgetCaptures()
+    expect(store.captured).toBe(false)
+    store.reportState('dumps', 'collapsed')
+    expect(store.captured).toBe(true)
+    await store.switchProject('p2')
+    expect(store.captured).toBe(false)
+  })
 })

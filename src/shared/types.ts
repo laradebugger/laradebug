@@ -641,6 +641,7 @@ export interface AppSettings {
   defaultTimeout: number // in milliseconds
   resultMode: ResultMode // which expression results a run shows
   valueCapture: ValueCaptureSettings // how much of each result the runner keeps
+  hideEmptyCaptures?: boolean // the capture column waits for its first row; missing counts as on
 
   // UI settings
   editorFontSize: number

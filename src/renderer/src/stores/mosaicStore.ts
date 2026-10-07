@@ -42,6 +42,9 @@ export const useMosaicStore = defineStore('mosaic', () => {
     logs: 'empty',
     dumps: 'empty'
   })
+  // A capture panel (not Output) has had rows since the last clear-all or project switch: the
+  // capture column then stays, so a run that captures nothing does not hide it again
+  const captured = ref(false)
   let saveTimer: ReturnType<typeof setTimeout> | null = null
 
   function layout(projectId: string): MosaicLayout {
@@ -116,6 +119,11 @@ export const useMosaicStore = defineStore('mosaic', () => {
 
   function reportState(id: PanelId, state: PanelState) {
     states.value[id] = state
+    if (id !== 'output' && (state === 'open' || state === 'collapsed')) captured.value = true
+  }
+
+  function forgetCaptures() {
+    captured.value = false
   }
 
   async function load(projectId: string) {
@@ -127,12 +135,15 @@ export const useMosaicStore = defineStore('mosaic', () => {
     expanded.value = null
     hover.value = null
     trace.value = null
+    captured.value = false
     await load(projectId)
   }
 
   return {
     layouts,
     expanded,
+    captured,
+    forgetCaptures,
     trace,
     hover,
     states,

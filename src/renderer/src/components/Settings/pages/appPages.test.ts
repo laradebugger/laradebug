@@ -61,8 +61,18 @@ describe('app preference pages', () => {
       rayPort: DEFAULT_SETTINGS.rayPort,
       defaultTimeout: DEFAULT_SETTINGS.defaultTimeout,
       debuggerGracePeriod: DEFAULT_SETTINGS.debuggerGracePeriod,
-      valueCapture: DEFAULT_SETTINGS.valueCapture
+      valueCapture: DEFAULT_SETTINGS.valueCapture,
+      hideEmptyCaptures: true
     })
+  })
+
+  it('Capture: hiding the empty capture column is on, also when never stored, and saves on click', async () => {
+    delete (useSettingsStore().settings as { hideEmptyCaptures?: boolean }).hideEmptyCaptures
+    const w = mount(CapturePage)
+    const toggle = w.get('[aria-label="Hide the capture column until it has something"]')
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    await toggle.trigger('click')
+    expect(updateSetting).toHaveBeenCalledWith('hideEmptyCaptures', false)
   })
 
   it('Editor: the font saves on change, size and line height step within their bounds', async () => {

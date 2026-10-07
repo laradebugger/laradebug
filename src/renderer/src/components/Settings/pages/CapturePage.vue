@@ -8,7 +8,8 @@ import PrefNumber from '../parts/PrefNumber.vue'
 import { usePrefSave } from './usePrefSave'
 import { DEFAULT_SETTINGS } from '../../../stores/settingsStore'
 
-// Capture: the debugger server, how long a run may take, how much of each result is kept
+// Capture: the debugger server, how long a run may take, how much of each result is kept, and
+// whether the capture column waits for its first row
 const { store, save, saveMany } = usePrefSave()
 const s = computed(() => store.settings)
 const capture = computed(() => s.value.valueCapture ?? DEFAULT_VALUE_CAPTURE)
@@ -27,7 +28,8 @@ async function reset(): Promise<void> {
     rayPort: DEFAULT_SETTINGS.rayPort,
     defaultTimeout: DEFAULT_SETTINGS.defaultTimeout,
     debuggerGracePeriod: DEFAULT_SETTINGS.debuggerGracePeriod,
-    valueCapture: DEFAULT_SETTINGS.valueCapture
+    valueCapture: DEFAULT_SETTINGS.valueCapture,
+    hideEmptyCaptures: true
   })
 }
 defineExpose({ reset })
@@ -137,6 +139,19 @@ defineExpose({ reset })
         :max="20"
         label="Depth"
         @commit="(v) => saveCapture({ maxDepth: v })"
+      />
+    </PrefRow>
+
+    <PrefSection title="Panels" />
+    <PrefRow
+      title="Hide the capture column until it has something"
+      description="Output takes the width until a query, request, log or dump arrives; clearing every panel hides it again"
+      pref-key="hideEmptyCaptures"
+    >
+      <PrefToggle
+        :model-value="s.hideEmptyCaptures !== false"
+        label="Hide the capture column until it has something"
+        @update:model-value="(v) => save('hideEmptyCaptures', v)"
       />
     </PrefRow>
   </div>

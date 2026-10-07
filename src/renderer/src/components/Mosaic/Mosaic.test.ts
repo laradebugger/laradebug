@@ -5,6 +5,7 @@ import Mosaic from './Mosaic.vue'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useHttpStore } from '../../stores/httpStore'
+import { useSettingsStore } from '../../stores/settingsStore'
 
 let widthCallback: ((w: number) => void) | null = null
 class FakeResizeObserver {
@@ -26,6 +27,8 @@ describe('Mosaic', () => {
     } as never
     ;(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = FakeResizeObserver
     useProjectStore().activeProjectId = 'p1'
+    // the layout tests below see the column; the hidden column has its own tests
+    useSettingsStore().settings.hideEmptyCaptures = false
     widthCallback = null
   })
   const mountIt = () =>
@@ -147,5 +150,62 @@ describe('Mosaic', () => {
     const handle = w.get('[data-test="split-handle"]')
     expect(handle.classes()).toContain('group')
     expect(handle.find('[data-test="handle-glow"]').exists()).toBe(true)
+  })
+
+  describe('the capture column, hidden until something is captured', () => {
+    const stack = (w: ReturnType<typeof mountIt>) =>
+      w.get('[data-test="stack"]').element as HTMLElement
+    beforeEach(() => {
+      useSettingsStore().settings.hideEmptyCaptures = true
+    })
+
+    it('is hidden while nothing is captured: Output takes the width and the handle goes', async () => {
+      const w = mountIt()
+      widthCallback!(900)
+      await w.vm.$nextTick()
+      expect(stack(w).style.display).toBe('none')
+      expect(w.find('[data-test="split-handle"]').exists()).toBe(false)
+      const output = w.get('[data-test="output-column"]').element as HTMLElement
+      expect(output.style.width).toBe('100%')
+      widthCallback!(500) // one column: Output still fills the height
+      await w.vm.$nextTick()
+      expect(output.style.flex).toBe('1 1 0px')
+      expect(stack(w).style.display).toBe('none')
+      // the panels stay mounted so they can report rows
+      expect(w.findAll('[data-test="panel-header"]')).toHaveLength(5)
+    })
+
+    it('appears when a panel gets rows, and stays after a run that captures nothing', async () => {
+      const w = mountIt()
+      widthCallback!(900)
+      await w.vm.$nextTick()
+      const mosaic = useMosaicStore()
+      mosaic.reportState('queries', 'open')
+      await w.vm.$nextTick()
+      expect(stack(w).style.display).toBe('')
+      expect(w.find('[data-test="split-handle"]').exists()).toBe(true)
+      mosaic.reportState('queries', 'empty')
+      await w.vm.$nextTick()
+      expect(stack(w).style.display).toBe('')
+      mosaic.forgetCaptures()
+      await w.vm.$nextTick()
+      expect(stack(w).style.display).toBe('none')
+    })
+
+    it('with the setting off the column is always there', async () => {
+      useSettingsStore().settings.hideEmptyCaptures = false
+      const w = mountIt()
+      widthCallback!(900)
+      await w.vm.$nextTick()
+      expect(stack(w).style.display).toBe('')
+    })
+
+    it('is on for an install that never stored the setting', async () => {
+      delete (useSettingsStore().settings as { hideEmptyCaptures?: boolean }).hideEmptyCaptures
+      const w = mountIt()
+      widthCallback!(900)
+      await w.vm.$nextTick()
+      expect(stack(w).style.display).toBe('none')
+    })
   })
 })

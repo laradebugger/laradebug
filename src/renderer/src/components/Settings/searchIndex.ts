@@ -211,6 +211,14 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     keywords: 'captured values limit'
   },
   {
+    page: 'capture',
+    key: 'hideEmptyCaptures',
+    title: 'Hide the capture column until it has something',
+    description:
+      'Output takes the width until a query, request, log or dump arrives; clearing every panel hides it again',
+    keywords: 'mosaic layout queries requests logs dumps panel width empty'
+  },
+  {
     page: 'environment',
     key: 'executionMode',
     title: 'Run Tinker with',

@@ -157,6 +157,17 @@ describe('EditorContainer', () => {
     })
   })
 
+  it('clearing every panel hides the capture column again', async () => {
+    const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
+    await flushPromises()
+    const mosaic = useMosaicStore()
+    mosaic.reportState('logs', 'open')
+    expect(mosaic.captured).toBe(true)
+    ;(w.vm as unknown as { clearAllPanels: () => void }).clearAllPanels()
+    expect(mosaic.captured).toBe(false)
+    w.unmount()
+  })
+
   it('hands an insert request from the assistant to the editor and clears it', async () => {
     const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
     await flushPromises()

@@ -5,6 +5,7 @@ import { STACK_PANEL_IDS } from '@shared/types'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useSessionStore } from '../../stores/sessionStore'
+import { useSettingsStore } from '../../stores/settingsStore'
 import OutputPanel from '../Editor/OutputPanel.vue'
 import QueriesPanel from './QueriesPanel.vue'
 import RequestsPanel from './RequestsPanel.vue'
@@ -40,6 +41,22 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect())
 
 const columns = computed(() => (mosaic.expanded || width.value < ONE_COLUMN_BELOW ? 1 : 2))
+
+// The capture column waits for its first row (Preferences → Capture) and then stays until a
+// clear-all or a project switch. It is hidden, never unmounted: its panels report the rows.
+const settingsStore = useSettingsStore()
+const stackShown = computed(
+  () =>
+    settingsStore.settings.hideEmptyCaptures === false ||
+    mosaic.captured ||
+    (!!mosaic.expanded && mosaic.expanded !== 'output')
+)
+const outputStyle = computed(() => {
+  if (!stackShown.value) return { width: '100%', flex: '1 1 0', minHeight: '0' } // either direction
+  return columns.value === 2
+    ? { width: `${effectiveSplit.value}%`, flex: 'none' }
+    : cellStyle('output')
+})
 
 // The stored split, kept within both columns' pixel minimums at the width we have now
 function clampSplit(pct: number, px: number): number {
@@ -90,22 +107,23 @@ function stopStackDrag() {
 }
 
 // Dragging the column handle sets the Output width, kept within both columns' pixel minimums
-let splitting = false
+// (no width transition while dragging: the column follows the mouse)
+const splitting = ref(false)
 function startSplitDrag(e: MouseEvent) {
-  splitting = true
+  splitting.value = true
   document.addEventListener('mousemove', onSplitDrag)
   document.addEventListener('mouseup', stopSplitDrag)
   e.preventDefault()
 }
 function onSplitDrag(e: MouseEvent) {
-  if (!splitting || !rootRef.value) return
+  if (!splitting.value || !rootRef.value) return
   const rect = rootRef.value.getBoundingClientRect()
   if (rect.width <= 0) return
   const pct = ((e.clientX - rect.left) / rect.width) * 100
   mosaic.setSplit(projectId.value, clampSplit(pct, rect.width))
 }
 function stopSplitDrag() {
-  splitting = false
+  splitting.value = false
   document.removeEventListener('mousemove', onSplitDrag)
   document.removeEventListener('mouseup', stopSplitDrag)
 }
@@ -146,7 +164,8 @@ defineExpose({ focusOutput })
     <div
       data-test="output-column"
       class="flex min-h-0 min-w-0 flex-col"
-      :style="columns === 2 ? { width: `${effectiveSplit}%`, flex: 'none' } : cellStyle('output')"
+      :class="{ 'transition-[width] duration-150 motion-reduce:transition-none': !splitting }"
+      :style="outputStyle"
     >
       <OutputPanel
         ref="outputPanelRef"
@@ -157,7 +176,7 @@ defineExpose({ focusOutput })
       />
     </div>
     <div
-      v-if="columns === 2"
+      v-if="columns === 2 && stackShown"
       data-test="split-handle"
       class="mosaic-handle group relative w-1 flex-none cursor-col-resize theme-border-bg transition-colors"
       role="separator"
@@ -170,7 +189,12 @@ defineExpose({ focusOutput })
         class="mosaic-handle-glow absolute inset-y-0 -left-1 -right-1"
       ></div>
     </div>
-    <div ref="stackRef" data-test="stack" class="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      v-show="stackShown"
+      ref="stackRef"
+      data-test="stack"
+      class="flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       <template v-for="(id, i) in STACK_PANEL_IDS" :key="id">
         <div
           v-if="i > 0 && handleBetween(STACK_PANEL_IDS[i - 1], id)"
