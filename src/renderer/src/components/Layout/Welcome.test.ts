@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import Welcome from './Welcome.vue'
@@ -131,6 +131,12 @@ describe('Welcome', () => {
   })
 
   it('last runs: three, failed in red, with when they ran', async () => {
+    // midday: an hour ago is still today (just after midnight it reads "yesterday")
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 9, 8, 12, 0))
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     api.getRunHistory.mockResolvedValue([
       run('Site::count()'),
       run('dispatch(new Sync)', true),
