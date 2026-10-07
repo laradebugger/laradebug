@@ -38,3 +38,21 @@ describe('the theme setting', () => {
     expect(s.resolvedTheme).toBe('light')
   })
 })
+
+describe('what paints reads the resolved theme', () => {
+  it('no component reads the raw theme setting, except where it is chosen', async () => {
+    const { readFileSync, readdirSync, statSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const walk = (dir: string): string[] =>
+      readdirSync(dir).flatMap((n) => {
+        const f = join(dir, n)
+        return statSync(f).isDirectory() ? walk(f) : [f]
+      })
+    const allowed = ['stores/settingsStore.ts', 'Onboarding/steps/ThemeStep.vue']
+    const offenders = walk('src/renderer/src')
+      .filter((f) => /\.(vue|ts)$/.test(f) && !f.endsWith('.test.ts'))
+      .filter((f) => !allowed.some((a) => f.endsWith(a)))
+      .filter((f) => /settings(\.value)?\.theme\b/.test(readFileSync(f, 'utf8')))
+    expect(offenders).toEqual([])
+  })
+})

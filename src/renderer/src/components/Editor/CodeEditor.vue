@@ -574,16 +574,6 @@ watch(
   { deep: true }
 )
 
-// Update editor theme when theme setting changes
-watch(
-  () => settings.value.theme,
-  (theme) => {
-    if (monacoRef.value) {
-      monacoRef.value.editor.setTheme(theme === 'light' ? 'tinker-light' : 'tinker-dark')
-    }
-  }
-)
-
 // Expose focus method
 function focus() {
   editorRef.value?.focus()
