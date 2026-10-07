@@ -281,3 +281,42 @@ describe('mergeClassMembers', () => {
     expect(merged.ancestors).toEqual([])
   })
 })
+
+describe('mergeClassMembers: names from the declaring file', () => {
+  it("rewrites short names in @return, @method and @property types with the file's resolved names", () => {
+    const merged = mergeClassMembers({
+      methods: [
+        {
+          name: 'invoices',
+          parameters: [],
+          returnType: null,
+          docReturn: 'Collection<int, Invoice>',
+          names: {
+            Collection: '\\Illuminate\\Database\\Eloquent\\Collection',
+            Invoice: '\\App\\Models\\Invoice'
+          },
+          visibility: 'public',
+          isStatic: false,
+          declaringClass: 'App\\Support\\Report'
+        }
+      ],
+      scopes: [],
+      docs: [
+        {
+          owner: 'App\\Support\\Report',
+          doc: ' * @method static Report make(Invoice $invoice)\n * @property Invoice $latest',
+          names: { Report: '\\App\\Support\\Report', Invoice: '\\App\\Models\\Invoice' }
+        }
+      ],
+      properties: [],
+      constants: []
+    })
+    expect(merged.methods.find((m) => m.name === 'invoices')?.returnType).toBe(
+      '\\Illuminate\\Database\\Eloquent\\Collection<int, \\App\\Models\\Invoice>'
+    )
+    const make = merged.methods.find((m) => m.name === 'make')!
+    expect(make.returnType).toBe('\\App\\Support\\Report')
+    expect(make.parameters[0].type).toBe('\\App\\Models\\Invoice')
+    expect(merged.properties.find((p) => p.name === 'latest')?.type).toBe('\\App\\Models\\Invoice')
+  })
+})

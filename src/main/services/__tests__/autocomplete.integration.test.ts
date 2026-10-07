@@ -102,7 +102,11 @@ describe.skipIf(!laravel)('autocomplete against a real Laravel project', () => {
       expect(kind(a), a).toBe('accessor')
     // relationships: by the call in the body, or only by the return type
     for (const r of ['customer', 'lines', 'latestLine']) expect(kind(r), r).toBe('relationship')
-    expect(props.find((p) => p.name === 'customer')?.relatedModel).toBe('User')
+    expect(props.find((p) => p.name === 'customer')?.relatedModel).toBe('App\\Models\\User')
+    // the file's own import decides, not the first class with that short name
+    expect(props.find((p) => p.name === 'account')?.relatedModel).toBe(
+      'App\\Models\\Billing\\Account'
+    )
     // nothing twice
     expect(new Set(props.map((p) => p.name)).size).toBe(props.length)
   }, 60000)
@@ -224,4 +228,20 @@ describe.skipIf(!laravel)('autocomplete against a real Laravel project', () => {
       ).rejects.toThrow()
     })
   })
+
+  it("a docblock's short names are read with the declaring file's imports; templates stay", async () => {
+    const { AutocompleteService } = await import('../AutocompleteService')
+    const service = new AutocompleteService()
+    const report = await service.getClassMembers('App\\Support\\Report', laravel!)
+    expect(report.methods.find((m) => m.name === 'invoices')?.returnType).toBe(
+      '\\Illuminate\\Database\\Eloquent\\Collection<int, \\App\\Models\\Invoice>'
+    )
+    const builder = await service.getClassMembers(
+      'Illuminate\\Database\\Eloquent\\Builder',
+      laravel!
+    )
+    expect(builder.methods.find((m) => m.name === 'get')?.returnType).toMatch(
+      /Collection<int, TModel>$/
+    )
+  }, 30000)
 })

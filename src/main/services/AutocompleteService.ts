@@ -196,6 +196,61 @@ export class AutocompleteService {
       $out = ['methods' => [], 'scopes' => [], 'docs' => [], 'properties' => [], 'constants' => [], 'ancestors' => []];
       try {
         $reflection = new ReflectionClass('${sanitizedClass}');
+
+        // Short names as the class's own file reads them: its use lines, then its namespace, then
+        // global; @template names (TModel) are never classes
+        $bs = chr(92);
+        $contexts = [];
+        $contextOf = function (ReflectionClass $c) use (&$contexts, $bs) {
+          $name = $c->getName();
+          if (isset($contexts[$name])) return $contexts[$name];
+          $uses = [];
+          $file = $c->getFileName();
+          if ($file && is_file($file)) {
+            $pattern = '#^use[ \t]+([A-Za-z0-9_' . $bs . $bs . ']+)(?:[ \t]+as[ \t]+([A-Za-z0-9_]+))?[ \t]*;#m';
+            if (preg_match_all($pattern, file_get_contents($file), $found, PREG_SET_ORDER)) {
+              foreach ($found as $u) {
+                $full = ltrim($u[1], $bs);
+                $parts = explode($bs, $full);
+                $uses[isset($u[2]) && $u[2] !== '' ? $u[2] : end($parts)] = $full;
+              }
+            }
+          }
+          $templates = [];
+          for ($p = $c; $p; $p = $p->getParentClass()) {
+            if (preg_match_all('#@template(?:-covariant|-contravariant)?[ \t]+([A-Za-z_][A-Za-z0-9_]*)#', $p->getDocComment() ?: '', $t)) {
+              foreach ($t[1] as $n) $templates[$n] = true;
+            }
+          }
+          return $contexts[$name] = ['ns' => $c->getNamespaceName(), 'uses' => $uses, 'templates' => $templates];
+        };
+        $exists = function ($n) {
+          return class_exists($n) || interface_exists($n) || (function_exists('enum_exists') && enum_exists($n));
+        };
+        $resolveName = function (string $name, ReflectionClass $c) use ($contextOf, $exists, $bs) {
+          $ctx = $contextOf($c);
+          $name = ltrim($name, $bs);
+          $parts = explode($bs, $name);
+          if (isset($ctx['uses'][$parts[0]])) {
+            $parts[0] = $ctx['uses'][$parts[0]];
+            return implode($bs, $parts);
+          }
+          if ($ctx['ns'] !== '' && $exists($ctx['ns'] . $bs . $name)) return $ctx['ns'] . $bs . $name;
+          if ($exists($name)) return $name;
+          return null;
+        };
+        $namesIn = function (string $text, ReflectionClass $c) use ($contextOf, $resolveName, $bs) {
+          $ctx = $contextOf($c);
+          $map = [];
+          $pattern = '#(?<![A-Za-z0-9_$' . $bs . $bs . '])([A-Z][A-Za-z0-9_]*(?:' . $bs . $bs . '[A-Za-z_][A-Za-z0-9_]*)*)#';
+          if (!preg_match_all($pattern, $text, $m)) return $map;
+          foreach (array_unique($m[1]) as $name) {
+            if (isset($ctx['templates'][$name])) continue;
+            $resolved = $resolveName($name, $c);
+            if ($resolved !== null) $map[$name] = $bs . $resolved;
+          }
+          return (object) $map;
+        };
         $out['ancestors'] = array_values(array_merge(class_parents($reflection->getName()) ?: [], class_implements($reflection->getName()) ?: []));
 
         $typeName = function ($type) {
@@ -213,7 +268,7 @@ export class AutocompleteService {
           }
           return $files;
         };
-        $describe = function (ReflectionMethod $method, array $traitFiles) use ($typeName) {
+        $describe = function (ReflectionMethod $method, array $traitFiles) use ($typeName, $namesIn) {
           $params = [];
           foreach ($method->getParameters() as $param) {
             $params[] = [
@@ -225,6 +280,7 @@ export class AutocompleteService {
           $docReturn = null;
           $doc = $method->getDocComment();
           if ($doc && preg_match('#@return[ \t]+([^\r\n]+)#', $doc, $m)) $docReturn = trim($m[1], " \t*/");
+          $declaring = $traitFiles[$method->getFileName()] ?? $method->getDeclaringClass()->getName();
           return [
             'name' => $method->getName(),
             'parameters' => $params,
@@ -232,7 +288,8 @@ export class AutocompleteService {
             'docReturn' => $docReturn,
             'visibility' => 'public',
             'isStatic' => $method->isStatic(),
-            'declaringClass' => $traitFiles[$method->getFileName()] ?? $method->getDeclaringClass()->getName()
+            'declaringClass' => $declaring,
+            'names' => $docReturn !== null ? $namesIn($docReturn, new ReflectionClass($declaring)) : (object) []
           ];
         };
 
@@ -254,7 +311,7 @@ export class AutocompleteService {
 
         // Docblocks: the class, its parents, its traits; then each @mixin the same way
         $seenOwners = [];
-        $addDocs = function (ReflectionClass $class, int $level) use (&$addDocs, &$out, &$seenOwners, $describe, $traitFilesOf) {
+        $addDocs = function (ReflectionClass $class, int $level) use (&$addDocs, &$out, &$seenOwners, $describe, $traitFilesOf, $namesIn) {
           $owners = [];
           for ($c = $class; $c; $c = $c->getParentClass()) $owners[] = $c;
           $traits = function_exists('class_uses_recursive') ? class_uses_recursive($class->getName()) : [];
@@ -266,7 +323,7 @@ export class AutocompleteService {
             $seenOwners[$name] = true;
             $doc = $owner->getDocComment() ?: '';
             if ($doc === '') continue;
-            $out['docs'][] = ['owner' => $name, 'doc' => $doc];
+            $out['docs'][] = ['owner' => $name, 'doc' => $doc, 'names' => $namesIn($doc, $owner)];
             if (preg_match_all('#@mixin[ \t]+([^ \t\r\n<]+)#', $doc, $found)) {
               foreach ($found[1] as $mixin) {
                 $mixin = ltrim($mixin, chr(92));
@@ -689,6 +746,60 @@ export class AutocompleteService {
         }
 
         $model = new $modelClass();
+        // Short names as the class's own file reads them: its use lines, then its namespace, then
+        // global; @template names (TModel) are never classes
+        $bs = chr(92);
+        $contexts = [];
+        $contextOf = function (ReflectionClass $c) use (&$contexts, $bs) {
+          $name = $c->getName();
+          if (isset($contexts[$name])) return $contexts[$name];
+          $uses = [];
+          $file = $c->getFileName();
+          if ($file && is_file($file)) {
+            $pattern = '#^use[ \t]+([A-Za-z0-9_' . $bs . $bs . ']+)(?:[ \t]+as[ \t]+([A-Za-z0-9_]+))?[ \t]*;#m';
+            if (preg_match_all($pattern, file_get_contents($file), $found, PREG_SET_ORDER)) {
+              foreach ($found as $u) {
+                $full = ltrim($u[1], $bs);
+                $parts = explode($bs, $full);
+                $uses[isset($u[2]) && $u[2] !== '' ? $u[2] : end($parts)] = $full;
+              }
+            }
+          }
+          $templates = [];
+          for ($p = $c; $p; $p = $p->getParentClass()) {
+            if (preg_match_all('#@template(?:-covariant|-contravariant)?[ \t]+([A-Za-z_][A-Za-z0-9_]*)#', $p->getDocComment() ?: '', $t)) {
+              foreach ($t[1] as $n) $templates[$n] = true;
+            }
+          }
+          return $contexts[$name] = ['ns' => $c->getNamespaceName(), 'uses' => $uses, 'templates' => $templates];
+        };
+        $exists = function ($n) {
+          return class_exists($n) || interface_exists($n) || (function_exists('enum_exists') && enum_exists($n));
+        };
+        $resolveName = function (string $name, ReflectionClass $c) use ($contextOf, $exists, $bs) {
+          $ctx = $contextOf($c);
+          $name = ltrim($name, $bs);
+          $parts = explode($bs, $name);
+          if (isset($ctx['uses'][$parts[0]])) {
+            $parts[0] = $ctx['uses'][$parts[0]];
+            return implode($bs, $parts);
+          }
+          if ($ctx['ns'] !== '' && $exists($ctx['ns'] . $bs . $name)) return $ctx['ns'] . $bs . $name;
+          if ($exists($name)) return $name;
+          return null;
+        };
+        $namesIn = function (string $text, ReflectionClass $c) use ($contextOf, $resolveName, $bs) {
+          $ctx = $contextOf($c);
+          $map = [];
+          $pattern = '#(?<![A-Za-z0-9_$' . $bs . $bs . '])([A-Z][A-Za-z0-9_]*(?:' . $bs . $bs . '[A-Za-z_][A-Za-z0-9_]*)*)#';
+          if (!preg_match_all($pattern, $text, $m)) return $map;
+          foreach (array_unique($m[1]) as $name) {
+            if (isset($ctx['templates'][$name])) continue;
+            $resolved = $resolveName($name, $c);
+            if ($resolved !== null) $map[$name] = $bs . $resolved;
+          }
+          return (object) $map;
+        };
         $seen = [];
         $sourceOf = function (ReflectionMethod $method) {
           $file = $method->getFileName();
@@ -781,7 +892,8 @@ export class AutocompleteService {
             // Extract related model if possible
             $relatedModel = null;
             if (preg_match('/' . $relType . '\\s*\\(\\s*([A-Za-z0-9_\\\\\\\\]+)::class/', $source, $matches)) {
-              $relatedModel = $matches[1];
+              // as the model's file imports it (Billing\\Account, not the first Account found)
+              $relatedModel = $resolveName($matches[1], $reflection) ?? $matches[1];
             }
             $result[] = [
               'name' => $methodName,

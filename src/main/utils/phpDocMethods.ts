@@ -60,6 +60,19 @@ const FACADE_PLUMBING = new Set([
 export interface OwnedDoc {
   owner: string
   doc: string
+  /** Short names in it as its file resolves them (Invoice → \\App\\Models\\Invoice), from main's PHP */
+  names?: Record<string, string>
+}
+
+const NAME = /(?<![A-Za-z0-9_$\\])([A-Z][A-Za-z0-9_]*(?:\\[A-Za-z_][A-Za-z0-9_]*)*)/g
+
+/** A type with its short class names replaced by the names the declaring file resolves them to */
+export function withNames(
+  type: string | null,
+  names: Record<string, string> | undefined
+): string | null {
+  if (!type || !names) return type
+  return type.replace(NAME, (name) => names[name] ?? name)
 }
 
 export function mergeClassMethods(
@@ -89,9 +102,14 @@ export function mergeClassMethods(
     byName.set(m.name, m)
   }
   const owned = typeof docs === 'string' ? [{ owner: undefined, doc: docs }] : docs
-  for (const { owner, doc } of owned) {
-    for (const m of parseDocMethods(doc)) {
-      if (byName.has(m.name)) continue
+  for (const { owner, doc, names } of owned as OwnedDoc[]) {
+    for (const parsed of parseDocMethods(doc)) {
+      if (byName.has(parsed.name)) continue
+      const m = {
+        ...parsed,
+        returnType: withNames(parsed.returnType, names),
+        parameters: parsed.parameters.map((p) => ({ ...p, type: withNames(p.type, names) }))
+      }
       byName.set(m.name, owner ? { ...m, declaringClass: owner } : m)
     }
   }
@@ -190,9 +208,11 @@ function typeToken(s: string): string {
 }
 
 /** What the members script prints */
+type RawMethod = MethodInfo & { docReturn?: string | null; names?: Record<string, string> }
+
 export interface RawClassMembers {
-  methods: (MethodInfo & { docReturn?: string | null })[]
-  scopes: (MethodInfo & { docReturn?: string | null })[]
+  methods: RawMethod[]
+  scopes: RawMethod[]
   docs: OwnedDoc[]
   properties: ClassMembers['properties']
   constants: ClassMembers['constants']
@@ -200,12 +220,9 @@ export interface RawClassMembers {
 }
 
 export function mergeClassMembers(raw: RawClassMembers): ClassMembers {
-  const withReturn = ({
-    docReturn,
-    ...m
-  }: MethodInfo & { docReturn?: string | null }): MethodInfo => ({
+  const withReturn = ({ docReturn, names, ...m }: RawMethod): MethodInfo => ({
     ...m,
-    returnType: pickReturnType(m.returnType, docReturn ?? null)
+    returnType: pickReturnType(m.returnType, withNames(docReturn ?? null, names))
   })
   const methods = mergeClassMethods(
     raw.methods.map(withReturn),
@@ -214,11 +231,11 @@ export function mergeClassMembers(raw: RawClassMembers): ClassMembers {
   )
   const properties = [...raw.properties]
   const seen = new Set(properties.map((p) => p.name))
-  for (const { doc } of raw.docs) {
+  for (const { doc, names } of raw.docs) {
     for (const p of parseDocProperties(doc)) {
       if (seen.has(p.name)) continue
       seen.add(p.name)
-      properties.push({ ...p, isStatic: false })
+      properties.push({ ...p, type: withNames(p.type, names), isStatic: false })
     }
   }
   return { methods, properties, constants: raw.constants, ancestors: raw.ancestors ?? [] }
