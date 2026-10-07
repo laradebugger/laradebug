@@ -82,7 +82,7 @@ function handleConfirm() {
           <input
             v-model="inputValue"
             type="text"
-            class="w-full px-3 py-2 text-sm rounded theme-bg-primary theme-border border focus:outline-none focus:border-[var(--accent-color)] theme-text-primary"
+            class="w-full px-3 py-2 text-sm rounded theme-bg-primary theme-edge border focus:outline-none focus:theme-edge-focus theme-text-primary"
             :placeholder="type === 'newFile' ? 'example.php' : 'folder-name'"
             @keydown.enter.prevent="handleConfirm"
           />

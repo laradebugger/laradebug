@@ -714,7 +714,7 @@ onMounted(() => {
                 v-model="searchQuery"
                 type="text"
                 placeholder="Search..."
-                class="w-48 pl-7 pr-14 py-1 text-xs rounded theme-bg-tertiary border theme-border theme-text-primary placeholder:theme-text-muted focus:outline-none focus:border-accent"
+                class="w-48 pl-7 pr-14 py-1 text-xs rounded theme-bg-tertiary border theme-edge theme-text-primary placeholder:theme-text-muted focus:outline-none focus:theme-edge-focus"
                 @keydown.enter.prevent="$event.shiftKey ? goToPreviousMatch() : goToNextMatch()"
               />
               <span v-if="isSearching" class="absolute right-2 text-[10px] theme-text-muted">

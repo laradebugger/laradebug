@@ -215,7 +215,7 @@ onUnmounted(() => cleanup?.())
           </button>
           <label
             v-if="tab === 'changes' && changeCount > 0"
-            class="mb-[5px] ml-auto flex h-6 w-[180px] items-center gap-1.5 rounded-[5px] border theme-border px-2"
+            class="mb-[5px] ml-auto flex h-6 w-[180px] items-center gap-1.5 rounded-[5px] border theme-edge focus-within:theme-edge-focus px-2"
           >
             <Search class="h-3 w-3 flex-none theme-text-muted" />
             <input

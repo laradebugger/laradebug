@@ -74,7 +74,7 @@ async function remove(index: number) {
       <select
         v-model="column"
         data-test="add-column"
-        class="input-bare h-5 rounded border theme-border px-1.5 theme-bg-primary theme-text-secondary"
+        class="input-bare h-5 rounded border theme-edge px-1.5 theme-bg-primary theme-text-secondary focus:theme-edge-focus"
       >
         <option v-for="c in databaseStore.columns" :key="c.name" :value="c.name">
           {{ c.name }}
@@ -83,7 +83,7 @@ async function remove(index: number) {
       <select
         v-model="operator"
         data-test="add-operator"
-        class="input-bare h-5 rounded border theme-border px-1.5 theme-bg-primary theme-text-secondary"
+        class="input-bare h-5 rounded border theme-edge px-1.5 theme-bg-primary theme-text-secondary focus:theme-edge-focus"
         @keydown.enter.prevent="add"
       >
         <option v-for="o in OPERATORS" :key="o.value" :value="o.value">{{ o.label }}</option>
@@ -94,7 +94,7 @@ async function remove(index: number) {
         data-test="add-value"
         type="text"
         placeholder="Value…"
-        class="input-bare h-5 w-32 rounded border theme-border px-1.5 font-sans theme-bg-primary theme-text-primary placeholder:theme-text-muted"
+        class="input-bare h-5 w-32 rounded border theme-edge px-1.5 font-sans theme-bg-primary theme-text-primary placeholder:theme-text-muted focus:theme-edge-focus"
         @keydown.enter.prevent="add"
       />
       <button

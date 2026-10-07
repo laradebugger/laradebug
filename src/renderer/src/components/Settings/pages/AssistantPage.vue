@@ -444,7 +444,7 @@ const iconBtn =
         aria-label="Laravel context prompt"
         rows="8"
         spellcheck="false"
-        class="mt-1.5 block w-full resize-y rounded-[5px] border theme-border px-2.5 py-2 font-mono text-[11px] leading-[17px] theme-bg-primary theme-text-secondary"
+        class="mt-1.5 block w-full resize-y rounded-[5px] border theme-edge px-2.5 py-2 font-mono text-[11px] leading-[17px] theme-bg-primary theme-text-secondary focus:theme-edge-focus"
         @blur="savePrompt"
       ></textarea>
     </div>

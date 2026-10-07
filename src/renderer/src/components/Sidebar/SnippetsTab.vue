@@ -268,7 +268,7 @@ watch(
   <div class="flex h-full min-h-0 flex-col">
     <div class="flex gap-1.5 border-b theme-border px-2.5 py-2">
       <label
-        class="flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[5px] border theme-border px-2 theme-bg-primary"
+        class="flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[5px] border theme-edge focus-within:theme-edge-focus px-2 theme-bg-primary"
       >
         <Search class="h-3 w-3 flex-none theme-text-muted" />
         <input

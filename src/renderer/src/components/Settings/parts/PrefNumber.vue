@@ -54,7 +54,7 @@ function onKeydown(e: KeyboardEvent): void {
         :min="min"
         :max="max"
         :step="step ?? 1"
-        class="h-[26px] w-20 rounded-[5px] border theme-border px-2 text-right font-mono text-xs theme-bg-primary theme-text-primary"
+        class="h-[26px] w-20 rounded-[5px] border theme-edge px-2 text-right font-mono text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus"
         :class="{ 'border-[var(--error-color)]': error }"
         @blur="commit"
         @keydown="onKeydown"

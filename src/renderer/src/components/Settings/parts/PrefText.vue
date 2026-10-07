@@ -57,7 +57,7 @@ function onKeydown(e: KeyboardEvent): void {
       :placeholder="placeholder"
       spellcheck="false"
       autocomplete="off"
-      class="h-[26px] rounded-[5px] border theme-border px-2 text-xs theme-bg-primary theme-text-primary"
+      class="h-[26px] rounded-[5px] border theme-edge px-2 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus"
       :class="[
         mono || secret ? 'font-mono' : '',
         wide ? 'w-72' : 'w-48',

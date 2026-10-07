@@ -227,7 +227,7 @@ async function replay(): Promise<void> {
           <span>Response · {{ contentType }}</span>
           <span v-if="cutNote">{{ cutNote }}</span>
           <label
-            class="ml-auto flex h-5 items-center gap-1.5 rounded border theme-border px-1.5 normal-case tracking-normal theme-bg-primary"
+            class="ml-auto flex h-5 items-center gap-1.5 rounded border theme-edge focus-within:theme-edge-focus px-1.5 normal-case tracking-normal theme-bg-primary"
           >
             <Search class="h-3 w-3 flex-none" />
             <input

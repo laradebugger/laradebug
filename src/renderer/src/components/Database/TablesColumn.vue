@@ -84,7 +84,7 @@ defineExpose({ focusFilter })
   <div class="flex h-full flex-col overflow-hidden theme-bg-secondary">
     <div class="flex-none border-b theme-border px-2.5 py-2">
       <label
-        class="flex h-[26px] items-center gap-1.5 rounded border theme-border px-2 theme-bg-primary theme-text-muted focus-within:border-[var(--accent-color)]"
+        class="flex h-[26px] items-center gap-1.5 rounded border theme-edge focus-within:theme-edge-focus px-2 theme-bg-primary theme-text-muted focus-within:border-[var(--accent-color)]"
       >
         <Search class="h-3 w-3 flex-none" />
         <input

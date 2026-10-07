@@ -161,7 +161,7 @@ function onNameKeydown(e: KeyboardEvent): void {
           <select
             v-model="folderChoice"
             data-test="snippet-folder"
-            class="h-[26px] rounded-[5px] border theme-border px-1.5 text-xs theme-bg-primary theme-text-primary"
+            class="h-[26px] rounded-[5px] border theme-edge px-1.5 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus"
           >
             <option value="">No folder</option>
             <option v-for="f in folders" :key="f.slug" :value="f.slug">{{ f.name }}</option>
@@ -177,7 +177,7 @@ function onNameKeydown(e: KeyboardEvent): void {
         aria-label="New folder name"
         placeholder="Folder name"
         spellcheck="false"
-        class="h-[26px] rounded-[5px] border theme-border px-2 text-xs theme-bg-primary theme-text-primary"
+        class="h-[26px] rounded-[5px] border theme-edge px-2 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus"
       />
       <p class="m-0 text-[11px] leading-snug theme-text-muted">
         Make a value fillable on insert: select it and press

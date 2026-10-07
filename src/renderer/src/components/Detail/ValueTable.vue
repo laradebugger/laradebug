@@ -64,7 +64,7 @@ async function copy(format: 'csv' | 'json'): Promise<void> {
   <div class="flex h-full min-h-0 flex-col">
     <div class="flex flex-none items-center gap-2 border-b theme-border px-3 py-1.5 text-[11px]">
       <label
-        class="flex h-6 items-center gap-1.5 rounded border theme-border px-2 theme-bg-primary theme-text-muted focus-within:border-[var(--accent-color)]"
+        class="flex h-6 items-center gap-1.5 rounded border theme-edge focus-within:theme-edge-focus px-2 theme-bg-primary theme-text-muted focus-within:border-[var(--accent-color)]"
       >
         <Search class="h-3 w-3 flex-none" />
         <input

@@ -71,7 +71,7 @@ async function confirm(): Promise<void> {
           type="text"
           autocomplete="off"
           spellcheck="false"
-          class="mt-1 block h-7 w-full rounded border theme-border px-2 font-mono text-xs theme-bg-primary theme-text-primary"
+          class="mt-1 block h-7 w-full rounded border theme-edge px-2 font-mono text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus"
         />
       </label>
     </div>

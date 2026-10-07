@@ -200,7 +200,7 @@ defineExpose({ reset })
           aria-label="PHP version"
           :value="phpChoice"
           :disabled="discovering"
-          class="h-[26px] w-56 rounded-[5px] border theme-border px-1.5 text-xs theme-bg-primary theme-text-primary disabled:opacity-50"
+          class="h-[26px] w-56 rounded-[5px] border theme-edge px-1.5 text-xs theme-bg-primary theme-text-primary disabled:opacity-50 focus:theme-edge-focus"
           @change="onPhpChoice"
         >
           <option value="">System default ({{ defaultPhpLabel }})</option>
@@ -228,7 +228,7 @@ defineExpose({ reset })
         <select
           aria-label="Service"
           :value="docker.composeService ?? ''"
-          class="h-[26px] w-48 rounded-[5px] border theme-border px-1.5 text-xs theme-bg-primary theme-text-primary"
+          class="h-[26px] w-48 rounded-[5px] border theme-edge px-1.5 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus"
           @change="saveDocker({ composeService: ($event.target as HTMLSelectElement).value })"
         >
           <option v-for="s in services" :key="s" :value="s">{{ s }}</option>

@@ -39,7 +39,7 @@ const stepper =
       <select
         aria-label="Font family"
         :value="s.editorFontFamily"
-        class="h-[26px] rounded-[5px] border theme-border px-2 text-xs theme-bg-primary theme-text-primary"
+        class="h-[26px] rounded-[5px] border theme-edge px-2 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus"
         :style="{ fontFamily: s.editorFontFamily }"
         @change="(e) => save('editorFontFamily', (e.target as HTMLSelectElement).value)"
       >

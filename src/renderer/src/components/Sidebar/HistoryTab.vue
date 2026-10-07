@@ -50,7 +50,7 @@ function onKeydown(e: KeyboardEvent, code: string): void {
   <div class="flex min-h-0 flex-1 flex-col">
     <div class="flex flex-none items-center gap-1 border-b theme-border p-2">
       <label
-        class="flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded border theme-border px-2 text-[11px] theme-bg-primary theme-text-muted focus-within:border-[var(--accent-color)]"
+        class="flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded border theme-edge focus-within:theme-edge-focus px-2 text-[11px] theme-bg-primary theme-text-muted focus-within:border-[var(--accent-color)]"
       >
         <Search class="h-3 w-3 flex-none" />
         <input

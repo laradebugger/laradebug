@@ -78,7 +78,7 @@ function relative(timestamp: string): string {
           type="number"
           min="1"
           aria-label="Range"
-          class="input-bare h-6 w-12 rounded border theme-border px-1.5 text-center font-mono theme-bg-primary theme-text-primary [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+          class="input-bare h-6 w-12 rounded border theme-edge px-1.5 text-center font-mono theme-bg-primary theme-text-primary [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none focus:theme-edge-focus"
           :disabled="loading"
         />
         <button

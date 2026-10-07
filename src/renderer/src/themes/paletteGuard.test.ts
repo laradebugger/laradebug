@@ -56,10 +56,27 @@ function files(dir: string): string[] {
   })
 }
 
+/** A text field's edge is the input edge (3:1); theme-border is for decorative lines (1.5:1). */
+function fieldEdges(rel: string, text: string): string[] {
+  const out: string[] = []
+  for (const m of text.matchAll(/<(input|select|textarea)\b[^>]*>/g)) {
+    const tag = m[0]
+    if (/type="(checkbox|radio|range|hidden|file)"|sr-only/.test(tag)) continue
+    const classes = [...tag.matchAll(/class="([^"]*)"/g)].map((c) => c[1]).join(' ')
+    if (/\btheme-border\b/.test(classes) && !/\btheme-edge\b/.test(classes)) {
+      const line = text.slice(0, m.index).split('\n').length
+      out.push(`${rel}:${line} field edge: <${m[1]}> with theme-border, not theme-edge`)
+    }
+  }
+  return out
+}
+
 function violations(): string[] {
   const out: string[] = []
   for (const rel of files(ROOT)) {
-    const lines = readFileSync(join(ROOT, rel), 'utf8').split('\n')
+    const text = readFileSync(join(ROOT, rel), 'utf8')
+    out.push(...fieldEdges(rel, text))
+    const lines = text.split('\n')
     lines.forEach((line, i) => {
       for (const [name, re] of RULES) {
         for (const m of line.matchAll(re)) {

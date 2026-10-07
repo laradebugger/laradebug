@@ -128,7 +128,7 @@ const short = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n)}…` : s)
               data-test="attach-tables-filter"
               type="text"
               placeholder="Filter…"
-              class="input-bare h-5 min-w-0 flex-1 rounded border theme-border px-1.5 text-[11px] normal-case tracking-normal theme-bg-primary theme-text-primary"
+              class="input-bare h-5 min-w-0 flex-1 rounded border theme-edge px-1.5 text-[11px] normal-case tracking-normal theme-bg-primary theme-text-primary focus:theme-edge-focus"
             />
           </div>
         </div>

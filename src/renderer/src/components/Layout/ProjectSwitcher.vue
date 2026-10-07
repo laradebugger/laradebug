@@ -48,7 +48,7 @@ defineExpose({ rows, open })
   <div class="flex min-h-0 flex-col theme-bg-primary" @keydown="onKeydown">
     <div class="p-2">
       <label
-        class="flex h-[26px] items-center gap-1.5 rounded-[5px] border theme-border px-2 theme-bg-secondary"
+        class="flex h-[26px] items-center gap-1.5 rounded-[5px] border theme-edge focus-within:theme-edge-focus px-2 theme-bg-secondary"
       >
         <Search class="h-3 w-3 flex-none theme-text-muted" />
         <input
