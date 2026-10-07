@@ -74,7 +74,11 @@ describe('resolveAccess: Eloquent', () => {
   })
 
   it("the builder's own return types: toBase() is the query builder", async () => {
-    expect(await typeAt('Invoice::query()->toBase()->')).toEqual(klass(QB))
+    expect(await typeAt('Invoice::query()->toBase()->')).toEqual({
+      kind: 'builder',
+      model: null,
+      cls: QB
+    })
   })
 
   it('relations and attributes of an instance', async () => {
@@ -171,7 +175,11 @@ describe('resolveAccess: facades, enums, plain classes', () => {
     expect(await typeAt("Http::withToken('x')->get('https://x')->")).toEqual(
       klass('Illuminate\\Http\\Client\\Response')
     )
-    expect(await typeAt("DB::table('users')->where('a', 1)->")).toEqual(klass(QB))
+    expect(await typeAt("DB::table('users')->where('a', 1)->")).toEqual({
+      kind: 'builder',
+      model: null,
+      cls: QB
+    })
     expect(await typeAt("DB::table('users')->get()->first()->")).toEqual(klass('stdClass'))
     expect(await typeAt('Payments::client()->')).toEqual(
       klass('App\\Services\\Payments\\StripeGateway')

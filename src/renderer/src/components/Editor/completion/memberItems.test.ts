@@ -87,4 +87,14 @@ describe('memberItems', () => {
       expect.arrayContaining(['charge', 'client'])
     )
   })
+
+  it('the query builder (DB::table): its everyday methods, never its internal public properties', async () => {
+    const got = await labels({
+      kind: 'builder',
+      model: null,
+      cls: 'Illuminate\\Database\\Query\\Builder'
+    })
+    expect(got).toEqual(expect.arrayContaining(['where', 'get']))
+    expect(got).not.toContain('wheres')
+  })
 })

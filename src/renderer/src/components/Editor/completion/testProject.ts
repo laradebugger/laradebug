@@ -69,7 +69,13 @@ export const MEMBERS: Record<string, ClassMembers> = {
     [RELATION]
   ),
   [BELONGS_TO]: cls([m('associate', 'TDeclaringModel')], [RELATION]),
-  [QB]: cls([m('where', '$this'), m('get', '\\Illuminate\\Support\\Collection<int, \\stdClass>')]),
+  [QB]: cls(
+    [m('where', '$this'), m('get', '\\Illuminate\\Support\\Collection<int, \\stdClass>')],
+    [],
+    {
+      properties: [{ name: 'wheres', type: 'array', readOnly: false, isStatic: false }]
+    }
+  ),
   [EC]: cls(
     [
       m('filter', 'static'),

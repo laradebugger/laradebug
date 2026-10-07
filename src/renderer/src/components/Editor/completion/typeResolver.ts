@@ -38,6 +38,7 @@ export interface Oracle {
 
 const MODEL = 'Illuminate\\Database\\Eloquent\\Model'
 const EB = 'Illuminate\\Database\\Eloquent\\Builder'
+const QB = 'Illuminate\\Database\\Query\\Builder'
 const RELATION = 'Illuminate\\Database\\Eloquent\\Relations\\Relation'
 const EC = 'Illuminate\\Database\\Eloquent\\Collection'
 const SC = 'Illuminate\\Support\\Collection'
@@ -520,6 +521,8 @@ async function instanceOf(
   if (ancestors.includes(MODEL)) return { kind: 'model', name: fq }
   if (fq === EB || ancestors.includes(EB) || ancestors.includes(RELATION))
     return { kind: 'builder', model, cls: fq }
+  // DB::table(): a builder too (tiered methods, not its internal public properties), of no model
+  if (fq === QB || ancestors.includes(QB)) return { kind: 'builder', model: null, cls: fq }
   if (
     fq === SC ||
     fq === EC ||
