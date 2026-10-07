@@ -96,7 +96,10 @@ export function createPhpCompletionProvider(
   const methodCache = new Map<string, MethodInfo[]>()
   const modelPropertiesCache = new Map<string, ModelPropertyInfo[]>()
   let dataLoaded = false
+  let loadedAt = 0
   let loadedFor: string | undefined
+  // A class created while the app is open shows up on the first request after this
+  const FRESH_MS = 30_000
 
   // Another project: nothing cached for the last one applies
   function followProject(): void {
@@ -168,9 +171,16 @@ export function createPhpCompletionProvider(
   }
 
   // Pre-load dynamic data
-  async function loadDynamicData() {
+  // One load at a time; a request while one runs waits for it
+  let inflight: Promise<void> | null = null
+  function loadDynamicData(): Promise<void> {
     followProject()
-    if (dataLoaded) return
+    if (dataLoaded && Date.now() - loadedAt < FRESH_MS) return Promise.resolve()
+    if (!inflight) inflight = fetchDynamicData().finally(() => (inflight = null))
+    return inflight
+  }
+
+  async function fetchDynamicData() {
     const key = loadedFor
     try {
       const [classes, functions, facades, eloquentMethods] = await Promise.all([
@@ -187,6 +197,10 @@ export function createPhpCompletionProvider(
       cachedEloquentMethods = eloquentMethods
       // nothing back (no project yet, PHP failed) is asked again on the next request
       dataLoaded = classes.length > 0
+      loadedAt = Date.now()
+      // methods may have changed with the classes; the old list stays until the new one is in
+      methodCache.clear()
+      modelPropertiesCache.clear()
       console.log(
         '[CompletionProvider] Loaded',
         cachedClasses.length,
@@ -312,8 +326,11 @@ export function createPhpCompletionProvider(
       const _isInNamespace = /\\[\w\\]*$/.test(textBeforeCursor)
       ;(void _isAfterNew, _isInNamespace) // Reserved for future use
 
-      // Returns at once when this project's data is loaded; reloads after a switch
-      await loadDynamicData()
+      // This project's data: loaded first; once there, a stale list answers now and refreshes
+      // in the background; a project switch loads afresh
+      followProject()
+      if (dataLoaded) void loadDynamicData()
+      else await loadDynamicData()
 
       // If we're after :: or ->, show methods for the class
       if (isAfterDoubleColon || isAfterArrow) {
@@ -728,7 +745,9 @@ export function createPhpCompletionProvider(
         // Monaco uses fuzzy matching on filterText, but we can bypass filtering entirely
         // by setting filterText to exactly match what the user is typing (the word).
         // Since we already did our own filtering above, we just need Monaco to show all results.
-        let effectiveFilterText: string = cls.name
+        // The short name first: Monaco scores a match at the start, so `Mone` finds Money before
+        // Monolog\…; the full name after it still matches a namespace typed without a backslash
+        let effectiveFilterText: string = `${cls.shortName} ${cls.name}`
         if (hasNamespace) {
           // Set filterText to start with the word the user is typing
           // This ensures Monaco's filter passes for all our pre-filtered results

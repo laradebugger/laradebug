@@ -78,4 +78,42 @@ describe('createPhpCompletionProvider', () => {
     expect(after).toContain('Beta')
     expect(after).not.toContain('Alpha')
   })
+
+  it('a class created while the app is open shows up: the list is fetched again after 30 s', async () => {
+    vi.useFakeTimers()
+    try {
+      project = 'a'
+      const p = provider()
+      expect(await labels(p, 'Al')).toContain('Alpha')
+      classesFor.a = [...classesFor.a, cls('App\\Support\\Money')]
+      expect(await labels(p, 'Mo')).not.toContain('Money') // still the list from a moment ago
+      vi.advanceTimersByTime(31_000)
+      // answered at once from the old list while the new one loads in the background
+      expect(await labels(p, 'Mo')).not.toContain('Money')
+      await vi.runAllTimersAsync()
+      expect(await labels(p, 'Mo')).toContain('Money')
+      expect(getClasses).toHaveBeenCalledTimes(2) // the load at creation (the first request waits for it), one refresh
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a class is matched on its short name first, so Mone ranks App\\Support\\Money above Monolog', async () => {
+    project = 'a'
+    classesFor.a = [cls('App\\Support\\Money')]
+    const p = provider()
+    const list = (await p.provideCompletionItems(
+      model('Mone'),
+      at('Mone'),
+      {} as never,
+      {} as never
+    )) as {
+      suggestions: { label: { label: string } | string; filterText?: string }[]
+    }
+    const money = list.suggestions.find(
+      (s) => typeof s.label !== 'string' && s.label.label === 'Money'
+    )!
+    expect(money.filterText?.startsWith('Money')).toBe(true)
+    expect(money.filterText).toContain('App\\Support\\Money')
+  })
 })

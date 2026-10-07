@@ -31,10 +31,9 @@ export function useAutocomplete(projectPath: () => string | undefined) {
     }
   }
 
+  // Main caches (classes for 30 s, so a new class shows up); asking it each time is cheap
   async function getClasses(): Promise<ClassInfo[]> {
-    if (classes.value.length === 0) {
-      await loadClasses()
-    }
+    await loadClasses()
     return classes.value
   }
 
@@ -44,11 +43,8 @@ export function useAutocomplete(projectPath: () => string | undefined) {
 
     const cacheKey = `${path}:${className}`
 
-    if (methodCache.has(cacheKey)) {
-      return methodCache.get(cacheKey)!
-    }
-
     try {
+      // main caches for 30 s; an edited class shows its new methods after that
       const methods = await window.electronAPI.getClassMethods(className, path)
       methodCache.set(cacheKey, methods)
       return methods
