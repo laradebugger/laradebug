@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { eloquentTier, eloquentInstanceTier } from './eloquentMembers'
+import { eloquentTier, eloquentInstanceTier, collectionTier } from './eloquentMembers'
 
 describe('eloquentTier', () => {
   it('the everyday calls are common', () => {
@@ -115,5 +115,71 @@ describe('eloquentTier', () => {
       ])
         expect(eloquentInstanceTier(name), name).toBe('hidden')
     })
+  })
+})
+
+describe('eloquentTier: relation verbs', () => {
+  it('attach, sync, associate and friends are everyday on a relation', () => {
+    for (const name of [
+      'attach',
+      'detach',
+      'sync',
+      'syncWithoutDetaching',
+      'toggle',
+      'associate',
+      'dissociate',
+      'createMany',
+      'saveMany',
+      'save'
+    ])
+      expect(eloquentTier(name), name).toBe('common')
+  })
+})
+
+describe('collectionTier', () => {
+  it('the everyday collection methods are common', () => {
+    for (const name of [
+      'first',
+      'last',
+      'map',
+      'filter',
+      'each',
+      'pluck',
+      'count',
+      'sum',
+      'sortBy',
+      'where',
+      'groupBy',
+      'keyBy',
+      'toArray',
+      'values',
+      'isEmpty',
+      'contains',
+      'unique',
+      'firstWhere',
+      'mapWithKeys',
+      'load'
+    ])
+      expect(collectionTier(name), name).toBe('common')
+  })
+  it('the rest waits until you type', () => {
+    for (const name of ['chunkWhile', 'sliding', 'pipeInto', 'mapSpread'])
+      expect(collectionTier(name), name).toBe('more')
+  })
+  it('ArrayAccess, iterator, json and macro plumbing is never offered', () => {
+    for (const name of [
+      'offsetGet',
+      'offsetExists',
+      'getIterator',
+      'getCachingIterator',
+      'jsonSerialize',
+      'macro',
+      'mixin',
+      'hasMacro',
+      'flushMacros',
+      'escapeWhenCastingToString',
+      '__toString'
+    ])
+      expect(collectionTier(name), name).toBe('hidden')
   })
 })

@@ -70,6 +70,18 @@ const COMMON = new Set([
   'each',
   'lazy',
   'cursor',
+  // on a relation
+  'attach',
+  'detach',
+  'sync',
+  'syncWithoutDetaching',
+  'toggle',
+  'associate',
+  'dissociate',
+  'createMany',
+  'saveMany',
+  'save',
+  'updateExistingPivot',
   // looking
   'toSql',
   'toRawSql',
@@ -189,4 +201,80 @@ export function eloquentInstanceTier(name: string): EloquentTier {
   if (INSTANCE_COMMON.has(name)) return 'common'
   if (PLUMBING.test(name) || INSTANCE_PLUMBING.test(name)) return 'hidden'
   return 'more'
+}
+
+// What a collection offers: everyday first, the rest after two letters, plumbing never
+const COLLECTION_COMMON = new Set([
+  'first',
+  'last',
+  'map',
+  'filter',
+  'each',
+  'pluck',
+  'count',
+  'sum',
+  'avg',
+  'min',
+  'max',
+  'sortBy',
+  'sortByDesc',
+  'sortKeys',
+  'where',
+  'whereIn',
+  'whereNotIn',
+  'whereNull',
+  'firstWhere',
+  'groupBy',
+  'keyBy',
+  'toArray',
+  'toJson',
+  'values',
+  'keys',
+  'isEmpty',
+  'isNotEmpty',
+  'contains',
+  'unique',
+  'take',
+  'skip',
+  'slice',
+  'mapWithKeys',
+  'flatten',
+  'flatMap',
+  'chunk',
+  'implode',
+  'join',
+  'reject',
+  'merge',
+  'only',
+  'except',
+  'diff',
+  'intersect',
+  'push',
+  'put',
+  'get',
+  'has',
+  'all',
+  'reverse',
+  'search',
+  'collapse',
+  'random',
+  'shuffle',
+  'sum',
+  'reduce',
+  'dd',
+  'dump',
+  // an Eloquent collection
+  'load',
+  'loadMissing',
+  'fresh',
+  'find',
+  'modelKeys',
+  'toQuery'
+])
+const COLLECTION_PLUMBING =
+  /^(__|offset(Exists|Get|Set|Unset)$|getIterator$|getCachingIterator$|jsonSerialize$|escapeWhenCastingToString$|macro$|mixin$|hasMacro$|flushMacros$|proxy$)/
+
+export function collectionTier(name: string): EloquentTier {
+  if (COLLECTION_PLUMBING.test(name)) return 'hidden'
+  return COLLECTION_COMMON.has(name) ? 'common' : 'more'
 }
