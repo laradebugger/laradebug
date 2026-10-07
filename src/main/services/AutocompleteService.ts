@@ -735,6 +735,11 @@ export class AutocompleteService {
 
         $model = new $modelClass();
         $seen = [];
+        $sourceOf = function (ReflectionMethod $method) {
+          $file = $method->getFileName();
+          if (!$file || !$method->getStartLine()) return '';
+          return implode('', array_slice(file($file), $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
+        };
 
         // Get $fillable attributes
         if (property_exists($model, 'fillable')) {
@@ -802,31 +807,34 @@ export class AutocompleteService {
 
           $methodName = $method->getName();
 
-          // Check if method body contains relationship calls
-          $fileName = $method->getFileName();
-          $startLine = $method->getStartLine();
-          $endLine = $method->getEndLine();
-
-          if ($fileName && $startLine && $endLine) {
-            $source = implode('', array_slice(file($fileName), $startLine - 1, $endLine - $startLine + 1));
-
-            foreach ($relationshipTypes as $relType) {
-              if (preg_match('/->\\s*' . $relType . '\\s*\\(/', $source)) {
-                // Extract related model if possible
-                $relatedModel = null;
-                if (preg_match('/' . $relType . '\\s*\\(\\s*([A-Za-z0-9_\\\\\\\\]+)::class/', $source, $matches)) {
-                  $relatedModel = $matches[1];
-                }
-
-                $result[] = [
-                  'name' => $methodName,
-                  'type' => 'relationship',
-                  'relationshipType' => $relType,
-                  'relatedModel' => $relatedModel
-                ];
-                break;
-              }
+          // A relationship by its return type (HasOne, BelongsTo…), or by the call in its body
+          $source = $sourceOf($method);
+          $relType = null;
+          $returnType = $method->getReturnType();
+          if ($returnType instanceof ReflectionNamedType && !$returnType->isBuiltin()
+            && is_subclass_of($returnType->getName(), 'Illuminate\\Database\\Eloquent\\Relations\\Relation')) {
+            $parts = explode(chr(92), $returnType->getName());
+            $relType = lcfirst(end($parts));
+          }
+          foreach ($relationshipTypes as $candidate) {
+            if (preg_match('/->\\s*' . $candidate . '\\s*\\(/', $source)) {
+              $relType = $relType ?? $candidate;
+              break;
             }
+          }
+          if ($relType !== null && !isset($seen[$methodName])) {
+            // Extract related model if possible
+            $relatedModel = null;
+            if (preg_match('/' . $relType . '\\s*\\(\\s*([A-Za-z0-9_\\\\\\\\]+)::class/', $source, $matches)) {
+              $relatedModel = $matches[1];
+            }
+            $result[] = [
+              'name' => $methodName,
+              'type' => 'relationship',
+              'relationshipType' => $relType,
+              'relatedModel' => $relatedModel
+            ];
+            $seen[$methodName] = true;
           }
         }
 
@@ -844,25 +852,44 @@ export class AutocompleteService {
           }
         }
 
-        // Get new-style Laravel 9+ accessors (methods returning Attribute)
+        // New-style accessors: a method returning Attribute, by its type or by Attribute::make in it
         foreach ($reflection->getMethods(ReflectionMethod::IS_PROTECTED | ReflectionMethod::IS_PUBLIC) as $method) {
           // Skip magic methods and inherited methods
           if (strpos($method->getName(), '__') === 0) continue;
           if ($method->getDeclaringClass()->getName() !== $modelClass) continue;
+          if ($method->getNumberOfRequiredParameters() > 0) continue;
 
           $returnType = $method->getReturnType();
-          if ($returnType instanceof ReflectionNamedType) {
-            $typeName = $returnType->getName();
-            // Check if return type is Illuminate\\Database\\Eloquent\\Casts\\Attribute
-            if ($typeName === 'Illuminate\\Database\\Eloquent\\Casts\\Attribute' || $typeName === 'Attribute') {
-              $methodName = $method->getName();
-              // Convert camelCase method name to snake_case attribute name
-              $snakeName = strtolower(preg_replace('/([a-z])([A-Z])/', '$1_$2', $methodName));
-              if (!isset($seen[$snakeName])) {
-                $result[] = ['name' => $snakeName, 'type' => 'accessor'];
-                $seen[$snakeName] = true;
-              }
+          $typeName = $returnType instanceof ReflectionNamedType ? $returnType->getName() : null;
+          $isAccessor = $typeName === 'Illuminate\\Database\\Eloquent\\Casts\\Attribute'
+            || $typeName === 'Attribute'
+            || ($returnType === null && preg_match('/(Attribute::(make|get|set)\\s*\\(|new\\s+Attribute\\s*\\()/', $sourceOf($method)));
+          if ($isAccessor) {
+            // Convert camelCase method name to snake_case attribute name
+            $snakeName = strtolower(preg_replace('/([a-z])([A-Z])/', '$1_$2', $method->getName()));
+            if (!isset($seen[$snakeName])) {
+              $result[] = ['name' => $snakeName, 'type' => 'accessor'];
+              $seen[$snakeName] = true;
             }
+          }
+        }
+
+        // @property lines (written by hand or by ide-helper), the model's and its traits':
+        // @property-read is computed (an accessor), @property-write is set only
+        $docs = [$reflection->getDocComment() ?: ''];
+        if (function_exists('class_uses_recursive')) {
+          foreach (class_uses_recursive($modelClass) as $trait) {
+            $docs[] = (new ReflectionClass($trait))->getDocComment() ?: '';
+          }
+        }
+        foreach ($docs as $doc) {
+          if (!preg_match_all('/@property(-read|-write)?\\s+(?:([^\\s$]+)\\s+)?\\$(\\w+)/', $doc, $tags, PREG_SET_ORDER)) continue;
+          foreach ($tags as $tag) {
+            if ($tag[1] === '-write' || isset($seen[$tag[3]])) continue;
+            $seen[$tag[3]] = true;
+            $result[] = $tag[1] === '-read'
+              ? ['name' => $tag[3], 'type' => 'accessor']
+              : ['name' => $tag[3], 'type' => 'attribute', 'dataType' => $tag[2] !== '' ? $tag[2] : 'mixed'];
           }
         }
 

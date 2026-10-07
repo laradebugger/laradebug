@@ -98,4 +98,24 @@ describe.skipIf(!laravel)('autocomplete against a real Laravel project', () => {
     expect(owner('withTrashed')).toBe(SOFT) // from the trait's docblock
     expect(owner('all')).toBe('Illuminate\\Database\\Eloquent\\Model')
   }, 30000)
+
+  it("a model's properties, every way they are declared (app/Models/Invoice.php)", async () => {
+    const { AutocompleteService } = await import('../AutocompleteService')
+    const props = await new AutocompleteService().getModelProperties(
+      'App\\Models\\Invoice',
+      laravel!
+    )
+    const kind = (name: string) => props.find((p) => p.name === name)?.type
+    // attributes: $fillable, casts() method, @property lines
+    for (const a of ['amount_cents', 'paid_at', 'meta', 'number', 'sent_at'])
+      expect(kind(a), a).toBe('attribute')
+    // accessors: $appends + get…Attribute, Attribute return type, Attribute::make without a type, @property-read
+    for (const a of ['total_label', 'customer_name', 'due_date', 'status_label'])
+      expect(kind(a), a).toBe('accessor')
+    // relationships: by the call in the body, or only by the return type
+    for (const r of ['customer', 'lines', 'latestLine']) expect(kind(r), r).toBe('relationship')
+    expect(props.find((p) => p.name === 'customer')?.relatedModel).toBe('User')
+    // nothing twice
+    expect(new Set(props.map((p) => p.name)).size).toBe(props.length)
+  }, 60000)
 })
