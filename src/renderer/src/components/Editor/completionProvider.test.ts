@@ -172,4 +172,59 @@ describe('createPhpCompletionProvider', () => {
       expect(await labels(providerFor(), 'Project::ad')).not.toContain('addNestedHavingQuery')
     })
   })
+
+  describe('a model instance after ->', () => {
+    const m = (name: string, declaringClass: string): MethodInfo => ({
+      name,
+      parameters: [],
+      returnType: null,
+      visibility: 'public',
+      isStatic: false,
+      declaringClass
+    })
+    const MODEL = 'Illuminate\\Database\\Eloquent\\Model'
+    const providerFor = () =>
+      createPhpCompletionProvider(
+        async () => [cls('App\\Models\\Project')],
+        async () => [
+          m('archive', 'App\\Models\\Project'),
+          m('getTitleAttribute', 'App\\Models\\Project'),
+          m('setTitleAttribute', 'App\\Models\\Project'),
+          m('save', MODEL),
+          m('getTable', MODEL),
+          m('setTable', MODEL),
+          m('touchOwners', MODEL)
+        ],
+        async () => [],
+        facades,
+        async () => [],
+        async () =>
+          [
+            { name: 'title', type: 'attribute' },
+            { name: 'owner', type: 'relationship' }
+          ] as never,
+        monaco,
+        () => 'a'
+      )
+    const code = '$p = Project::first(); $p->'
+
+    it('properties, then your methods, then the everyday calls; no plumbing, nothing rare', async () => {
+      const names = await labels(providerFor(), code)
+      expect(names).toEqual(expect.arrayContaining(['title', 'owner', 'archive', 'save']))
+      // an old-style accessor or mutator is the property itself (title), not a method to call
+      for (const hidden of [
+        'setTable',
+        'touchOwners',
+        'getTable',
+        'getTitleAttribute',
+        'setTitleAttribute'
+      ])
+        expect(names, hidden).not.toContain(hidden)
+    })
+
+    it('two letters in, the rest is there, the plumbing still is not', async () => {
+      expect(await labels(providerFor(), code + 'ge')).toContain('getTable')
+      expect(await labels(providerFor(), code + 'se')).not.toContain('setTable')
+    })
+  })
 })

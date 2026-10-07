@@ -121,3 +121,72 @@ export function eloquentTier(name: string): EloquentTier {
 export function isFrameworkMethod(declaringClass: string | undefined): boolean {
   return !!declaringClass && declaringClass.startsWith('Illuminate\\')
 }
+
+// What `$model->` offers from the framework, after the model's properties and own methods
+const INSTANCE_COMMON = new Set([
+  // writing
+  'save',
+  'saveQuietly',
+  'update',
+  'updateQuietly',
+  'delete',
+  'deleteQuietly',
+  'forceDelete',
+  'restore',
+  'fill',
+  'forceFill',
+  'push',
+  'touch',
+  'increment',
+  'decrement',
+  'replicate',
+  // reloading and relations
+  'refresh',
+  'fresh',
+  'load',
+  'loadMissing',
+  'loadCount',
+  'loadSum',
+  'relationLoaded',
+  // looking
+  'toArray',
+  'toJson',
+  'getKey',
+  'getAttribute',
+  'getAttributes',
+  'getOriginal',
+  'getChanges',
+  'getDirty',
+  'isDirty',
+  'isClean',
+  'wasChanged',
+  'trashed',
+  'is',
+  'isNot',
+  'attributesToArray'
+])
+
+const INSTANCE_PLUMBING = new RegExp(
+  [
+    '^(set|unset)[A-Z]',
+    '^new[A-Z]',
+    '^qualify',
+    '^(resolve|resolveChild)\\w*RouteBinding',
+    '^offset(Exists|Get|Set|Unset)$',
+    '^has\\w*(Mutator|Cast)$',
+    '^(sync|discard)\\w*(Original|Changes)',
+    '^(jsonSerialize|escapeWhenCastingToString|originalIsEquivalent|totallyGuarded)$',
+    '^uses(Timestamps|UniqueIds)$',
+    '^touch(Owners|es)$',
+    '^freshTimestamp',
+    '^(joiningTable|getMorphClass|getForeignKey|getRouteKey|getRouteKeyName)'
+  ].join('|')
+)
+
+export function eloquentInstanceTier(name: string): EloquentTier {
+  if (name.startsWith('__')) return 'hidden'
+  // first: the static plumbing rules would take isDirty and isClean for checks like isUnguarded
+  if (INSTANCE_COMMON.has(name)) return 'common'
+  if (PLUMBING.test(name) || INSTANCE_PLUMBING.test(name)) return 'hidden'
+  return 'more'
+}

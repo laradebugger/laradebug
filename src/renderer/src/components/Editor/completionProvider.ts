@@ -1,5 +1,5 @@
 import type * as Monaco from 'monaco-editor'
-import { eloquentTier, isFrameworkMethod } from './eloquentMembers'
+import { eloquentTier, eloquentInstanceTier, isFrameworkMethod } from './eloquentMembers'
 import type {
   ClassInfo,
   MethodInfo,
@@ -458,9 +458,17 @@ export function createPhpCompletionProvider(
                   }
                 }
 
+                // Your own methods after the properties, then the everyday calls; the rest of
+                // Model once two letters are typed; its plumbing never
+                const typed = word.word.length
                 for (const method of methods) {
                   if (method.isStatic) continue // Skip static methods for instance access
                   if (addedItems.has(method.name)) continue
+                  // getTitleAttribute / setTitleAttribute: the title property, listed above
+                  if (/^(get|set)[A-Z]\w*Attribute$/.test(method.name)) continue
+                  const framework = isFrameworkMethod(method.declaringClass)
+                  const tier = framework ? eloquentInstanceTier(method.name) : 'common'
+                  if (tier === 'hidden' || (tier === 'more' && typed < 2)) continue
 
                   addedItems.add(method.name)
                   suggestions.push({
@@ -471,7 +479,7 @@ export function createPhpCompletionProvider(
                     detail: 'method',
                     documentation: formatMethodSignature(method),
                     range: methodRange,
-                    sortText: '3' + method.name,
+                    sortText: (!framework ? '3' : tier === 'common' ? '4' : '5') + method.name,
                     filterText: method.name
                   })
                 }
