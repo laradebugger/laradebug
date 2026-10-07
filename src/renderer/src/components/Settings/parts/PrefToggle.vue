@@ -16,7 +16,9 @@ const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
   >
     <span
       class="absolute top-[2px] h-[14px] w-[14px] rounded-full transition-all"
-      :class="modelValue ? 'left-[14px] bg-[var(--accent-text)]' : 'left-[2px] bg-white'"
+      :class="
+        modelValue ? 'left-[14px] theme-accent-text-bg' : 'left-[2px] bg-[var(--text-secondary)]'
+      "
     />
   </button>
 </template>

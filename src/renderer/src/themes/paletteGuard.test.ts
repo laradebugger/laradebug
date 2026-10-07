@@ -12,26 +12,8 @@ export const PENDING: string[] = [
   'components/Editor/CaptureSettingsModal.vue',
   'components/Editor/DebuggerInstallModal.vue',
   'components/Editor/EditorContainer.vue',
-  'components/Layout/BreakGlassBar.vue',
-  'components/Layout/BreakGlassModal.vue',
-  'components/Layout/ProjectMenu.vue',
-  'components/Layout/ProjectPreview.vue',
-  'components/Layout/ServiceStatusIndicators.vue',
-  'components/Layout/TopBar.vue',
   'components/Onboarding/ClaudeCodePermissionsModal.vue',
-  'components/Onboarding/OnboardingModal.vue',
-  'components/Settings/pages/RemoteServersPage.vue',
-  'components/Settings/parts/PrefToggle.vue',
-  'components/Sidebar/FileBrowser.vue',
-  'components/Sidebar/FileTreeItem.vue',
-  'components/Sidebar/HistoryTab.vue',
-  'components/Tabs/FileTabs.vue',
-  'components/UI/AboutModal.vue',
-  'components/UI/ConfirmModal.vue',
-  'components/UI/ContextMenu.vue',
-  'components/UI/DeleteConfirmModal.vue',
-  'components/UI/FileActionModal.vue',
-  'components/UI/PortConflictModal.vue'
+  'components/Onboarding/OnboardingModal.vue'
 ]
 
 /** Exact tokens a file may keep, each with its reason. */

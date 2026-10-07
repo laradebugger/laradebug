@@ -34,7 +34,11 @@ const { current, answer } = useConfirm()
       <button
         data-test="confirm"
         class="px-3 py-1 text-xs rounded font-medium transition-colors"
-        :class="current?.destructive ? 'bg-[var(--error-color)] text-white' : 'theme-accent-bg'"
+        :class="
+          current?.destructive
+            ? 'border theme-err-line theme-err hover:theme-err-soft'
+            : 'theme-accent-bg'
+        "
         :style="current?.destructive ? {} : { color: 'var(--accent-text)' }"
         @click="answer(true)"
       >

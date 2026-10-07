@@ -99,7 +99,11 @@ function handleConfirm() {
       </button>
       <button
         class="px-3 py-1 text-xs rounded font-medium transition-colors"
-        :class="type === 'delete' ? 'bg-[var(--error-color)] text-white' : 'theme-accent-bg'"
+        :class="
+          type === 'delete'
+            ? 'border theme-err-line theme-err hover:theme-err-soft'
+            : 'theme-accent-bg'
+        "
         :style="type === 'delete' ? {} : { color: 'var(--accent-text)' }"
         @click="handleConfirm"
       >

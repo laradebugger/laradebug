@@ -87,7 +87,7 @@ async function confirm(): Promise<void> {
         data-test="bg-confirm"
         type="button"
         :disabled="typed !== projectName || busy"
-        class="rounded bg-[var(--error-color)] px-3 py-1 text-xs font-semibold text-white disabled:opacity-40"
+        class="rounded border theme-err-line theme-err hover:theme-err-soft px-3 py-1 text-xs font-semibold disabled:opacity-40"
         @click="confirm"
       >
         Break glass

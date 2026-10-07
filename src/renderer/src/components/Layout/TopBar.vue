@@ -27,11 +27,11 @@ const menuOpen = ref(false)
 const buttonRef = ref<HTMLElement | null>(null)
 
 const BADGE: Record<string, string> = {
-  local: 'text-emerald-400',
-  production: 'text-red-400',
-  staging: 'text-orange-400',
-  testing: 'text-blue-400',
-  development: 'text-emerald-400'
+  local: 'theme-ok',
+  production: 'theme-err',
+  staging: 'theme-warn',
+  testing: 'theme-info',
+  development: 'theme-ok'
 }
 // A local project whose .env says production is flagged as such: the one cheap warning before a destructive run
 const projectEnv = ref<string | null>(null)

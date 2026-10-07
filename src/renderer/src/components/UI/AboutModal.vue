@@ -101,10 +101,10 @@ onUnmounted(() => {
             <!-- App Icon -->
             <div class="flex justify-center mb-4">
               <div
-                class="w-20 h-20 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shadow-lg"
+                class="w-20 h-20 rounded-2xl theme-accent-bg flex items-center justify-center shadow-lg"
               >
                 <svg
-                  class="w-12 h-12 text-white"
+                  class="w-12 h-12 theme-accent-text"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -138,7 +138,7 @@ onUnmounted(() => {
               <button
                 v-else-if="updateStatus.state === 'available'"
                 @click="downloadUpdate"
-                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-amber-400 rounded-full bg-amber-500/10 hover:bg-amber-500/20 transition-colors"
+                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium theme-accent rounded-full theme-accent-soft hover:underline transition-colors"
               >
                 <Download class="w-3 h-3" />
                 Update to v{{ updateStatus.info?.version }}
@@ -149,14 +149,14 @@ onUnmounted(() => {
                 disabled
                 class="inline-flex items-center gap-1.5 px-3 py-1 text-xs theme-text-muted rounded-full theme-bg-primary"
               >
-                <Loader2 class="w-3 h-3 animate-spin text-amber-400" />
+                <Loader2 class="w-3 h-3 animate-spin theme-accent" />
                 Downloading... {{ updateStatus.progress ? Math.round(updateStatus.progress.percent) + '%' : '' }}
               </button>
               <!-- Downloaded -->
               <button
                 v-else-if="updateStatus.state === 'downloaded'"
                 @click="installUpdate"
-                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-green-400 rounded-full bg-green-500/10 hover:bg-green-500/20 transition-colors"
+                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium theme-text-primary rounded-full theme-ok-soft hover:underline transition-colors"
               >
                 <RotateCcw class="w-3 h-3" />
                 Restart & Update
@@ -164,7 +164,7 @@ onUnmounted(() => {
               <!-- Up to date message -->
               <span
                 v-else-if="showUpToDate"
-                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs text-green-400 rounded-full bg-green-500/10"
+                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs theme-text-primary rounded-full theme-ok-soft"
               >
                 <Check class="w-3 h-3" />
                 You're on the latest version

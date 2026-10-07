@@ -105,7 +105,7 @@ function handleCloseFile(fileId: string) {
 }
 
 .dirty-indicator {
-  color: var(--warning-color, #f59e0b);
+  color: var(--warning-color);
   font-size: 10px;
   flex-shrink: 0;
 }

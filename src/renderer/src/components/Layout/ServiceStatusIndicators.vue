@@ -51,14 +51,14 @@ watch(isOllamaProvider, (isOllama) => {
 function getStatusColor(status: ServiceStatus): string {
   switch (status) {
     case 'running':
-      return 'bg-emerald-400'
+      return 'theme-ok-bg'
     case 'stopped':
-      return 'bg-red-400'
+      return 'theme-err-bg'
     case 'checking':
-      return 'bg-amber-400 animate-pulse'
+      return 'theme-warn-bg animate-pulse'
     case 'unknown':
     default:
-      return 'bg-zinc-500'
+      return 'theme-bg-active'
   }
 }
 
@@ -125,7 +125,7 @@ function handleRefresh() {
     <!-- Remote indicator badge -->
     <span
       v-if="statusStore.isRemote"
-      class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 uppercase tracking-wider"
+      class="text-[9px] font-semibold px-1.5 py-0.5 rounded theme-warn-soft theme-text-primary uppercase tracking-wider"
       :title="`Checking remote: ${statusStore.remoteLabel || 'Remote'}`"
     >
       {{ statusStore.remoteLabel || 'Remote' }}

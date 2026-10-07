@@ -47,14 +47,14 @@ describe('TopBar', () => {
     const w = setup(true, 'r1')
     const badge = w.get('[data-test="target-badge"]')
     expect(badge.text()).toBe('api')
-    expect(badge.classes().join(' ')).toContain('red')
+    expect(badge.classes().join(' ')).toContain('theme-err')
   })
   it('flags a local project whose .env says production, in red', async () => {
     const w = setup(true, 'local', 'production')
     await flushPromises()
     const badge = w.get('[data-test="target-badge"]')
     expect(badge.text()).toBe('production')
-    expect(badge.classes().join(' ')).toContain('red')
+    expect(badge.classes().join(' ')).toContain('theme-err')
     expect(getProjectEnv).toHaveBeenCalledWith('/Users/r/Sites/laravel')
   })
   it('says Open a project when none is open, and shows the expander only when collapsed', async () => {

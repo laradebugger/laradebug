@@ -83,7 +83,7 @@ onUnmounted(() => {
           class="w-full px-3 py-1.5 text-left text-[12px] flex items-center gap-2 transition-colors"
           :class="[
             item.danger
-              ? 'text-red-400 hover:bg-red-500/20'
+              ? 'theme-err hover:theme-err-soft'
               : 'theme-text-primary hover:theme-bg-hover'
           ]"
           @click="handleClick(item)"

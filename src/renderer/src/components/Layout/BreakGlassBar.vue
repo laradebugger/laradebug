@@ -20,7 +20,7 @@ const logOpen = ref(false)
     v-if="project && left > 0"
     data-test="bg-bar"
     role="alert"
-    class="flex h-7 flex-none items-center gap-3 bg-[var(--error-color)] px-3 text-[11px] font-semibold text-white"
+    class="flex h-7 flex-none items-center gap-3 border-b theme-err-line theme-err-soft px-3 text-[11px] font-semibold theme-err"
   >
     <ShieldAlert class="h-3.5 w-3.5 flex-none" />
     <span class="tracking-[.08em]">BREAK GLASS</span>
@@ -30,7 +30,7 @@ const logOpen = ref(false)
       <button
         data-test="bg-extend"
         type="button"
-        class="rounded px-2 py-0.5 hover:bg-white/20"
+        class="rounded px-2 py-0.5 hover:underline"
         @click="store.extend(project.path)"
       >
         +15 min
@@ -38,7 +38,7 @@ const logOpen = ref(false)
       <button
         data-test="bg-log"
         type="button"
-        class="rounded px-2 py-0.5 hover:bg-white/20"
+        class="rounded px-2 py-0.5 hover:underline"
         @click="logOpen = true"
       >
         Log
@@ -46,7 +46,7 @@ const logOpen = ref(false)
       <button
         data-test="bg-end"
         type="button"
-        class="rounded bg-white/20 px-2 py-0.5 hover:bg-white/30"
+        class="rounded border theme-err-line px-2 py-0.5 hover:underline"
         @click="store.end(project.path)"
       >
         End now

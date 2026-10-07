@@ -22,10 +22,11 @@ const MODE_LABEL: Record<string, string> = {
   docker: 'Docker'
 }
 const ENV_COLOR: Record<string, string> = {
-  production: 'text-red-400 bg-red-500/20',
-  staging: 'text-orange-400 bg-orange-500/20',
-  testing: 'text-blue-400 bg-blue-500/20',
-  development: 'text-emerald-400 bg-emerald-500/20'
+  // ok and warn text on their own fill fails AA in light: those read in the primary text colour
+  production: 'theme-err theme-err-soft',
+  staging: 'theme-text-primary theme-warn-soft',
+  testing: 'theme-info theme-info-soft',
+  development: 'theme-text-primary theme-ok-soft'
 }
 const envClass = (env?: string) => ENV_COLOR[env ?? 'staging'] ?? ENV_COLOR.staging
 const mode = computed(() => props.project.docker?.executionMode ?? 'local')

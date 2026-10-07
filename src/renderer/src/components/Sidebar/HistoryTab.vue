@@ -95,12 +95,12 @@ function onKeydown(e: KeyboardEvent, code: string): void {
             <span class="flex items-center gap-1.5 font-mono text-[11.5px] theme-text-primary">
               <span
                 class="h-1.5 w-1.5 flex-none rounded-full"
-                :class="e.source.kind === 'assistant' ? 'bg-purple-400' : 'theme-accent-bg'"
+                :class="e.source.kind === 'assistant' ? 'theme-query-bg' : 'theme-accent-bg'"
               ></span>
               <span class="min-w-0 truncate">{{ firstLine(e.code) }}</span>
               <span
                 v-if="e.source.kind === 'assistant'"
-                class="flex-none text-[9px] uppercase tracking-[.06em] text-purple-400"
+                class="flex-none text-[9px] uppercase tracking-[.06em] theme-query"
                 >assistant</span
               >
               <span

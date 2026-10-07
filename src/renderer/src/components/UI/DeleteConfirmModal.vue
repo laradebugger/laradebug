@@ -49,7 +49,7 @@ const emit = defineEmits<{
         Cancel
       </button>
       <button
-        class="px-3 py-1 text-xs rounded font-medium bg-[var(--error-color)] text-white transition-colors"
+        class="px-3 py-1 text-xs rounded font-medium border theme-err-line theme-err hover:theme-err-soft transition-colors"
         @click="emit('confirm')"
       >
         Delete

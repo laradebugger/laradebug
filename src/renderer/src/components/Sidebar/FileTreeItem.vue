@@ -379,7 +379,7 @@ function handleCopyFilename() {
         v-if="isRenaming"
         ref="renameInputRef"
         v-model="renameValue"
-        class="flex-1 text-[12px] px-1 py-0.5 rounded theme-bg-tertiary theme-text-primary border theme-border focus:outline-none focus:border-purple-500"
+        class="flex-1 text-[12px] px-1 py-0.5 rounded theme-bg-tertiary theme-text-primary border theme-edge focus:outline-none focus:theme-edge-focus"
         @blur="handleRenameSubmit"
         @keydown="handleRenameKeydown"
         @click.stop

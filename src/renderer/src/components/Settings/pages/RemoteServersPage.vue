@@ -65,13 +65,13 @@ function fromForm(): SshSettings {
 function envBadge(env?: SshEnvironment): string {
   switch (env) {
     case 'production':
-      return 'bg-red-500/20 text-red-400'
+      return 'theme-err-soft theme-err'
     case 'testing':
-      return 'bg-blue-500/20 text-blue-400'
+      return 'theme-info-soft theme-info'
     case 'development':
-      return 'bg-emerald-500/20 text-emerald-400'
+      return 'theme-ok-soft theme-text-primary'
     default:
-      return 'bg-orange-500/20 text-orange-400'
+      return 'theme-warn-soft theme-text-primary'
   }
 }
 
@@ -259,7 +259,7 @@ const label = 'mb-1 block text-[11px] theme-text-muted'
           type="button"
           data-test="remote-delete"
           :aria-label="`Delete ${c.label || c.host}`"
-          class="rounded p-1.5 text-error opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-red-500/10"
+          class="rounded p-1.5 text-error opacity-0 group-hover:opacity-100 focus:opacity-100 hover:theme-err-soft"
           @click="remove(c)"
         >
           <Trash2 class="h-3.5 w-3.5" />

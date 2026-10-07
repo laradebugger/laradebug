@@ -255,7 +255,7 @@ async function handleActionConfirm(value?: string) {
       <!-- Refresh Overlay -->
       <div
         v-if="isRefreshing"
-        class="absolute inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center z-10"
+        class="absolute inset-0 bg-[var(--bg-primary)]/90 backdrop-blur-md flex items-center justify-center z-10"
       >
         <RefreshCw class="w-5 h-5 animate-spin theme-text-muted" />
       </div>

@@ -28,10 +28,11 @@ const targets = useExecutionTarget()
 const project = computed(() => projectStore.activeProject)
 const remotes = computed(() => project.value?.sshConfigs ?? [])
 const ENV_COLOR: Record<string, string> = {
-  production: 'text-red-400 bg-red-500/20',
-  staging: 'text-orange-400 bg-orange-500/20',
-  testing: 'text-blue-400 bg-blue-500/20',
-  development: 'text-emerald-400 bg-emerald-500/20'
+  // ok and warn text on their own fill fails AA in light: those read in the primary text colour
+  production: 'theme-err theme-err-soft',
+  staging: 'theme-text-primary theme-warn-soft',
+  testing: 'theme-info theme-info-soft',
+  development: 'theme-text-primary theme-ok-soft'
 }
 const envClass = (env?: string) => ENV_COLOR[env ?? 'staging'] ?? ENV_COLOR.staging
 const MODE_LABEL: Record<string, string> = {
@@ -234,7 +235,7 @@ function openFinder(): void {
             />
             <Monitor class="h-3 w-3 flex-none theme-text-muted" />
             {{ machine }}
-            <span class="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+            <span class="ml-auto h-1.5 w-1.5 rounded-full theme-ok-bg"></span>
           </button>
           <button
             v-for="r in remotes"
@@ -315,7 +316,7 @@ function openFinder(): void {
           <div
             v-if="glassLeft > 0"
             data-test="break-glass-on"
-            class="flex h-8 items-center gap-2 rounded bg-red-500/10 px-2.5 text-error"
+            class="flex h-8 items-center gap-2 rounded theme-err-soft px-2.5 text-error"
           >
             <Zap class="h-3 w-3 flex-none" />
             Break glass · {{ Math.ceil(glassLeft / 60) }} min
@@ -323,7 +324,7 @@ function openFinder(): void {
               data-test="break-glass-end"
               data-row
               type="button"
-              class="ml-auto h-[22px] rounded-[5px] border border-red-500/50 px-2 text-[11px] text-error hover:bg-red-500/10"
+              class="ml-auto h-[22px] rounded-[5px] border theme-err-line px-2 text-[11px] text-error hover:theme-err-soft"
               @click="endGlass"
             >
               End
@@ -335,7 +336,7 @@ function openFinder(): void {
               data-test="break-glass"
               data-row
               type="button"
-              class="inline-flex h-[22px] items-center gap-1 rounded-[5px] border border-red-500/50 px-2 text-[11px] text-error hover:bg-red-500/10"
+              class="inline-flex h-[22px] items-center gap-1 rounded-[5px] border theme-err-line px-2 text-[11px] text-error hover:theme-err-soft"
               @click="breakGlass"
             >
               <Zap class="h-3 w-3" /> Break glass…
@@ -412,7 +413,7 @@ function openFinder(): void {
       <button
         data-test="confirm-remote"
         type="button"
-        class="rounded bg-[var(--warning-color)] px-3 py-1 text-xs font-medium text-black transition-colors"
+        class="rounded theme-accent-bg theme-accent-text px-3 py-1 text-xs font-medium transition-colors"
         @click="confirm"
       >
         Continue
