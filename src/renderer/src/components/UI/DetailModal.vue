@@ -27,6 +27,7 @@ import { parseExceptionDump } from '../../utils/exceptionDump'
 import ExceptionView from './ExceptionView.vue'
 import BaseModal from './BaseModal.vue'
 import DetailValue from '../Detail/DetailValue.vue'
+import { highlightBlock, markMatches } from '../../utils/highlight'
 import RequestView from '../Detail/RequestView.vue'
 import { parseLogValue } from '../../utils/varExport'
 import { fromJson } from '../../utils/valueTree'
@@ -428,8 +429,12 @@ function generateFormattedContent(): string {
     case 'debugger':
     case 'http':
       return formatJson(rawContent.value)
+    case 'output': {
+      // Printed text, coloured as the panel colours it (JSON indented), with search marks on top
+      const html = highlightBlock(rawContent.value, (data as OutputData).format)
+      return markMatches(html, debouncedSearchQuery.value).html
+    }
     case 'pail':
-    case 'output':
     default:
       return highlightSearchMatches(rawContent.value)
   }

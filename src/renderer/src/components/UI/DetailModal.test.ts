@@ -163,4 +163,26 @@ describe('DetailModal', () => {
     expect(document.querySelector('#overlays [data-test="replay"]')).not.toBeNull()
     w.unmount()
   })
+
+  it('printed JSON is indented and coloured as in the panel, and search still marks it', async () => {
+    const { pushDetailModal, modalStack } = useModalStack()
+    const printed = '{"user":{"id":1,"name":"Ada","admin":true}}'
+    pushDetailModal('output', { content: printed, format: 'json' }, 'Output', 1)
+    const w = mount(DetailModal, { props: { modal: modalStack.value[0] } })
+    await nextTick()
+    await new Promise((r) => setTimeout(r, 30))
+    await nextTick()
+    const dialog = document.querySelector<HTMLElement>('#overlays [role="dialog"]')!
+    expect(dialog.querySelector('.theme-hl-key')?.textContent).toContain('user')
+    expect(dialog.querySelector('.theme-hl-string')?.textContent).toContain('Ada')
+    expect(dialog.textContent).toContain('\n  "user"')
+    const search = dialog.querySelector<HTMLInputElement>('input[placeholder^="Search"]')!
+    search.value = 'Ada'
+    search.dispatchEvent(new Event('input'))
+    await new Promise((r) => setTimeout(r, 400))
+    await nextTick()
+    expect(dialog.querySelector('mark')?.textContent).toBe('Ada')
+    expect(dialog.querySelector('.theme-hl-key')).not.toBeNull()
+    w.unmount()
+  })
 })
