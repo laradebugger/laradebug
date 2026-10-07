@@ -9,8 +9,6 @@ const SKIP_FILES = ['utils/fileIcons.ts', 'utils/icon_associations.json']
 
 /** Files the sweep has not reached yet; each sweep task removes its own. */
 export const PENDING: string[] = [
-  'components/Assistant/AIErrorCard.vue',
-  'components/Assistant/AnswerMessage.vue',
   'components/Editor/CaptureSettingsModal.vue',
   'components/Editor/DebuggerInstallModal.vue',
   'components/Editor/EditorContainer.vue',

@@ -36,10 +36,10 @@ function copyCommand(): void {
 </script>
 
 <template>
-  <div class="p-3 rounded-lg bg-red-500/10 border border-red-500/30 space-y-2">
+  <div class="p-3 rounded-lg theme-err-soft border theme-err-line space-y-2">
     <div class="flex items-start gap-2">
-      <AlertCircle class="w-4 h-4 text-red-500 mt-0.5 flex-shrink-0" />
-      <p class="text-sm text-red-400">{{ error.message }}</p>
+      <AlertCircle class="w-4 h-4 theme-err mt-0.5 flex-shrink-0" />
+      <p class="text-sm theme-err">{{ error.message }}</p>
     </div>
     <div v-if="loginCommand" class="flex items-center gap-2 text-xs">
       <span class="theme-text-muted">Run in a terminal:</span>
@@ -51,7 +51,7 @@ function copyCommand(): void {
         title="Copy"
         @click="copyCommand"
       >
-        <Check v-if="copied" class="w-3 h-3 text-green-500" />
+        <Check v-if="copied" class="w-3 h-3 theme-ok" />
         <Copy v-else class="w-3 h-3" />
       </button>
     </div>

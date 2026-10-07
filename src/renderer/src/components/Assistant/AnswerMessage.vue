@@ -289,39 +289,39 @@ async function copyAnswer(): Promise<void> {
 .answer .hljs-keyword,
 .tool-card .hljs-keyword,
 .run-code .hljs-keyword {
-  color: #c678dd;
+  color: var(--hl-keyword);
 }
 .answer .hljs-string,
 .tool-card .hljs-string,
 .run-code .hljs-string {
-  color: #34d399;
+  color: var(--hl-string);
 }
 .answer .hljs-number,
 .tool-card .hljs-number,
 .run-code .hljs-number {
-  color: #fb923c;
+  color: var(--hl-number);
 }
 .answer .hljs-literal,
 .tool-card .hljs-literal,
 .run-code .hljs-literal {
-  color: #f87171;
+  color: var(--hl-const);
 }
 .answer .hljs-title,
 .answer .hljs-title.class_,
 .tool-card .hljs-title,
 .run-code .hljs-title {
-  color: #22d3ee;
+  color: var(--hl-class);
 }
 .answer .hljs-variable,
 .answer .hljs-attr,
 .tool-card .hljs-variable,
 .run-code .hljs-variable {
-  color: #fbbf24;
+  color: var(--hl-key);
 }
 .answer .hljs-built_in,
 .tool-card .hljs-built_in,
 .run-code .hljs-built_in {
-  color: #61afef;
+  color: var(--hl-link);
 }
 .answer .hljs-meta,
 .tool-card .hljs-meta,
