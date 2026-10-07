@@ -749,8 +749,8 @@ onMounted(() => {
 
           <!-- Copy Button -->
           <button
-            class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-            :class="{ 'theme-ok': copied }"
+            class="w-7 h-7 flex items-center justify-center rounded hover:theme-bg-hover hover:theme-text-primary transition-colors"
+            :class="copied ? 'theme-ok' : 'theme-text-secondary'"
             @click="handleCopy"
             :title="copied ? 'Copied!' : 'Copy content'"
           >
