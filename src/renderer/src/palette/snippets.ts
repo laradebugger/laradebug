@@ -48,10 +48,14 @@ export function snippetsProvider(deps: {
       if (!query.trim() || entries.length === 0) {
         codes.clear()
         await store.refresh()
-        const order = (e: SnippetEntry) => (e.folder === null ? 1 : 0)
+        // Folders first, each folder together (one heading), then loose snippets; by name inside
+        const byFolder = (a: SnippetEntry, b: SnippetEntry) =>
+          (a.folder === null ? 1 : 0) - (b.folder === null ? 1 : 0) ||
+          (a.folder ?? '').localeCompare(b.folder ?? '') ||
+          a.name.localeCompare(b.name)
         entries = [
-          ...[...store.project.snippets].sort((a, b) => order(a) - order(b)),
-          ...[...store.global.snippets].sort((a, b) => order(a) - order(b))
+          ...[...store.project.snippets].sort(byFolder),
+          ...[...store.global.snippets].sort(byFolder)
         ]
       }
       const words = query.toLowerCase().split(/\s+/).filter(Boolean)

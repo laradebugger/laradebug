@@ -227,7 +227,7 @@ describe('SnippetsTab', () => {
     target.dispatchEvent(e)
   }
 
-  it('a drop on a folder moves; with ⌥ it copies to the other scope; a clash says so', async () => {
+  it('a drop on a folder moves; another section or ⌥ copies, into the folder it lands on; a clash says so', async () => {
     setup()
     await flushPromises()
     const ref = { scope: 'project', projectId: 'p1', folder: null, slug: 'server-health' }
@@ -237,7 +237,16 @@ describe('SnippetsTab', () => {
     const everywhere = document.querySelectorAll<HTMLElement>('[data-test="snippet-section"]')[1]
     drop(everywhere, ref, true)
     await flushPromises()
-    expect(api.snippetsCopy).toHaveBeenCalledWith(ref, 'global', 'p1')
+    expect(api.snippetsCopy).toHaveBeenCalledWith(ref, 'global', 'p1', null)
+    // ⌥ on a folder of the same section copies into that folder
+    drop(q('[data-test="snippet-folder"]')!, ref, true)
+    await flushPromises()
+    expect(api.snippetsCopy).toHaveBeenLastCalledWith(ref, 'project', 'p1', 'deployments')
+    // a global snippet dropped on a project folder lands in that folder, not its old folder name
+    const globalRef = { scope: 'global', folder: 'tools', slug: 'ping' }
+    drop(q('[data-test="snippet-folder"]')!, globalRef)
+    await flushPromises()
+    expect(api.snippetsCopy).toHaveBeenLastCalledWith(globalRef, 'project', 'p1', 'deployments')
     api.snippetsMove.mockRejectedValueOnce(new Error('… Error: exists: /x'))
     drop(q('[data-test="snippet-folder"]')!, ref)
     await flushPromises()

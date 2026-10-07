@@ -58,7 +58,7 @@ describe('snippets provider', () => {
       snippetsList: vi.fn(async (scope: 'project' | 'global') => listings[scope]),
       snippetsRead: vi.fn(
         async (r: { scope: string; folder: string | null; slug: string }) =>
-          code[`${r.scope}:${r.folder ?? ''}/${r.slug}`]
+          code[`${r.scope}:${r.folder ?? ''}/${r.slug}`] ?? ''
       )
     } as never
     const projects = useProjectStore()
@@ -72,6 +72,39 @@ describe('snippets provider', () => {
       ['This project · Deployments', 'Failed deployments'],
       ['This project', 'Retry last'],
       ['Everywhere', 'Enable query log']
+    ])
+  })
+
+  it('keeps each folder under one heading when the listing interleaves folders', async () => {
+    const snip = (folder: string | null, slug: string) => ({
+      scope: 'project',
+      projectId: 'p1',
+      folder,
+      slug,
+      name: slug,
+      firstLine: '',
+      fields: 0
+    })
+    const api = window.electronAPI as unknown as { snippetsList: ReturnType<typeof vi.fn> }
+    api.snippetsList.mockImplementation(async (scope: string) =>
+      scope === 'project'
+        ? {
+            folders: [],
+            snippets: [
+              snip('users', 'b'),
+              snip('deploys', 'a'),
+              snip('users', 'a'),
+              snip(null, 'z')
+            ]
+          }
+        : { folders: [], snippets: [] }
+    )
+    const items = await snippetsProvider(deps).search('', signal)
+    expect(items.map((i) => i.section)).toEqual([
+      'This project · Deploys',
+      'This project · Users',
+      'This project · Users',
+      'This project'
     ])
   })
 

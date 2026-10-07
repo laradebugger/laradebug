@@ -96,6 +96,9 @@ describe('SnippetFiles: listing and files', () => {
     expect(copied).toEqual(P('f', 'c'))
     expect(readFileSync(join(projectRoot(), 'f', 'c.php'), 'utf8')).toBe('1')
     await expect(svc.copy(moved, 'project', 'p1')).rejects.toThrow(/^exists:/)
+    // into another folder: the target folder, not the source's folder name
+    const into = await svc.copy(moved, 'project', 'p1', null)
+    expect(into).toMatchObject({ scope: 'project', folder: null, slug: moved.slug })
     await svc.write(G('f', 'b'), 'x', { create: true })
     await expect(svc.move(G(null, 'b'), 'f')).rejects.toThrow(/^exists:/)
   })

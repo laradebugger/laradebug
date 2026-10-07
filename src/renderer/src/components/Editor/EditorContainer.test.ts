@@ -68,6 +68,12 @@ const stubs = {
 
 describe('EditorContainer', () => {
   beforeEach(() => {
+    // Dialogs teleport here (the Save as snippet popover follows its header button)
+    if (!document.getElementById('overlays')) {
+      const o = document.createElement('div')
+      o.id = 'overlays'
+      document.body.appendChild(o)
+    }
     setActivePinia(createPinia())
     window.electronAPI = api as unknown as typeof window.electronAPI
     revealLine.mockClear()
@@ -426,7 +432,7 @@ describe('EditorContainer', () => {
       save.mockClear()
       await saveShortcut(w)
       expect(save).toHaveBeenCalledWith(files.activeFileId)
-      // the Tinker editor: Save as snippet, with the selection
+      // the Tinker editor is not a file: ⌘S does nothing there (Save as snippet is a click)
       files.clearActiveFile()
       useSessionStore().updateCode('p1', 'a();\nb();')
       await flushPromises()
@@ -435,24 +441,29 @@ describe('EditorContainer', () => {
       await saveShortcut(w)
       await flushPromises()
       expect(save).not.toHaveBeenCalled()
-      expect(document.querySelector('[data-test="save-snippet"]')).not.toBeNull()
-      expect(document.querySelector('[data-test="save-snippet-code"]')?.textContent).toBe('b();')
+      expect(document.querySelector('[data-test="save-snippet"]')).toBeNull()
     })
 
-    it('with nothing selected, the whole code is saved; the header offers it while text is selected', async () => {
+    it('Save as snippet is a header button whenever there is code: the selection, or all of it', async () => {
       resolved.snippetsList = { folders: [], snippets: [] }
       const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })
       await flushPromises()
-      useSessionStore().updateCode('p1', 'whole();')
-      selectedText.mockReturnValue('')
+      useSessionStore().updateCode('p1', '')
+      await flushPromises()
       expect(w.find('[data-test="save-as-snippet"]').exists()).toBe(false)
-      useUIStore().setSelection({ text: 'whole', from: 1, to: 1 })
+      useSessionStore().updateCode('p1', 'whole();\npart();')
+      selectedText.mockReturnValue('')
       await flushPromises()
-      expect(w.find('[data-test="save-as-snippet"]').exists()).toBe(true)
-      await saveShortcut(w)
+      expect(w.find('[data-test="save-as-snippet"]').text()).not.toContain('⌘S')
+      await w.get('[data-test="save-as-snippet"]').trigger('click')
       await flushPromises()
-      const codes = [...document.querySelectorAll('[data-test="save-snippet-code"]')]
-      expect(codes.at(-1)?.textContent).toBe('whole();')
+      let codes = [...document.querySelectorAll('[data-test="save-snippet-code"]')]
+      expect(codes.at(-1)?.textContent).toBe('whole();\npart();')
+      selectedText.mockReturnValue('part();')
+      await w.get('[data-test="save-as-snippet"]').trigger('click')
+      await flushPromises()
+      codes = [...document.querySelectorAll('[data-test="save-snippet-code"]')]
+      expect(codes.at(-1)?.textContent).toBe('part();')
     })
   })
 })

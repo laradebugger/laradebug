@@ -236,10 +236,12 @@ async function onDrop(ev: DragEvent, scope: SnippetScope, folder: string | null)
   ev.stopPropagation()
   const ref = dragged(ev)
   if (!ref) return
+  // Within a section a drop moves (⌥ copies); onto the other section it copies. Either way the
+  // snippet lands in the section and folder it was dropped on
   if (ref.scope === scope && !ev.altKey) {
     if (ref.folder !== folder) await store.move(ref, folder)
   } else {
-    await store.copy(ref, ref.scope === scope ? other(scope) : scope)
+    await store.copy(ref, scope, folder)
   }
 }
 

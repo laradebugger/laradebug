@@ -146,4 +146,23 @@ describe('SaveSnippetPopover', () => {
     await flushPromises()
     expect(api.snippetsWrite).not.toHaveBeenCalled()
   })
+
+  it('a new folder name without a letter or digit does not save to the root, it says why', async () => {
+    setup()
+    await flushPromises()
+    const select = q('[data-test="snippet-folder"]') as HTMLSelectElement
+    select.value = '__new__'
+    select.dispatchEvent(new Event('change'))
+    await flushPromises()
+    const folder = q('[data-test="snippet-new-folder"]') as HTMLInputElement
+    folder.value = '!!!'
+    folder.dispatchEvent(new Event('input'))
+    await type('Retry')
+    enter()
+    await flushPromises()
+    expect(api.snippetsWrite).not.toHaveBeenCalled()
+    expect(q('[data-test="snippet-error"]')?.textContent).toContain(
+      'folder name needs a letter or a digit'
+    )
+  })
 })

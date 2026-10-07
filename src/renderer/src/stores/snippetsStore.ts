@@ -69,9 +69,17 @@ export const useSnippetsStore = defineStore('snippets', () => {
     relocated(ref, () => window.electronAPI.snippetsRename(ref, slug))
   const move = (ref: SnippetRef, folder: string | null) =>
     relocated(ref, () => window.electronAPI.snippetsMove(ref, folder))
-  const copy = (ref: SnippetRef, toScope: SnippetScope) =>
+  // Into `folder` when given (a drop on a folder); without it the copy keeps the folder name
+  const copy = (ref: SnippetRef, toScope: SnippetScope, folder?: string | null) =>
     attempt(() =>
-      window.electronAPI.snippetsCopy(ref, toScope, projects.activeProject?.id ?? undefined)
+      folder === undefined
+        ? window.electronAPI.snippetsCopy(ref, toScope, projects.activeProject?.id ?? undefined)
+        : window.electronAPI.snippetsCopy(
+            ref,
+            toScope,
+            projects.activeProject?.id ?? undefined,
+            folder
+          )
     )
   type TrashTarget = Parameters<typeof window.electronAPI.snippetsTrash>[0]
   async function trash(target: TrashTarget) {

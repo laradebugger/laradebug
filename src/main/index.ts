@@ -776,8 +776,10 @@ ipcMain.handle('snippets:rename', (_e, ref: SnippetRef, slug: string) =>
 ipcMain.handle('snippets:move', (_e, ref: SnippetRef, folder: string | null) =>
   snippetFiles.move(ref, folder)
 )
-ipcMain.handle('snippets:copy', (_e, ref: SnippetRef, toScope: SnippetScope, projectId?: string) =>
-  snippetFiles.copy(ref, toScope, projectId)
+ipcMain.handle(
+  'snippets:copy',
+  (_e, ref: SnippetRef, toScope: SnippetScope, projectId?: string, folder?: string | null) =>
+    snippetFiles.copy(ref, toScope, projectId, folder)
 )
 ipcMain.handle('snippets:createFolder', (_e, scope: SnippetScope, slug: string, projectId?: string) =>
   snippetFiles.createFolder(scope, slug, projectId)

@@ -476,17 +476,15 @@ async function insertSnippet(code: string): Promise<void> {
   if (!codeEditorRef.value?.insertSnippet(text)) insertCode(withDefaults(text))
 }
 
-// ⌘S: a file tab or a snippet tab is saved; the Tinker editor offers Save as snippet with the
-// selection, or the whole code when nothing is selected
+// ⌘S saves a file tab or a snippet tab, nothing else: the Tinker editor is not a file.
+// Save as snippet is its header button: the selection, or the whole code when nothing is selected
 const snippetDraft = ref<string | null>(null)
 const saveSnippetButton = ref<HTMLElement | null>(null)
 async function saveShortcut(): Promise<void> {
-  if (fileStore.activeFileId) {
-    await fileStore.saveFile(fileStore.activeFileId)
-    return
-  }
-  const code = codeEditorRef.value?.selectedText() || activeSession.value?.code || ''
-  saveAsSnippet(code)
+  if (fileStore.activeFileId) await fileStore.saveFile(fileStore.activeFileId)
+}
+function saveCodeAsSnippet(): void {
+  saveAsSnippet(codeEditorRef.value?.selectedText() || activeSession.value?.code || '')
 }
 function saveAsSnippet(code: string): void {
   if (code.trim()) snippetDraft.value = code
@@ -947,14 +945,14 @@ defineExpose({
                 </template>
                 <template v-else>
                   <button
-                    v-if="uiStore.selection"
+                    v-if="activeSession?.code?.trim()"
                     ref="saveSnippetButton"
                     data-test="save-as-snippet"
-                    class="flex h-[22px] items-center gap-1.5 rounded-[5px] px-2 text-[11px] theme-accent bg-[color-mix(in_srgb,var(--accent-color)_12%,transparent)]"
-                    title="Save the selection as a snippet"
-                    @click="saveShortcut"
+                    class="flex h-[22px] items-center gap-1.5 rounded-[5px] px-2 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+                    :title="uiStore.selection ? 'Save the selection as a snippet' : 'Save the code as a snippet'"
+                    @click="saveCodeAsSnippet"
                   >
-                    Save as snippet <span class="font-mono text-[10px] opacity-70">⌘S</span>
+                    Save as snippet
                   </button>
                   <button
                     class="w-6 h-6 flex items-center justify-center rounded transition-colors"

@@ -181,11 +181,18 @@ export class SnippetFiles {
     return this.relocate(ref, { ...ref, folder }, false)
   }
 
-  copy(ref: SnippetRef, toScope: SnippetScope, projectId?: string): Promise<SnippetRef> {
+  /** A copy in the other (or the same) scope; into `folder` when given, else the same folder name */
+  copy(
+    ref: SnippetRef,
+    toScope: SnippetScope,
+    projectId?: string,
+    folder?: string | null
+  ): Promise<SnippetRef> {
+    const into = folder === undefined ? ref.folder : folder
     const to: SnippetRef =
       toScope === 'project'
-        ? { scope: 'project', projectId, folder: ref.folder, slug: ref.slug }
-        : { scope: 'global', folder: ref.folder, slug: ref.slug }
+        ? { scope: 'project', projectId, folder: into, slug: ref.slug }
+        : { scope: 'global', folder: into, slug: ref.slug }
     return this.relocate(ref, to, true)
   }
 

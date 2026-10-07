@@ -57,6 +57,10 @@ async function save(): Promise<void> {
     error.value = 'A name needs a letter or a digit'
     return
   }
+  if (folderChoice.value === NEW && !slugify(newFolder.value)) {
+    error.value = 'A folder name needs a letter or a digit'
+    return
+  }
   const ref: SnippetRef =
     where.value === 'project'
       ? {

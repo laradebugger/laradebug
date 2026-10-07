@@ -157,10 +157,11 @@ export function buildMenuTemplate(): MenuItemConstructorOptions[] {
         },
         { type: 'separator' },
         {
-          label: 'Save as Snippet...',
+          // Saves the open file or snippet tab; the Tinker editor is not a file, so nothing happens there
+          label: 'Save',
           accelerator: 'CmdOrCtrl+S',
           click: () => {
-            sendToFocusedWindow('menu:saveSnippet')
+            sendToFocusedWindow('menu:save')
           }
         },
         {

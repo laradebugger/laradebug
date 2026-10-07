@@ -217,8 +217,8 @@ onMounted(async () => {
   })
 
   // The palette's shortcuts come through the menu
-  // ⌘S from the menu: the editor decides (save the file or snippet tab, or Save as snippet)
-  cleanupSaveSnippetListener = window.electronAPI.onMenuSaveSnippet(() => {
+  // ⌘S from the menu: saves the open file or snippet tab (never Save as snippet)
+  cleanupSaveSnippetListener = window.electronAPI.onMenuSave(() => {
     void editorContainerRef.value?.saveShortcut()
   })
   cleanupSnippetSearchListener = window.electronAPI.onMenuSearchSnippets(() => {
