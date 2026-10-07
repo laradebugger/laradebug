@@ -1085,7 +1085,7 @@ export interface ToolActivityEvent {
   input?: Record<string, unknown>
   summary?: string // one line: "42 lines", "edited app/Models/User.php"
   // on result/error: denied by the user (or taken to the editor), blocked by the PreToolUse hook, or thrown
-  outcome?: 'ok' | 'denied' | 'blocked' | 'error' | 'staged'
+  outcome?: 'ok' | 'denied' | 'cancelled' | 'blocked' | 'error' | 'staged'
 }
 
 export type AIErrorKind =

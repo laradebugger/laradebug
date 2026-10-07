@@ -14,7 +14,7 @@ import {
 } from './projectTools'
 import { buildSystemPrompt } from './systemPrompt'
 import { renderUserMessage } from './attachments'
-import { isDeclinedText, STAGED_TEXT } from './runSummary'
+import { CANCELLED_TEXT, isDeclinedText, STAGED_TEXT } from './runSummary'
 import { logger } from '../LoggerService'
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
@@ -179,6 +179,8 @@ export async function streamClaudeCode(
   const toolNames = new Map<string, string>()
   // Calls the user denied and calls the hook blocked, so their result rows say so
   const denied = new Set<string>()
+  // Calls Stop cut off: they read as stopped, not as denied
+  const cancelled = new Set<string>()
   const blocked = new Set<string>()
   let usage: { tokens: number } | undefined
 
@@ -201,7 +203,7 @@ export async function streamClaudeCode(
   const canUseTool: CanUseTool = async (toolName, input, { signal, suggestions, toolUseID }) => {
     // Asked after Stop: nothing to show the user
     if (signal.aborted || run.signal.aborted) {
-      denied.add(toolUseID)
+      cancelled.add(toolUseID)
       return { behavior: 'deny', message: 'The user declined.' }
     }
     const request: ToolRequest = {
@@ -223,7 +225,7 @@ export async function streamClaudeCode(
         ? { behavior: 'allow', updatedPermissions: suggestions }
         : { behavior: 'allow' }
     }
-    denied.add(toolUseID)
+    ;(outcome.type === 'cancelled' ? cancelled : denied).add(toolUseID)
     return {
       behavior: 'deny',
       message: outcome.type === 'deny' && outcome.message ? outcome.message : 'The user declined.'
@@ -368,13 +370,15 @@ export async function streamClaudeCode(
               const outcome =
                 text === STAGED_TEXT
                   ? 'staged'
-                  : denied.has(id) || isDeclinedText(text)
-                    ? 'denied'
-                    : blocked.has(id)
-                      ? 'blocked'
-                      : block.is_error
-                        ? 'error'
-                        : 'ok'
+                  : cancelled.has(id) || text === CANCELLED_TEXT
+                    ? 'cancelled'
+                    : denied.has(id) || isDeclinedText(text)
+                      ? 'denied'
+                      : blocked.has(id)
+                        ? 'blocked'
+                        : block.is_error
+                          ? 'error'
+                          : 'ok'
               emit.toolActivity({
                 conversationId,
                 messageId,

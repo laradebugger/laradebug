@@ -63,6 +63,20 @@ describe('summaryOf', () => {
     )
     expect(s.status).toBe('error')
     expect(s.line).toBe('RuntimeException · no build step')
+    expect(
+      summaryOf(
+        run({
+          status: 'error',
+          exception: {
+            class: 'App\\Exceptions\\Gone',
+            message: '',
+            file: '',
+            line: 1,
+            trace: []
+          } as never
+        })
+      ).line
+    ).toBe('Gone')
     expect(summaryOf(run({ status: 'error', stderr: 'PHP Fatal error: boom\nx' })).line).toBe(
       'PHP Fatal error: boom'
     )

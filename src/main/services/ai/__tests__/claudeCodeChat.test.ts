@@ -289,6 +289,43 @@ describe('streamClaudeCode', () => {
     expect(h.chunks.at(-1)).toMatchObject({ done: true, usage: { tokens: 4100 } })
   })
 
+  it('a run stopped by the user reads as stopped, not denied', async () => {
+    const tu = (id: string, name: string, input: AnyRecord) => ({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', id, name, input }] }
+    })
+    const tr = (id: string, content: unknown, is_error = false) => ({
+      type: 'user',
+      message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] }
+    })
+    const h = harness([
+      init,
+      tu('tu1', 'mcp__laradebug__execute_tinker', { code: 'sleep(9)' }),
+      tr('tu1', [{ type: 'text', text: 'The run was cancelled by the user.' }]),
+      tu('tu2', 'Bash', { command: 'ls' }),
+      () => {
+        // Stop while the permission card is up
+        const ctl = new AbortController()
+        h.requests.once('request', () => ctl.abort())
+        return h
+          .options()
+          .canUseTool(
+            'Bash',
+            { command: 'ls' },
+            { signal: ctl.signal, suggestions: [], toolUseID: 'tu2' }
+          )
+      },
+      tr('tu2', 'The user declined.', true),
+      ok
+    ])
+    await h.start()
+    const settled = h.activity.filter((a) => a.phase !== 'call')
+    expect(settled.map((a) => [a.toolCallId, a.outcome])).toEqual([
+      ['tu1', 'cancelled'],
+      ['tu2', 'cancelled']
+    ])
+  })
+
   it('gives each database tool call its own request id and reports a thrown tool as an error result', async () => {
     const h = harness([init, ok])
     h.run.database = { projectPath: '/proj' }

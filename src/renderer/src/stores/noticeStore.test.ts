@@ -76,7 +76,15 @@ describe('noticeStore', () => {
   it('knows every scope the panels mount', () => {
     const s = useNoticeStore()
     const scopes = [
-      'editor', 'output', 'queries', 'requests', 'dumps', 'logs', 'database', 'assistant', 'sidebar'
+      'editor',
+      'output',
+      'queries',
+      'requests',
+      'dumps',
+      'logs',
+      'database',
+      'assistant',
+      'sidebar'
     ] as const
     const releases = scopes.map((sc) => s.claimScope(sc))
     expect([...s.mountedScopes].sort()).toEqual([...scopes].sort())
@@ -100,5 +108,15 @@ describe('noticeStore.clearScopes', () => {
     n.notify({ kind: 'error', message: 'unscoped kept' })
     n.clearScopes(PROJECT_SCOPES)
     expect(n.notices.map((x) => x.message)).toEqual(['kept', 'unscoped kept'])
+  })
+
+  it('the top line drops passing notices before a persistent error', () => {
+    const n = useNoticeStore()
+    n.notify({ kind: 'error', message: 'Commit failed', action: { label: 'Retry', run: () => {} } })
+    n.notify({ kind: 'success', message: 'one' })
+    n.notify({ kind: 'success', message: 'two' })
+    n.notify({ kind: 'success', message: 'three' })
+    expect(n.notices.map((x) => x.message)).toContain('Commit failed')
+    expect(n.notices).toHaveLength(3)
   })
 })

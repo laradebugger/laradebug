@@ -10,7 +10,8 @@ import {
   resultAttachment,
   earlierRunsAttachment,
   chipId,
-  toChip
+  toChip,
+  runsAttachment
 } from './context'
 
 function run(id: string, partial: Partial<ExecutionResult> = {}): ExecutionResult {
@@ -325,5 +326,17 @@ describe('the migrations note', () => {
       label: 'Migrations · 2',
       automatic: true
     })
+  })
+
+  it('a failed run with nothing to say reads as its status alone, no dangling dot', () => {
+    const a = runsAttachment(
+      [
+        run('t', { status: 'timeout', stderr: '' }),
+        run('c', { status: 'cancelled' }),
+        run('e', { status: 'error', stderr: 'PHP Fatal: x\nmore' })
+      ],
+      'none'
+    ) as unknown as { runs: Array<{ line: string }> }
+    expect(a.runs.map((r) => r.line)).toEqual(['timeout', 'cancelled', 'error · PHP Fatal: x'])
   })
 })

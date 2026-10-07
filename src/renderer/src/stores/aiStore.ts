@@ -344,6 +344,7 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function cancelStreaming(): void {
+    expireTurnMigrations()
     fileTurnMigrations(null)
     isStreaming.value = false
     isWaiting.value = false
@@ -356,6 +357,7 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function setError(info: AIErrorInfo): void {
+    expireTurnMigrations()
     fileTurnMigrations(null)
     error.value = info
     isWaiting.value = false
@@ -460,6 +462,13 @@ export const useAIStore = defineStore('ai', () => {
       output: null
     }
     turnMigrations.value.push(request.id)
+  }
+  // Stop or an error ends the turn's calls: a card still asking can no longer answer them
+  function expireTurnMigrations(): void {
+    for (const id of turnMigrations.value) {
+      const m = migrations.value[id]
+      if (m?.state === 'pending') m.state = 'expired'
+    }
   }
   /** The turn's cards go under its answer, or under the last message when it had no text */
   function fileTurnMigrations(messageId: string | null): void {

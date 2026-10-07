@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toRaw } from 'vue'
 import { X } from 'lucide-vue-next'
 import { useNoticeStore, type Notice } from '../../stores/noticeStore'
 
@@ -17,9 +18,19 @@ function urgent(kind: Notice['kind']): boolean {
   return kind === 'warning' || kind === 'error'
 }
 
+// The notice closes after its action, even a failing one; if the action posted this notice again
+// (same id, a new message), the new one stays
 async function act(): Promise<void> {
-  await props.notice.action?.run()
-  store.dismiss(props.notice.id)
+  const shown = props.notice
+  try {
+    await shown.action?.run()
+  } catch {
+    // the action reports its own failure
+  } finally {
+    const now = store.notices.find((n) => n.id === shown.id)
+    // notify() puts a new object in the list, so the same object means nothing replaced it
+    if (now && toRaw(now) === toRaw(shown)) store.dismiss(shown.id)
+  }
 }
 </script>
 

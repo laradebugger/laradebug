@@ -11,8 +11,12 @@ export function summaryOf(result: ExecutionResult): RunSummary {
     ms: Math.round(result.executionTime)
   }
   if (s.status === 'error') {
+    const short = (c: string) => c.slice(c.lastIndexOf('\\') + 1)
+    const firstLine = result.exception?.message.split('\n')[0].trim()
     const line = result.exception
-      ? `${result.exception.class.slice(result.exception.class.lastIndexOf('\\') + 1)} · ${result.exception.message.split('\n')[0]}`
+      ? firstLine
+        ? `${short(result.exception.class)} · ${firstLine}`
+        : short(result.exception.class)
       : result.parseError
         ? result.parseError.message.split('\n')[0]
         : result.stderr.split('\n').find((l) => l.trim()) || 'failed'

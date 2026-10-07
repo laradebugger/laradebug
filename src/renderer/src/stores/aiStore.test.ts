@@ -374,6 +374,22 @@ describe('aiStore migration cards', () => {
     window.electronAPI = api as unknown as typeof window.electronAPI
   })
 
+  it("Stop or an error leaves no live buttons on the turn's pending card", () => {
+    const ai = useAIStore()
+    ai.conversationId = 'c1'
+    ai.isWaiting = true
+    ai.addToolRequest(request('m1'))
+    ai.cancelStreaming()
+    expect(ai.migrations.m1.state).toBe('expired')
+    ai.isWaiting = true
+    ai.addToolRequest({
+      ...request('m2'),
+      migration: { ...request('m2').migration!, name: 'add_y' }
+    })
+    ai.setError({ kind: 'network', message: 'offline' } as never)
+    expect(ai.migrations.m2.state).toBe('expired')
+  })
+
   it('keeps a card per proposal, files it under the answer, and replaces an open earlier one', () => {
     const s = useAIStore()
     s.conversationId = 'c1'

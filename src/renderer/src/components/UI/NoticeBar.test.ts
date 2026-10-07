@@ -46,4 +46,43 @@ describe('NoticeBar', () => {
     expect(s.mountedScopes.has('sidebar')).toBe(false)
     w.unmount()
   })
+
+  it('an action that posts the same notice again keeps the new one; a failing action still closes it', async () => {
+    const w = mount(NoticeBar, { props: { scope: 'database' } })
+    const s = useNoticeStore()
+    const retry = {
+      label: 'Retry',
+      run: () => {
+        notify({
+          id: 'commit',
+          kind: 'error',
+          message: 'Still failing',
+          scope: 'database',
+          action: retry
+        })
+      }
+    }
+    notify({
+      id: 'commit',
+      kind: 'error',
+      message: 'Commit failed',
+      scope: 'database',
+      action: retry
+    })
+    await w.vm.$nextTick()
+    await w.get('[data-test="action"]').trigger('click')
+    await w.vm.$nextTick()
+    expect(s.notices.map((n) => n.message)).toEqual(['Still failing'])
+    notify({
+      id: 'other',
+      kind: 'error',
+      message: 'Broken',
+      scope: 'database',
+      action: { label: 'Retry', run: () => Promise.reject(new Error('x')) }
+    })
+    await w.vm.$nextTick()
+    await w.get('[data-test="action"]').trigger('click')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(s.notices.map((n) => n.message)).not.toContain('Broken')
+  })
 })

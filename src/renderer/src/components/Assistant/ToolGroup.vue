@@ -100,7 +100,8 @@ function openTarget(view: RowView): void {
           v-if="view.detail"
           class="max-w-[55%] flex-none truncate"
           :class="{
-            'theme-text-muted': view.state === 'ok' || view.state === 'calling',
+            'theme-text-muted':
+              view.state === 'ok' || view.state === 'calling' || view.state === 'cancelled',
             'text-warning': view.state === 'denied' || view.state === 'blocked',
             'text-error': view.state === 'error'
           }"

@@ -345,4 +345,21 @@ describe('a migration row', () => {
     expect(view.detail).toBe('migrated')
     expect(view.open).toBeNull()
   })
+
+  it('a stopped call says so, apart from a denied one', () => {
+    const rows = [
+      row({
+        toolCallId: 's',
+        toolName: 'mcp__laradebug__execute_tinker',
+        outcome: 'cancelled',
+        at: 1000,
+        doneAt: 2000
+      })
+    ]
+    expect(groupSummary(rows, 2000)).toContain('1 stopped')
+    expect(groupSummary(rows, 2000)).not.toContain('denied')
+    expect(rowView(rows[0], { projectRoot: '', runs: [], ledgerRunId: null }).detail).toBe(
+      'stopped by you'
+    )
+  })
 })

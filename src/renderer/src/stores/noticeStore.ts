@@ -88,9 +88,17 @@ export const useNoticeStore = defineStore('notices', () => {
     return !n.scope || !mountedScopes.value.has(n.scope)
   }
 
+  // Over the limit, the oldest passing notices go first; a persistent one (an error with Retry)
+  // goes only when the line holds nothing else
   function trimLine(): void {
     const line = notices.value.filter(inLine)
-    for (const old of line.slice(0, Math.max(0, line.length - LINE_MAX))) dismiss(old.id)
+    const extra = line.length - LINE_MAX
+    if (extra <= 0) return
+    const order = [
+      ...line.filter((n) => n.timeout !== null),
+      ...line.filter((n) => n.timeout === null)
+    ]
+    for (const old of order.slice(0, extra)) dismiss(old.id)
   }
 
   function notify(input: NoticeInput): string {

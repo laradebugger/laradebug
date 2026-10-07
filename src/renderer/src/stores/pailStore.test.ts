@@ -21,4 +21,16 @@ describe('pailStore errors', () => {
     pail.clearError()
     expect(notices.notices).toHaveLength(0)
   })
+
+  it('the same failure again does not bring back a dismissed notice; a start in between does', () => {
+    const pail = usePailStore()
+    const notices = useNoticeStore()
+    pail.setError('laravel/pail is not installed')
+    notices.dismiss('pail-start')
+    pail.setError('laravel/pail is not installed')
+    expect(notices.notices).toHaveLength(0)
+    pail.clearError()
+    pail.setError('laravel/pail is not installed')
+    expect(notices.notices).toHaveLength(1)
+  })
 })

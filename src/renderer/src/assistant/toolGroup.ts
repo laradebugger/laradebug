@@ -45,10 +45,12 @@ export function groupSummary(rows: ToolActivityRow[], now = Date.now()): string 
   let staged = 0
   let blocked = 0
   let failed = 0
+  let stopped = 0
   for (const r of rows) {
     by[classify(r.toolName)]++
     if (r.outcome === 'staged') staged++
     else if (r.outcome === 'denied') denied++
+    else if (r.outcome === 'cancelled') stopped++
     else if (r.outcome === 'blocked') blocked++
     else if (r.outcome === 'error' || (r.status === 'error' && !r.outcome)) failed++
   }
@@ -59,6 +61,7 @@ export function groupSummary(rows: ToolActivityRow[], now = Date.now()): string 
   if (by.other) parts.push(`other ${by.other}`)
   if (staged) parts.push(`${staged} staged`)
   if (denied) parts.push(`${denied} denied`)
+  if (stopped) parts.push(`${stopped} stopped`)
   if (blocked) parts.push(`${blocked} blocked`)
   if (failed) parts.push(`${failed} failed`)
   const start = Math.min(...rows.map((r) => r.at))
@@ -72,7 +75,7 @@ export interface RowView {
   cls: ToolClass
   label: string
   detail: string
-  state: 'calling' | 'ok' | 'denied' | 'blocked' | 'error' | 'staged'
+  state: 'calling' | 'ok' | 'denied' | 'cancelled' | 'blocked' | 'error' | 'staged'
   open: { kind: 'file'; path: string } | { kind: 'block'; index: number } | null
 }
 
@@ -190,6 +193,7 @@ export function rowView(
 
   if (state === 'staged') detail = 'staged in the grid'
   else if (state === 'denied') detail = 'denied by you'
+  else if (state === 'cancelled') detail = 'stopped by you'
   else if (state === 'blocked') detail = 'blocked by Laradebug'
   else if (state === 'error') detail = `failed: ${row.summary ?? ''}`.trimEnd()
   return { cls, label, detail, state, open }

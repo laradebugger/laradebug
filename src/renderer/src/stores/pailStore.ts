@@ -29,12 +29,16 @@ export const usePailStore = defineStore('pail', () => {
     logs.value = []
   }
 
-  // A start failure is one notice under the Logs header; a new failure replaces it
+  // A start failure is one notice under the Logs header; a new failure replaces it. The same
+  // failure again (every run of a project without laravel/pail) does not bring a dismissed one back
+  let lastError: string | null = null
   function setError(message: string | null) {
     if (!message) {
       clearError()
       return
     }
+    if (message === lastError) return
+    lastError = message
     notify({
       id: 'pail-start',
       kind: 'error',
@@ -45,6 +49,7 @@ export const usePailStore = defineStore('pail', () => {
   }
 
   function clearError() {
+    lastError = null
     useNoticeStore().dismiss('pail-start')
   }
 
