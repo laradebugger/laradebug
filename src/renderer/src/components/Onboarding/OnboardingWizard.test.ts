@@ -106,6 +106,18 @@ describe('OnboardingWizard', () => {
     w.unmount()
   })
 
+  it('the System card previews both themes; Dark and Light one each', async () => {
+    const w = setup()
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    const layers = all('[data-test="theme-card"]').map(
+      (c) => c.querySelectorAll('[data-test="theme-preview"]').length
+    )
+    expect(layers).toEqual([2, 1, 1])
+    w.unmount()
+  })
+
   it('Skip setup marks it done and closes, keeping what was chosen', async () => {
     const w = setup()
     await flushPromises()
