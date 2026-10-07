@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { RunHistoryEntry } from '../types'
+import { useFileStore } from './fileStore'
+import { useSessionStore } from './sessionStore'
 
 export const useHistoryStore = defineStore('history', () => {
   const entries = ref<RunHistoryEntry[]>([])
@@ -36,7 +38,14 @@ export const useHistoryStore = defineStore('history', () => {
     }
   }
 
+  // Load from History: the code goes to the Tinker editor, so a file tab in front is left first
+  function loadIntoEditor(projectId: string, code: string): void {
+    useFileStore().clearActiveFile()
+    useSessionStore().updateCode(projectId, code)
+  }
+
   return {
+    loadIntoEditor,
     entries,
     isLoading,
     loadHistory,

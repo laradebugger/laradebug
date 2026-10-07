@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { Search, Plus } from 'lucide-vue-next'
 import { useProjectStore } from '../../stores/projectStore'
 import type { Project } from '@shared/types'
+import { byRecent } from '../../utils/projectOrder'
 
 // The project menu's left column: every project, newest first, filtered as you type
 defineProps<{ active: string | null }>()
@@ -16,7 +17,7 @@ const filterEl = ref<HTMLInputElement | null>(null)
 const rows = computed<Project[]>(() => {
   const q = query.value.trim().toLowerCase()
   return [...projectStore.projects]
-    .sort((a, b) => Date.parse(b.lastOpened) - Date.parse(a.lastOpened))
+    .sort(byRecent)
     .filter((p) => !q || p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q))
 })
 

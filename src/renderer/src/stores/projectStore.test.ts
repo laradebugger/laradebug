@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { useNoticeStore } from './noticeStore'
+import { useSessionStore } from './sessionStore'
+import { useHistoryStore } from './historyStore'
 import { useProjectStore } from './projectStore'
 import { useFileStore } from './fileStore'
 import { useConfirm } from '../composables/useConfirm'
@@ -189,6 +191,28 @@ describe('projectStore.openProject, addFolder, recordVersions', () => {
     expect(confirm).not.toHaveBeenCalled()
     expect(api.markProjectOpened).not.toHaveBeenCalled()
     expect(useNoticeStore().notices.map((n) => n.message)).toContain('Folder not found: /b')
+  })
+
+  it('closing the project leaves no session or history of it behind', async () => {
+    const s = useProjectStore()
+    s.projects = [proj('a')]
+    s.activeProjectId = 'a'
+    const session = useSessionStore()
+    session.setActiveProject('a')
+    const history = useHistoryStore()
+    history.entries = [{ id: 'h1' }] as never
+    s.clearActiveProject()
+    expect(session.activeSession).toBeNull()
+    expect(history.entries).toEqual([])
+  })
+
+  it('a failing folder check or picker says so instead of failing silently', async () => {
+    api.validateProject.mockRejectedValueOnce(new Error('EACCES'))
+    expect(await useProjectStore().addFolder('/x')).toBe(false)
+    expect(useNoticeStore().notices.at(-1)?.message).toBe('Could not add the folder: EACCES')
+    api.selectDirectory.mockRejectedValueOnce(new Error('dialog failed'))
+    await useProjectStore().selectProject()
+    expect(useNoticeStore().notices.at(-1)?.message).toBe('Could not add the folder: dialog failed')
   })
 
   it('addFolder refuses a folder without artisan and says why', async () => {

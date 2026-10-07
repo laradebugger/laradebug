@@ -125,6 +125,7 @@ describe('Welcome', () => {
     expect(q('[data-test="tile-branch"]')?.textContent).toContain('main')
     api.gitBranch.mockResolvedValue(null)
     key('ArrowDown')
+    await new Promise((r) => setTimeout(r, 120)) // ↑↓ settles before it looks up
     await flushPromises()
     expect(q('[data-test="tile-branch"]')?.textContent).toContain('—')
   })
@@ -189,6 +190,7 @@ describe('Welcome', () => {
     expect(api.projectExists).toHaveBeenCalledTimes(1)
     expect(api.getRunHistory).toHaveBeenCalledTimes(1)
     key('ArrowDown')
+    await new Promise((r) => setTimeout(r, 120)) // ↑↓ settles before it looks up
     await flushPromises()
     expect(api.gitBranch).toHaveBeenCalledTimes(2)
     expect(api.gitBranch).toHaveBeenLastCalledWith('/sites/p1')

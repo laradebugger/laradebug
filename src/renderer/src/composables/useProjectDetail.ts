@@ -17,14 +17,23 @@ export function useProjectDetail() {
   const detail = reactive<ProjectDetail>({ branch: undefined, exists: true, runs: [], icon: null })
   let token = 0
 
-  // withIcon: false when the caller already holds the favicons (the welcome page reads them per row)
-  async function load(project: Project | null | undefined, withIcon = true): Promise<void> {
+  // withIcon: false when the caller already holds the favicons (the welcome page reads them per row).
+  // settleMs: wait first, so holding ↓ through a list spawns git only where it stops
+  async function load(
+    project: Project | null | undefined,
+    withIcon = true,
+    settleMs = 0
+  ): Promise<void> {
     const mine = ++token
     detail.branch = undefined
     detail.exists = true
     detail.runs = []
     detail.icon = null
     if (!project) return
+    if (settleMs > 0) {
+      await new Promise((r) => setTimeout(r, settleMs))
+      if (mine !== token) return
+    }
     const [branch, exists, runs, icon] = await Promise.allSettled([
       window.electronAPI.gitBranch(project.path),
       window.electronAPI.projectExists(project.id),

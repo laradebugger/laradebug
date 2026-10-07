@@ -4,7 +4,8 @@ import { useSessionStore } from '../stores/sessionStore'
 
 // Remotes confirmed once this app session; the same set wherever the target is chosen from
 const confirmedRemoteIds = new Set<string>()
-const pendingRemoteTarget = ref<string | null>(null)
+// The remote waiting for its confirmation, with the project it was chosen in: a switch drops it
+const pendingRemoteTarget = ref<{ projectId: string; id: string } | null>(null)
 
 /** The execution target of the active project: Local or one of its SSH configs, confirmed once per remote. */
 export function useExecutionTarget() {
@@ -16,10 +17,14 @@ export function useExecutionTarget() {
   const activeSshConfig = computed(() =>
     projectStore.activeProject?.sshConfigs?.find((c) => c.id === target.value)
   )
+  // Only the active project's own pending remote; one left from another project is forgotten
+  const pending = computed(() => {
+    const p = pendingRemoteTarget.value
+    return p && p.projectId === projectStore.activeProject?.id ? p.id : null
+  })
   const pendingConfig = computed(() =>
-    pendingRemoteTarget.value
-      ? (projectStore.activeProject?.sshConfigs?.find((c) => c.id === pendingRemoteTarget.value) ??
-        null)
+    pending.value
+      ? (projectStore.activeProject?.sshConfigs?.find((c) => c.id === pending.value) ?? null)
       : null
   )
 
@@ -29,13 +34,14 @@ export function useExecutionTarget() {
   }
   function select(id: string): void {
     if (id !== 'local' && !confirmedRemoteIds.has(id)) {
-      pendingRemoteTarget.value = id
+      const projectId = projectStore.activeProject?.id
+      pendingRemoteTarget.value = projectId ? { projectId, id } : null
       return
     }
     apply(id)
   }
   function confirmPending(): void {
-    const id = pendingRemoteTarget.value
+    const id = pending.value
     pendingRemoteTarget.value = null
     if (!id) return
     confirmedRemoteIds.add(id)

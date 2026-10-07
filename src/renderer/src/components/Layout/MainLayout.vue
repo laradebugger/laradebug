@@ -141,7 +141,7 @@ async function clearHistory(): Promise<void> {
 
 // A past run back into the editor, from the History tab or the palette
 function loadHistory(code: string): void {
-  if (projectStore.activeProject) sessionStore.updateCode(projectStore.activeProject.id, code)
+  if (projectStore.activeProject) historyStore.loadIntoEditor(projectStore.activeProject.id, code)
 }
 
 const editorContainerRef = ref<InstanceType<typeof EditorContainer> | null>(null)

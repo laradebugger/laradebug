@@ -3,6 +3,8 @@ import { notify } from './noticeStore'
 import { ref, computed } from 'vue'
 import type { DockerSettings, Project, ProductionSettings } from '@shared/types'
 import { useFileStore } from './fileStore'
+import { useSessionStore } from './sessionStore'
+import { useHistoryStore } from './historyStore'
 
 export type { Project }
 
@@ -58,6 +60,19 @@ export const useProjectStore = defineStore('project', () => {
 
   /** A folder chosen or dropped: validated, added (or found again), opened */
   async function addFolder(path: string): Promise<boolean> {
+    try {
+      return await addValidated(path)
+    } catch (e) {
+      notify({ kind: 'error', message: `Could not add the folder: ${reason(e)}` })
+      return false
+    }
+  }
+  const reason = (e: unknown) =>
+    (e instanceof Error ? e.message : String(e)).replace(
+      /^Error invoking remote method '[^']+': (Error: )?/,
+      ''
+    )
+  async function addValidated(path: string): Promise<boolean> {
     const validation = await window.electronAPI.validateProject(path)
     if (!validation.valid) {
       error.value = validation.errors.join('\n')
@@ -85,7 +100,7 @@ export const useProjectStore = defineStore('project', () => {
       if (path) await addFolder(path)
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Failed to add project'
-      console.error('Failed to select project:', e)
+      notify({ kind: 'error', message: `Could not add the folder: ${reason(e)}` })
     }
   }
 
@@ -107,8 +122,12 @@ export const useProjectStore = defineStore('project', () => {
     activeProjectId.value = project.id
   }
 
+  // Back to the welcome page: the status bar, History and the commands follow the session, so it
+  // stops pointing at the project that was open (its session itself is kept for when it reopens)
   function clearActiveProject() {
     activeProjectId.value = null
+    useSessionStore().activeProjectId = null
+    useHistoryStore().entries = []
   }
 
   /** The production switches: shown at once, saved on the project */

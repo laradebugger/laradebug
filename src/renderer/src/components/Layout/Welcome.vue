@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { byRecent } from '../../utils/projectOrder'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { FolderOpen } from 'lucide-vue-next'
 import { useProjectStore } from '../../stores/projectStore'
@@ -16,9 +17,7 @@ import type { Project } from '@shared/types'
 const projectStore = useProjectStore()
 const confirm = useConfirm()
 
-const sorted = computed<Project[]>(() =>
-  [...projectStore.projects].sort((a, b) => Date.parse(b.lastOpened) - Date.parse(a.lastOpened))
-)
+const sorted = computed<Project[]>(() => [...projectStore.projects].sort(byRecent))
 const selectedId = ref<string | null>(sorted.value[0]?.id ?? null)
 const selected = computed(() => sorted.value.find((p) => p.id === selectedId.value) ?? null)
 watch(sorted, (list) => {
@@ -27,7 +26,16 @@ watch(sorted, (list) => {
 
 // Looked up for the selected project only (its favicon is already read with its row)
 const { detail, load } = useProjectDetail()
-watch(selected, (p) => load(p, false), { immediate: true })
+// A selection moved by ↑↓ settles first, so holding the key spawns git only where it stops
+let viaKeys = false
+watch(
+  selected,
+  (p) => {
+    void load(p, false, viaKeys ? 100 : 0)
+    viaKeys = false
+  },
+  { immediate: true }
+)
 
 // Each project's favicon, read once per project as its row appears
 const icons = reactive<Record<string, string | null>>({})
@@ -64,7 +72,10 @@ function onListKeydown(e: KeyboardEvent): void {
       sorted.value[
         Math.min(Math.max(i + (e.key === 'ArrowDown' ? 1 : -1), 0), sorted.value.length - 1)
       ]
-    if (next) select(next.id)
+    if (next) {
+      viaKeys = true
+      select(next.id)
+    }
   } else if (e.key === 'Enter') {
     e.preventDefault()
     open()
