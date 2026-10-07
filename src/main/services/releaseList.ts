@@ -1,4 +1,4 @@
-import { compareVersions, parseReleaseNotes } from '../../shared/releaseNotes'
+import { compareVersions, notesText, parseReleaseNotes } from '../../shared/releaseNotes'
 import type { ReleaseNotes } from '../../shared/types'
 
 /** The only place the updater's token is sent: a constant, never built from release data */
@@ -16,17 +16,6 @@ interface GitHubRelease {
   body?: string | null
   draft?: boolean
   prerelease?: boolean
-}
-
-/** electron-updater gives notes as a string, or as a list of { version, note } */
-function notesText(notes: unknown): string {
-  if (typeof notes === 'string') return notes
-  if (Array.isArray(notes)) {
-    return notes
-      .map((n) => (n && typeof n === 'object' && 'note' in n ? String(n.note ?? '') : ''))
-      .join('\n\n')
-  }
-  return ''
 }
 
 const isEmpty = (r: ReleaseNotes): boolean =>

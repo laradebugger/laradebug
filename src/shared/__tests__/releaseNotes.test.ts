@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatReleaseNotes, parseReleaseNotes, compareVersions } from '../releaseNotes'
+import { formatReleaseNotes, parseReleaseNotes, compareVersions, notesText } from '../releaseNotes'
 
 describe('formatReleaseNotes', () => {
   const subjects = [
@@ -75,5 +75,31 @@ describe('compareVersions', () => {
     expect(compareVersions('v0.0.27', '0.0.27')).toBe(0)
     expect(compareVersions('0.1.0', '0.0.99')).toBe(1)
     expect(compareVersions('0.0.1', '0.0.2')).toBe(-1)
+  })
+})
+
+describe('deferred fixes', () => {
+  it('never reads the highlights placeholder back as a highlight', () => {
+    const body = formatReleaseNotes(['fix: a thing'])
+    expect(body).toContain('(write 3–6 highlights)')
+    expect(parseReleaseNotes('1.0.0', null, body).highlights).toEqual([])
+  })
+  it('keeps a scope-less subject that starts with bold text unscoped', () => {
+    const body = formatReleaseNotes([
+      'fix: **Cmd+R** runs again',
+      'fix(ui): **bold** in a scoped one'
+    ])
+    const notes = parseReleaseNotes('1.0.0', null, body)
+    expect(notes.fixed).toEqual([
+      { scope: null, text: '**Cmd+R** runs again' },
+      { scope: 'ui', text: '**bold** in a scoped one' }
+    ])
+  })
+  it("reads the updater's notes as a string or a list per version", () => {
+    expect(notesText('## New\n- x')).toBe('## New\n- x')
+    expect(notesText([{ version: '1', note: 'a' }, { version: '2', note: null }, 'junk'])).toBe(
+      'a\n\n\n\n'
+    )
+    expect(notesText(undefined)).toBe('')
   })
 })

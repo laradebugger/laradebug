@@ -186,4 +186,22 @@ describe('UpdateModal', () => {
     await flushPromises()
     expect(document.activeElement?.textContent).toContain('v0.1.1')
   })
+
+  it('keeps the chosen tab and filter when the full notes replace the first ones', async () => {
+    await setup(
+      statusOf({
+        releases: undefined,
+        info: { version: '0.0.27', releaseNotes: '## Highlights\n- X\n## New\n- **a** b\n' }
+      })
+    )
+    q('[data-test="tab-changes"]')!.click()
+    await flushPromises()
+    const filter = q('[data-test="update-filter"]') as HTMLInputElement
+    filter.value = 'snip'
+    filter.dispatchEvent(new Event('input'))
+    await flushPromises()
+    push(statusOf())
+    await flushPromises()
+    expect((q('[data-test="update-filter"]') as HTMLInputElement | null)?.value).toBe('snip')
+  })
 })

@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { Download, RotateCcw, Loader2, Search, Sparkles, Wrench } from 'lucide-vue-next'
 import BaseModal from '../UI/BaseModal.vue'
-import { parseReleaseNotes } from '@shared/releaseNotes'
+import { notesText, parseReleaseNotes } from '@shared/releaseNotes'
 import type { ReleaseChange, ReleaseNotes } from '@shared/types'
 import type { UpdateStatus } from '../../../../preload/index'
 
@@ -11,15 +11,6 @@ import type { UpdateStatus } from '../../../../preload/index'
 const show = ref(false)
 const status = ref<UpdateStatus>({ state: 'idle' })
 const current = ref('')
-
-/** electron-updater gives notes as a string, or as a list of { version, note } */
-function notesText(notes: unknown): string {
-  if (typeof notes === 'string') return notes
-  if (Array.isArray(notes)) {
-    return notes.map((n) => (n && typeof n === 'object' ? String(n.note ?? '') : '')).join('\n\n')
-  }
-  return ''
-}
 
 const releases = computed<ReleaseNotes[]>(() => {
   if (status.value.releases?.length) return status.value.releases
@@ -36,9 +27,11 @@ const selected = computed(
 type Tab = 'highlights' | 'changes'
 const tab = ref<Tab>('highlights')
 const filter = ref('')
+// A new version resets the tab and filter; the same version's fuller notes arriving later does not
 watch(
-  selected,
-  (r) => {
+  () => selected.value?.version,
+  () => {
+    const r = selected.value
     tab.value = r && r.highlights.length ? 'highlights' : 'changes'
     filter.value = ''
   },
