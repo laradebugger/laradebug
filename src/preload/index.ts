@@ -74,7 +74,8 @@ import type {
   ValueNode,
   SnippetRef,
   SnippetScope,
-  SnippetListing
+  SnippetListing,
+  ReleaseNotes
 } from '../shared/types'
 
 // Re-export all types for consumers of this module
@@ -493,6 +494,7 @@ export interface UpdateStatus {
     transferred: number
   }
   error?: string
+  releases?: ReleaseNotes[]
 }
 
 // Expose the API to the renderer process

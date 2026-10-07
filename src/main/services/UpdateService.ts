@@ -1,12 +1,16 @@
 import { autoUpdater, UpdateInfo, ProgressInfo } from 'electron-updater'
-import { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { logger } from './LoggerService'
+import { loadReleaseNotes } from './releaseList'
+import type { ReleaseNotes } from '../../shared/types'
 
 export interface UpdateStatus {
   state: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
   info?: UpdateInfo
   progress?: ProgressInfo
   error?: string
+  /** The notes of every release this update brings, newest first (filled in after `available`) */
+  releases?: ReleaseNotes[]
 }
 
 class UpdateService {
@@ -28,7 +32,19 @@ class UpdateService {
 
     autoUpdater.on('update-available', (info: UpdateInfo) => {
       logger.info('Update available:', info.version)
-      this.setStatus({ state: 'available', info, progress: undefined, error: undefined })
+      this.setStatus({
+        state: 'available',
+        info,
+        progress: undefined,
+        error: undefined,
+        releases: undefined
+      })
+      // The notes of every version in between come a moment later; the update never waits on them
+      void loadReleaseNotes({
+        current: app.getVersion(),
+        offered: info,
+        token: process.env.GH_TOKEN
+      }).then((releases) => this.setStatus({ releases }))
     })
 
     autoUpdater.on('update-not-available', (info: UpdateInfo) => {
