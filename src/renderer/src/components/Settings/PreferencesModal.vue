@@ -152,11 +152,17 @@ const query = ref('')
 const searchEl = ref<HTMLInputElement | null>(null)
 const contentEl = ref<HTMLElement | null>(null)
 const searching = computed(() => query.value.trim() !== '')
+// Rows behind a choice (a custom editor, Ollama, a container mode) are found only while shown
+const searchContext = computed(() => ({
+  externalEditor: settingsStore.settings.externalEditor,
+  provider: settingsStore.settings.ai.provider,
+  mode: projectStore.activeProject?.docker?.executionMode ?? 'local'
+}))
 const results = computed(() =>
   visible.value
     .map((page) => ({
       page,
-      entries: searchSettings(query.value).filter((e) => e.page === page.id)
+      entries: searchSettings(query.value, searchContext.value).filter((e) => e.page === page.id)
     }))
     .filter((g) => g.entries.length > 0)
 )

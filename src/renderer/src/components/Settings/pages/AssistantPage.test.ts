@@ -117,4 +117,16 @@ describe('AssistantPage', () => {
     await flushPromises()
     expect(lastAi()).toMatchObject({ basePrompt: 'Use Pest.' })
   })
+
+  it('an emptied context prompt stays empty: it shows empty and is not saved back as the default', async () => {
+    const s = useSettingsStore()
+    s.settings.ai = { ...s.settings.ai, basePrompt: '' }
+    const w = mount(AssistantPage)
+    await flushPromises()
+    const area = w.get('textarea[aria-label="Laravel context prompt"]')
+    expect((area.element as HTMLTextAreaElement).value).toBe('')
+    w.unmount()
+    await flushPromises()
+    expect(lastAi()).toBeUndefined()
+  })
 })

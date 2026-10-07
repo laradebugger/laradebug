@@ -7,6 +7,15 @@ export interface SettingsEntry {
   title: string
   description: string
   keywords: string
+  /** Only while the page shows the row (it is behind a choice on that page) */
+  when?: (ctx: SearchContext) => boolean
+}
+
+/** The choices that show or hide rows: the editor, the AI provider, the open project's mode */
+export interface SearchContext {
+  externalEditor?: string
+  provider?: string
+  mode?: string
 }
 
 export const SETTINGS_INDEX: SettingsEntry[] = [
@@ -29,7 +38,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     key: 'externalEditorCustomCommand',
     title: 'Custom command',
     description: 'A command on your PATH, e.g. nvim',
-    keywords: 'external editor'
+    keywords: 'external editor',
+    when: (c) => c.externalEditor === 'custom'
   },
   {
     page: 'general',
@@ -85,7 +95,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     key: 'ai.ollamaBaseUrl',
     title: 'Ollama URL',
     description: 'Your Ollama server',
-    keywords: 'ai local model'
+    keywords: 'ai local model',
+    when: (c) => c.provider === 'ollama'
   },
   {
     page: 'assistant',
@@ -211,35 +222,40 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     key: 'localPhpPath',
     title: 'PHP version',
     description: 'Found in Herd, Homebrew, MAMP and your PATH',
-    keywords: 'local php binary'
+    keywords: 'local php binary',
+    when: (c) => (c.mode ?? 'local') === 'local'
   },
   {
     page: 'environment',
     key: 'composePath',
     title: 'Compose file',
     description: 'For docker compose exec',
-    keywords: 'docker compose service yml'
+    keywords: 'docker compose service yml',
+    when: (c) => c.mode === 'docker-compose'
   },
   {
     page: 'environment',
     key: 'containerName',
     title: 'Container',
     description: 'Its name or id',
-    keywords: 'docker exec'
+    keywords: 'docker exec',
+    when: (c) => c.mode === 'docker'
   },
   {
     page: 'environment',
     key: 'phpPath',
     title: 'PHP path',
     description: 'Inside the container',
-    keywords: 'docker compose binary'
+    keywords: 'docker compose binary',
+    when: (c) => c.mode === 'docker' || c.mode === 'docker-compose'
   },
   {
     page: 'environment',
     key: 'workDir',
     title: 'Working directory',
     description: 'Inside the container',
-    keywords: 'docker compose path'
+    keywords: 'docker compose path',
+    when: (c) => c.mode === 'docker' || c.mode === 'docker-compose'
   },
   {
     page: 'environment',
@@ -272,10 +288,12 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
 ]
 
 /** The entries where every word of the query appears in the title, description or keywords */
-export function searchSettings(query: string): SettingsEntry[] {
+/** Rows matching every word; with a context, only rows the pages show right now */
+export function searchSettings(query: string, ctx?: SearchContext): SettingsEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
   return SETTINGS_INDEX.filter((e) => {
+    if (ctx && e.when && !e.when(ctx)) return false
     const text = `${e.title} ${e.description} ${e.keywords}`.toLowerCase()
     return words.every((w) => text.includes(w))
   })

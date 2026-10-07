@@ -148,7 +148,8 @@ const fastDefault = computed(() =>
 const slider = (e: Event) => Number((e.target as HTMLInputElement).value)
 
 // ── Prompt ──
-const prompt = ref(ai.value.basePrompt || DEFAULT_BASE_PROMPT)
+// An emptied prompt is a choice (no project context sent), not a missing one: `??`, not `||`
+const prompt = ref(ai.value.basePrompt ?? DEFAULT_BASE_PROMPT)
 function savePrompt(): void {
   if (prompt.value !== ai.value.basePrompt) void saveAi({ basePrompt: prompt.value })
 }

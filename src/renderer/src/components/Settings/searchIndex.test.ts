@@ -32,4 +32,19 @@ describe('searchSettings', () => {
       expect(e.key).toBeTruthy()
     }
   })
+
+  it('skips rows the page does not show right now', () => {
+    const titles = (q: string, ctx: Parameters<typeof searchSettings>[1]) =>
+      searchSettings(q, ctx).map((e) => e.title)
+    const base = { externalEditor: 'vscode', provider: 'anthropic', mode: 'local' } as const
+    expect(titles('ollama', base)).not.toContain('Ollama URL')
+    expect(titles('ollama', { ...base, provider: 'ollama' })).toContain('Ollama URL')
+    expect(titles('custom', base)).not.toContain('Custom command')
+    expect(titles('custom', { ...base, externalEditor: 'custom' })).toContain('Custom command')
+    expect(titles('docker', base)).not.toContain('Container')
+    expect(titles('docker', { ...base, mode: 'docker' })).toContain('Container')
+    expect(titles('docker', { ...base, mode: 'docker' })).not.toContain('Compose file')
+    expect(titles('local php', base)).toContain('PHP version')
+    expect(titles('local php', { ...base, mode: 'sail' })).not.toContain('PHP version')
+  })
 })

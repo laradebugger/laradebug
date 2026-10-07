@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
+import { prefSaveFailures, RECENT_COMMIT_MS } from '../pages/usePrefSave'
 
 // Text saved on blur or Enter, or when the dialog closes while it is being edited; a secret is a
 // password field, so focusing it never shows the stored key
@@ -23,6 +24,13 @@ watch(
     if (!focused.value) text.value = v
   }
 )
+// A save that failed: this field reads the stored value again, if it was the one that just committed
+let committedAt = 0
+watch(prefSaveFailures, () => {
+  if (focused.value || Date.now() - committedAt > RECENT_COMMIT_MS) return
+  text.value = props.modelValue
+  error.value = null
+})
 function commit(): void {
   if (text.value === props.modelValue) {
     error.value = null
@@ -31,6 +39,7 @@ function commit(): void {
   const why = props.validate?.(text.value) ?? null
   error.value = why
   if (why) return
+  committedAt = Date.now()
   emit('commit', text.value)
 }
 onBeforeUnmount(() => {
@@ -57,11 +66,11 @@ function onKeydown(e: KeyboardEvent): void {
       :placeholder="placeholder"
       spellcheck="false"
       autocomplete="off"
-      class="h-[26px] rounded-[5px] border theme-edge px-2 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus"
+      class="h-[26px] rounded-[5px] border px-2 text-xs theme-bg-primary theme-text-primary"
       :class="[
         mono || secret ? 'font-mono' : '',
         wide ? 'w-72' : 'w-48',
-        error ? 'border-[var(--error-color)]' : ''
+        error ? 'border-[var(--error-color)]' : 'theme-edge focus:theme-edge-focus'
       ]"
       @focus="focused = true"
       @input="text = ($event.target as HTMLInputElement).value"
