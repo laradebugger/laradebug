@@ -117,7 +117,7 @@ onUnmounted(() => cleanup?.())
     <div class="flex h-full min-h-0">
       <div
         ref="listEl"
-        class="flex w-[190px] flex-none flex-col gap-1 border-r theme-border p-2 theme-bg-primary"
+        class="flex w-[190px] flex-none flex-col gap-1 border-r theme-border p-2 outline-none theme-bg-primary"
         role="listbox"
         tabindex="0"
         aria-label="Versions"
@@ -163,11 +163,11 @@ onUnmounted(() => cleanup?.())
           <button
             data-test="tab-highlights"
             type="button"
-            class="h-[30px] border-b-2 px-3 text-xs"
+            class="h-[30px] px-3 text-xs"
             :class="
               tab === 'highlights'
-                ? 'border-[var(--accent-color)] theme-text-primary'
-                : 'border-transparent theme-text-muted hover:theme-text-primary'
+                ? 'tab-on theme-text-primary'
+                : 'theme-text-muted hover:theme-text-primary'
             "
             @click="tab = 'highlights'"
           >
@@ -176,11 +176,11 @@ onUnmounted(() => cleanup?.())
           <button
             data-test="tab-changes"
             type="button"
-            class="flex h-[30px] items-center gap-1.5 border-b-2 px-3 text-xs"
+            class="flex h-[30px] items-center gap-1.5 px-3 text-xs"
             :class="
               tab === 'changes'
-                ? 'border-[var(--accent-color)] theme-text-primary'
-                : 'border-transparent theme-text-muted hover:theme-text-primary'
+                ? 'tab-on theme-text-primary'
+                : 'theme-text-muted hover:theme-text-primary'
             "
             @click="tab = 'changes'"
           >
@@ -311,5 +311,9 @@ onUnmounted(() => cleanup?.())
 <style scoped>
 .update-on {
   box-shadow: inset 2px 0 0 var(--accent-color);
+}
+/* The active tab's line: an inset shadow, since the global button reset drops borders */
+.tab-on {
+  box-shadow: inset 0 -2px 0 var(--accent-color);
 }
 </style>
