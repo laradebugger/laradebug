@@ -186,6 +186,12 @@ onMounted(() => void a.checkClaude())
           class="h-7 rounded-[5px] border theme-edge px-2 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus"
           @change="(e) => a.saveAi({ model: (e.target as HTMLSelectElement).value })"
         >
+          <option
+            v-if="!a.modelList.value.some((m) => m.id === a.ai.value.model)"
+            :value="a.ai.value.model"
+          >
+            {{ a.ai.value.model }}
+          </option>
           <option v-for="m in a.modelList.value" :key="m.id" :value="m.id">
             {{ m.displayName ?? m.id }}
           </option>

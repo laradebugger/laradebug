@@ -56,6 +56,14 @@ describe('OnboardingWizard', () => {
     w.unmount()
   })
 
+  it('opens with Continue focused, not a step pill', async () => {
+    const w = setup()
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(document.activeElement?.getAttribute('data-test')).toBe('wizard-next')
+    w.unmount()
+  })
+
   it('walks forward and back; a done step is green and can be clicked; steps ahead cannot', async () => {
     const w = setup()
     await flushPromises()
@@ -164,6 +172,26 @@ describe('OnboardingWizard: the assistant', () => {
     expect(q('[data-test="assistant-test-result"]')?.textContent).toMatch(/key/i)
     // a failed test never blocks going on
     expect(primary().hasAttribute('disabled')).toBe(false)
+    w.unmount()
+  })
+
+  it('the model select shows a saved model the list does not have, never a blank', async () => {
+    const w = setup()
+    const s = useSettingsStore()
+    s.settings.ai = {
+      ...s.settings.ai,
+      provider: 'anthropic',
+      model: 'old-model',
+      anthropicApiKey: undefined,
+      enabled: true
+    }
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    const sel = q('[data-test="assistant-model"]') as HTMLSelectElement
+    expect(sel.value).toBe('old-model')
     w.unmount()
   })
 

@@ -53,4 +53,12 @@ describe('useAssistantSetup', () => {
     expect(a.test.value?.success).toBe(true)
     expect(typeof a.test.value?.ms).toBe('number')
   })
+
+  it('a switch to a provider without a key yet picks one of its models, never leaves the old one', async () => {
+    const a = useAssistantSetup()
+    useSettingsStore().settings.ai.openaiApiKey = undefined
+    useSettingsStore().settings.ai.model = 'sonnet'
+    await a.pickProvider('openai')
+    expect(a.modelList.value.map((m) => m.id)).toContain(a.ai.value.model)
+  })
 })

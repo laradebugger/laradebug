@@ -72,21 +72,24 @@ export function useAssistantSetup() {
         await checkClaude()
         if (!claude.value?.installed) throw new Error('Claude Code CLI is not installed')
         if (!claude.value.authenticated) throw new Error('Claude Code CLI is not logged in')
-      } else if (KEYS[p] && !ai.value[KEYS[p]!]) {
-        models.value = []
-        return
       }
-      const result = await window.electronAPI.aiGetModels(p, force)
-      models.value = result.available ? result.models : []
-      if (result.error) modelError.value = result.error
-      if (switched && models.value.length && !models.value.some((m) => m.id === ai.value.model)) {
-        await saveAi({ model: modelAfterProviderSwitch(models.value, ai.value.model) })
+      if (KEYS[p] && !ai.value[KEYS[p]!]) {
+        models.value = []
+      } else {
+        const result = await window.electronAPI.aiGetModels(p, force)
+        models.value = result.available ? result.models : []
+        if (result.error) modelError.value = result.error
       }
     } catch (e) {
       models.value = []
       modelError.value = e instanceof Error ? e.message : String(e)
     } finally {
       loading.value = false
+    }
+    // Against the live list or the fallback: a provider without a key yet still gets one of its own
+    const list = modelList.value
+    if (switched && list.length && !list.some((m) => m.id === ai.value.model)) {
+      await saveAi({ model: modelAfterProviderSwitch(list, ai.value.model) })
     }
   }
 
