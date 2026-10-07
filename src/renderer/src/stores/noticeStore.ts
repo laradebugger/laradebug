@@ -28,6 +28,8 @@ export interface Notice {
   id: string
   kind: NoticeKind
   message: string
+  /** The full breakdown behind a one-line message (output, a trace); shown under Details */
+  detail?: string
   scope?: NoticeScope
   action?: NoticeAction
   timeout: number | null
@@ -37,6 +39,7 @@ export interface NoticeInput {
   id?: string
   kind: NoticeKind
   message: string
+  detail?: string
   scope?: NoticeScope
   action?: NoticeAction
   timeout?: number | null
@@ -113,6 +116,7 @@ export const useNoticeStore = defineStore('notices', () => {
       id,
       kind: input.kind,
       message: input.message,
+      detail: input.detail,
       scope: input.scope,
       action: input.action,
       timeout
