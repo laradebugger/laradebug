@@ -418,12 +418,15 @@ interface CallbackBinding {
 function latestBinding(name: string, ctx: Ctx, at: number): Binding | null {
   const { tokens, text } = ctx
   const pairs = matchBrackets(tokens)
+  const regions = closureRegions(tokens, pairs)
   let best: Binding | null = null
   const consider = (b: Binding) => {
     if (b.at < at && (!best || b.at > best.at)) best = b
   }
   tokens.forEach((tok, k) => {
     if (tok.t !== 'var' || tok.v !== name || tok.start >= at) return
+    // inside a closure that has closed: its parameters and assignments are gone
+    if (!visibleAt(k, regions)) return
     const next = tokens[k + 1]
     const prev = tokens[k - 1]
     // $x instanceof Type: inside the if that tests it
@@ -433,7 +436,8 @@ function latestBinding(name: string, ctx: Ctx, at: number): Binding | null {
       next.v.toLowerCase() === 'instanceof' &&
       tokens[k + 2]?.t === 'id'
     ) {
-      consider({ kind: 'typed', type: tokens[k + 2].v, at: tok.start })
+      if (narrowsHere(tokens, pairs, k))
+        consider({ kind: 'typed', type: tokens[k + 2].v, at: tok.start })
       return
     }
     // an untyped parameter of a closure passed to a call still open at the cursor
@@ -511,6 +515,84 @@ function latestBinding(name: string, ctx: Ctx, at: number): Binding | null {
   return best
 }
 
+// A closure's reach, in token indexes: `function (…) {…}` to its closing brace, `fn (…) => …` to
+// where its body ends; end is Infinity while it is still open at the cursor
+interface Region {
+  start: number
+  end: number
+}
+
+function closureRegions(tokens: Token[], pairs: Map<number, number>): Region[] {
+  const regions: Region[] = []
+  tokens.forEach((tok, j) => {
+    if (tok.t !== 'id' || !/^(fn|function)$/i.test(tok.v)) return
+    let p = j + 1
+    while (p < tokens.length && p <= j + 3 && !(tokens[p].t === 'op' && tokens[p].v === '(')) p++
+    if (!tokens[p] || tokens[p].v !== '(') return
+    const pc = pairs.get(p)
+    if (pc === undefined) return void regions.push({ start: j, end: Infinity })
+    if (tok.v.toLowerCase() === 'function') {
+      let b = pc + 1
+      while (b < tokens.length && !(tokens[b].t === 'op' && tokens[b].v === '{')) {
+        // use (…) and a return type sit between the parameters and the body
+        if (tokens[b].t === 'op' && tokens[b].v === '(' && pairs.has(b)) b = pairs.get(b)!
+        b++
+      }
+      regions.push({ start: j, end: b < tokens.length ? (pairs.get(b) ?? Infinity) : Infinity })
+      return
+    }
+    // fn: the body runs to a comma or semicolon at its own depth, or a closer of what holds it
+    let end = Infinity
+    for (let i = pc + 1; i < tokens.length; i++) {
+      const t = tokens[i]
+      if (t.t !== 'op') continue
+      if (t.v === '(' || t.v === '[' || t.v === '{') {
+        const close = pairs.get(i)
+        if (close === undefined) break
+        i = close
+      } else if (t.v === ')' || t.v === ']' || t.v === '}' || t.v === ',' || t.v === ';') {
+        end = i
+        break
+      }
+    }
+    regions.push({ start: j, end })
+  })
+  return regions
+}
+
+/** A token is visible at the cursor unless a closure that holds it has closed */
+function visibleAt(k: number, regions: Region[]): boolean {
+  return regions.every((r) => !(r.start < k && k <= r.end) || r.end === Infinity)
+}
+
+/** `$x instanceof T` narrows $x inside the body of the if (or while) that tests it, not negated */
+function narrowsHere(tokens: Token[], pairs: Map<number, number>, k: number): boolean {
+  const prev = tokens[k - 1]
+  if (prev?.t === 'op' && prev.v === '!') return false
+  let o = -1
+  for (let j = k - 1; j >= 0; j--) {
+    const t = tokens[j]
+    if (t.t !== 'op') continue
+    if ((t.v === ')' || t.v === ']') && pairs.has(j)) {
+      j = pairs.get(j)!
+    } else if (t.v === '(') {
+      if ((pairs.get(j) ?? Infinity) > k) {
+        o = j
+        break
+      }
+    }
+  }
+  if (o < 1) return false
+  const kw = tokens[o - 1]
+  if (!(kw.t === 'id' && /^(if|elseif|while)$/i.test(kw.v))) return false
+  const close = pairs.get(o)
+  if (close === undefined) return false
+  const body = tokens[close + 1]
+  if (body?.t === 'op' && body.v === '{') return !pairs.has(close + 1)
+  // an if without braces: until its statement ends
+  return !tokens.slice(close + 1).some((t) => t.t === 'op' && t.v === ';')
+}
+
 function callbackBinding(
   tokens: Token[],
   pairs: Map<number, number>,
@@ -545,7 +627,7 @@ function callbackBinding(
   let call = -1
   for (let j = fnAt - 1; j >= 0; j--) {
     const t = tokens[j]
-    if (t.t === 'op' && (t.v === ')' || t.v === ']')) {
+    if (t.t === 'op' && (t.v === ')' || t.v === ']' || t.v === '}')) {
       const o = pairs.get(j)
       if (o === undefined) return null
       j = o

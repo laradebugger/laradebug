@@ -302,3 +302,39 @@ describe('resolveAccess: more shapes', () => {
     expect(await typeAt('new \\App\\Models\\Invoice()->fresh()->')).toEqual(model('Invoice'))
   })
 })
+
+describe('resolveAccess: scope', () => {
+  it('a closure parameter or a variable set inside a closure is gone once the closure has closed', async () => {
+    expect(await typeAt('$u = Invoice::first();\n$x->each(fn (User $u) => 1);\n$u->')).toEqual(
+      model('Invoice')
+    )
+    expect(
+      await typeAt(
+        '$u = Invoice::first();\n$xs->each(function ($o) { $u = User::first(); });\n$u->'
+      )
+    ).toEqual(model('Invoice'))
+    // inside the closure it is there
+    expect(
+      await typeAt(
+        '$u = Invoice::first();\n$xs->each(function ($o) {\n  $u = User::first();\n  $u->'
+      )
+    ).toEqual(model('User'))
+    // an if block is not a scope in PHP: a variable set in it is still there after it
+    expect(await typeAt('if (true) {\n  $u = User::first();\n}\n$u->')).toEqual(model('User'))
+  })
+
+  it('instanceof narrows only inside the if body, and never when negated', async () => {
+    expect(await typeAt('$x = User::first();\nif ($x instanceof Invoice) {}\n$x->')).toEqual(
+      model('User')
+    )
+    expect(await typeAt('$x = User::first();\nif (! $x instanceof Invoice) {\n  $x->')).toEqual(
+      model('User')
+    )
+    expect(await typeAt('$x = User::first();\nif (!($x instanceof Invoice)) {\n  $x->')).toEqual(
+      model('User')
+    )
+    expect(
+      await typeAt('$x = User::first();\nif ($x instanceof Invoice && true) {\n  $x->')
+    ).toEqual(model('Invoice'))
+  })
+})

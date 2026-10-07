@@ -96,15 +96,18 @@ export function tokenize(src: string): Token[] {
   return out
 }
 
-/** For each `(` or `[` its closer and the other way round; unmatched brackets are left out */
+/** For each `(`, `[` or `{` its closer and the other way round; unmatched brackets are left out */
 export function matchBrackets(tokens: Token[]): Map<number, number> {
   const pairs = new Map<number, number>()
   const stack: number[] = []
+  const OPEN: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
   tokens.forEach((tok, k) => {
     if (tok.t !== 'op') return
-    if (tok.v === '(' || tok.v === '[') stack.push(k)
-    else if (tok.v === ')' || tok.v === ']') {
-      const want = tok.v === ')' ? '(' : '['
+    if (tok.v === '(' || tok.v === '[' || tok.v === '{') stack.push(k)
+    else if (tok.v in OPEN) {
+      const want = OPEN[tok.v]
+      // a closer with no opener of its kind on the stack is a stray: leave the stack alone
+      if (!stack.some((o) => tokens[o].v === want)) return
       // drop openers left unclosed inside (a typo should not shift every pair before it)
       while (stack.length && tokens[stack[stack.length - 1]].v !== want) stack.pop()
       const open = stack.pop()
