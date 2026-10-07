@@ -2,28 +2,29 @@
  * App Light Theme
  */
 import type { AppThemeColors } from '../types'
-import { zinc, amber, status } from '../colors'
+import { zinc, status } from '../colors'
 
 export const lightTheme: AppThemeColors = {
   // Backgrounds
   bgPrimary: '#ffffff', // content: panels, the editor
-  bgSecondary: zinc[100], // chrome: bars, headers, the sidebar, cards
-  bgTertiary: zinc[200], // chips, bubbles, the active row
-  bgHover: zinc[200],
-  bgActive: zinc[300],
+  bgSecondary: '#f5f5f5', // chrome: bars, headers, the sidebar, cards (Mist)
+  bgTertiary: '#e7e7e9', // chips, bubbles, the active row
+  bgHover: '#ececee',
+  bgActive: zinc[200],
 
   // Text
   textPrimary: zinc[900],
   textSecondary: zinc[600],
-  textMuted: zinc[500],
+  textMuted: '#62626b',
 
   // Borders
-  border: zinc[300],
-  borderHover: zinc[400],
+  border: zinc[200],
+  borderHover: zinc[300],
+  edge: '#8a8a93',
 
   // Accent
-  accent: amber[600],
-  accentHover: amber[500],
+  accent: zinc[900], // ink: amber appears in light only as a warning
+  accentHover: zinc[700],
   accentText: '#ffffff',
   logo: '#FF4A12',
 
@@ -33,8 +34,24 @@ export const lightTheme: AppThemeColors = {
   warning: status.warning.light,
   info: status.info.light,
 
+  // Panel identity
+  query: '#7e22ce',
+  request: '#1d4ed8',
+  log: '#c2410c',
+  dump: '#0e7490',
+
+  // Value colouring
+  hlKey: '#a16207',
+  hlString: '#047857',
+  hlNumber: '#9a3412',
+  hlClass: '#0e7490',
+  hlConst: '#b91c1c',
+  hlKeyword: '#7e22ce',
+  hlLink: '#1d4ed8',
+  hlMeta: '#62626b',
+
   // Scrollbar
-  scrollbarTrack: zinc[200],
-  scrollbarThumb: zinc[400],
-  scrollbarThumbHover: zinc[500]
+  scrollbarTrack: '#ececee',
+  scrollbarThumb: '#c4c4ca',
+  scrollbarThumbHover: zinc[400]
 }

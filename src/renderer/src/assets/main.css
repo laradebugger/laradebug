@@ -53,7 +53,7 @@
 
   --text-primary: #fafafa;
   --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-muted: #909099;
 
   --border-color: #27272a;
   --border-hover: #3f3f46;
@@ -64,8 +64,22 @@
   --accent-text: #18181b;
 
   --success-color: #22c55e;
-  --error-color: #ef4444;
+  --error-color: #f87171;
   --warning-color: #f59e0b;
+  --info-color: #60a5fa;
+  --edge-color: #64646c;
+  --query-color: #c084fc;
+  --request-color: #60a5fa;
+  --log-color: #fb923c;
+  --dump-color: #22d3ee;
+  --hl-key: #fbbf24;
+  --hl-string: #34d399;
+  --hl-number: #fb923c;
+  --hl-class: #22d3ee;
+  --hl-const: #f87171;
+  --hl-keyword: #c084fc;
+  --hl-link: #60a5fa;
+  --hl-meta: #909099;
 
   --scrollbar-track: #18181b;
   --scrollbar-thumb: #3f3f46;
@@ -191,34 +205,6 @@
   .btn-ghost:hover:not(:disabled) {
     background-color: var(--bg-hover);
     color: var(--accent-hover);
-  }
-
-  .dark .btn-success {
-    background-color: #fff;
-    color: #000;
-  }
-
-  .dark .btn-success:hover:not(:disabled) {
-    background-color: #e4e4e7;
-  }
-
-  .light .btn-success {
-    background-color: #000;
-    color: #fff;
-  }
-
-  .light .btn-success:hover:not(:disabled) {
-    background-color: #27272a;
-  }
-
-  .btn-danger {
-    background-color: transparent;
-    color: #ef4444;
-  }
-
-  .btn-danger:hover:not(:disabled) {
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #dc2626;
   }
 }
 
@@ -395,3 +381,47 @@
 .monaco-hover.workbench-hover {
   display: none !important;
 }
+
+/* Theme colours as Tailwind utilities, so hover:, focus: and group-hover: variants work.
+   Text and solid fills read the token; soft fills are the token at 12% (stronger fails AA). */
+@utility theme-ok { color: var(--success-color); }
+@utility theme-err { color: var(--error-color); }
+@utility theme-warn { color: var(--warning-color); }
+@utility theme-info { color: var(--info-color); }
+@utility theme-query { color: var(--query-color); }
+@utility theme-request { color: var(--request-color); }
+@utility theme-log { color: var(--log-color); }
+@utility theme-dump { color: var(--dump-color); }
+@utility theme-accent-text { color: var(--accent-text); }
+@utility theme-hl-key { color: var(--hl-key); }
+@utility theme-hl-string { color: var(--hl-string); }
+@utility theme-hl-number { color: var(--hl-number); }
+@utility theme-hl-class { color: var(--hl-class); }
+@utility theme-hl-const { color: var(--hl-const); }
+@utility theme-hl-keyword { color: var(--hl-keyword); }
+@utility theme-hl-link { color: var(--hl-link); }
+@utility theme-hl-meta { color: var(--hl-meta); }
+@utility theme-ok-bg { background-color: var(--success-color); }
+@utility theme-err-bg { background-color: var(--error-color); }
+@utility theme-warn-bg { background-color: var(--warning-color); }
+@utility theme-info-bg { background-color: var(--info-color); }
+@utility theme-query-bg { background-color: var(--query-color); }
+@utility theme-request-bg { background-color: var(--request-color); }
+@utility theme-log-bg { background-color: var(--log-color); }
+@utility theme-dump-bg { background-color: var(--dump-color); }
+@utility theme-accent-text-bg { background-color: var(--accent-text); }
+@utility theme-ok-soft { background-color: color-mix(in srgb, var(--success-color) 12%, transparent); }
+@utility theme-err-soft { background-color: color-mix(in srgb, var(--error-color) 12%, transparent); }
+@utility theme-warn-soft { background-color: color-mix(in srgb, var(--warning-color) 12%, transparent); }
+@utility theme-info-soft { background-color: color-mix(in srgb, var(--info-color) 12%, transparent); }
+@utility theme-accent-soft { background-color: color-mix(in srgb, var(--accent-color) 12%, transparent); }
+@utility theme-query-soft { background-color: color-mix(in srgb, var(--query-color) 12%, transparent); }
+@utility theme-request-soft { background-color: color-mix(in srgb, var(--request-color) 12%, transparent); }
+@utility theme-log-soft { background-color: color-mix(in srgb, var(--log-color) 12%, transparent); }
+@utility theme-dump-soft { background-color: color-mix(in srgb, var(--dump-color) 12%, transparent); }
+@utility theme-edge { border-color: var(--edge-color); }
+@utility theme-edge-focus { border-color: var(--accent-color); }
+@utility theme-err-line { border-color: color-mix(in srgb, var(--error-color) 45%, transparent); }
+@utility theme-warn-line { border-color: color-mix(in srgb, var(--warning-color) 45%, transparent); }
+@utility theme-ok-line { border-color: color-mix(in srgb, var(--success-color) 45%, transparent); }
+@utility theme-accent-ring { --tw-ring-color: var(--accent-color); }

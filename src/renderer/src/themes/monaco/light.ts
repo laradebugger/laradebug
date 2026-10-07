@@ -2,7 +2,7 @@
  * Monaco Editor Light Theme
  */
 import type { MonacoTheme } from '../types'
-import { zinc, amber, syntaxLight } from '../colors'
+import { zinc, syntaxLight } from '../colors'
 
 export const monacoLightTheme: MonacoTheme = {
   base: 'vs',
@@ -36,7 +36,7 @@ export const monacoLightTheme: MonacoTheme = {
 
     // Strings - green
     { token: 'string.php', foreground: syntaxLight.string.replace('#', '') },
-    { token: 'string.escape.php', foreground: '15803d' },
+    { token: 'string.escape.php', foreground: syntaxLight.string.replace('#', '') },
 
     // Operators - gray
     { token: 'operator.php', foreground: zinc[600].replace('#', '') },
@@ -51,15 +51,15 @@ export const monacoLightTheme: MonacoTheme = {
     'editor.lineHighlightBackground': zinc[100],
     'editor.selectionBackground': zinc[200],
     'editor.inactiveSelectionBackground': zinc[200] + '80',
-    'editorLineNumber.foreground': zinc[400],
-    'editorLineNumber.activeForeground': zinc[600],
-    'editorCursor.foreground': amber[600],
+    'editorLineNumber.foreground': '#62626b',
+    'editorLineNumber.activeForeground': zinc[900],
+    'editorCursor.foreground': zinc[900],
     'editorWhitespace.foreground': zinc[300],
     'editorIndentGuide.background': zinc[200],
     'editorIndentGuide.activeBackground': zinc[400],
     'editor.wordHighlightBackground': zinc[200] + '80',
     'editor.wordHighlightStrongBackground': zinc[300] + '80',
     'editorBracketMatch.background': zinc[200],
-    'editorBracketMatch.border': amber[600]
+    'editorBracketMatch.border': zinc[900]
   }
 }

@@ -15,11 +15,12 @@ export const darkTheme: AppThemeColors = {
   // Text
   textPrimary: zinc[50],
   textSecondary: zinc[400],
-  textMuted: zinc[500],
+  textMuted: '#909099', // zinc-500 failed AA on the chrome and chips
 
   // Borders
   border: zinc[800],
   borderHover: zinc[700],
+  edge: '#64646c',
 
   // Accent
   accent: amber[400],
@@ -32,6 +33,22 @@ export const darkTheme: AppThemeColors = {
   error: status.error.dark,
   warning: status.warning.dark,
   info: status.info.dark,
+
+  // Panel identity
+  query: '#c084fc',
+  request: '#60a5fa',
+  log: '#fb923c',
+  dump: '#22d3ee',
+
+  // Value colouring
+  hlKey: '#fbbf24',
+  hlString: '#34d399',
+  hlNumber: '#fb923c',
+  hlClass: '#22d3ee',
+  hlConst: '#f87171',
+  hlKeyword: '#c084fc',
+  hlLink: '#60a5fa',
+  hlMeta: '#909099',
 
   // Scrollbar
   scrollbarTrack: zinc[900],

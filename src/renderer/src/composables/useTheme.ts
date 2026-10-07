@@ -47,6 +47,21 @@ export function useTheme() {
     root.style.setProperty('--error-color', theme.error)
     root.style.setProperty('--warning-color', theme.warning)
     root.style.setProperty('--info-color', theme.info)
+    root.style.setProperty('--edge-color', theme.edge)
+
+    // Panel identity and value colouring
+    root.style.setProperty('--query-color', theme.query)
+    root.style.setProperty('--request-color', theme.request)
+    root.style.setProperty('--log-color', theme.log)
+    root.style.setProperty('--dump-color', theme.dump)
+    root.style.setProperty('--hl-key', theme.hlKey)
+    root.style.setProperty('--hl-string', theme.hlString)
+    root.style.setProperty('--hl-number', theme.hlNumber)
+    root.style.setProperty('--hl-class', theme.hlClass)
+    root.style.setProperty('--hl-const', theme.hlConst)
+    root.style.setProperty('--hl-keyword', theme.hlKeyword)
+    root.style.setProperty('--hl-link', theme.hlLink)
+    root.style.setProperty('--hl-meta', theme.hlMeta)
 
     // Apply scrollbar CSS variables
     root.style.setProperty('--scrollbar-track', theme.scrollbarTrack)

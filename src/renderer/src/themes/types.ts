@@ -33,6 +33,7 @@ export interface AppThemeColors {
   // Borders
   border: string
   borderHover: string
+  edge: string // input, select and filter outlines (3:1 on content and chrome)
 
   // Accent
   accent: string
@@ -45,6 +46,22 @@ export interface AppThemeColors {
   error: string
   warning: string
   info: string
+
+  // Panel identity
+  query: string
+  request: string
+  log: string
+  dump: string
+
+  // Value colouring (dumps, JSON, previews, detail views)
+  hlKey: string
+  hlString: string
+  hlNumber: string
+  hlClass: string
+  hlConst: string
+  hlKeyword: string
+  hlLink: string
+  hlMeta: string
 
   // Scrollbar
   scrollbarTrack: string

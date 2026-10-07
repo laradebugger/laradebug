@@ -30,15 +30,15 @@ export const amber = {
 export const status = {
   success: {
     dark: '#22c55e',
-    light: '#16a34a'
+    light: '#15803d'
   },
   error: {
-    dark: '#ef4444',
-    light: '#dc2626'
+    dark: '#f87171',
+    light: '#b91c1c'
   },
   warning: {
     dark: '#f59e0b',
-    light: '#d97706'
+    light: '#c2410c'
   },
   info: {
     dark: '#60a5fa',
@@ -48,7 +48,7 @@ export const status = {
 
 // Syntax highlighting colors - dark mode
 export const syntaxDark = {
-  comment: '#6b7280',
+  comment: '#8b929e',
   variable: '#f87171',
   type: '#38bdf8',
   function: '#fb923c',
@@ -56,18 +56,18 @@ export const syntaxDark = {
   number: '#fbbf24',
   string: '#4ade80',
   operator: '#94a3b8',
-  delimiter: '#71717a'
+  delimiter: '#909099'
 }
 
-// Syntax highlighting colors - light mode
+// Syntax highlighting colors - light mode (each 4.5:1 or more on white and the #f5f5f5 chrome)
 export const syntaxLight = {
-  comment: '#6b7280',
-  variable: '#dc2626',
-  type: '#0284c7',
-  function: '#ea580c',
-  keyword: '#9333ea',
-  number: '#d97706',
-  string: '#16a34a',
+  comment: '#5f6672',
+  variable: '#b91c1c',
+  type: '#0369a1',
+  function: '#9a3412',
+  keyword: '#7e22ce',
+  number: '#a16207',
+  string: '#15803d',
   operator: '#475569',
-  delimiter: '#71717a'
+  delimiter: '#62626b'
 }
