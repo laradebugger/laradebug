@@ -913,8 +913,16 @@ export class AutocompleteService {
             }
           }
         } elseif ($kind === 'table') {
+          // getTables() since Laravel 11; getAllTables() before it (rows whose first value is the name)
           $schema = app('db')->connection()->getSchemaBuilder();
-          foreach ($schema->getTables() as $table) $out[] = is_array($table) ? $table['name'] : (string) $table;
+          if (method_exists($schema, 'getTables')) {
+            foreach ($schema->getTables() as $table) $out[] = is_array($table) ? $table['name'] : (string) $table;
+          } elseif (method_exists($schema, 'getAllTables')) {
+            foreach ($schema->getAllTables() as $row) {
+              $values = array_values((array) $row);
+              if (isset($values[0]) && is_string($values[0])) $out[] = $values[0];
+            }
+          }
         }
       } catch (Throwable $e) {
         // a project that does not boot, a database that is down: nothing to offer
