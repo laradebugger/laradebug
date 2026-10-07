@@ -198,3 +198,52 @@ describe('OnboardingWizard: the assistant', () => {
     w.unmount()
   })
 })
+
+describe('OnboardingWizard: the editor', () => {
+  async function toEditor() {
+    const w = setup()
+    await flushPromises()
+    for (let i = 0; i < 3; i++) {
+      primary().click()
+      await flushPromises()
+    }
+    return w
+  }
+  it('cards for the editors (no Atom); a click saves it', async () => {
+    const w = await toEditor()
+    const cards = all('[data-test="editor-card"]')
+    expect(cards.map((c) => c.dataset.value)).toEqual([
+      'vscode',
+      'cursor',
+      'phpstorm',
+      'zed',
+      'sublime'
+    ])
+    cards[2].click()
+    await flushPromises()
+    expect(useSettingsStore().settings.externalEditor).toBe('phpstorm')
+    w.unmount()
+  })
+  it('your own command or app path chooses Custom and saves on blur', async () => {
+    const w = await toEditor()
+    const f = q('[data-test="editor-custom"]') as HTMLInputElement
+    f.value = '/Applications/Nova.app'
+    f.dispatchEvent(new Event('input'))
+    f.dispatchEvent(new Event('blur'))
+    await flushPromises()
+    expect(useSettingsStore().settings.externalEditor).toBe('custom')
+    expect(useSettingsStore().settings.externalEditorCustomCommand).toBe('/Applications/Nova.app')
+    w.unmount()
+  })
+  it('Finish marks setup done and closes', async () => {
+    const w = await toEditor()
+    expect(q('[data-test="wizard-count"]')?.textContent).toContain('4 of 4')
+    expect(all('[data-test="step-pill"]')).toHaveLength(4)
+    expect(primary().textContent).toContain('Finish')
+    primary().click()
+    await flushPromises()
+    expect(updateSettings).toHaveBeenCalledWith({ onboardingComplete: true })
+    expect(w.emitted('complete')).toBeTruthy()
+    w.unmount()
+  })
+})

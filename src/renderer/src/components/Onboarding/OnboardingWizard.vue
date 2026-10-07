@@ -6,6 +6,7 @@ import LogoMark from '../UI/LogoMark.vue'
 import SafetyStep from './steps/SafetyStep.vue'
 import ThemeStep from './steps/ThemeStep.vue'
 import AssistantStep from './steps/AssistantStep.vue'
+import EditorStep from './steps/EditorStep.vue'
 import { useSettingsStore } from '../../stores/settingsStore'
 
 // First launch: four steps over the welcome page. Every choice saves as it is made, so leaving
@@ -17,8 +18,8 @@ type StepDef = { name: string; component: Component }
 const STEPS: StepDef[] = [
   { name: 'Before you run', component: SafetyStep },
   { name: 'Theme', component: ThemeStep },
-  { name: 'Assistant', component: AssistantStep }
-  // Editor (Task 5) is added here
+  { name: 'Assistant', component: AssistantStep },
+  { name: 'Editor', component: EditorStep }
 ]
 const settings = useSettingsStore()
 const index = ref(0)

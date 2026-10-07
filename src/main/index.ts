@@ -11,6 +11,7 @@ import {
 } from 'electron'
 import { join, normalize, relative } from 'path'
 import { assertWithinProject, assertProjectRoot } from './utils/projectPaths'
+import { editorCommand } from './utils/editorCommand'
 import { pathToFileURL } from 'url'
 import { existsSync } from 'fs'
 import { readFile } from 'fs/promises'
@@ -70,7 +71,7 @@ import type {
   ProtectedFolder
 } from '../shared/types'
 import type { DebuggerStatus, RunHistoryEntry, FkLabelRequest, ExportRequest, ExportResult } from '../shared/types'
-import { EXTERNAL_EDITOR_OPTIONS, isMosaicLayout, isDatabaseLayout } from '../shared/types'
+import { isMosaicLayout, isDatabaseLayout } from '../shared/types'
 
 // Initialize services
 const autocompleteService = new AutocompleteService()
@@ -1106,39 +1107,9 @@ ipcMain.handle('fs:openInExternalEditor', async (_event, filePath: string) => {
   const editor: ExternalEditor = settings.externalEditor || 'vscode'
   const customCommand = settings.externalEditorCustomCommand || ''
 
-  // macOS app names for editors that may not have CLI tools installed
-  const macOSAppNames: Partial<Record<ExternalEditor, string>> = {
-    phpstorm: 'PhpStorm',
-    zed: 'Zed',
-    sublime: 'Sublime Text',
-    atom: 'Atom'
-  }
-
-  // Get the command for the selected editor
-  let command: string
-  let args: string[]
-
-  if (editor === 'custom') {
-    if (!customCommand) {
-      return { success: false, error: 'No custom editor command configured' }
-    }
-    command = customCommand
-    args = [filePath]
-  } else {
-    const editorOption = EXTERNAL_EDITOR_OPTIONS.find((e) => e.value === editor)
-    if (!editorOption) {
-      return { success: false, error: `Unknown editor: ${editor}` }
-    }
-
-    // On macOS, use 'open -a' for apps that may not have CLI tools in PATH
-    if (process.platform === 'darwin' && macOSAppNames[editor]) {
-      command = 'open'
-      args = ['-a', macOSAppNames[editor]!, filePath]
-    } else {
-      command = editorOption.command
-      args = [filePath]
-    }
-  }
+  const built = editorCommand(editor, customCommand, filePath)
+  if ('error' in built) return { success: false, error: built.error }
+  const { cmd: command, args } = built
 
   return new Promise((resolve) => {
     const child = spawn(command, args, {
