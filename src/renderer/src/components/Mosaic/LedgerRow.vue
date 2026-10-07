@@ -206,21 +206,21 @@ const warningsLabel = computed(() =>
   text-overflow: ellipsis;
 }
 .pv-key {
-  color: #fbbf24;
+  color: var(--hl-key);
 }
 .pv-str {
-  color: #34d399;
+  color: var(--hl-string);
 }
 .pv-num {
-  color: #fb923c;
+  color: var(--hl-number);
 }
 .pv-kw {
-  color: #f87171;
+  color: var(--hl-const);
 }
 .pv-class {
-  color: #22d3ee;
+  color: var(--hl-class);
 }
 .pv-muted {
-  color: #71717a;
+  color: var(--hl-meta);
 }
 </style>

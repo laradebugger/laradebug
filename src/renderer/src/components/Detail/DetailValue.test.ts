@@ -44,9 +44,9 @@ describe('DetailValue', () => {
     const node: ValueNode = { t: 'array', list: false, count: 1, items: [{ k: 'a', v: int(1) }] }
     const w = mount(DetailValue, { props: { node, text: "array (\n  'a' => 1,\n)" } })
     await w.get('[data-test="view-json"]').trigger('click')
-    expect(w.get('pre').html()).toContain('<span class="text-orange-400">"a"</span>')
+    expect(w.get('pre').html()).toContain('<span class="theme-hl-key">"a"</span>')
     await w.get('[data-test="view-php"]').trigger('click')
-    expect(w.get('pre').html()).toContain('<span class="text-amber-400">\'a\'</span>')
+    expect(w.get('pre').html()).toContain('<span class="theme-hl-key">\'a\'</span>')
     w.unmount()
   })
 

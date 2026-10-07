@@ -19,20 +19,20 @@ describe('highlight', () => {
   })
   it('keeps array:N as one blue token and the spacing before a number', () => {
     const html = highlightBlock('array:2 [\n  "id" => 1\n  "n": 1.5\n]', 'php-dump')
-    expect(html).toContain('<span class="text-blue-400">array:2</span> [')
-    expect(html).toContain(': <span class="text-orange-400">1.5</span>')
-    expect(html).toContain('=&gt;</span> <span class="text-orange-400">1</span>')
+    expect(html).toContain('<span class="theme-hl-link">array:2</span> [')
+    expect(html).toContain(': <span class="theme-hl-number">1.5</span>')
+    expect(html).toContain('=&gt;</span> <span class="theme-hl-number">1</span>')
     expect(html).not.toContain('array: ')
   })
   it('colours a dump class name and a json key', () => {
-    expect(highlightBlock('App\\Models\\User {#42', 'php-dump')).toContain('text-cyan-400')
-    expect(highlightBlock('{"a": 1}', 'json')).toContain('text-orange-400')
+    expect(highlightBlock('App\\Models\\User {#42', 'php-dump')).toContain('theme-hl-class')
+    expect(highlightBlock('{"a": 1}', 'json')).toContain('theme-hl-key')
   })
-  it('colours json keys orange, strings green and numbers amber — all three in one object', () => {
+  it('colours json keys, strings and numbers like a dump does — all three in one object', () => {
     const html = highlightBlock('{"name": "Leanne", "id": 1}', 'json')
-    expect(html).toContain('<span class="text-orange-400">&quot;name&quot;</span>')
-    expect(html).toContain('<span class="text-emerald-400">&quot;Leanne&quot;</span>')
-    expect(html).toContain('<span class="text-amber-400">1</span>')
+    expect(html).toContain('<span class="theme-hl-key">&quot;name&quot;</span>')
+    expect(html).toContain('<span class="theme-hl-string">&quot;Leanne&quot;</span>')
+    expect(html).toContain('<span class="theme-hl-number">1</span>')
   })
 })
 
@@ -41,23 +41,23 @@ describe('highlightPhp', () => {
     const html = highlightPhp(
       "array (\n  'name' => 'O\\'Brien',\n  0 => 1.5,\n  'ok' => true,\n  'x' => NULL,\n)"
     )
-    expect(html).toContain(`<span class="text-amber-400">'name'</span>`)
-    expect(html).toContain(`<span class="text-emerald-400">'O\\'Brien'</span>`)
-    expect(html).toContain('<span class="text-orange-400">1.5</span>')
-    expect(html).toContain('<span class="text-red-400">true</span>')
-    expect(html).toContain('<span class="text-red-400">NULL</span>')
-    expect(html).toContain('<span class="text-blue-400">array</span> (')
-    expect(html).toContain('<span class="text-zinc-500">=&gt;</span>')
+    expect(html).toContain(`<span class="theme-hl-key">'name'</span>`)
+    expect(html).toContain(`<span class="theme-hl-string">'O\\'Brien'</span>`)
+    expect(html).toContain('<span class="theme-hl-number">1.5</span>')
+    expect(html).toContain('<span class="theme-hl-const">true</span>')
+    expect(html).toContain('<span class="theme-hl-const">NULL</span>')
+    expect(html).toContain('<span class="theme-hl-link">array</span> (')
+    expect(html).toContain('<span class="theme-hl-meta">=&gt;</span>')
   })
   it('colours a __set_state class and escapes html inside strings', () => {
     const html = highlightPhp("\\App\\Models\\User::__set_state(array(\n  'bio' => '<b>',\n))")
-    expect(html).toContain('<span class="text-cyan-400">\\App\\Models\\User</span>')
+    expect(html).toContain('<span class="theme-hl-class">\\App\\Models\\User</span>')
     expect(html).toContain('&lt;b&gt;')
     expect(html).not.toContain('<b>')
   })
   it('falls back to the dump and json highlighters for other text', () => {
-    expect(highlightPhp('App\\Models\\User {#42')).toContain('text-cyan-400')
-    expect(highlightPhp('{"a": 1}')).toContain('<span class="text-orange-400">&quot;a&quot;</span>')
+    expect(highlightPhp('App\\Models\\User {#42')).toContain('theme-hl-class')
+    expect(highlightPhp('{"a": 1}')).toContain('<span class="theme-hl-key">&quot;a&quot;</span>')
   })
 })
 
@@ -66,17 +66,29 @@ describe('markMatches', () => {
     const html = highlightBlock('{"name": "Leanne"}', 'json')
     const { html: marked, count } = markMatches(html, 'e')
     expect(count).toBe(3)
-    expect(marked).toContain('<span class="text-orange-400">"nam<mark>e</mark>"</span>')
+    expect(marked).toContain('<span class="theme-hl-key">"nam<mark>e</mark>"</span>')
     expect(marked).toContain(
-      '<span class="text-emerald-400">"L<mark>e</mark>ann<mark>e</mark>"</span>'
+      '<span class="theme-hl-string">"L<mark>e</mark>ann<mark>e</mark>"</span>'
     )
   })
   it('never matches the markup, matches case-insensitively, and leaves the html alone without a query', () => {
     const html =
-      '<span class="text-orange-400">&quot;id&quot;</span>: <span class="text-amber-400">1</span>'
+      '<span class="theme-hl-key">&quot;id&quot;</span>: <span class="theme-hl-number">1</span>'
     expect(markMatches(html, 'span').count).toBe(0)
     expect(markMatches(html, 'class').count).toBe(0)
     expect(markMatches(html, 'ID').count).toBe(1)
     expect(markMatches(html, '')).toEqual({ html, count: 0 })
+  })
+  it('colours only through the hl tokens', () => {
+    const html = [
+      highlightBlock('App\\Models\\User {#42 +"name": "x" "k" => 1 null array:2', 'php-dump'),
+      highlightBlock('{"a": "s", "b": 1, "c": null, "d": [true]}', 'json'),
+      highlightBlock('<a href="x">t</a>', 'xml')
+    ].join('')
+    expect(html).not.toMatch(/text-[a-z]+-\d{3}/)
+    expect(html).toContain('theme-hl-string')
+    expect(html).toContain('theme-hl-number')
+    expect(html).toContain('theme-hl-const')
+    expect(html).toContain('theme-hl-meta')
   })
 })

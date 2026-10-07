@@ -73,10 +73,10 @@ describe('RequestView', () => {
     const w = mount(RequestView, { props: { request: request() } })
     const tab = (name: string) => w.findAll('button').find((b) => b.text().toLowerCase() === name)!
     await tab('pretty').trigger('click')
-    expect(w.find('pre').html()).toContain('text-orange-400')
+    expect(w.find('pre').html()).toContain('theme-hl-key')
     expect(w.find('pre').text()).toContain('\n')
     await w.get('[data-test="find-in-body"]').setValue('hi')
-    expect(w.find('pre').html()).toContain('text-orange-400')
+    expect(w.find('pre').html()).toContain('theme-hl-key')
     expect(w.find('pre').findAll('mark')).toHaveLength(1)
     await tab('raw').trigger('click')
     expect(w.find('pre').html()).not.toContain('text-orange-400')

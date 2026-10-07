@@ -73,36 +73,39 @@ export function highlightDump(output: string): string {
   // Highlight class names (App\Models\User, Illuminate\...)
   result = result.replace(
     /([A-Z][a-zA-Z0-9]*(?:\\[A-Z][a-zA-Z0-9]*)+)/g,
-    '<span class="text-cyan-400">$1</span>'
+    '<span class="theme-hl-class">$1</span>'
   )
   // Highlight object IDs like {#123
-  result = result.replace(/(\{#\d+)/g, '<span class="text-zinc-500">$1</span>')
+  result = result.replace(/(\{#\d+)/g, '<span class="theme-hl-meta">$1</span>')
   // Highlight property arrows
-  result = result.replace(/(\+[a-zA-Z_][a-zA-Z0-9_]*:)/g, '<span class="text-purple-400">$1</span>')
+  result = result.replace(
+    /(\+[a-zA-Z_][a-zA-Z0-9_]*:)/g,
+    '<span class="theme-hl-keyword">$1</span>'
+  )
   // Highlight array keys
   result = result.replace(
     /(&quot;[^&]*&quot;)(\s*=&gt;)/g,
-    '<span class="text-amber-400">$1</span><span class="text-zinc-500">$2</span>'
+    '<span class="theme-hl-key">$1</span><span class="theme-hl-meta">$2</span>'
   )
   // Highlight numeric indices
   result = result.replace(
     /^(\s*)(\d+)(\s*=&gt;)/gm,
-    '$1<span class="text-zinc-500">$2</span><span class="text-zinc-500">$3</span>'
+    '$1<span class="theme-hl-meta">$2</span><span class="theme-hl-meta">$3</span>'
   )
   // Highlight string values
   result = result.replace(
     /=&gt;\s*(&quot;[^&]*&quot;)/g,
-    '=&gt; <span class="text-emerald-400">$1</span>'
+    '=&gt; <span class="theme-hl-string">$1</span>'
   )
   // Highlight array:N notation
-  result = result.replace(/(array:\d+)/g, '<span class="text-blue-400">$1</span>')
+  result = result.replace(/(array:\d+)/g, '<span class="theme-hl-link">$1</span>')
   // Highlight numbers after `:` or `=>` (not the count in array:N; the spacing stays as it was)
   result = result.replace(
     /(?<!array)(:\s*|=&gt;(?:<\/span>)?\s*)(-?\d+(?:\.\d+)?)\b/g,
-    '$1<span class="text-orange-400">$2</span>'
+    '$1<span class="theme-hl-number">$2</span>'
   )
   // Highlight null, true, false
-  result = result.replace(/\b(null|true|false)\b/gi, '<span class="text-red-400">$1</span>')
+  result = result.replace(/\b(null|true|false)\b/gi, '<span class="theme-hl-const">$1</span>')
   return result
 }
 
@@ -110,18 +113,18 @@ export function highlightJson(output: string): string {
   let result = escapeHtml(output)
 
   // Values first — a key's span would otherwise sit between the colon and its value
-  result = result.replace(/:\s*(&quot;[^&]*&quot;)/g, ': <span class="text-emerald-400">$1</span>')
-  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-amber-400">$1</span>')
-  result = result.replace(/:\s*(true|false|null)\b/gi, ': <span class="text-red-400">$1</span>')
+  result = result.replace(/:\s*(&quot;[^&]*&quot;)/g, ': <span class="theme-hl-string">$1</span>')
+  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="theme-hl-number">$1</span>')
+  result = result.replace(/:\s*(true|false|null)\b/gi, ': <span class="theme-hl-const">$1</span>')
 
   // Then the keys: a string followed by a colon
   result = result.replace(
     /(&quot;[^&]*&quot;)(\s*:)/g,
-    '<span class="text-orange-400">$1</span><span class="text-zinc-500">$2</span>'
+    '<span class="theme-hl-key">$1</span><span class="theme-hl-meta">$2</span>'
   )
 
   // Brackets
-  result = result.replace(/([\[\]{}])/g, '<span class="text-zinc-500">$1</span>')
+  result = result.replace(/([\[\]{}])/g, '<span class="theme-hl-meta">$1</span>')
 
   return result
 }
@@ -132,20 +135,20 @@ export function highlightXml(output: string): string {
   // Highlight tags
   result = result.replace(
     /(&lt;\/?[a-zA-Z][a-zA-Z0-9-]*)/g,
-    '<span class="text-cyan-400">$1</span>'
+    '<span class="theme-hl-class">$1</span>'
   )
 
   // Highlight attributes (only on escaped attribute values, never on our own injected spans)
   result = result.replace(
     /(\s)([a-zA-Z][a-zA-Z0-9-]*)=(&quot;)/g,
-    '$1<span class="text-purple-400">$2</span>=$3'
+    '$1<span class="theme-hl-keyword">$2</span>=$3'
   )
 
   // Highlight attribute values
-  result = result.replace(/=(&quot;[^&]*&quot;)/g, '=<span class="text-emerald-400">$1</span>')
+  result = result.replace(/=(&quot;[^&]*&quot;)/g, '=<span class="theme-hl-string">$1</span>')
 
   // Highlight closing >
-  result = result.replace(/(\/?&gt;)/g, '<span class="text-cyan-400">$1</span>')
+  result = result.replace(/(\/?&gt;)/g, '<span class="theme-hl-class">$1</span>')
 
   return result
 }
@@ -161,14 +164,14 @@ export function highlightVarExport(output: string): string {
   return escapeHtml(output).replace(VAR_EXPORT_TOKEN, (token, offset: number, all: string) => {
     const isKey = /^\s*=&gt;/.test(all.slice(offset + token.length))
     if (token[0] === "'")
-      return `<span class="${isKey ? 'text-amber-400' : 'text-emerald-400'}">${token}</span>`
-    if (token === '=&gt;') return `<span class="text-zinc-500">${token}</span>`
-    if (token === 'array') return `<span class="text-blue-400">${token}</span>`
+      return `<span class="${isKey ? 'theme-hl-key' : 'theme-hl-string'}">${token}</span>`
+    if (token === '=&gt;') return `<span class="theme-hl-meta">${token}</span>`
+    if (token === 'array') return `<span class="theme-hl-link">${token}</span>`
     if (token === 'true' || token === 'false' || token === 'NULL')
-      return `<span class="text-red-400">${token}</span>`
+      return `<span class="theme-hl-const">${token}</span>`
     if (/^-?\d/.test(token))
-      return `<span class="${isKey ? 'text-zinc-500' : 'text-orange-400'}">${token}</span>`
-    return `<span class="text-cyan-400">${token}</span>`
+      return `<span class="${isKey ? 'theme-hl-meta' : 'theme-hl-number'}">${token}</span>`
+    return `<span class="theme-hl-class">${token}</span>`
   })
 }
 
