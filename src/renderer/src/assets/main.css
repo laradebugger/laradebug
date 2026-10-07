@@ -144,7 +144,7 @@
     font-family: inherit;
     font-size: inherit;
     background-color: var(--bg-secondary);
-    border: 1px solid var(--edge-color); /* a field shows its edge (3:1) */
+    border: 1px solid var(--border-color); /* faint: most fields sit in a framed wrapper; a field that stands alone takes theme-edge */
     color: var(--text-primary);
     @apply rounded-md px-3 py-2 outline-none transition-colors;
   }
