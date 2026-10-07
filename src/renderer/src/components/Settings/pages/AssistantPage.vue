@@ -1,13 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RefreshCw, Loader2, Check, X, Sparkles } from 'lucide-vue-next'
-import {
-  AI_MODEL_OPTIONS,
-  AI_AUTOCOMPLETE_MODEL_DEFAULTS,
-  type AIModelInfo,
-  type AIProvider,
-  type AISettings
-} from '@shared/types'
+import { AI_AUTOCOMPLETE_MODEL_DEFAULTS, type AIProvider, type AISettings } from '@shared/types'
 import PrefRow from '../parts/PrefRow.vue'
 import PrefSection from '../parts/PrefSection.vue'
 import PrefToggle from '../parts/PrefToggle.vue'
@@ -15,128 +9,41 @@ import PrefText from '../parts/PrefText.vue'
 import { usePrefSave } from './usePrefSave'
 import { DEFAULT_SETTINGS } from '../../../stores/settingsStore'
 import { DEFAULT_BASE_PROMPT } from '../../../assistant/defaultPrompt'
-import { modelAfterProviderSwitch } from '../../../assistant/models'
+import { useAssistantSetup } from '../../../composables/useAssistantSetup'
 
 // The assistant: which provider and model, inline completions, the project context it is given
-const { store, save, saveMany } = usePrefSave()
-const ai = computed(() => store.settings.ai)
+const { saveMany } = usePrefSave()
+const {
+  ai,
+  saveAi,
+  PROVIDERS,
+  keyName,
+  claude,
+  status,
+  checkClaude,
+  login,
+  models,
+  modelList,
+  loading,
+  modelError,
+  modelGone,
+  fetchModels,
+  pickProvider,
+  saveKey,
+  testing,
+  test,
+  testConnection
+} = useAssistantSetup()
 const auto = computed(() => ai.value.autocomplete)
 
-function saveAi(patch: Partial<AISettings>): Promise<void> {
-  return save('ai', { ...ai.value, ...patch })
-}
 function saveAuto(patch: Partial<AISettings['autocomplete']>): Promise<void> {
   return saveAi({ autocomplete: { ...auto.value, ...patch } })
 }
 
-// ── Providers ──
-const PROVIDERS: { id: AIProvider; label: string }[] = [
-  { id: 'claude-code', label: 'Claude Code' },
-  { id: 'anthropic', label: 'Anthropic' },
-  { id: 'openai', label: 'OpenAI' },
-  { id: 'google', label: 'Google' },
-  { id: 'ollama', label: 'Ollama' }
-]
-const KEYS: Partial<Record<AIProvider, 'anthropicApiKey' | 'openaiApiKey' | 'googleApiKey'>> = {
-  anthropic: 'anthropicApiKey',
-  openai: 'openaiApiKey',
-  google: 'googleApiKey'
-}
 const KEY_PLACEHOLDER: Partial<Record<AIProvider, string>> = {
   anthropic: 'sk-ant-…',
   openai: 'sk-…',
   google: 'AIza…'
-}
-const claude = ref<{ installed: boolean; authenticated: boolean } | null>(null)
-function status(p: AIProvider): string {
-  if (p === 'claude-code') {
-    if (!claude.value) return 'checking…'
-    if (!claude.value.installed) return 'not installed'
-    return claude.value.authenticated ? 'logged in' : 'not logged in'
-  }
-  if (p === 'ollama') return ai.value.ollamaBaseUrl || 'localhost:11434'
-  const key = ai.value[KEYS[p]!]
-  return key ? `key set · …${key.slice(-3)}` : 'no key'
-}
-const keyName = computed(() => KEYS[ai.value.provider])
-
-// ── Models ──
-const models = ref<AIModelInfo[]>([])
-const loading = ref(false)
-const modelError = ref<string | null>(null)
-const fallback = (p: AIProvider): AIModelInfo[] => (AI_MODEL_OPTIONS[p] ?? []).map((id) => ({ id }))
-const modelList = computed(() => (models.value.length ? models.value : fallback(ai.value.provider)))
-const modelGone = computed(
-  () => models.value.length > 0 && !models.value.some((m) => m.id === ai.value.model)
-)
-
-async function checkClaude(): Promise<void> {
-  try {
-    claude.value = await window.electronAPI.aiCheckClaudeCodeStatus()
-  } catch {
-    claude.value = { installed: false, authenticated: false }
-  }
-}
-
-/** The provider's models, live where it can list them; `switched`: a model from another provider is replaced */
-async function fetchModels(force = false, switched = false): Promise<void> {
-  const p = ai.value.provider
-  loading.value = true
-  modelError.value = null
-  try {
-    if (p === 'claude-code') {
-      await checkClaude()
-      if (!claude.value?.installed) throw new Error('Claude Code CLI is not installed')
-      if (!claude.value.authenticated) throw new Error('Claude Code CLI is not logged in')
-    } else if (KEYS[p] && !ai.value[KEYS[p]!]) {
-      models.value = []
-      return
-    }
-    const result = await window.electronAPI.aiGetModels(p, force)
-    models.value = result.available ? result.models : []
-    if (result.error) modelError.value = result.error
-    if (switched && models.value.length && !models.value.some((m) => m.id === ai.value.model)) {
-      await saveAi({ model: modelAfterProviderSwitch(models.value, ai.value.model) })
-    }
-  } catch (e) {
-    models.value = []
-    modelError.value = e instanceof Error ? e.message : String(e)
-  } finally {
-    loading.value = false
-  }
-}
-
-async function pickProvider(p: AIProvider): Promise<void> {
-  if (p === ai.value.provider) return
-  test.value = null
-  await saveAi({
-    provider: p,
-    ...(p === 'claude-code' && !ai.value.model ? { model: 'sonnet' } : {})
-  })
-  await fetchModels(false, true)
-}
-async function saveKey(value: string): Promise<void> {
-  if (!keyName.value) return
-  await saveAi({ [keyName.value]: value } as Partial<AISettings>)
-  await fetchModels(true)
-}
-async function login(): Promise<void> {
-  await window.electronAPI.aiOpenClaudeLogin()
-}
-
-// ── Test connection ──
-const testing = ref(false)
-const test = ref<{ success: boolean; error?: string } | null>(null)
-async function testConnection(): Promise<void> {
-  testing.value = true
-  test.value = null
-  try {
-    test.value = await window.electronAPI.aiTestConnection()
-  } catch (e) {
-    test.value = { success: false, error: e instanceof Error ? e.message : String(e) }
-  } finally {
-    testing.value = false
-  }
 }
 
 // ── Completions ──
