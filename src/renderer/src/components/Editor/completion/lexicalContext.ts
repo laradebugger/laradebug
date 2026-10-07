@@ -61,7 +61,8 @@ export function lexicalContext(text: string): LexicalContext {
       if (i >= n) {
         // "$user->name": PHP reads one property access without braces
         const simple = c === '"' ? /\$\w+->\w*$/.exec(text.slice(start)) : null
-        if (simple && text[start + simple.index - 1] !== '\\') return { kind: 'code', from: start + simple.index }
+        if (simple && text[start + simple.index - 1] !== '\\')
+          return { kind: 'code', from: start + simple.index }
         return stringAt(text, start)
       }
       i++

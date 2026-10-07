@@ -101,6 +101,7 @@ export const MEMBERS: Record<string, ClassMembers> = {
     [SC, ENUMERABLE]
   ),
   [SC]: cls([m('filter', 'static'), m('map', 'static<TKey, TMapValue>')], [ENUMERABLE]),
+  'Carbon\\Carbon': cls([m('addDays', '$this')]),
   [CARBON]: cls(
     [
       m('addDays', '$this'),
@@ -158,6 +159,7 @@ export const PROPS: Record<string, ModelPropertyInfo[]> = {
     { name: 'paid_at', type: 'attribute', dataType: 'datetime' },
     { name: 'status', type: 'attribute', dataType: 'App\\Enums\\InvoiceStatus' },
     { name: 'meta', type: 'attribute', dataType: 'array' },
+    { name: 'sent_at', type: 'attribute', dataType: '\\Carbon\\Carbon|null' },
     { name: 'created_at', type: 'attribute', dataType: 'mixed' },
     { name: 'total_label', type: 'accessor' },
     { name: 'customer', type: 'relationship', relationshipType: 'belongsTo', relatedModel: 'User' },

@@ -278,3 +278,27 @@ describe('resolveAccess: instanceof', () => {
     )
   })
 })
+
+describe('resolveAccess: more shapes', () => {
+  it('a typed @property attribute (\\Carbon\\Carbon|null) is that class', async () => {
+    expect(await typeAt('$invoice = Invoice::first();\n$invoice->sent_at->')).toEqual(
+      klass('Carbon\\Carbon')
+    )
+  })
+
+  it("a closure passed to tap(), with() or optional() gets the first argument's type", async () => {
+    expect(await typeAt('tap(Invoice::first(), fn ($i) => $i->')).toEqual(model('Invoice'))
+    expect(await typeAt('with(now(), function ($d) {\n  return $d->')).toEqual(klass(CARBON))
+  })
+
+  it("an enum's cases() is a list of the enum: foreach over it gives a case", async () => {
+    expect(await typeAt('foreach (InvoiceStatus::cases() as $case) {\n  $case->')).toEqual(
+      klass('App\\Enums\\InvoiceStatus')
+    )
+    expect(await typeAt('InvoiceStatus::cases()->')).toBeNull()
+  })
+
+  it('PHP 8.4: new X()->method() without parentheses around new', async () => {
+    expect(await typeAt('new \\App\\Models\\Invoice()->fresh()->')).toEqual(model('Invoice'))
+  })
+})

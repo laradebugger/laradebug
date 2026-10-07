@@ -13,7 +13,7 @@ const INVOICE: PhpType = { kind: 'model', name: 'App\\Models\\Invoice' }
 describe('memberItems', () => {
   it('a model: attributes, then accessors and relations, relation queries, its own methods, the everyday calls', async () => {
     const got = await labels(INVOICE)
-    expect(got.slice(0, 4)).toEqual(['created_at', 'meta', 'paid_at', 'status'])
+    expect(got.slice(0, 5)).toEqual(['created_at', 'meta', 'paid_at', 'sent_at', 'status'])
     expect(got).toEqual(
       expect.arrayContaining([
         'customer',

@@ -302,7 +302,9 @@ export async function resolveAccess(
   if (access.operator === '::') {
     return { access, type: type && type.kind === 'static' ? type : null }
   }
-  return { access, type: type && type.kind !== 'static' ? type : null }
+  // a plain array (an enum's cases()) has nothing after ->
+  const isArray = type?.kind === 'collection' && type.cls === 'array'
+  return { access, type: type && type.kind !== 'static' && !isArray ? type : null }
 }
 
 // ── chains ──
@@ -405,7 +407,10 @@ interface CallbackBinding {
   method: string
   argIndex: number
   paramIndex: number
-  /** The call's first argument as written (whereHas('lines', …)), or the array key (with(['lines' => …])) */
+  /**
+   * The call's first argument as written (whereHas('lines', …)), or the array key
+   * (with(['lines' => …])); for tap/with/optional, the first argument's code
+   */
   relation: string | null
 }
 
@@ -561,9 +566,31 @@ function callbackBinding(
       break
     }
   }
-  if (call < 2) return null
+  if (call < 1) return null
   const name = tokens[call - 1]
   const op = tokens[call - 2]
+  // tap($x, fn ($y) => …), with(), optional(): a helper function, its first argument
+  if (
+    name.t === 'id' &&
+    /^\\?(tap|with|optional)$/i.test(name.v) &&
+    !(op && op.t === 'op' && ['->', '?->', '::'].includes(op.v))
+  ) {
+    const close = tokens.findIndex(
+      (t, j) =>
+        j > call && t.t === 'op' && t.v === ',' && depthBetween(tokens, pairs, call, j) === 0
+    )
+    if (close === -1 || close > fnAt) return null
+    return {
+      kind: 'callback',
+      at: tokens[k].start,
+      receiver: '',
+      method: name.v.replace(/^\\/, '').toLowerCase(),
+      argIndex,
+      paramIndex: commas,
+      relation: text.slice(tokens[call + 1].start, tokens[close - 1].end)
+    }
+  }
+  if (call < 2) return null
   if (name.t !== 'id' || op.t !== 'op' || !['->', '?->', '::'].includes(op.v)) return null
   // the first argument, when it is a string: whereHas('lines', …)
   if (relation === null && tokens[call + 1]?.t === 'str' && call + 1 < fnAt)
@@ -580,6 +607,25 @@ function callbackBinding(
 }
 
 const unquote = (s: string) => s.replace(/^['"]|['"]$/g, '')
+
+/** How many brackets opened after `from` are still open at `to` */
+function depthBetween(
+  tokens: Token[],
+  pairs: Map<number, number>,
+  from: number,
+  to: number
+): number {
+  let depth = 0
+  for (let j = from + 1; j < to; j++) {
+    const t = tokens[j]
+    if (t.t === 'op' && (t.v === '(' || t.v === '[')) {
+      const close = pairs.get(j)
+      if (close !== undefined && close < to) j = close
+      else depth++
+    }
+  }
+  return depth
+}
 
 // What a closure's parameters are, by the method it is passed to
 const COLLECTION_ITEM_CALLBACKS = new Set([
@@ -659,6 +705,12 @@ const RELATION_CALLBACKS = new Set([
 ])
 
 async function typeOfCallbackParam(b: CallbackBinding, ctx: Ctx): Promise<PhpType | null> {
+  if (b.receiver === '') {
+    // tap/with/optional: the closure gets the first argument
+    const chain =
+      b.relation && b.paramIndex === 0 && b.argIndex === 1 ? parseChain(b.relation) : null
+    return chain ? typeOfChain(chain, ctx, ctx.text.length) : null
+  }
   const access = parseAccess(b.receiver)
   if (!access?.chain) return null
   let receiver = await typeOfChain(access.chain, ctx, access.start)
@@ -908,6 +960,10 @@ async function staticCall(
 ): Promise<PhpType | null> {
   const members = await ctx.oracle.members(fq)
   if (members?.ancestors.includes(MODEL)) return modelStatic(fq, name, ctx, args)
+  // an enum's cases(): a plain array of the enum (foreach gives a case; -> gives nothing)
+  if (name === 'cases' && members?.ancestors.includes('UnitEnum')) {
+    return { kind: 'collection', cls: 'array', item: { kind: 'class', name: fq } }
+  }
   const own = members?.methods.find((m) => m.name === name)
   const accessor = ctx.oracle.facadeAccessor(fq)
   if (own && (own.isStatic || accessor === undefined)) {
@@ -990,8 +1046,8 @@ async function modelProperty(model: string, name: string, ctx: Ctx): Promise<Php
     }
     if (cast === 'collection') return { kind: 'collection', cls: SC, item: null }
     if (cast.includes('\\')) {
-      const fq = resolveName(cast.split(':')[0], ctx)
-      return fq ? instanceOf(fq, ctx) : null
+      // an enum or class cast (App\\Enums\\Status), or an @property type (\\Carbon\\Carbon|null)
+      return typeFromDeclared(cast.split(':')[0], ctx)
     }
     return null
   }
