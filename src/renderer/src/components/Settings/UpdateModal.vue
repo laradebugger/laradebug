@@ -1,173 +1,315 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed } from 'vue'
-import { Download, RotateCcw, Loader2 } from 'lucide-vue-next'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
+import { Download, RotateCcw, Loader2, Search, Sparkles, Wrench } from 'lucide-vue-next'
 import BaseModal from '../UI/BaseModal.vue'
-import { Marked } from 'marked'
-import appIcon from '../../assets/icon.png'
-import { sanitizeHtml } from '../../utils/safeHtml'
+import { parseReleaseNotes } from '@shared/releaseNotes'
+import type { ReleaseChange, ReleaseNotes } from '@shared/types'
 import type { UpdateStatus } from '../../../../preload/index'
 
+// Update available: every version the update brings on the left, what the selected one brings on
+// the right (Highlights / All changes). Notes are shown as text: no HTML from GitHub reaches the page
 const show = ref(false)
-const updateStatus = ref<UpdateStatus>({ state: 'idle' })
-const appVersion = ref('')
+const status = ref<UpdateStatus>({ state: 'idle' })
+const current = ref('')
 
-const marked = new Marked()
-
-// Computed for display
-const newVersion = computed(() => updateStatus.value.info?.version || 'Unknown')
-const downloadProgress = computed(() => updateStatus.value.progress?.percent || 0)
-
-// Render release notes (GitHub release body) as markdown. electron-updater may
-// deliver releaseNotes as a string or as an array of { version, note } entries.
-const releaseNotesHtml = computed(() => {
-  const notes = updateStatus.value.info?.releaseNotes
-  let raw = ''
-  if (typeof notes === 'string') {
-    raw = notes
-  } else if (Array.isArray(notes)) {
-    raw = notes
-      .map((n) => (n.version ? `## ${n.version}\n\n${n.note ?? ''}` : (n.note ?? '')))
-      .join('\n\n')
+/** electron-updater gives notes as a string, or as a list of { version, note } */
+function notesText(notes: unknown): string {
+  if (typeof notes === 'string') return notes
+  if (Array.isArray(notes)) {
+    return notes.map((n) => (n && typeof n === 'object' ? String(n.note ?? '') : '')).join('\n\n')
   }
-  raw = raw.trim()
-  if (!raw) return null
-  return sanitizeHtml(marked.parse(raw) as string)
+  return ''
+}
+
+const releases = computed<ReleaseNotes[]>(() => {
+  if (status.value.releases?.length) return status.value.releases
+  const info = status.value.info
+  if (!info) return []
+  return [parseReleaseNotes(info.version, info.releaseDate ?? null, notesText(info.releaseNotes))]
+})
+const newest = computed(() => releases.value[0]?.version ?? status.value.info?.version ?? '')
+const selectedVersion = ref<string | null>(null)
+const selected = computed(
+  () => releases.value.find((r) => r.version === selectedVersion.value) ?? releases.value[0] ?? null
+)
+
+type Tab = 'highlights' | 'changes'
+const tab = ref<Tab>('highlights')
+const filter = ref('')
+watch(
+  selected,
+  (r) => {
+    tab.value = r && r.highlights.length ? 'highlights' : 'changes'
+    filter.value = ''
+  },
+  { immediate: true }
+)
+const changeCount = computed(() =>
+  selected.value ? selected.value.added.length + selected.value.fixed.length : 0
+)
+const matches = (c: ReleaseChange) => {
+  const f = filter.value.trim().toLowerCase()
+  return !f || `${c.scope ?? ''} ${c.text}`.toLowerCase().includes(f)
+}
+const groups = computed(() => {
+  const r = selected.value
+  if (!r) return []
+  return [
+    { label: 'New', icon: Sparkles, items: r.added.filter(matches) },
+    { label: 'Fixed', icon: Wrench, items: r.fixed.filter(matches) }
+  ].filter((g) => g.items.length)
+})
+const hasSections = computed(
+  () => !!selected.value && (selected.value.highlights.length > 0 || changeCount.value > 0)
+)
+
+const dateLabel = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''
+const versionsLabel = computed(() => {
+  const n = releases.value.length
+  return `v${current.value} → v${newest.value} · ${n} ${n === 1 ? 'version' : 'versions'}`
 })
 
-const isDownloading = computed(() => updateStatus.value.state === 'downloading')
-const isDownloaded = computed(() => updateStatus.value.state === 'downloaded')
+const isDownloading = computed(() => status.value.state === 'downloading')
+const isDownloaded = computed(() => status.value.state === 'downloaded')
+const percent = computed(() => Math.round(status.value.progress?.percent ?? 0))
+const totalMb = computed(() => Math.round((status.value.progress?.total ?? 0) / 1e6))
 
-// Actions
-async function downloadUpdate() {
+const listEl = ref<HTMLElement | null>(null)
+function onListKeydown(e: KeyboardEvent): void {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  e.preventDefault()
+  const i = releases.value.findIndex((r) => r.version === selected.value?.version)
+  const next = releases.value[i + (e.key === 'ArrowDown' ? 1 : -1)]
+  if (next) selectedVersion.value = next.version
+}
+
+async function downloadUpdate(): Promise<void> {
   try {
     await window.electronAPI.updateDownload()
   } catch (error) {
     console.error('Failed to download update:', error)
   }
 }
-
-function installUpdate() {
+function installUpdate(): void {
   window.electronAPI.updateInstall()
 }
 
-function dismiss() {
-  show.value = false
-}
-
-// Cleanup function
-let cleanupListener: (() => void) | null = null
-
+let cleanup: (() => void) | null = null
 onMounted(async () => {
-  // Get app version
-  const info = await window.electronAPI.getAppInfo()
-  appVersion.value = info.version
-
-  // Listen for update status changes
-  cleanupListener = window.electronAPI.onUpdateStatus((status) => {
-    updateStatus.value = status
-
-    // Show modal when update is available
-    if (status.state === 'available') {
+  current.value = (await window.electronAPI.getAppInfo()).version
+  cleanup = window.electronAPI.onUpdateStatus((s) => {
+    status.value = s
+    if (s.state === 'available' && !show.value) {
       show.value = true
+      selectedVersion.value = null
     }
   })
 })
-
-onUnmounted(() => {
-  cleanupListener?.()
-})
+onUnmounted(() => cleanup?.())
 </script>
 
 <template>
-  <BaseModal :open="show" title="Update available" size="md" @close="dismiss()">
+  <BaseModal :open="show" title="Update available" size="update" @close="show = false">
     <template #header>
-      <span class="flex items-center gap-2 text-[11px] theme-text-muted">
-        <img :src="appIcon" alt="" class="h-4 w-4 rounded" />
-        A new version of Laradebug is ready
-      </span>
+      <span class="truncate font-mono text-[11px] theme-text-muted">{{ versionsLabel }}</span>
     </template>
-    <!-- Content -->
-    <div class="p-6">
-      <!-- Version info -->
-      <div class="flex items-center justify-between p-4 rounded-lg theme-bg-tertiary mb-4">
-        <div>
-          <p class="text-xs theme-text-muted uppercase tracking-wider mb-1">Current</p>
-          <p class="text-sm font-mono theme-text-secondary">v{{ appVersion }}</p>
-        </div>
-        <div class="text-2xl theme-text-muted">→</div>
-        <div>
-          <p class="text-xs theme-text-muted uppercase tracking-wider mb-1">New</p>
-          <p class="text-sm font-mono text-amber-400 font-semibold">v{{ newVersion }}</p>
-        </div>
-      </div>
-
-      <!-- What's new / changelog -->
-      <div class="mb-4">
-        <p class="text-xs theme-text-muted uppercase tracking-wider mb-2">What's new</p>
-        <div
-          v-if="releaseNotesHtml"
-          class="changelog max-h-48 overflow-auto p-3 rounded-lg theme-bg-tertiary text-sm theme-text-secondary"
-          v-html="releaseNotesHtml"
-        ></div>
-        <p v-else class="text-sm theme-text-muted italic">No release notes provided.</p>
-      </div>
-
-      <!-- Download progress -->
-      <div v-if="isDownloading" class="mb-4">
-        <div v-if="downloadProgress > 0">
-          <div class="flex items-center justify-between text-xs theme-text-muted mb-2">
-            <span>Downloading update...</span>
-            <span>{{ Math.round(downloadProgress) }}%</span>
-          </div>
-          <div class="w-full h-2 theme-bg-tertiary rounded-full overflow-hidden">
-            <div
-              class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
-              :style="{ width: `${downloadProgress}%` }"
-            ></div>
-          </div>
-        </div>
-        <div v-else class="flex items-center gap-2 text-xs theme-text-muted">
-          <Loader2 class="w-4 h-4 animate-spin text-amber-400" />
-          <span>Preparing download...</span>
-        </div>
-      </div>
-
-      <!-- Downloaded message -->
+    <div class="flex h-full min-h-0">
       <div
-        v-if="isDownloaded"
-        class="flex items-center gap-2 p-3 rounded-lg bg-green-500/10 border border-green-500/30 mb-4"
+        ref="listEl"
+        class="flex w-[190px] flex-none flex-col gap-1 border-r theme-border p-2 theme-bg-primary"
+        role="listbox"
+        tabindex="0"
+        aria-label="Versions"
+        @keydown="onListKeydown"
       >
-        <RotateCcw class="w-4 h-4 text-green-400" />
-        <span class="text-sm text-green-400">Download complete! Ready to install.</span>
+        <div
+          class="px-1 pb-1.5 pt-0.5 text-[10px] font-medium uppercase tracking-[.1em] theme-text-muted"
+        >
+          What you get
+        </div>
+        <button
+          v-for="(r, i) in releases"
+          :key="r.version"
+          data-test="update-version"
+          type="button"
+          role="option"
+          :aria-selected="r.version === selected?.version"
+          class="flex flex-col gap-0.5 rounded-[5px] px-3 py-2 text-left"
+          :class="
+            r.version === selected?.version ? 'update-on theme-bg-tertiary' : 'hover:theme-bg-hover'
+          "
+          @click="selectedVersion = r.version"
+        >
+          <span
+            class="font-mono text-xs"
+            :class="i === 0 ? 'theme-accent font-semibold' : 'theme-text-secondary'"
+            >v{{ r.version }}</span
+          >
+          <span class="text-[10.5px] theme-text-muted"
+            >{{ dateLabel(r.date) }}{{ r.date ? ' · ' : '' }}{{ i === 0 ? 'new' : 'skipped' }}</span
+          >
+        </button>
+        <div
+          data-test="update-current"
+          class="mt-auto px-1 pt-2 font-mono text-[11px] theme-text-muted"
+        >
+          you have v{{ current }}
+        </div>
+      </div>
+
+      <div class="flex min-w-0 flex-1 flex-col">
+        <div class="flex items-end gap-1 border-b theme-border px-4">
+          <button
+            data-test="tab-highlights"
+            type="button"
+            class="h-[30px] border-b-2 px-3 text-xs"
+            :class="
+              tab === 'highlights'
+                ? 'border-[var(--accent-color)] theme-text-primary'
+                : 'border-transparent theme-text-muted hover:theme-text-primary'
+            "
+            @click="tab = 'highlights'"
+          >
+            Highlights
+          </button>
+          <button
+            data-test="tab-changes"
+            type="button"
+            class="flex h-[30px] items-center gap-1.5 border-b-2 px-3 text-xs"
+            :class="
+              tab === 'changes'
+                ? 'border-[var(--accent-color)] theme-text-primary'
+                : 'border-transparent theme-text-muted hover:theme-text-primary'
+            "
+            @click="tab = 'changes'"
+          >
+            All changes
+            <span class="rounded px-1.5 text-[10.5px] theme-bg-tertiary theme-text-secondary">{{
+              changeCount
+            }}</span>
+          </button>
+          <label
+            v-if="tab === 'changes' && changeCount > 0"
+            class="mb-[5px] ml-auto flex h-6 w-[180px] items-center gap-1.5 rounded-[5px] border theme-border px-2"
+          >
+            <Search class="h-3 w-3 flex-none theme-text-muted" />
+            <input
+              v-model="filter"
+              data-test="update-filter"
+              type="text"
+              aria-label="Filter changes"
+              placeholder="Filter changes"
+              class="input-bare min-w-0 flex-1 bg-transparent text-[11px] theme-text-primary placeholder:theme-text-muted"
+            />
+          </label>
+        </div>
+
+        <div class="min-h-0 flex-1 overflow-y-auto px-5 py-2">
+          <template v-if="selected && !hasSections">
+            <p
+              v-if="selected.text"
+              data-test="update-text"
+              class="m-0 whitespace-pre-wrap py-2 text-[12.5px] leading-relaxed theme-text-secondary"
+            >
+              {{ selected.text }}
+            </p>
+            <p v-else class="m-0 py-6 text-center text-xs theme-text-muted">
+              No notes for this version
+            </p>
+          </template>
+          <template v-else-if="tab === 'highlights'">
+            <div
+              v-for="(h, i) in selected?.highlights ?? []"
+              :key="i"
+              data-test="update-highlight"
+              class="flex gap-2.5 border-b py-2 text-[12.5px] leading-relaxed theme-text-primary border-[color-mix(in_srgb,var(--border-color)_60%,transparent)]"
+            >
+              <span class="mt-[7px] h-[5px] w-[5px] flex-none rounded-full theme-accent-bg"></span>
+              <span>{{ h }}</span>
+            </div>
+            <p
+              v-if="!selected?.highlights.length"
+              class="m-0 py-6 text-center text-xs theme-text-muted"
+            >
+              No highlights for this version
+            </p>
+          </template>
+          <template v-else>
+            <div v-for="g in groups" :key="g.label">
+              <div
+                class="flex items-center gap-2 pb-1 pt-2.5 text-[10px] font-medium uppercase tracking-[.1em] theme-text-muted"
+              >
+                <component :is="g.icon" class="h-3 w-3" />{{ g.label }}
+              </div>
+              <div
+                v-for="(c, i) in g.items"
+                :key="i"
+                data-test="update-change"
+                class="flex gap-2 py-[3px] text-xs leading-relaxed theme-text-secondary"
+              >
+                <span
+                  class="w-[70px] flex-none truncate font-mono text-[10.5px] theme-text-muted"
+                  >{{ c.scope ?? '' }}</span
+                >
+                <span>{{ c.text }}</span>
+              </div>
+            </div>
+            <p v-if="!groups.length" class="m-0 py-6 text-center text-xs theme-text-muted">
+              No change matches
+            </p>
+          </template>
+        </div>
       </div>
     </div>
 
     <template #footer>
       <button
-        @click="dismiss"
-        class="mr-auto px-3 py-1 text-xs theme-text-secondary hover:theme-text-primary hover:theme-bg-hover rounded transition-colors"
+        type="button"
+        class="h-6 rounded-[5px] px-2.5 text-[11px] theme-text-muted hover:theme-text-primary"
+        @click="show = false"
       >
         Later
       </button>
-      <!-- Download button -->
+      <span v-if="isDownloading" class="mx-3 flex min-w-0 flex-1 flex-col gap-1">
+        <span class="flex items-center gap-1.5 text-[11px] theme-text-muted">
+          <Loader2 v-if="percent === 0" class="h-3 w-3 animate-spin" />
+          Downloading · {{ percent }}%{{ totalMb ? ` of ${totalMb} MB` : '' }}
+        </span>
+        <span class="h-1 overflow-hidden rounded-full theme-bg-tertiary">
+          <span
+            class="block h-full theme-accent-bg transition-all"
+            :style="{ width: `${percent}%` }"
+          ></span>
+        </span>
+      </span>
+      <span v-else class="flex-1"></span>
       <button
         v-if="!isDownloading && !isDownloaded"
+        data-test="update-download"
+        type="button"
+        class="inline-flex h-6 items-center gap-1.5 rounded-[5px] px-3 text-[11px] font-semibold theme-accent-bg"
+        :style="{ color: 'var(--accent-text)' }"
         @click="downloadUpdate"
-        class="flex items-center gap-1.5 px-3 py-1 text-xs font-medium theme-accent-bg rounded transition-colors"
-        style="color: var(--accent-text)"
       >
-        <Download class="w-3.5 h-3.5" />
-        Download now
+        <Download class="h-3.5 w-3.5" /> Download
       </button>
-      <!-- Install button -->
       <button
         v-if="isDownloaded"
+        data-test="update-install"
+        type="button"
+        class="inline-flex h-6 items-center gap-1.5 rounded-[5px] px-3 text-[11px] font-semibold theme-accent-bg"
+        :style="{ color: 'var(--accent-text)' }"
         @click="installUpdate"
-        class="flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded bg-[var(--success-color)] text-white transition-colors"
       >
-        <RotateCcw class="w-3.5 h-3.5" />
-        Restart and update
+        <RotateCcw class="h-3.5 w-3.5" /> Restart and update
       </button>
     </template>
   </BaseModal>
 </template>
+
+<style scoped>
+.update-on {
+  box-shadow: inset 2px 0 0 var(--accent-color);
+}
+</style>
