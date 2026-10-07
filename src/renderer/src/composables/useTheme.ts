@@ -92,7 +92,7 @@ export function useTheme() {
    * Initialize theme - applies current theme immediately
    */
   function initTheme(): void {
-    applyTheme(settingsStore.theme)
+    applyTheme(settingsStore.resolvedTheme)
   }
 
   /**
@@ -100,7 +100,7 @@ export function useTheme() {
    */
   function watchTheme(): void {
     watch(
-      () => settingsStore.theme,
+      () => settingsStore.resolvedTheme,
       (newTheme) => applyTheme(newTheme),
       { immediate: true }
     )
@@ -113,6 +113,6 @@ export function useTheme() {
     getMonacoTheme,
     getMonacoThemeName,
     getThemeColors,
-    currentTheme: () => settingsStore.theme
+    currentTheme: () => settingsStore.resolvedTheme
   }
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { appThemes } from './app'
 import { useTheme } from '../composables/useTheme'
+import { useSettingsStore } from '../stores/settingsStore'
 
 describe('status tokens', () => {
   beforeEach(() => setActivePinia(createPinia()))
@@ -34,5 +35,11 @@ describe('status tokens', () => {
     expect(css('--hl-meta')).toBe('#62626b')
     useTheme().applyTheme('dark')
     expect(css('--dump-color')).toBe('#22d3ee')
+  })
+  it('applies the resolved theme, so System paints as macOS says', () => {
+    const s = useSettingsStore()
+    s.settings.theme = 'system'
+    useTheme().watchTheme()
+    expect(document.documentElement.classList.contains(s.resolvedTheme)).toBe(true)
   })
 })

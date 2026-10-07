@@ -49,7 +49,7 @@ const rowsLabel = computed(() => {
 
 const editorRef = shallowRef<Monaco.editor.IStandaloneCodeEditor | null>(null)
 const monacoRef = shallowRef<typeof Monaco | null>(null)
-const editorTheme = computed(() => (settingsStore.settings.theme === 'light' ? 'vs' : 'vs-dark'))
+const editorTheme = computed(() => (settingsStore.resolvedTheme === 'light' ? 'vs' : 'vs-dark'))
 const editorOptions: Monaco.editor.IStandaloneEditorConstructionOptions = {
   minimap: { enabled: false },
   lineNumbers: 'on',

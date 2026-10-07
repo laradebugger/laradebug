@@ -34,8 +34,11 @@ const select =
         aria-label="Theme"
         :value="s.theme"
         :class="select"
-        @change="(e) => save('theme', (e.target as HTMLSelectElement).value as 'dark' | 'light')"
+        @change="
+          (e) => save('theme', (e.target as HTMLSelectElement).value as 'dark' | 'light' | 'system')
+        "
       >
+        <option value="system">System</option>
         <option value="dark">Dark</option>
         <option value="light">Light</option>
       </select>

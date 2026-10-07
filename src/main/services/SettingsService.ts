@@ -117,7 +117,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,
-  theme: 'dark',
+  theme: 'system',
   externalEditor: 'vscode',
   externalEditorCustomCommand: '',
   ai: DEFAULT_AI_SETTINGS,

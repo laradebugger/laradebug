@@ -35,7 +35,7 @@ const { applyTheme } = useTheme()
 // Form state
 const currentStep = ref(1)
 const totalSteps = 5
-const selectedTheme = ref<'dark' | 'light'>(settingsStore.settings.theme || 'dark')
+const selectedTheme = ref<'dark' | 'light'>(settingsStore.resolvedTheme)
 const selectedEditor = ref<ExternalEditor>(settingsStore.settings.externalEditor || 'vscode')
 const customEditorCommand = ref(settingsStore.settings.externalEditorCustomCommand || '')
 const aiEnabled = ref(settingsStore.settings.ai?.enabled ?? false)

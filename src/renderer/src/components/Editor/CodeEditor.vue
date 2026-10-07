@@ -134,9 +134,9 @@ const editorOptions = computed(() => ({
   }
 }))
 
-// Computed theme name based on settings
+// The editor follows the theme that paints (System resolves to dark or light)
 const editorTheme = computed(() =>
-  settings.value.theme === 'light' ? 'tinker-light' : 'tinker-dark'
+  settingsStore.resolvedTheme === 'light' ? 'tinker-light' : 'tinker-dark'
 )
 
 // Define custom PHP themes from imported theme files

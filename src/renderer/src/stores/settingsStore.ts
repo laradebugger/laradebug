@@ -37,7 +37,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   editorFontSize: 12,
   editorFontFamily: 'Menlo',
   editorLineHeight: 22,
-  theme: 'dark',
+  theme: 'system',
   externalEditor: 'vscode',
   externalEditorCustomCommand: '',
   ai: DEFAULT_AI_SETTINGS,
@@ -74,6 +74,22 @@ export const useSettingsStore = defineStore('settings', () => {
   const editorFontFamily = computed(() => settings.value.editorFontFamily)
   const editorLineHeight = computed(() => settings.value.editorLineHeight)
   const theme = computed(() => settings.value.theme)
+  // What paints: the setting, or for System what macOS says right now (followed live)
+  const systemDark = ref(true)
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    systemDark.value = mq.matches
+    mq.addEventListener?.('change', () => (systemDark.value = mq.matches))
+  }
+  const resolvedTheme = computed<'dark' | 'light'>(() =>
+    settings.value.theme === 'system'
+      ? systemDark.value
+        ? 'dark'
+        : 'light'
+      : settings.value.theme === 'light'
+        ? 'light'
+        : 'dark'
+  )
 
   // Load settings from main process
   async function loadSettings(): Promise<void> {
@@ -149,6 +165,7 @@ export const useSettingsStore = defineStore('settings', () => {
     editorFontFamily,
     editorLineHeight,
     theme,
+    resolvedTheme,
     loadSettings,
     updateSetting,
     updateSettings,

@@ -646,7 +646,7 @@ export interface AppSettings {
   editorFontSize: number
   editorFontFamily: string
   editorLineHeight: number
-  theme: 'dark' | 'light'
+  theme: 'dark' | 'light' | 'system' // system follows macOS (settingsStore.resolvedTheme)
 
   // External editor settings
   externalEditor: ExternalEditor

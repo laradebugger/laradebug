@@ -24,7 +24,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     key: 'theme',
     title: 'Theme',
     description: "The app's colours",
-    keywords: 'dark light system appearance'
+    keywords: 'dark light system appearance macos'
   },
   {
     page: 'general',
