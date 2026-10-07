@@ -56,6 +56,18 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
           security list-keychain -d user -s $KEYCHAIN_PATH
 
+      # release-notes/<tag>.md (written by /release) becomes the GitHub release body:
+      # electron-builder reads resources/release-notes.md. Without the file it publishes as before.
+      - name: Release notes
+        run: |
+          NOTES="release-notes/${GITHUB_REF_NAME}.md"
+          if [ -f "$NOTES" ]; then
+            cp "$NOTES" resources/release-notes.md
+            echo "Using $NOTES"
+          else
+            echo "No $NOTES; publishing without notes"
+          fi
+
       - name: Build and publish (arm64)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -46,3 +46,6 @@ coverage/
 *.db
 *.sqlite
 *.sqlite3
+
+# Copied from release-notes/<tag>.md by the release workflow
+resources/release-notes.md
