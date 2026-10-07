@@ -107,6 +107,11 @@ export function useAssistantSetup() {
     if (!keyName.value) return
     await saveAi({ [keyName.value]: value } as Partial<AISettings>)
     await fetchModels(true)
+    // A model picked before the key (from the built-in list) gives way to a live one
+    const live = models.value
+    if (live.length && !live.some((m) => m.id === ai.value.model)) {
+      await saveAi({ model: modelAfterProviderSwitch(live, ai.value.model) })
+    }
   }
   async function login(): Promise<void> {
     await window.electronAPI.aiOpenClaudeLogin()

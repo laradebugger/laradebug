@@ -231,6 +231,40 @@ describe('OnboardingWizard: the assistant', () => {
     w.unmount()
   })
 
+  it("with no key yet the select asks for one; a saved key lists the provider's live models", async () => {
+    const w = setup()
+    const s = useSettingsStore()
+    s.settings.ai = {
+      ...s.settings.ai,
+      provider: 'anthropic',
+      model: 'x',
+      anthropicApiKey: undefined,
+      enabled: true
+    }
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    const sel = () => q('[data-test="assistant-model"]') as HTMLSelectElement
+    expect([...sel().options].map((o) => o.text.trim())).toEqual(['Add a key to list models'])
+    expect(sel().disabled).toBe(true)
+    window.electronAPI.aiGetModels = vi.fn(async () => ({
+      available: true,
+      models: [{ id: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' }]
+    })) as never
+    const key = q('[data-test="assistant-key"]') as HTMLInputElement
+    key.value = 'sk-ant-1'
+    key.dispatchEvent(new Event('input'))
+    key.dispatchEvent(new Event('blur'))
+    await flushPromises()
+    expect(window.electronAPI.aiGetModels).toHaveBeenCalledWith('anthropic', true)
+    expect(sel().disabled).toBe(false)
+    expect([...sel().options].map((o) => o.text.trim())).toEqual(['Claude Opus 5.5'])
+    expect(s.settings.ai.model).toBe('claude-opus-5-5')
+    w.unmount()
+  })
+
   it('the model select shows a saved model the list does not have, never a blank', async () => {
     const w = setup()
     const s = useSettingsStore()
@@ -238,7 +272,7 @@ describe('OnboardingWizard: the assistant', () => {
       ...s.settings.ai,
       provider: 'anthropic',
       model: 'old-model',
-      anthropicApiKey: undefined,
+      anthropicApiKey: 'k',
       enabled: true
     }
     await flushPromises()

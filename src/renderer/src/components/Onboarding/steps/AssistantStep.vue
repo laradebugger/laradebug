@@ -51,6 +51,11 @@ const testText = computed(() => {
 })
 // The built-in list is the fallback when the live one fails, not a placeholder while it loads
 const listLoading = computed(() => a.loading.value && a.models.value.length === 0)
+// A keyed provider lists its models once it has a key; until then there is nothing to pick from
+const needsKey = computed(() => !!a.keyName.value && !a.ai.value[a.keyName.value])
+const placeholder = computed(() =>
+  needsKey.value ? 'Add a key to list models' : listLoading.value ? 'Loading models…' : null
+)
 // As Preferences does: the live list for the provider already chosen, not the static fallback
 onMounted(() => {
   void a.checkClaude()
@@ -188,12 +193,12 @@ onMounted(() => {
         <select
           id="assistant-model"
           data-test="assistant-model"
-          :value="listLoading ? '' : a.ai.value.model"
-          :disabled="listLoading"
+          :value="placeholder ? '' : a.ai.value.model"
+          :disabled="!!placeholder"
           class="h-7 rounded-[5px] border theme-edge px-2 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus disabled:opacity-60"
           @change="(e) => a.saveAi({ model: (e.target as HTMLSelectElement).value })"
         >
-          <option v-if="listLoading" value="">Loading models…</option>
+          <option v-if="placeholder" value="">{{ placeholder }}</option>
           <template v-else>
             <option
               v-if="!a.modelList.value.some((m) => m.id === a.ai.value.model)"
