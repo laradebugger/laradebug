@@ -145,7 +145,7 @@ onUnmounted(() => cleanup?.())
         <div
           ref="listEl"
           data-test="update-versions"
-          class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
+          class="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto"
           role="listbox"
           aria-label="Versions"
           @keydown="onListKeydown"
@@ -158,28 +158,21 @@ onUnmounted(() => cleanup?.())
             role="option"
             :tabindex="r.version === selected?.version ? 0 : -1"
             :aria-selected="r.version === selected?.version"
-            class="flex flex-col gap-0.5 rounded-[5px] px-3 py-2 text-left"
+            class="flex h-7 flex-none items-center gap-2 rounded px-2.5 text-left font-mono text-xs outline-none hover:theme-bg-hover"
             :class="
               r.version === selected?.version
-                ? 'update-on theme-bg-tertiary'
-                : 'hover:theme-bg-hover'
+                ? 'theme-bg-tertiary theme-text-primary'
+                : 'theme-text-secondary'
             "
             @click="selectedVersion = r.version"
           >
-            <span
-              class="font-mono text-xs"
-              :class="i === 0 ? 'theme-accent font-semibold' : 'theme-text-secondary'"
-              >v{{ r.version }}</span
-            >
-            <span class="text-[10.5px] theme-text-muted"
-              >{{ dateLabel(r.date) }}{{ r.date ? ' · ' : ''
-              }}{{ i === 0 ? 'new' : 'skipped' }}</span
-            >
+            <span class="min-w-0 truncate">v{{ r.version }}</span>
+            <span class="ml-auto text-[10px] theme-text-muted">{{ dateLabel(r.date) }}</span>
           </button>
         </div>
         <div
           data-test="update-current"
-          class="flex-none px-1 pt-2 font-mono text-[11px] theme-text-muted"
+          class="mt-1 flex-none border-t theme-border px-2.5 pt-2 font-mono text-[10.5px] theme-text-muted"
         >
           you have v{{ current }}
         </div>
@@ -336,9 +329,6 @@ onUnmounted(() => cleanup?.())
 </template>
 
 <style scoped>
-.update-on {
-  box-shadow: inset 2px 0 0 var(--accent-color);
-}
 /* The active tab's line: an inset shadow, since the global button reset drops borders */
 .tab-on {
   box-shadow: inset 0 -2px 0 var(--accent-color);
