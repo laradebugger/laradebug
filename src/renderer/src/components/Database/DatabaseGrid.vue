@@ -516,14 +516,14 @@ table {
 
 /* Jumped-to row highlight (FK navigation) */
 .row-jumped-to {
-  background: rgba(59, 130, 246, 0.18);
-  border-left: 2px solid rgb(59, 130, 246);
+  background: color-mix(in srgb, var(--info-color) 18%, transparent);
+  border-left: 2px solid var(--info-color);
   animation: jump-fade 3s ease-out forwards;
 }
 
 @keyframes jump-fade {
-  0% { background: rgba(59, 130, 246, 0.25); }
-  70% { background: rgba(59, 130, 246, 0.18); }
+  0% { background: color-mix(in srgb, var(--info-color) 25%, transparent); }
+  70% { background: color-mix(in srgb, var(--info-color) 18%, transparent); }
   100% { background: transparent; border-left-color: transparent; }
 }
 

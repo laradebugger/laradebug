@@ -473,9 +473,9 @@ onMounted(async () => {
 }
 
 .json-expand-btn:hover {
-  color: rgba(96, 165, 250, 0.9);
-  background: rgba(96, 165, 250, 0.12);
-  border-color: rgba(96, 165, 250, 0.3);
+  color: var(--info-color);
+  background: color-mix(in srgb, var(--info-color) 12%, transparent);
+  border-color: color-mix(in srgb, var(--info-color) 45%, transparent);
 }
 
 /* Remove spinner arrows from number inputs */

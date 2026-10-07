@@ -48,7 +48,7 @@ async function copyLaradumpsCommand() {
               </label>
               <div class="flex items-center gap-2">
                 <code
-                  class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm text-emerald-400 border theme-border"
+                  class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm theme-text-primary border theme-border"
                 >
                   {{ spatieRayCommand }}
                 </code>
@@ -57,7 +57,7 @@ async function copyLaradumpsCommand() {
                   @click="copySpatieRayCommand"
                   :title="copiedSpatieRay ? 'Copied!' : 'Copy command'"
                 >
-                  <Check v-if="copiedSpatieRay" class="w-4 h-4 text-emerald-400" />
+                  <Check v-if="copiedSpatieRay" class="w-4 h-4 theme-ok" />
                   <Copy v-else class="w-4 h-4" />
                 </button>
               </div>
@@ -70,7 +70,7 @@ async function copyLaradumpsCommand() {
               </label>
               <div class="flex items-center gap-2">
                 <code
-                  class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm text-emerald-400 border theme-border"
+                  class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm theme-text-primary border theme-border"
                 >
                   {{ laradumpsCommand }}
                 </code>
@@ -79,7 +79,7 @@ async function copyLaradumpsCommand() {
                   @click="copyLaradumpsCommand"
                   :title="copiedLaradumps ? 'Copied!' : 'Copy command'"
                 >
-                  <Check v-if="copiedLaradumps" class="w-4 h-4 text-emerald-400" />
+                  <Check v-if="copiedLaradumps" class="w-4 h-4 theme-ok" />
                   <Copy v-else class="w-4 h-4" />
                 </button>
               </div>
@@ -87,8 +87,8 @@ async function copyLaradumpsCommand() {
 
             <div class="pt-2 border-t theme-border">
               <p class="text-xs theme-text-muted">
-                After installation, calls like <code class="text-amber-400">ray($data)</code> or
-                <code class="text-amber-400">ds($data)</code> will automatically appear in the
+                After installation, calls like <code class="theme-hl-key">ray($data)</code> or
+                <code class="theme-hl-key">ds($data)</code> will automatically appear in the
                 Debugger panel.
               </p>
             </div>

@@ -7,15 +7,6 @@ const ROOT = resolve(process.cwd(), 'src/renderer/src')
 const SKIP_DIRS = ['themes']
 const SKIP_FILES = ['utils/fileIcons.ts', 'utils/icon_associations.json']
 
-/** Files the sweep has not reached yet; each sweep task removes its own. */
-export const PENDING: string[] = [
-  'components/Editor/CaptureSettingsModal.vue',
-  'components/Editor/DebuggerInstallModal.vue',
-  'components/Editor/EditorContainer.vue',
-  'components/Onboarding/ClaudeCodePermissionsModal.vue',
-  'components/Onboarding/OnboardingModal.vue'
-]
-
 /** Exact tokens a file may keep, each with its reason. */
 const ALLOWED: Record<string, string[]> = {
   // The dim behind a modal is black in both themes: a shade, not a theme colour
@@ -47,11 +38,13 @@ const RULES: Array<[string, RegExp]> = [
     'status text on its soft fill',
     /bg-\[var\(--(success|warning)-color\)\]\/\d+[^"'`]*text-\[var\(--\1-color\)\]|text-\[var\(--(success|warning)-color\)\][^"'`]*bg-\[var\(--\2-color\)\]\/\d+/g
   ],
+  // rgb()/rgba() with a hue; greys (equal channels: shadows, dims) are fine
+  ['rgb colour', /rgba?\(\s*(?!(\d+)\s*,\s*\1\s*,\s*\1\b)\d+\s*,\s*\d+\s*,\s*\d+/g],
   ['runtime theme class', /`theme-\$\{|'theme-'\s*\+|"theme-"\s*\+/g]
 ]
 /** Status-coloured text on its own soft fill (ok, warn) or on a chip (ok, warn, log, dump) fails AA in light. */
 const SOFT_CLASH =
-  /class(?:Name)?=?["'`:][^"'`]*\btheme-(ok|warn)-soft\b[^"'`]*\btheme-\1\b|class(?:Name)?=?["'`:][^"'`]*\btheme-(ok|warn)\b[^"'`]*\btheme-\2-soft\b|class(?:Name)?=?["'`:][^"'`]*\btheme-bg-tertiary\b[^"'`]*\btheme-(?:ok|warn|log|dump)\b(?!-)|class(?:Name)?=?["'`:][^"'`]*\btheme-(?:ok|warn|log|dump)\b(?!-)[^"'`]*\btheme-bg-tertiary\b/g
+  /class(?:Name)?=?["'`:][^"'`]*\btheme-(ok|warn)-soft(?![\w-])[^"'`]*\btheme-\1(?![\w-])|class(?:Name)?=?["'`:][^"'`]*\btheme-(ok|warn)(?![\w-])[^"'`]*\btheme-\2-soft(?![\w-])|class(?:Name)?=?["'`:][^"'`]*\btheme-bg-tertiary(?![\w-])[^"'`]*\btheme-(?:ok|warn|log|dump)(?![\w-])|class(?:Name)?=?["'`:][^"'`]*\btheme-(?:ok|warn|log|dump)(?![\w-])[^"'`]*\btheme-bg-tertiary(?![\w-])/g
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -66,7 +59,6 @@ function files(dir: string): string[] {
 function violations(): string[] {
   const out: string[] = []
   for (const rel of files(ROOT)) {
-    if (PENDING.includes(rel)) continue
     const lines = readFileSync(join(ROOT, rel), 'utf8').split('\n')
     lines.forEach((line, i) => {
       for (const [name, re] of RULES) {
@@ -85,9 +77,5 @@ function violations(): string[] {
 describe('palette guard', () => {
   it('no component colour bypasses the theme', () => {
     expect(violations()).toEqual([])
-  })
-  it('lists only files that still exist as pending', () => {
-    const all = files(ROOT)
-    expect(PENDING.filter((p) => !all.includes(p))).toEqual([])
   })
 })

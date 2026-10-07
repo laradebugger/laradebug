@@ -102,19 +102,19 @@ const gitStatusLetter = computed(() => {
 const gitStatusColor = computed((): string | undefined => {
   switch (gitStatus.value) {
     case 'modified':
-      return 'rgb(234, 179, 8)' // yellow/orange
+      return 'var(--warning-color)'
     case 'added':
-      return 'rgb(34, 197, 94)' // green
+      return 'var(--success-color)'
     case 'deleted':
-      return 'rgb(239, 68, 68)' // red
+      return 'var(--error-color)'
     case 'untracked':
-      return 'rgb(156, 163, 175)' // gray
+      return 'var(--text-secondary)'
     case 'ignored':
-      return 'rgb(107, 114, 128)' // darker gray
+      return 'var(--text-muted)'
     case 'conflicted':
-      return 'rgb(239, 68, 68)' // red
+      return 'var(--error-color)'
     case 'renamed':
-      return 'rgb(96, 165, 250)' // blue
+      return 'var(--info-color)'
     default:
       return undefined
   }

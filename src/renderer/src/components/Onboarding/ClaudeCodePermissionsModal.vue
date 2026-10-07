@@ -120,9 +120,9 @@ async function close(): Promise<void> {
           <div class="p-8">
             <div class="flex items-start gap-3 mb-4">
               <div
-                class="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center flex-shrink-0"
+                class="w-10 h-10 rounded-lg theme-accent-bg flex items-center justify-center flex-shrink-0"
               >
-                <ShieldAlert class="w-5 h-5 text-white" />
+                <ShieldAlert class="w-5 h-5 theme-accent-text" />
               </div>
               <div>
                 <h2 class="text-lg font-bold theme-text-primary">
@@ -148,13 +148,13 @@ async function close(): Promise<void> {
                     <span class="font-medium theme-text-primary">{{ row.name }}</span>
                     <span
                       v-if="status[row.key] === 'granted'"
-                      class="text-xs px-1.5 py-0.5 rounded bg-green-500/15 text-green-400"
+                      class="text-xs px-1.5 py-0.5 rounded theme-ok-soft theme-text-primary"
                     >
                       Granted
                     </span>
                     <span
                       v-else-if="status[row.key] === 'denied'"
-                      class="text-xs px-1.5 py-0.5 rounded bg-red-500/15 text-red-400"
+                      class="text-xs px-1.5 py-0.5 rounded theme-err-soft theme-err"
                     >
                       Denied
                     </span>

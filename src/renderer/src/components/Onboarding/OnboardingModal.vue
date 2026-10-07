@@ -16,6 +16,10 @@ import {
 } from 'lucide-vue-next'
 import { AI_MODEL_OPTIONS, EXTERNAL_EDITOR_OPTIONS } from '@shared/types'
 import type { AIProvider, AIModelInfo, ExternalEditor } from '@shared/types'
+import { appThemes } from '../../themes/app'
+
+// The theme cards preview each theme in its own colours, whichever theme is showing now
+const previews = appThemes
 
 defineProps<{
   show: boolean
@@ -306,7 +310,7 @@ async function completeOnboarding() {
               v-for="(dot, i) in progressDots"
               :key="i"
               class="w-2 h-2 rounded-full transition-all duration-300"
-              :class="dot.active ? 'bg-blue-500 scale-110' : 'theme-bg-tertiary'"
+              :class="dot.active ? 'theme-accent-bg scale-110' : 'theme-bg-tertiary'"
             />
           </div>
 
@@ -317,9 +321,9 @@ async function completeOnboarding() {
               <div v-if="currentStep === 1" key="step1" class="text-center">
                 <div class="mb-6">
                   <div
-                    class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center"
+                    class="w-16 h-16 mx-auto mb-4 rounded-2xl theme-accent-bg flex items-center justify-center"
                   >
-                    <span class="text-3xl font-bold text-white">L</span>
+                    <span class="text-3xl font-bold theme-accent-text">L</span>
                   </div>
                   <h1 class="text-2xl font-bold theme-text-primary mb-2">Welcome to Laradebug</h1>
                   <p class="theme-text-secondary">A powerful Laravel Tinker desktop companion</p>
@@ -327,13 +331,13 @@ async function completeOnboarding() {
 
                 <!-- Warning box -->
                 <div
-                  class="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4 text-left mb-8"
+                  class="theme-warn-soft border theme-warn-line rounded-lg p-4 text-left mb-8"
                 >
                   <div class="flex gap-3">
-                    <AlertTriangle class="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+                    <AlertTriangle class="w-5 h-5 theme-warn flex-shrink-0 mt-0.5" />
                     <div>
-                      <h3 class="font-semibold text-amber-200 mb-2">Important</h3>
-                      <ul class="text-sm text-amber-200/80 space-y-1.5">
+                      <h3 class="font-semibold theme-text-primary mb-2">Important</h3>
+                      <ul class="text-sm theme-text-secondary space-y-1.5">
                         <li>This tool executes real PHP code against your Laravel application</li>
                         <li>Database changes are permanent - no automatic rollbacks</li>
                         <li>Always use a development or test database</li>
@@ -359,22 +363,22 @@ async function completeOnboarding() {
                     class="p-3 rounded-xl border-2 transition-all duration-200 text-left"
                     :class="
                       selectedTheme === 'light'
-                        ? 'border-blue-500 bg-blue-500/10'
-                        : 'theme-border hover:border-gray-500'
+                        ? 'theme-edge-focus theme-accent-soft'
+                        : 'theme-border hover:theme-edge'
                     "
                   >
                     <div class="rounded-lg overflow-hidden mb-3 border theme-border">
                       <!-- Light theme preview -->
-                      <div class="bg-gray-100 p-2">
+                      <div class="p-2" :style="{ background: previews.light.bgSecondary }">
                         <div class="flex gap-1 mb-2">
-                          <div class="w-2 h-2 rounded-full bg-red-400" />
-                          <div class="w-2 h-2 rounded-full bg-yellow-400" />
-                          <div class="w-2 h-2 rounded-full bg-green-400" />
+                          <div class="w-2 h-2 rounded-full" :style="{ background: previews.light.error }" />
+                          <div class="w-2 h-2 rounded-full" :style="{ background: previews.light.warning }" />
+                          <div class="w-2 h-2 rounded-full" :style="{ background: previews.light.success }" />
                         </div>
-                        <div class="bg-white rounded p-2 space-y-1">
-                          <div class="h-1.5 bg-purple-400 rounded w-12" />
-                          <div class="h-1.5 bg-gray-300 rounded w-20" />
-                          <div class="h-1.5 bg-blue-400 rounded w-16" />
+                        <div class="rounded p-2 space-y-1" :style="{ background: previews.light.bgPrimary }">
+                          <div class="h-1.5 rounded w-12" :style="{ background: previews.light.query }" />
+                          <div class="h-1.5 rounded w-20" :style="{ background: previews.light.bgActive }" />
+                          <div class="h-1.5 rounded w-16" :style="{ background: previews.light.accent }" />
                         </div>
                       </div>
                     </div>
@@ -383,7 +387,7 @@ async function completeOnboarding() {
                       <span class="font-medium theme-text-primary">Light</span>
                       <Check
                         v-if="selectedTheme === 'light'"
-                        class="w-4 h-4 text-blue-500 ml-auto"
+                        class="w-4 h-4 theme-accent ml-auto"
                       />
                     </div>
                   </button>
@@ -394,22 +398,22 @@ async function completeOnboarding() {
                     class="p-3 rounded-xl border-2 transition-all duration-200 text-left"
                     :class="
                       selectedTheme === 'dark'
-                        ? 'border-blue-500 bg-blue-500/10'
-                        : 'theme-border hover:border-gray-500'
+                        ? 'theme-edge-focus theme-accent-soft'
+                        : 'theme-border hover:theme-edge'
                     "
                   >
                     <div class="rounded-lg overflow-hidden mb-3 border theme-border">
                       <!-- Dark theme preview -->
-                      <div class="bg-gray-900 p-2">
+                      <div class="p-2" :style="{ background: previews.dark.bgSecondary }">
                         <div class="flex gap-1 mb-2">
-                          <div class="w-2 h-2 rounded-full bg-red-400" />
-                          <div class="w-2 h-2 rounded-full bg-yellow-400" />
-                          <div class="w-2 h-2 rounded-full bg-green-400" />
+                          <div class="w-2 h-2 rounded-full" :style="{ background: previews.dark.error }" />
+                          <div class="w-2 h-2 rounded-full" :style="{ background: previews.dark.warning }" />
+                          <div class="w-2 h-2 rounded-full" :style="{ background: previews.dark.success }" />
                         </div>
-                        <div class="bg-gray-800 rounded p-2 space-y-1">
-                          <div class="h-1.5 bg-purple-400 rounded w-12" />
-                          <div class="h-1.5 bg-gray-600 rounded w-20" />
-                          <div class="h-1.5 bg-blue-400 rounded w-16" />
+                        <div class="rounded p-2 space-y-1" :style="{ background: previews.dark.bgPrimary }">
+                          <div class="h-1.5 rounded w-12" :style="{ background: previews.dark.query }" />
+                          <div class="h-1.5 rounded w-20" :style="{ background: previews.dark.bgActive }" />
+                          <div class="h-1.5 rounded w-16" :style="{ background: previews.dark.accent }" />
                         </div>
                       </div>
                     </div>
@@ -418,7 +422,7 @@ async function completeOnboarding() {
                       <span class="font-medium theme-text-primary">Dark</span>
                       <Check
                         v-if="selectedTheme === 'dark'"
-                        class="w-4 h-4 text-blue-500 ml-auto"
+                        class="w-4 h-4 theme-accent ml-auto"
                       />
                     </div>
                   </button>
@@ -434,9 +438,9 @@ async function completeOnboarding() {
               <div v-else-if="currentStep === 3" key="step3">
                 <div class="text-center mb-5">
                   <div
-                    class="w-12 h-12 mx-auto mb-4 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center"
+                    class="w-12 h-12 mx-auto mb-4 rounded-xl theme-accent-bg flex items-center justify-center"
                   >
-                    <Sparkles class="w-6 h-6 text-white" />
+                    <Sparkles class="w-6 h-6 theme-accent-text" />
                   </div>
                   <h2 class="text-xl font-bold theme-text-primary mb-2">AI Assistant</h2>
                   <p class="theme-text-secondary text-sm">
@@ -457,10 +461,10 @@ async function completeOnboarding() {
                   <div class="relative">
                     <input type="checkbox" v-model="aiEnabled" class="sr-only peer" />
                     <div
-                      class="w-11 h-6 bg-gray-600 rounded-full peer peer-checked:bg-blue-500 transition-colors"
+                      class="w-11 h-6 theme-bg-active rounded-full peer peer-checked:theme-accent-bg transition-colors"
                     />
                     <div
-                      class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full transition-transform peer-checked:translate-x-5"
+                      class="absolute left-0.5 top-0.5 w-5 h-5 bg-[var(--text-secondary)] rounded-full transition-transform peer-checked:translate-x-5 peer-checked:theme-accent-text-bg"
                     />
                   </div>
                 </label>
@@ -478,7 +482,7 @@ async function completeOnboarding() {
                         class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all"
                         :class="
                           aiProvider === 'anthropic'
-                            ? 'bg-[#D4A27F] text-[#1a1a1a]'
+                            ? 'theme-accent-bg theme-accent-text'
                             : 'theme-bg-secondary theme-text-primary hover:theme-bg-tertiary'
                         "
                       >
@@ -495,7 +499,7 @@ async function completeOnboarding() {
                         class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all"
                         :class="
                           aiProvider === 'openai'
-                            ? 'bg-[#10a37f] text-white'
+                            ? 'theme-accent-bg theme-accent-text'
                             : 'theme-bg-secondary theme-text-primary hover:theme-bg-tertiary'
                         "
                       >
@@ -512,7 +516,7 @@ async function completeOnboarding() {
                         class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all"
                         :class="
                           aiProvider === 'google'
-                            ? 'bg-[#4285f4] text-white'
+                            ? 'theme-accent-bg theme-accent-text'
                             : 'theme-bg-secondary theme-text-primary hover:theme-bg-tertiary'
                         "
                       >
@@ -529,7 +533,7 @@ async function completeOnboarding() {
                         class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all"
                         :class="
                           aiProvider === 'ollama'
-                            ? 'bg-white text-[#1a1a1a]'
+                            ? 'theme-accent-bg theme-accent-text'
                             : 'theme-bg-secondary theme-text-primary hover:theme-bg-tertiary'
                         "
                       >
@@ -546,7 +550,7 @@ async function completeOnboarding() {
                         class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all"
                         :class="
                           aiProvider === 'claude-code'
-                            ? 'bg-[#d97706] text-white'
+                            ? 'theme-accent-bg theme-accent-text'
                             : 'theme-bg-secondary theme-text-primary hover:theme-bg-tertiary'
                         "
                       >
@@ -565,14 +569,14 @@ async function completeOnboarding() {
                       type="password"
                       v-model="anthropicApiKey"
                       placeholder="sk-ant-..."
-                      class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-border focus:border-blue-500 focus:outline-none text-sm"
+                      class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-edge focus:theme-edge-focus focus:outline-none text-sm"
                     />
                     <p class="text-xs theme-text-muted mt-1.5">
                       Get your key at
                       <a
                         href="https://console.anthropic.com"
                         target="_blank"
-                        class="text-blue-400 hover:underline"
+                        class="theme-info hover:underline"
                         >console.anthropic.com</a
                       >
                     </p>
@@ -587,14 +591,14 @@ async function completeOnboarding() {
                       type="password"
                       v-model="openaiApiKey"
                       placeholder="sk-..."
-                      class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-border focus:border-blue-500 focus:outline-none text-sm"
+                      class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-edge focus:theme-edge-focus focus:outline-none text-sm"
                     />
                     <p class="text-xs theme-text-muted mt-1.5">
                       Get your key at
                       <a
                         href="https://platform.openai.com/api-keys"
                         target="_blank"
-                        class="text-blue-400 hover:underline"
+                        class="theme-info hover:underline"
                         >platform.openai.com</a
                       >
                     </p>
@@ -609,14 +613,14 @@ async function completeOnboarding() {
                       type="password"
                       v-model="googleApiKey"
                       placeholder="AIza..."
-                      class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-border focus:border-blue-500 focus:outline-none text-sm"
+                      class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-edge focus:theme-edge-focus focus:outline-none text-sm"
                     />
                     <p class="text-xs theme-text-muted mt-1.5">
                       Get your key at
                       <a
                         href="https://aistudio.google.com/apikey"
                         target="_blank"
-                        class="text-blue-400 hover:underline"
+                        class="theme-info hover:underline"
                         >aistudio.google.com</a
                       >
                     </p>
@@ -631,14 +635,14 @@ async function completeOnboarding() {
                       type="text"
                       v-model="ollamaBaseUrl"
                       placeholder="http://localhost:11434"
-                      class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-border focus:border-blue-500 focus:outline-none text-sm"
+                      class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-edge focus:theme-edge-focus focus:outline-none text-sm"
                     />
                     <p class="text-xs theme-text-muted mt-1.5">
                       Free & local.
                       <a
                         href="https://ollama.ai"
                         target="_blank"
-                        class="text-blue-400 hover:underline"
+                        class="theme-info hover:underline"
                         >Download Ollama</a
                       >
                       to get started.
@@ -662,7 +666,7 @@ async function completeOnboarding() {
                         v-else-if="
                           claudeCodeStatus?.installed && claudeCodeStatus?.authenticated
                         "
-                        class="flex items-center gap-2 text-sm text-green-500"
+                        class="flex items-center gap-2 text-sm theme-ok"
                       >
                         <Check class="w-4 h-4" />
                         Connected
@@ -671,14 +675,14 @@ async function completeOnboarding() {
                         v-else-if="
                           claudeCodeStatus?.installed && !claudeCodeStatus?.authenticated
                         "
-                        class="flex items-center gap-2 text-sm text-amber-500"
+                        class="flex items-center gap-2 text-sm theme-warn"
                       >
                         <AlertCircle class="w-4 h-4" />
                         Not authenticated
                       </div>
                       <div
                         v-else-if="claudeCodeStatus"
-                        class="flex items-center gap-2 text-sm text-red-500"
+                        class="flex items-center gap-2 text-sm theme-err"
                       >
                         <X class="w-4 h-4" />
                         Not installed
@@ -715,7 +719,7 @@ async function completeOnboarding() {
                     <!-- Error state -->
                     <div
                       v-else-if="modelFetchError"
-                      class="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-400"
+                      class="px-3 py-2 rounded-lg theme-err-soft border theme-err-line text-sm theme-err"
                     >
                       {{ modelFetchError }}
                     </div>
@@ -724,7 +728,7 @@ async function completeOnboarding() {
                       <select
                         v-model="aiModel"
                         :disabled="availableModels.length === 0"
-                        class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-border focus:border-blue-500 focus:outline-none text-sm disabled:opacity-50"
+                        class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-edge focus:theme-edge-focus focus:outline-none text-sm disabled:opacity-50"
                       >
                         <option v-for="model in availableModels" :key="model.id" :value="model.id">
                           {{ model.displayName || model.id }}
@@ -740,7 +744,7 @@ async function completeOnboarding() {
                       </div>
                       <div
                         v-else-if="modelsFetchedFromApi && providerModels.length > 0"
-                        class="flex items-center gap-1.5 text-xs text-green-500 mt-1.5"
+                        class="flex items-center gap-1.5 text-xs theme-ok mt-1.5"
                       >
                         <Check class="w-3 h-3 flex-shrink-0" />
                         {{ providerModels.length }} model{{
@@ -763,10 +767,10 @@ async function completeOnboarding() {
                       {{ isTestingConnection ? 'Testing...' : 'Test Connection' }}
                     </button>
                     <div v-if="connectionTestResult" class="flex items-center gap-1.5 text-sm">
-                      <Check v-if="connectionTestResult.success" class="w-4 h-4 text-green-500" />
-                      <X v-else class="w-4 h-4 text-red-500" />
+                      <Check v-if="connectionTestResult.success" class="w-4 h-4 theme-ok" />
+                      <X v-else class="w-4 h-4 theme-err" />
                       <span
-                        :class="connectionTestResult.success ? 'text-green-500' : 'text-red-500'"
+                        :class="connectionTestResult.success ? 'theme-ok' : 'theme-err'"
                       >
                         {{
                           connectionTestResult.success ? 'Connected!' : connectionTestResult.error
@@ -790,10 +794,10 @@ async function completeOnboarding() {
               <div v-else-if="currentStep === 4" key="step4">
                 <div class="text-center mb-6">
                   <div
-                    class="w-12 h-12 mx-auto mb-4 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center"
+                    class="w-12 h-12 mx-auto mb-4 rounded-xl theme-accent-bg flex items-center justify-center"
                   >
                     <svg
-                      class="w-6 h-6 text-white"
+                      class="w-6 h-6 theme-accent-text"
                       fill="none"
                       viewBox="0 0 24 24"
                       stroke="currentColor"
@@ -821,7 +825,7 @@ async function completeOnboarding() {
                     class="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-left"
                     :class="
                       selectedEditor === editor.value
-                        ? 'bg-blue-500 text-white'
+                        ? 'theme-accent-bg theme-accent-text'
                         : 'theme-bg-secondary theme-text-primary hover:theme-bg-tertiary'
                     "
                   >
@@ -836,7 +840,7 @@ async function completeOnboarding() {
                   class="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-left mb-4"
                   :class="
                     selectedEditor === 'custom'
-                      ? 'bg-blue-500 text-white'
+                      ? 'theme-accent-bg theme-accent-text'
                       : 'theme-bg-secondary theme-text-primary hover:theme-bg-tertiary'
                   "
                 >
@@ -853,7 +857,7 @@ async function completeOnboarding() {
                     type="text"
                     v-model="customEditorCommand"
                     placeholder="e.g., nvim, vim, emacs"
-                    class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-border focus:border-blue-500 focus:outline-none text-sm"
+                    class="w-full px-3 py-2 rounded-lg theme-bg-secondary theme-text-primary border theme-edge focus:theme-edge-focus focus:outline-none text-sm"
                   />
                   <p class="text-xs theme-text-muted mt-1.5">
                     Enter the CLI command for your editor (must be in PATH)
@@ -874,9 +878,9 @@ async function completeOnboarding() {
               <div v-else-if="currentStep === 5" key="step5" class="text-center">
                 <div class="mb-6">
                   <div
-                    class="w-16 h-16 mx-auto mb-4 rounded-full bg-green-500/20 flex items-center justify-center"
+                    class="w-16 h-16 mx-auto mb-4 rounded-full theme-ok-soft flex items-center justify-center"
                   >
-                    <Check class="w-8 h-8 text-green-400" />
+                    <Check class="w-8 h-8 theme-ok" />
                   </div>
                   <h2 class="text-2xl font-bold theme-text-primary mb-2">You're all set!</h2>
                   <p class="theme-text-secondary">
@@ -886,20 +890,20 @@ async function completeOnboarding() {
 
                 <div class="space-y-3 mb-8 text-left">
                   <div class="flex items-center gap-3 p-3 rounded-lg theme-bg-secondary">
-                    <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center">
-                      <span class="text-blue-400 font-bold text-sm">1</span>
+                    <div class="w-8 h-8 rounded-lg theme-info-soft flex items-center justify-center">
+                      <span class="theme-info font-bold text-sm">1</span>
                     </div>
                     <div class="text-sm theme-text-primary">Add a Laravel project</div>
                   </div>
                   <div class="flex items-center gap-3 p-3 rounded-lg theme-bg-secondary">
-                    <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center">
-                      <span class="text-blue-400 font-bold text-sm">2</span>
+                    <div class="w-8 h-8 rounded-lg theme-info-soft flex items-center justify-center">
+                      <span class="theme-info font-bold text-sm">2</span>
                     </div>
                     <div class="text-sm theme-text-primary">Write PHP code in the editor</div>
                   </div>
                   <div class="flex items-center gap-3 p-3 rounded-lg theme-bg-secondary">
-                    <div class="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center">
-                      <span class="text-blue-400 font-bold text-sm">3</span>
+                    <div class="w-8 h-8 rounded-lg theme-info-soft flex items-center justify-center">
+                      <span class="theme-info font-bold text-sm">3</span>
                     </div>
                     <div class="text-sm theme-text-primary">
                       Press

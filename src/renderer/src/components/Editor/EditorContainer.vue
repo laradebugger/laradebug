@@ -848,7 +848,7 @@ defineExpose({
                     <span class="text-xs font-medium theme-text-primary">{{
                       activeOpenFile?.name
                     }}</span>
-                    <span v-if="activeOpenFile?.isDirty" class="text-amber-400 text-xs">●</span>
+                    <span v-if="activeOpenFile?.isDirty" class="theme-warn text-xs">●</span>
                   </div>
                 </div>
               </template>
@@ -880,7 +880,7 @@ defineExpose({
                   class="flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded transition-colors"
                   :class="
                     databaseStore.isOpen
-                      ? 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30'
+                      ? 'theme-query-soft theme-query hover:underline'
                       : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
                   "
                   @click="databaseStore.togglePanel()"
@@ -895,7 +895,7 @@ defineExpose({
                   class="flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded transition-colors"
                   :class="
                     showAIAssistant
-                      ? 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
+                      ? 'theme-info-soft theme-info hover:underline'
                       : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
                   "
                   data-test="ai-toggle"
@@ -960,7 +960,7 @@ defineExpose({
                     class="w-6 h-6 flex items-center justify-center rounded transition-colors"
                     :class="
                       isFormatting
-                        ? 'bg-violet-500/20 text-violet-400'
+                        ? 'theme-query-soft theme-query'
                         : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
                     "
                     :disabled="isFormatting || !activeSession?.code?.trim()"
@@ -974,7 +974,7 @@ defineExpose({
                   <button
                     v-if="activeSession?.isExecuting"
                     data-test="cancel"
-                    class="flex h-[22px] items-center gap-1.5 rounded-[5px] bg-red-500 px-2.5 text-[11px] font-semibold text-white hover:bg-red-600"
+                    class="flex h-[22px] items-center gap-1.5 rounded-[5px] border theme-err-line theme-err px-2.5 text-[11px] font-semibold hover:theme-err-soft"
                     @click="handleCancel"
                     title="Cancel the run"
                   >
@@ -984,7 +984,7 @@ defineExpose({
                     v-else
                     data-test="run"
                     class="flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[11px] font-semibold disabled:opacity-40"
-                    :class="isRemote ? 'bg-orange-500 text-white hover:bg-orange-600' : 'theme-accent-bg'"
+                    :class="isRemote ? 'border theme-warn-line theme-warn-soft theme-text-primary' : 'theme-accent-bg'"
                     :style="isRemote ? {} : { color: 'var(--accent-text)' }"
                     :disabled="!activeSession?.code.trim()"
                     @click="handleExecute"
@@ -1000,9 +1000,9 @@ defineExpose({
               <!-- Another program wrote this file while the tab had unsaved edits -->
               <div
                 v-if="isFileEditMode && activeOpenFile?.changedOnDisk"
-                class="flex items-center gap-3 px-3 py-1.5 text-xs border-b theme-border bg-orange-500/10"
+                class="flex items-center gap-3 px-3 py-1.5 text-xs border-b theme-border theme-warn-soft"
               >
-                <AlertTriangle class="w-3.5 h-3.5 text-orange-400" />
+                <AlertTriangle class="w-3.5 h-3.5 theme-warn" />
                 <span class="theme-text-primary">Changed on disk</span>
                 <button class="underline theme-text-secondary hover:theme-text-primary" @click="fileStore.reloadFromDisk(activeOpenFile.id)">Reload</button>
                 <button class="underline theme-text-secondary hover:theme-text-primary" @click="fileStore.keepLocalChanges(activeOpenFile.id)">Keep mine</button>
@@ -1054,10 +1054,10 @@ defineExpose({
 
         <!-- Resize Handle (Code ↔ AI/Output) -->
         <div
-          class="w-1 theme-border-bg hover:bg-amber-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+          class="w-1 theme-border-bg hover:theme-accent-bg cursor-col-resize flex-shrink-0 transition-colors relative group"
           @mousedown="startResize"
         >
-          <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-amber-400/20"></div>
+          <div class="absolute inset-y-0 -left-1 -right-1 group-hover:theme-accent-soft"></div>
         </div>
 
         <!-- AI Assistant Panel (between code and output) -->
@@ -1068,10 +1068,10 @@ defineExpose({
 
           <!-- Resize Handle (AI ↔ Output) -->
           <div
-            class="w-1 theme-border-bg hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors relative group"
+            class="w-1 theme-border-bg hover:theme-info-bg cursor-col-resize flex-shrink-0 transition-colors relative group"
             @mousedown="startResizeAI"
           >
-            <div class="absolute inset-y-0 -left-1 -right-1 group-hover:bg-blue-400/20"></div>
+            <div class="absolute inset-y-0 -left-1 -right-1 group-hover:theme-info-soft"></div>
           </div>
         </template>
 
@@ -1092,10 +1092,10 @@ defineExpose({
       <!-- Database Panel Resize Handle -->
       <div
         v-if="databaseStore.view === 'open'"
-        class="h-1 theme-border-bg hover:bg-purple-400 cursor-row-resize flex-shrink-0 transition-colors relative group"
+        class="h-1 theme-border-bg hover:theme-query-bg cursor-row-resize flex-shrink-0 transition-colors relative group"
         @mousedown="startResizeDatabase"
       >
-        <div class="absolute inset-x-0 -top-1 -bottom-1 group-hover:bg-purple-400/20"></div>
+        <div class="absolute inset-x-0 -top-1 -bottom-1 group-hover:theme-query-soft"></div>
       </div>
 
       <!-- Database Panel -->

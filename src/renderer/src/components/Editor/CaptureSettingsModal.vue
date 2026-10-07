@@ -64,8 +64,12 @@ function handleTogglePail() {
                 @click="handleToggleSql"
               >
                 <div
-                  class="absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform shadow-sm"
-                  :class="activeSession?.captureSql ? 'translate-x-4' : 'translate-x-0.5'"
+                  class="absolute top-0.5 w-4 h-4 rounded-full transition-transform shadow-sm"
+                  :class="
+                    activeSession?.captureSql
+                      ? 'translate-x-4 theme-accent-text-bg'
+                      : 'translate-x-0.5 bg-[var(--text-secondary)]'
+                  "
                 ></div>
               </div>
             </label>
@@ -89,8 +93,12 @@ function handleTogglePail() {
                 @click="handleToggleHttp"
               >
                 <div
-                  class="absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform shadow-sm"
-                  :class="httpStore.isEnabled ? 'translate-x-4' : 'translate-x-0.5'"
+                  class="absolute top-0.5 w-4 h-4 rounded-full transition-transform shadow-sm"
+                  :class="
+                    httpStore.isEnabled
+                      ? 'translate-x-4 theme-accent-text-bg'
+                      : 'translate-x-0.5 bg-[var(--text-secondary)]'
+                  "
                 ></div>
               </div>
             </label>
@@ -114,8 +122,12 @@ function handleTogglePail() {
                 @click="handleToggleDebugger"
               >
                 <div
-                  class="absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform shadow-sm"
-                  :class="debuggerStore.isListening ? 'translate-x-4' : 'translate-x-0.5'"
+                  class="absolute top-0.5 w-4 h-4 rounded-full transition-transform shadow-sm"
+                  :class="
+                    debuggerStore.isListening
+                      ? 'translate-x-4 theme-accent-text-bg'
+                      : 'translate-x-0.5 bg-[var(--text-secondary)]'
+                  "
                 ></div>
               </div>
             </label>
@@ -139,8 +151,12 @@ function handleTogglePail() {
                 @click="handleTogglePail"
               >
                 <div
-                  class="absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform shadow-sm"
-                  :class="pailStore.isEnabled ? 'translate-x-4' : 'translate-x-0.5'"
+                  class="absolute top-0.5 w-4 h-4 rounded-full transition-transform shadow-sm"
+                  :class="
+                    pailStore.isEnabled
+                      ? 'translate-x-4 theme-accent-text-bg'
+                      : 'translate-x-0.5 bg-[var(--text-secondary)]'
+                  "
                 ></div>
               </div>
             </label>

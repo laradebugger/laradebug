@@ -181,7 +181,7 @@ async function copyValue() {
 }
 
 .row-inspector-field.is-edited {
-  border-left: 2px solid rgb(96, 165, 250);
+  border-left: 2px solid var(--accent-color);
   padding-left: calc(0.75rem - 2px);
 }
 
@@ -212,14 +212,14 @@ async function copyValue() {
   font-family: ui-monospace, monospace;
   padding: 1px 5px;
   border-radius: 3px;
-  background: rgba(139, 92, 246, 0.12);
-  color: rgb(196, 181, 253);
-  border: 1px solid rgba(139, 92, 246, 0.25);
+  background: color-mix(in srgb, var(--query-color) 12%, transparent);
+  color: var(--query-color);
+  border: 1px solid color-mix(in srgb, var(--query-color) 30%, transparent);
   white-space: nowrap;
 }
 
 .not-null-marker {
-  color: rgb(251, 113, 133);
+  color: var(--error-color);
   font-weight: bold;
   font-size: 10px;
 }
@@ -282,9 +282,9 @@ async function copyValue() {
   display: inline-flex;
   padding: 2px 8px;
   border-radius: 9999px;
-  background: rgba(56, 189, 248, 0.12);
-  color: rgb(125, 211, 252);
-  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: color-mix(in srgb, var(--info-color) 12%, transparent);
+  color: var(--info-color);
+  border: 1px solid color-mix(in srgb, var(--info-color) 30%, transparent);
   font-size: 10px;
   font-family: ui-monospace, monospace;
 }

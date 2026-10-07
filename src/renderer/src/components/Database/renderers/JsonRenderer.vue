@@ -89,10 +89,10 @@ watch(() => [pretty.value, props.query], refresh, { immediate: true })
   padding: 0;
 }
 .json-renderer :deep(mark.match-hl) {
-  background: rgba(251, 191, 36, 0.35);
+  background: color-mix(in srgb, var(--accent-color) 35%, transparent);
   color: inherit;
   padding: 0 1px;
   border-radius: 2px;
-  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.5);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-color) 50%, transparent);
 }
 </style>
