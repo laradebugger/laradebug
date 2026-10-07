@@ -169,7 +169,12 @@ function openFinder(): void {
     :anchor-el="anchorEl"
     @close="emit('close')"
   >
-    <div class="flex max-h-[min(560px,80vh)] text-xs">
+    <!-- One height with a project open, so hovering between projects does not resize the menu -->
+    <div
+      data-test="menu-body"
+      class="flex text-xs"
+      :class="project ? 'h-[min(440px,80vh)]' : 'max-h-[min(440px,80vh)]'"
+    >
       <ProjectSwitcher
         ref="switcher"
         :active="project?.id ?? null"
@@ -185,7 +190,10 @@ function openFinder(): void {
       >
         <ProjectPreview :project="previewed" :detail="previewDetail" compact>
           <template #footer>
-            <p class="m-0 text-[11px] theme-text-muted">
+            <p v-if="!previewDetail.exists" class="m-0 text-[11px] text-error">
+              Can't open: the folder is gone
+            </p>
+            <p v-else class="m-0 text-[11px] theme-text-muted">
               Click to open<template v-if="previewKey"> · {{ previewKey }}</template>
             </p>
           </template>

@@ -35,6 +35,14 @@ export const useProjectStore = defineStore('project', () => {
   async function openProject(id: string): Promise<boolean> {
     const project = projects.value.find((p) => p.id === id)
     if (!project) return false
+    // A folder that was moved or deleted is never opened; a failed check does not block
+    const exists = await Promise.resolve()
+      .then(() => window.electronAPI.projectExists(id))
+      .catch(() => true)
+    if (exists === false) {
+      notify({ kind: 'error', message: `Folder not found: ${project.path}` })
+      return false
+    }
     if (id !== activeProjectId.value) {
       const fileStore = useFileStore()
       if (!(await fileStore.confirmDiscardChanges('switch project'))) return false

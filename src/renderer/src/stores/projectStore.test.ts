@@ -13,7 +13,8 @@ const api = {
   addProject: vi.fn(),
   readFile: vi.fn(),
   markProjectOpened: vi.fn(),
-  setProjectVersions: vi.fn()
+  setProjectVersions: vi.fn(),
+  projectExists: vi.fn()
 }
 const shop: Project = {
   id: 'id-shop',
@@ -148,6 +149,7 @@ describe('projectStore.openProject, addFolder, recordVersions', () => {
     window.electronAPI = api as unknown as typeof window.electronAPI
     api.markProjectOpened.mockResolvedValue('2026-10-05T10:00:00.000Z')
     api.setProjectVersions.mockResolvedValue(undefined)
+    api.projectExists.mockResolvedValue(true)
   })
 
   it('openProject asks about unsaved tabs and stays when told no', async () => {
@@ -173,6 +175,20 @@ describe('projectStore.openProject, addFolder, recordVersions', () => {
     expect(s.activeProjectId).toBe('b')
     await flushPromises()
     expect(s.projects.find((p) => p.id === 'b')?.lastOpened).toBe('2026-10-05T10:00:00.000Z')
+  })
+
+  it('openProject refuses a project whose folder is gone, stays, and says so', async () => {
+    api.projectExists.mockResolvedValue(false)
+    const files = useFileStore()
+    const confirm = vi.spyOn(files, 'confirmDiscardChanges').mockResolvedValue(true)
+    const s = useProjectStore()
+    s.projects = [proj('a'), proj('b')]
+    s.activeProjectId = 'a'
+    expect(await s.openProject('b')).toBe(false)
+    expect(s.activeProjectId).toBe('a')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(api.markProjectOpened).not.toHaveBeenCalled()
+    expect(useNoticeStore().notices.map((n) => n.message)).toContain('Folder not found: /b')
   })
 
   it('addFolder refuses a folder without artisan and says why', async () => {

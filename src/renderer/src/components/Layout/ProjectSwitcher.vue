@@ -20,7 +20,22 @@ const rows = computed<Project[]>(() => {
     .filter((p) => !q || p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q))
 })
 
+// Projects whose folder is gone: shown, previewed, never opened from here
+const missing = ref(new Set<string>())
+async function checkFolders(): Promise<void> {
+  const gone = await Promise.all(
+    projectStore.projects.map(async (p) => {
+      const exists = await Promise.resolve()
+        .then(() => window.electronAPI.projectExists(p.id))
+        .catch(() => true)
+      return exists === false ? p.id : null
+    })
+  )
+  missing.value = new Set(gone.filter((id): id is string => id !== null))
+}
+
 async function open(p: Project): Promise<void> {
+  if (missing.value.has(p.id)) return
   if (await projectStore.openProject(p.id)) emit('opened')
 }
 function openFolder(): void {
@@ -40,7 +55,10 @@ function onKeydown(e: KeyboardEvent): void {
   }
 }
 
-onMounted(() => filterEl.value?.focus())
+onMounted(() => {
+  filterEl.value?.focus()
+  void checkFolders()
+})
 defineExpose({ rows, open })
 </script>
 
@@ -78,7 +96,11 @@ defineExpose({ rows, open })
         type="button"
         role="menuitem"
         class="flex w-full flex-col rounded px-2.5 py-1.5 text-left text-xs hover:theme-bg-hover"
-        :class="p.id === active ? 'theme-bg-tertiary theme-text-primary' : 'theme-text-secondary'"
+        :class="[
+          p.id === active ? 'theme-bg-tertiary theme-text-primary' : 'theme-text-secondary',
+          missing.has(p.id) && 'cursor-default opacity-60'
+        ]"
+        :aria-disabled="missing.has(p.id) ? 'true' : undefined"
         @click="open(p)"
         @mouseenter="emit('preview', p.id)"
         @focus="emit('preview', p.id)"
@@ -89,7 +111,12 @@ defineExpose({ rows, open })
             >⌘{{ i + 1 }}</kbd
           >
         </span>
-        <span class="w-full truncate font-mono text-[10px] theme-text-muted">{{ p.path }}</span>
+        <span v-if="missing.has(p.id)" class="w-full truncate text-[10px] text-error"
+          >folder not found</span
+        >
+        <span v-else class="w-full truncate font-mono text-[10px] theme-text-muted">{{
+          p.path
+        }}</span>
       </button>
       <p v-if="rows.length === 0" class="m-0 px-2.5 py-2 text-[11px] theme-text-muted">
         No project matches

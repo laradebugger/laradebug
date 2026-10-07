@@ -21,7 +21,14 @@ const staging = {
   environment: 'staging'
 }
 
-function setup(opts: { sshConfigs?: unknown[]; active?: string | null; docker?: unknown } = {}) {
+function setup(
+  opts: {
+    sshConfigs?: unknown[]
+    active?: string | null
+    docker?: unknown
+    missing?: string[]
+  } = {}
+) {
   document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
   setActivePinia(createPinia())
   window.electronAPI = new Proxy(
@@ -31,7 +38,7 @@ function setup(opts: { sshConfigs?: unknown[]; active?: string | null; docker?: 
       breakGlassEnd,
       breakGlassLog: vi.fn(async () => []),
       gitBranch,
-      projectExists: vi.fn(async () => true),
+      projectExists: vi.fn(async (id: string) => !(opts.missing ?? []).includes(id)),
       getRunHistory: vi.fn(async () => []),
       projectIcon: vi.fn(async () => null)
     },
@@ -204,6 +211,41 @@ describe('ProjectMenu: this project', () => {
     setup()
     q('[data-test="open-finder"]')!.click()
     expect(showInFinder).toHaveBeenCalledWith('/a')
+  })
+})
+
+describe('ProjectMenu: missing folders and a steady size', () => {
+  afterEach(() => document.body.replaceChildren())
+
+  it('marks a project whose folder is gone and does not open it by click, Enter or ⌘N', async () => {
+    setup({ missing: ['p2'] })
+    await flushPromises()
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-test="switcher-row"]')]
+    const shop = rows.find((r) => r.textContent?.includes('shop-api'))!
+    expect(shop.getAttribute('aria-disabled')).toBe('true')
+    expect(shop.textContent).toContain('not found')
+    shop.dispatchEvent(new MouseEvent('mouseenter'))
+    await new Promise((r) => setTimeout(r, 200))
+    await flushPromises()
+    expect(document.querySelector('#overlays')?.textContent).toContain(
+      "Can't open: the folder is gone"
+    )
+    shop.click()
+    shop.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', metaKey: true }))
+    await flushPromises()
+    expect(openProject).not.toHaveBeenCalled()
+    rows.find((r) => r.textContent?.includes('intranet'))!.click()
+    await flushPromises()
+    expect(openProject).toHaveBeenCalledWith('p3')
+  })
+
+  it('keeps one height whether it shows this project or a hovered one', async () => {
+    setup()
+    await flushPromises()
+    const box = () => q('[data-test="menu-body"]')!
+    expect(box().className).toMatch(/(^|\s)h-\[/)
+    expect(box().className).not.toMatch(/max-h-/)
   })
 })
 
