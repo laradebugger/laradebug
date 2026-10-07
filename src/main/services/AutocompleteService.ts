@@ -30,6 +30,10 @@ export type {
 const CACHE_TTL_MS = 5 * 60 * 1000
 // The class list and a class's methods: a class created or edited while the app is open
 const FRESH_TTL_MS = 30 * 1000
+// Config keys, route names, .env names, tables: they boot the app
+const KEYS_TTL_MS = 60 * 1000
+export type StringKeyKind = 'config' | 'route' | 'env' | 'table'
+const STRING_KEY_KINDS: StringKeyKind[] = ['config', 'route', 'env', 'table']
 
 interface CacheEntry<T> {
   data: T
@@ -43,6 +47,7 @@ export class AutocompleteService {
   private facadeCache: Map<string, CacheEntry<FacadeInfo[]>> = new Map()
   private eloquentMethodsCache: Map<string, CacheEntry<MethodInfo[]>> = new Map()
   private modelPropertiesCache: Map<string, CacheEntry<ModelPropertyInfo[]>> = new Map()
+  private keysCache: Map<string, CacheEntry<string[]>> = new Map()
 
   /**
    * Check if a cache entry is still valid (not expired)
@@ -973,12 +978,76 @@ export class AutocompleteService {
     }
   }
 
+  /**
+   * The keys a string argument takes: config keys (dotted, 4 deep), route names, the names in
+   * the project's .env (never a value) and table names (none when the database is down).
+   * Boots the app, so cached a minute.
+   */
+  async getStringKeys(kind: StringKeyKind, projectPath: string): Promise<string[]> {
+    if (!STRING_KEY_KINDS.includes(kind)) throw new Error(`Unknown key kind: ${String(kind)}`)
+    validateProjectPath(projectPath)
+
+    const cacheKey = `${projectPath}:${kind}`
+    const cached = this.keysCache.get(cacheKey)
+    if (this.isCacheValid(cached, KEYS_TTL_MS)) return cached.data
+
+    const sanitizedPath = sanitizeProjectPath(projectPath)
+    const phpScript = `
+      require_once '${sanitizedPath}/vendor/autoload.php';
+      $out = [];
+      try {
+        $app = require_once '${sanitizedPath}/bootstrap/app.php';
+        $app->make(implode(chr(92), ['Illuminate', 'Contracts', 'Console', 'Kernel']))->bootstrap();
+        $kind = '${kind}';
+        if ($kind === 'config') {
+          $walk = function ($items, $prefix, $depth) use (&$walk, &$out) {
+            foreach ($items as $key => $value) {
+              if (!is_string($key)) continue;
+              $full = $prefix === '' ? $key : $prefix . '.' . $key;
+              $out[] = $full;
+              if (is_array($value) && $depth < 3) $walk($value, $full, $depth + 1);
+            }
+          };
+          $walk(config()->all(), '', 0);
+        } elseif ($kind === 'route') {
+          foreach (app('router')->getRoutes()->getRoutesByName() as $name => $route) $out[] = $name;
+        } elseif ($kind === 'env') {
+          $file = base_path('.env');
+          if (is_file($file)) {
+            foreach (file($file) as $line) {
+              if (preg_match('#^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=#', $line, $m)) $out[] = $m[1];
+            }
+          }
+        } elseif ($kind === 'table') {
+          $schema = app('db')->connection()->getSchemaBuilder();
+          foreach ($schema->getTables() as $table) $out[] = is_array($table) ? $table['name'] : (string) $table;
+        }
+      } catch (Throwable $e) {
+        // a project that does not boot, a database that is down: nothing to offer
+      }
+      echo json_encode(array_values(array_unique($out)));
+    `
+    try {
+      const keys = (JSON.parse(await this.executePhp(projectPath, phpScript)) as unknown[]).filter(
+        (k): k is string => typeof k === 'string'
+      )
+      this.keysCache.set(cacheKey, { data: keys, timestamp: Date.now() })
+      return keys
+    } catch (error) {
+      logger.error('Failed to get string keys:', error)
+      return []
+    }
+  }
+
   clearCache(projectPath?: string): void {
     if (projectPath) {
       this.classCache.delete(projectPath)
       this.functionCache.delete(projectPath)
       this.facadeCache.delete(projectPath)
       this.eloquentMethodsCache.delete(projectPath)
+      for (const key of this.keysCache.keys()) {
+        if (key.startsWith(projectPath)) this.keysCache.delete(key)
+      }
       // Clear all method caches for this project
       for (const key of this.methodCache.keys()) {
         if (key.startsWith(projectPath)) {
@@ -998,6 +1067,7 @@ export class AutocompleteService {
       this.facadeCache.clear()
       this.eloquentMethodsCache.clear()
       this.modelPropertiesCache.clear()
+      this.keysCache.clear()
     }
   }
 }

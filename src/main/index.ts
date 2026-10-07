@@ -20,7 +20,7 @@ import { projectService } from './services/ProjectService'
 import { tinkerService } from './services/TinkerService'
 import type { ExecuteOptions } from './services/TinkerService'
 import { dockerDetectionService } from './services/DockerDetectionService'
-import { AutocompleteService } from './services/AutocompleteService'
+import { AutocompleteService, type StringKeyKind } from './services/AutocompleteService'
 import { SnippetFiles, type SnippetFolderRef } from './services/SnippetFiles'
 import type { SnippetRef, SnippetScope } from '../shared/types'
 import { DebuggerService } from './services/DebuggerService'
@@ -168,6 +168,7 @@ const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   'autocomplete:classes': { limit: 60, windowMs: 60000 }, // 60 per minute
   'autocomplete:methods': { limit: 60, windowMs: 60000 },
   'autocomplete:members': { limit: 120, windowMs: 60000 }, // a chain asks for each class on it
+  'autocomplete:keys': { limit: 30, windowMs: 60000 },
   'autocomplete:functions': { limit: 60, windowMs: 60000 },
   'autocomplete:facades': { limit: 60, windowMs: 60000 },
   'autocomplete:eloquentMethods': { limit: 60, windowMs: 60000 },
@@ -741,6 +742,12 @@ ipcMain.handle('autocomplete:members', async (_event, className: string, project
   requireProjectRoot(projectPath)
   checkRateLimit('autocomplete:members')
   return await autocompleteService.getClassMembers(className, projectPath)
+})
+
+ipcMain.handle('autocomplete:keys', async (_event, kind: StringKeyKind, projectPath: string) => {
+  requireProjectRoot(projectPath)
+  checkRateLimit('autocomplete:keys')
+  return await autocompleteService.getStringKeys(kind, projectPath)
 })
 
 ipcMain.handle('autocomplete:functions', async (_event, projectPath: string) => {

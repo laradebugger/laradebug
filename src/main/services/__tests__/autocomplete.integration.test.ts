@@ -1,4 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
+import { mkdtempSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { execFileSync } from 'child_process'
 
 const laravel = process.env.LARADEBUG_TEST_LARAVEL
 
@@ -182,5 +186,58 @@ describe.skipIf(!laravel)('autocomplete against a real Laravel project', () => {
       const m = await members('Illuminate\\Support\\Facades\\Http')
       expect(m.methods.find((x) => x.name === 'withToken')?.returnType).toMatch(/PendingRequest$/)
     }, 30000)
+  })
+
+  describe('string keys', () => {
+    const keys = async (kind: 'config' | 'route' | 'env' | 'table') => {
+      const { AutocompleteService } = await import('../AutocompleteService')
+      return new AutocompleteService().getStringKeys(kind, laravel!)
+    }
+
+    it('config keys, nested with dots', async () => {
+      expect(await keys('config')).toEqual(
+        expect.arrayContaining([
+          'app',
+          'app.name',
+          'database.default',
+          'database.connections.mysql'
+        ])
+      )
+    }, 60000)
+
+    it('route names', async () => {
+      expect(await keys('route')).toEqual(expect.arrayContaining(['home', 'invoices.show']))
+    }, 60000)
+
+    it('env names from the .env file, never a value', async () => {
+      const names = await keys('env')
+      expect(names).toEqual(expect.arrayContaining(['APP_NAME', 'APP_KEY', 'DB_CONNECTION']))
+      for (const n of names) expect(n).toMatch(/^[A-Za-z_][A-Za-z0-9_]*$/)
+    }, 60000)
+
+    it('table names, from the connection (none when the database is down)', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'laradebug-keys-'))
+      const db = join(dir, 'keys.sqlite')
+      writeFileSync(db, '')
+      execFileSync('sqlite3', [db, 'create table widgets (id integer primary key);'])
+      const before = { c: process.env.DB_CONNECTION, d: process.env.DB_DATABASE }
+      process.env.DB_CONNECTION = 'sqlite'
+      process.env.DB_DATABASE = db
+      try {
+        expect(await keys('table')).toContain('widgets')
+      } finally {
+        process.env.DB_CONNECTION = before.c
+        process.env.DB_DATABASE = before.d
+        if (before.c === undefined) delete process.env.DB_CONNECTION
+        if (before.d === undefined) delete process.env.DB_DATABASE
+      }
+    }, 60000)
+
+    it('an unknown kind is refused before any PHP runs', async () => {
+      const { AutocompleteService } = await import('../AutocompleteService')
+      await expect(
+        new AutocompleteService().getStringKeys('secrets' as never, laravel!)
+      ).rejects.toThrow()
+    })
   })
 })
