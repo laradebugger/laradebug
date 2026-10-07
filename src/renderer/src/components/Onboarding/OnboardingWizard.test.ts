@@ -225,6 +225,21 @@ describe('OnboardingWizard: the assistant', () => {
     expect(updateSettings).toHaveBeenCalledWith({ onboardingComplete: true })
     w.unmount()
   })
+  it('a key still being typed is saved when ⌘↵ continues', async () => {
+    const w = await toAssistant()
+    all('[data-test="provider-card"]')[1].click()
+    await flushPromises()
+    const input = q('[data-test="assistant-key"]') as HTMLInputElement
+    input.focus()
+    input.value = 'sk-ant-typed'
+    input.dispatchEvent(new Event('input'))
+    q('[role="dialog"]')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true })
+    )
+    await flushPromises()
+    expect(useSettingsStore().settings.ai.anthropicApiKey).toBe('sk-ant-typed')
+    w.unmount()
+  })
 })
 
 describe('OnboardingWizard: the editor', () => {
@@ -272,6 +287,18 @@ describe('OnboardingWizard: the editor', () => {
     await flushPromises()
     expect(updateSettings).toHaveBeenCalledWith({ onboardingComplete: true })
     expect(w.emitted('complete')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('a custom command still focused is saved when ⎋ closes the setup', async () => {
+    const w = await toEditor()
+    const input = q('[data-test="editor-custom"]') as HTMLInputElement
+    input.focus()
+    input.value = '/Applications/Nova.app'
+    input.dispatchEvent(new Event('input'))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(useSettingsStore().settings.externalEditorCustomCommand).toBe('/Applications/Nova.app')
     w.unmount()
   })
 })

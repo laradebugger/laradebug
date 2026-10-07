@@ -28,14 +28,22 @@ const last = computed(() => index.value === STEPS.length - 1)
 function stateOf(i: number): 'current' | 'done' | 'ahead' {
   return i === index.value ? 'current' : i < index.value ? 'done' : 'ahead'
 }
+// A step's text fields save on blur; ⌘↵ and ⎋ unmount the step without one, so blur it first
+function commitField(): void {
+  const el = document.activeElement
+  if (el instanceof HTMLInputElement) el.blur()
+}
 function goTo(i: number): void {
+  commitField()
   if (i < index.value) index.value = i
 }
 async function done(): Promise<void> {
+  commitField()
   await settings.updateSettings({ onboardingComplete: true })
   emit('complete')
 }
 function next(): void {
+  commitField()
   if (last.value) void done()
   else index.value++
 }
