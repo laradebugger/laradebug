@@ -67,17 +67,17 @@ function getEventIcon(type: string) {
 function getEventColor(type: string): string {
   switch (type) {
     case 'exception':
-      return 'text-red-400'
+      return 'theme-err'
     case 'dump':
-      return 'text-cyan-400'
+      return 'theme-dump'
     case 'table':
-      return 'text-purple-400'
+      return 'theme-query'
     case 'measure':
-      return 'text-orange-400'
+      return 'theme-hl-number'
     case 'color':
-      return 'text-pink-400'
+      return 'theme-hl-keyword'
     default:
-      return 'text-emerald-400'
+      return 'theme-ok'
   }
 }
 
@@ -229,7 +229,7 @@ function openDetailModal(event: DebuggerEvent) {
               </span>
               <span
                 v-if="event.label"
-                class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-500/20 text-amber-400"
+                class="px-1.5 py-0.5 text-[10px] font-medium rounded theme-accent-soft theme-accent"
               >
                 {{ event.label }}
               </span>
@@ -242,7 +242,7 @@ function openDetailModal(event: DebuggerEvent) {
 
           <!-- Event Content -->
           <div v-if="asException(event)" class="text-xs p-3">
-            <span class="font-semibold text-red-400">{{ asException(event)!.class }}</span>
+            <span class="font-semibold theme-err">{{ asException(event)!.class }}</span>
             <span class="theme-text-primary"> — {{ asException(event)!.message }}</span>
           </div>
           <pre

@@ -83,7 +83,7 @@ describe('RequestsPanel', () => {
     expect(open.get('[data-test="open-headers"]').text()).toContain('Response headers')
     const body = open.get('[data-test="open-body"]')
     expect(body.get('[data-test="body-json"]').attributes('aria-pressed')).toBe('true')
-    expect(body.html()).toContain('text-orange-400') // a key
+    expect(body.html()).toContain('theme-hl-key') // a key
     expect(body.text()).toContain('"name": "Leanne"')
     await body.get('[data-test="body-raw"]').trigger('click')
     expect(body.text()).toContain('{"id": 1, "name": "Leanne"}')

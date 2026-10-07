@@ -122,7 +122,7 @@ describe('QueriesPanel', () => {
     const w = mount(QueriesPanel, {
       props: { queries: [{ query: 'select 1', bindings: [], time: 240 }] }
     })
-    expect(w.get('[data-test="query-time"]').classes().join(' ')).toContain('warning')
+    expect(w.get('[data-test="query-time"]').classes().join(' ')).toContain('theme-warn')
   })
   it('gives a row an Ask when the panel knows the run, attaching that query', async () => {
     const result = {

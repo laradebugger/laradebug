@@ -390,18 +390,18 @@ defineExpose({ focus })
         class="m-3 mb-2 flex items-start gap-2 rounded-lg border px-3 py-2"
         :class="
           strip.tone === 'error'
-            ? 'border-red-500/40 bg-red-500/10'
-            : 'border-orange-500/40 bg-orange-500/10'
+            ? 'theme-err-line theme-err-soft'
+            : 'theme-warn-line theme-warn-soft'
         "
       >
         <AlertTriangle
           class="mt-0.5 h-4 w-4 flex-shrink-0"
-          :class="strip.tone === 'error' ? 'text-red-400' : 'text-orange-400'"
+          :class="strip.tone === 'error' ? 'theme-err' : 'theme-warn'"
         />
         <div class="min-w-0 flex-1">
           <div
             class="text-sm font-medium"
-            :class="strip.tone === 'error' ? 'text-red-400' : 'text-orange-400'"
+            :class="strip.tone === 'error' ? 'theme-err' : 'theme-text-primary'"
           >
             {{ strip.text }}
           </div>

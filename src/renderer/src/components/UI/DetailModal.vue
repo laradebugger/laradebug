@@ -209,10 +209,10 @@ function scrollToCurrentMatch() {
   // Update active class on marks
   marks.forEach((mark, index) => {
     if (index === currentMatchIndex.value) {
-      mark.classList.add('ring-2', 'ring-amber-400')
+      mark.classList.add('ring-2', 'theme-accent-ring')
       mark.scrollIntoView({ behavior: 'smooth', block: 'center' })
     } else {
-      mark.classList.remove('ring-2', 'ring-amber-400')
+      mark.classList.remove('ring-2', 'theme-accent-ring')
     }
   })
 }
@@ -237,7 +237,7 @@ function highlightSearchMatches(text: string): string {
   const regex = new RegExp(`(${escapeRegex(searchEscaped)})`, 'gi')
   return escaped.replace(
     regex,
-    '<mark class="bg-amber-400/40 text-amber-200 rounded px-0.5">$1</mark>'
+    '<mark class="rounded px-0.5">$1</mark>'
   )
 }
 
@@ -297,7 +297,7 @@ function formatSql(query: string): string {
         ident += '`'
         i++
       }
-      result += `<span class="text-cyan-400">${highlightSearchMatches(ident)}</span>`
+      result += `<span class="theme-hl-class">${highlightSearchMatches(ident)}</span>`
       continue
     }
 
@@ -317,12 +317,12 @@ function formatSql(query: string): string {
         str += "'"
         i++
       }
-      result += `<span class="text-emerald-400">${highlightSearchMatches(str)}</span>`
+      result += `<span class="theme-hl-string">${highlightSearchMatches(str)}</span>`
       continue
     }
 
     if (formatted[i] === '?') {
-      result += '<span class="text-amber-400 font-bold">?</span>'
+      result += '<span class="theme-hl-key font-bold">?</span>'
       i++
       continue
     }
@@ -333,7 +333,7 @@ function formatSql(query: string): string {
         num += formatted[i]
         i++
       }
-      result += `<span class="text-orange-400">${highlightSearchMatches(num)}</span>`
+      result += `<span class="theme-hl-number">${highlightSearchMatches(num)}</span>`
       continue
     }
 
@@ -345,7 +345,7 @@ function formatSql(query: string): string {
       }
       const isKeyword = sqlKeywords.has(word.toUpperCase())
       if (isKeyword) {
-        result += `<span class="text-blue-400 font-semibold">${highlightSearchMatches(word)}</span>`
+        result += `<span class="theme-hl-link font-semibold">${highlightSearchMatches(word)}</span>`
       } else {
         result += highlightSearchMatches(word)
       }
@@ -393,20 +393,20 @@ function formatJson(str: string): string {
   // Highlight keys
   result = result.replace(
     /(&quot;[^&]*&quot;)(\s*:)/g,
-    '<span class="text-amber-400">$1</span><span class="text-zinc-500">$2</span>'
+    '<span class="theme-hl-key">$1</span><span class="theme-hl-meta">$2</span>'
   )
 
   // Highlight string values
-  result = result.replace(/:\s*(&quot;[^&]*&quot;)/g, ': <span class="text-emerald-400">$1</span>')
+  result = result.replace(/:\s*(&quot;[^&]*&quot;)/g, ': <span class="theme-hl-string">$1</span>')
 
   // Highlight numbers
-  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-orange-400">$1</span>')
+  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="theme-hl-number">$1</span>')
 
   // Highlight booleans and null
-  result = result.replace(/:\s*(true|false|null)\b/gi, ': <span class="text-red-400">$1</span>')
+  result = result.replace(/:\s*(true|false|null)\b/gi, ': <span class="theme-hl-const">$1</span>')
 
   // Highlight brackets
-  result = result.replace(/([\[\]{}])/g, '<span class="text-zinc-500">$1</span>')
+  result = result.replace(/([\[\]{}])/g, '<span class="theme-hl-meta">$1</span>')
 
   return result
 }
@@ -458,11 +458,11 @@ watch(
 // Slow query detection thresholds
 function getQuerySpeedBgClass(timeMs: number): string {
   if (timeMs < 10) {
-    return 'bg-emerald-500/20 text-emerald-400' // Fast: < 10ms
+    return 'theme-ok-soft theme-text-primary' // Fast: < 10ms
   } else if (timeMs < 100) {
-    return 'bg-amber-500/20 text-amber-400' // Medium: 10-100ms
+    return 'theme-warn-soft theme-text-primary' // Medium: 10-100ms
   } else {
-    return 'bg-red-500/20 text-red-400' // Slow: > 100ms
+    return 'theme-err-soft theme-err' // Slow: > 100ms
   }
 }
 
@@ -550,51 +550,47 @@ async function handleDownload() {
 }
 
 function getLevelColor(level: string): string {
+  // Warning text on its own fill fails AA in light: that badge reads in the primary text colour
   switch (level) {
-    case 'debug':
-      return 'bg-zinc-500/20 text-zinc-400'
     case 'info':
-      return 'bg-blue-500/20 text-blue-400'
     case 'notice':
-      return 'bg-cyan-500/20 text-cyan-400'
+      return 'theme-info-soft theme-info'
     case 'warning':
-      return 'bg-yellow-500/20 text-yellow-400'
+      return 'theme-warn-soft theme-text-primary'
     case 'error':
-      return 'bg-red-500/20 text-red-400'
     case 'critical':
-      return 'bg-red-600/20 text-red-500'
     case 'alert':
-      return 'bg-orange-500/20 text-orange-500'
     case 'emergency':
-      return 'bg-red-700/20 text-red-600'
+      return 'theme-err-soft theme-err'
     default:
-      return 'bg-zinc-500/20 text-zinc-400'
+      return 'theme-bg-tertiary theme-text-secondary'
   }
 }
 
 function getMethodColor(method: string): string {
+  // As in the Requests panel: GET the request colour, POST green, PUT/PATCH amber, DELETE red
   switch (method.toUpperCase()) {
     case 'GET':
-      return 'bg-emerald-500/20 text-emerald-400'
+      return 'theme-request-soft theme-request'
     case 'POST':
-      return 'bg-blue-500/20 text-blue-400'
+      return 'theme-ok-soft theme-text-primary'
     case 'PUT':
     case 'PATCH':
-      return 'bg-amber-500/20 text-amber-400'
+      return 'theme-warn-soft theme-text-primary'
     case 'DELETE':
-      return 'bg-red-500/20 text-red-400'
+      return 'theme-err-soft theme-err'
     default:
-      return 'bg-zinc-500/20 text-zinc-400'
+      return 'theme-bg-tertiary theme-text-secondary'
   }
 }
 
 function getStatusColor(status: number | null): string {
-  if (status === null) return 'text-zinc-500'
-  if (status >= 200 && status < 300) return 'text-emerald-400'
-  if (status >= 300 && status < 400) return 'text-blue-400'
-  if (status >= 400 && status < 500) return 'text-amber-400'
-  if (status >= 500) return 'text-red-400'
-  return 'text-zinc-400'
+  if (status === null) return 'theme-text-muted'
+  if (status >= 200 && status < 300) return 'theme-ok'
+  if (status >= 300 && status < 400) return 'theme-info'
+  if (status >= 400 && status < 500) return 'theme-warn'
+  if (status >= 500) return 'theme-err'
+  return 'theme-text-secondary'
 }
 
 function getEventIcon(type: string) {
@@ -623,17 +619,17 @@ function getEventIcon(type: string) {
 function getEventColor(type: string): string {
   switch (type) {
     case 'exception':
-      return 'text-red-400'
+      return 'theme-err'
     case 'dump':
-      return 'text-cyan-400'
+      return 'theme-dump'
     case 'table':
-      return 'text-purple-400'
+      return 'theme-query'
     case 'measure':
-      return 'text-orange-400'
+      return 'theme-hl-number'
     case 'color':
-      return 'text-pink-400'
+      return 'theme-hl-keyword'
     default:
-      return 'text-emerald-400'
+      return 'theme-ok'
   }
 }
 
@@ -676,7 +672,7 @@ onMounted(() => {
               </span>
               <span
                 v-if="metadata?.label"
-                class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-500/20 text-amber-400"
+                class="px-1.5 py-0.5 text-[10px] font-medium rounded theme-accent-soft theme-accent"
               >
                 {{ metadata?.label }}
               </span>
@@ -754,7 +750,7 @@ onMounted(() => {
           <!-- Copy Button -->
           <button
             class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
-            :class="{ 'text-emerald-400': copied }"
+            :class="{ 'theme-ok': copied }"
             @click="handleCopy"
             :title="copied ? 'Copied!' : 'Copy content'"
           >

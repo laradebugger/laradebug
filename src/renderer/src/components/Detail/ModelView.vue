@@ -82,7 +82,7 @@ function openInDatabase(): void {
       <span class="theme-text-muted">{{ node.table }}</span>
       <span
         v-if="!node.exists"
-        class="rounded px-1.5 py-0.5 text-[10px] uppercase tracking-[.06em] bg-[var(--warning-color)]/15 text-[var(--warning-color)]"
+        class="rounded px-1.5 py-0.5 text-[10px] uppercase tracking-[.06em] theme-warn-soft theme-text-primary"
       >
         not saved
       </span>

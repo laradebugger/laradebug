@@ -114,11 +114,11 @@ function openDetailModal(query: SQLQuery, index: number) {
 // The time reads purple like the rail; a slow query (100 ms and up) takes the warning colour
 const SLOW_MS = 100
 function timeClass(timeMs: number): string {
-  return timeMs >= SLOW_MS ? 'text-[var(--warning-color)]' : 'text-purple-400'
+  return timeMs >= SLOW_MS ? 'theme-warn' : 'theme-query'
 }
 // Token colours shared by the one-line shape and the opened SQL: keywords purple, numbers amber, strings green
 const TOKEN_CLASS: Record<Token['type'], string> = {
-  keyword: 'text-purple-400',
+  keyword: 'theme-query',
   string: 'text-[var(--success-color)]',
   number: 'theme-accent',
   placeholder: 'theme-accent font-bold',
@@ -400,6 +400,6 @@ function tokenize(query: string): Token[] {
 <style>
 /* The rail is the panel's colour, as on the boards: purple for queries */
 .query-row {
-  box-shadow: inset 2px 0 0 #c084fc;
+  box-shadow: inset 2px 0 0 var(--query-color);
 }
 </style>

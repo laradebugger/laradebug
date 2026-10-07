@@ -19,7 +19,7 @@ const visibleFrames = computed(() =>
 )
 
 const accent = computed(() =>
-  props.level === 'warning' ? 'text-orange-400' : 'text-red-400'
+  props.level === 'warning' ? 'theme-warn' : 'theme-err'
 )
 
 function shortPath(file: string): string {

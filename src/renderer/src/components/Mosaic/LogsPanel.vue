@@ -95,47 +95,41 @@ watch(
 
 function getLevelColor(level: PailLogEntry['level']): string {
   switch (level) {
-    case 'debug':
-      return 'text-zinc-400'
     case 'info':
-      return 'text-blue-400'
     case 'notice':
-      return 'text-cyan-400'
+      return 'theme-info'
     case 'warning':
-      return 'text-yellow-400'
+      return 'theme-warn'
     case 'error':
-      return 'text-red-400'
     case 'critical':
-      return 'text-red-500'
     case 'alert':
-      return 'text-orange-500'
     case 'emergency':
-      return 'text-red-600'
+      return 'theme-err'
     default:
-      return 'text-zinc-400'
+      return 'theme-text-secondary'
   }
+}
+
+// An active filter chip: the level's soft fill; warning text on its own fill fails AA in light,
+// so that one chip reads in the primary text colour
+function getLevelChipText(level: PailLogEntry['level']): string {
+  return level === 'warning' ? 'theme-text-primary' : getLevelColor(level)
 }
 
 function getLevelBgColor(level: PailLogEntry['level']): string {
   switch (level) {
-    case 'debug':
-      return 'bg-zinc-500/20'
     case 'info':
-      return 'bg-blue-500/20'
     case 'notice':
-      return 'bg-cyan-500/20'
+      return 'theme-info-soft'
     case 'warning':
-      return 'bg-yellow-500/20'
+      return 'theme-warn-soft'
     case 'error':
-      return 'bg-red-500/20'
     case 'critical':
-      return 'bg-red-600/20'
     case 'alert':
-      return 'bg-orange-500/20'
     case 'emergency':
-      return 'bg-red-700/20'
+      return 'theme-err-soft'
     default:
-      return 'bg-zinc-500/20'
+      return 'theme-bg-tertiary'
   }
 }
 
@@ -234,7 +228,7 @@ function openDetailModal(log: PailLogEntry) {
         class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition-all flex-shrink-0"
         :class="[
           isFilterActive(level)
-            ? getLevelBgColor(level) + ' ' + getLevelColor(level)
+            ? getLevelBgColor(level) + ' ' + getLevelChipText(level)
             : 'theme-bg-tertiary theme-text-muted opacity-50 hover:opacity-75'
         ]"
       >
@@ -258,7 +252,7 @@ function openDetailModal(log: PailLogEntry) {
       >
         <div class="text-center">
           <p>No logs match filter</p>
-          <button @click="clearFilters" class="text-xs text-blue-400 hover:text-blue-300 mt-1">
+          <button @click="clearFilters" class="text-xs theme-info hover:underline mt-1">
             Clear filters
           </button>
         </div>

@@ -92,16 +92,16 @@ watch(
 function getMethodColor(method: string): string {
   switch (method.toUpperCase()) {
     case 'GET':
-      return 'text-blue-400'
+      return 'theme-request'
     case 'POST':
-      return 'text-emerald-400'
+      return 'theme-ok'
     case 'PUT':
     case 'PATCH':
-      return 'text-amber-400'
+      return 'theme-warn'
     case 'DELETE':
-      return 'text-red-400'
+      return 'theme-err'
     default:
-      return 'text-zinc-400'
+      return 'theme-text-secondary'
   }
 }
 
@@ -168,12 +168,12 @@ function responseSize(request: HttpRequest): string {
 }
 
 function getStatusColor(status: number | null): string {
-  if (status === null) return 'text-zinc-500'
-  if (status >= 200 && status < 300) return 'text-emerald-400'
-  if (status >= 300 && status < 400) return 'text-blue-400'
-  if (status >= 400 && status < 500) return 'text-amber-400'
-  if (status >= 500) return 'text-red-400'
-  return 'text-zinc-400'
+  if (status === null) return 'theme-text-muted'
+  if (status >= 200 && status < 300) return 'theme-ok'
+  if (status >= 300 && status < 400) return 'theme-info'
+  if (status >= 400 && status < 500) return 'theme-warn'
+  if (status >= 500) return 'theme-err'
+  return 'theme-text-secondary'
 }
 
 function formatDuration(duration: number | null): string {
@@ -223,18 +223,18 @@ function highlightJson(str: string): string {
   let result = escapeHtml(str)
 
   // Values first — a key's span would otherwise sit between the colon and its value
-  result = result.replace(/:\s*(&quot;[^&]*&quot;)/g, ': <span class="text-emerald-400">$1</span>')
-  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="text-amber-400">$1</span>')
-  result = result.replace(/:\s*(true|false|null)\b/gi, ': <span class="text-red-400">$1</span>')
+  result = result.replace(/:\s*(&quot;[^&]*&quot;)/g, ': <span class="theme-hl-string">$1</span>')
+  result = result.replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="theme-hl-number">$1</span>')
+  result = result.replace(/:\s*(true|false|null)\b/gi, ': <span class="theme-hl-const">$1</span>')
 
   // Then the keys: a string followed by a colon
   result = result.replace(
     /(&quot;[^&]*&quot;)(\s*:)/g,
-    '<span class="text-orange-400">$1</span><span class="text-zinc-500">$2</span>'
+    '<span class="theme-hl-key">$1</span><span class="theme-hl-meta">$2</span>'
   )
 
   // Brackets
-  result = result.replace(/([\[\]{}])/g, '<span class="text-zinc-500">$1</span>')
+  result = result.replace(/([\[\]{}])/g, '<span class="theme-hl-meta">$1</span>')
 
   return result
 }
@@ -246,20 +246,20 @@ function highlightXml(str: string): string {
   // Highlight tags
   result = result.replace(
     /(&lt;\/?[a-zA-Z][a-zA-Z0-9:-]*)/g,
-    '<span class="text-cyan-400">$1</span>'
+    '<span class="theme-hl-class">$1</span>'
   )
 
   // Highlight attributes
   result = result.replace(
     /(\s)([a-zA-Z][a-zA-Z0-9:-]*)=/g,
-    '$1<span class="text-purple-400">$2</span>='
+    '$1<span class="theme-hl-keyword">$2</span>='
   )
 
   // Highlight attribute values
-  result = result.replace(/=(&quot;[^&]*&quot;)/g, '=<span class="text-emerald-400">$1</span>')
+  result = result.replace(/=(&quot;[^&]*&quot;)/g, '=<span class="theme-hl-string">$1</span>')
 
   // Highlight closing >
-  result = result.replace(/(\/?&gt;)/g, '<span class="text-cyan-400">$1</span>')
+  result = result.replace(/(\/?&gt;)/g, '<span class="theme-hl-class">$1</span>')
 
   return result
 }
@@ -330,7 +330,7 @@ function formatRequestBody(request: HttpRequest): string {
     const escaped = escapeHtml(body)
     return escaped.replace(
       /([^&=]+)=([^&]*)/g,
-      '<span class="text-amber-400">$1</span>=<span class="text-emerald-400">$2</span>'
+      '<span class="theme-hl-key">$1</span>=<span class="theme-hl-string">$2</span>'
     )
   }
 
@@ -445,7 +445,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
               >
                 {{ request.statusCode }}
               </span>
-              <span v-else-if="request.error" class="flex-shrink-0 text-red-400">Error</span>
+              <span v-else-if="request.error" class="flex-shrink-0 theme-err">Error</span>
               <span class="flex-shrink-0 theme-text-muted">{{
                 formatDuration(request.duration)
               }}</span>
@@ -487,7 +487,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
                 :class="getStatusColor(request.statusCode)"
                 >{{ request.statusCode }}</span
               >
-              <span v-else-if="request.error" class="flex-none text-red-400">Error</span>
+              <span v-else-if="request.error" class="flex-none theme-err">Error</span>
               <span class="flex-none font-medium" :class="getMethodColor(request.method)">{{
                 request.method
               }}</span>
@@ -615,10 +615,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
                   >{{ request.responseBody }}</pre
                 >
                 <div v-else-if="!request.error" class="theme-text-muted opacity-60">none</div>
-                <div
-                  v-if="request.error"
-                  class="mt-2 rounded bg-red-500/10 px-2 py-1.5 text-red-400"
-                >
+                <div v-if="request.error" class="mt-2 rounded theme-err-soft px-2 py-1.5 theme-err">
                   {{ request.error }}
                 </div>
               </div>
@@ -633,6 +630,6 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
 <style>
 /* The rail is the panel's colour, as on the boards: blue for requests */
 .request-row {
-  box-shadow: inset 2px 0 0 #60a5fa;
+  box-shadow: inset 2px 0 0 var(--request-color);
 }
 </style>

@@ -180,7 +180,7 @@ const warningsLabel = computed(() =>
         </div>
         <pre
           data-test="body"
-          class="m-0 mt-1 cursor-pointer whitespace-pre-wrap break-words theme-text-primary hover:bg-white/5"
+          class="m-0 mt-1 cursor-pointer whitespace-pre-wrap break-words theme-text-primary hover:theme-bg-hover"
           title="Open in the detail view"
           @click="emit('openDetail')"
           v-html="html"
