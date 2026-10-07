@@ -491,6 +491,23 @@ export interface ModelPropertyInfo {
 
 
 
+// ============ Release notes ============
+
+export interface ReleaseChange {
+  scope: string | null
+  text: string
+}
+
+/** One release's notes, read from its GitHub release body */
+export interface ReleaseNotes {
+  version: string // without the v
+  date: string | null // ISO
+  highlights: string[]
+  added: ReleaseChange[]
+  fixed: ReleaseChange[]
+  text: string | null // the body as written when it has none of the sections; null when empty
+}
+
 // ============ Snippets ============
 
 /** Where a snippet lives: the project's .laradebug/snippets (in git) or the app's data */
