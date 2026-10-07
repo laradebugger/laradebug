@@ -83,7 +83,7 @@ defineExpose({ rows, open })
     </div>
     <div
       data-test="switcher-list"
-      class="min-h-0 flex-1 overflow-y-auto px-1.5"
+      class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1.5"
       role="menu"
       aria-label="Projects"
       @mouseleave="emit('preview', null)"
