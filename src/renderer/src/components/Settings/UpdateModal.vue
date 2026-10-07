@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { Download, RotateCcw, Loader2, Search, Sparkles, Wrench } from 'lucide-vue-next'
 import BaseModal from '../UI/BaseModal.vue'
 import { parseReleaseNotes } from '@shared/releaseNotes'
@@ -75,13 +75,30 @@ const isDownloaded = computed(() => status.value.state === 'downloaded')
 const percent = computed(() => Math.round(status.value.progress?.percent ?? 0))
 const totalMb = computed(() => Math.round((status.value.progress?.total ?? 0) / 1e6))
 
+// One tab stop: the selected row. The arrows, Home and End move the selection and focus with it
 const listEl = ref<HTMLElement | null>(null)
-function onListKeydown(e: KeyboardEvent): void {
-  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+async function onListKeydown(e: KeyboardEvent): Promise<void> {
+  const list = releases.value
+  const i = list.findIndex((r) => r.version === selected.value?.version)
+  const target =
+    e.key === 'ArrowDown'
+      ? i + 1
+      : e.key === 'ArrowUp'
+        ? i - 1
+        : e.key === 'Home'
+          ? 0
+          : e.key === 'End'
+            ? list.length - 1
+            : null
+  if (target === null) return
   e.preventDefault()
-  const i = releases.value.findIndex((r) => r.version === selected.value?.version)
-  const next = releases.value[i + (e.key === 'ArrowDown' ? 1 : -1)]
-  if (next) selectedVersion.value = next.version
+  const next = list[target]
+  if (!next) return
+  selectedVersion.value = next.version
+  await nextTick()
+  const row = listEl.value?.querySelectorAll<HTMLElement>('[data-test="update-version"]')[target]
+  row?.focus()
+  row?.scrollIntoView?.({ block: 'nearest' })
 }
 
 async function downloadUpdate(): Promise<void> {
@@ -96,11 +113,15 @@ function installUpdate(): void {
 }
 
 let cleanup: (() => void) | null = null
+// Opens once per offered version: the notes arriving later, or a check finding the same one again,
+// never reopen a dialog the user put away with Later
+let shownFor: string | null = null
 onMounted(async () => {
   current.value = (await window.electronAPI.getAppInfo()).version
   cleanup = window.electronAPI.onUpdateStatus((s) => {
     status.value = s
-    if (s.state === 'available' && !show.value) {
+    if (s.state === 'available' && s.info?.version !== shownFor) {
+      shownFor = s.info?.version ?? null
       show.value = true
       selectedVersion.value = null
     }
@@ -115,44 +136,50 @@ onUnmounted(() => cleanup?.())
       <span class="truncate font-mono text-[11px] theme-text-muted">{{ versionsLabel }}</span>
     </template>
     <div class="flex h-full min-h-0">
-      <div
-        ref="listEl"
-        class="flex w-[190px] flex-none flex-col gap-1 border-r theme-border p-2 outline-none theme-bg-primary"
-        role="listbox"
-        tabindex="0"
-        aria-label="Versions"
-        @keydown="onListKeydown"
-      >
+      <div class="flex w-[190px] flex-none flex-col border-r theme-border p-2 theme-bg-primary">
         <div
           class="px-1 pb-1.5 pt-0.5 text-[10px] font-medium uppercase tracking-[.1em] theme-text-muted"
         >
           What you get
         </div>
-        <button
-          v-for="(r, i) in releases"
-          :key="r.version"
-          data-test="update-version"
-          type="button"
-          role="option"
-          :aria-selected="r.version === selected?.version"
-          class="flex flex-col gap-0.5 rounded-[5px] px-3 py-2 text-left"
-          :class="
-            r.version === selected?.version ? 'update-on theme-bg-tertiary' : 'hover:theme-bg-hover'
-          "
-          @click="selectedVersion = r.version"
+        <div
+          ref="listEl"
+          data-test="update-versions"
+          class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
+          role="listbox"
+          aria-label="Versions"
+          @keydown="onListKeydown"
         >
-          <span
-            class="font-mono text-xs"
-            :class="i === 0 ? 'theme-accent font-semibold' : 'theme-text-secondary'"
-            >v{{ r.version }}</span
+          <button
+            v-for="(r, i) in releases"
+            :key="r.version"
+            data-test="update-version"
+            type="button"
+            role="option"
+            :tabindex="r.version === selected?.version ? 0 : -1"
+            :aria-selected="r.version === selected?.version"
+            class="flex flex-col gap-0.5 rounded-[5px] px-3 py-2 text-left"
+            :class="
+              r.version === selected?.version
+                ? 'update-on theme-bg-tertiary'
+                : 'hover:theme-bg-hover'
+            "
+            @click="selectedVersion = r.version"
           >
-          <span class="text-[10.5px] theme-text-muted"
-            >{{ dateLabel(r.date) }}{{ r.date ? ' · ' : '' }}{{ i === 0 ? 'new' : 'skipped' }}</span
-          >
-        </button>
+            <span
+              class="font-mono text-xs"
+              :class="i === 0 ? 'theme-accent font-semibold' : 'theme-text-secondary'"
+              >v{{ r.version }}</span
+            >
+            <span class="text-[10.5px] theme-text-muted"
+              >{{ dateLabel(r.date) }}{{ r.date ? ' · ' : ''
+              }}{{ i === 0 ? 'new' : 'skipped' }}</span
+            >
+          </button>
+        </div>
         <div
           data-test="update-current"
-          class="mt-auto px-1 pt-2 font-mono text-[11px] theme-text-muted"
+          class="flex-none px-1 pt-2 font-mono text-[11px] theme-text-muted"
         >
           you have v{{ current }}
         </div>

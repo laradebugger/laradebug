@@ -85,4 +85,17 @@ describe('loadReleaseNotes', () => {
     const list = await loadReleaseNotes({ current: '0.0.26', offered, fetchFn: ok([]) })
     expect(list[0].fixed).toEqual([{ scope: null, text: 'c' }])
   })
+
+  it("uses the updater's own notes for the offered version when GitHub's body is empty", async () => {
+    const fetchFn = ok([release('v0.0.29'), release('v0.0.28', '## Fixed\n- **ui** older\n')])
+    const list = await loadReleaseNotes({
+      current: '0.0.27',
+      offered: { version: '0.0.29', releaseNotes: '## Highlights\n- From the yml\n' },
+      fetchFn
+    })
+    expect(list.map((r) => r.version)).toEqual(['0.0.29', '0.0.28'])
+    expect(list[0].highlights).toEqual(['From the yml'])
+    expect(list[0].date).toBe('2026-10-05T20:28:47Z')
+    expect(list[1].fixed).toEqual([{ scope: 'ui', text: 'older' }])
+  })
 })

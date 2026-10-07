@@ -44,7 +44,11 @@ class UpdateService {
         current: app.getVersion(),
         offered: info,
         token: process.env.GH_TOKEN
-      }).then((releases) => this.setStatus({ releases }))
+      }).then((releases) => {
+        // Only for the offer that asked: a newer offer or a new check makes this answer stale
+        const live = ['available', 'downloading', 'downloaded'].includes(this.status.state)
+        if (live && this.status.info?.version === info.version) this.setStatus({ releases })
+      })
     })
 
     autoUpdater.on('update-not-available', (info: UpdateInfo) => {

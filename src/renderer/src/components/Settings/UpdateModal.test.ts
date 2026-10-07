@@ -150,4 +150,42 @@ describe('UpdateModal', () => {
     expect(all('[data-test="update-highlight"]').map((h) => h.textContent?.trim())).toEqual(['X'])
     expect(text()).toContain('v0.0.24 → v0.0.27 · 1 version')
   })
+
+  it('Later sticks when the notes arrive; a newer version opens it again', async () => {
+    await setup(statusOf({ releases: undefined }))
+    ;[...document.querySelectorAll<HTMLElement>('#overlays button')]
+      .find((b) => b.textContent?.trim() === 'Later')!
+      .click()
+    await flushPromises()
+    expect(q('[data-test="update-version"]')).toBeNull()
+    push(statusOf())
+    await flushPromises()
+    expect(q('[data-test="update-version"]')).toBeNull()
+    push(statusOf({ info: { version: '0.0.28' }, releases: undefined }))
+    await flushPromises()
+    expect(q('[data-test="update-version"]')).not.toBeNull()
+  })
+
+  it('the version list scrolls on its own and the arrows move focus to the row', async () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({
+      ...releases[1],
+      version: `0.1.${20 - i}`
+    }))
+    await setup(statusOf({ info: { version: '0.1.20' }, releases: many }))
+    const rows = all('[data-test="update-version"]')
+    expect(rows[0].closest('[data-test="update-versions"]')?.className).toContain('overflow-y-auto')
+    expect(rows.map((r) => r.tabIndex)).toEqual(rows.map((_, i) => (i === 0 ? 0 : -1)))
+    const scrolled = vi.fn()
+    rows[1].scrollIntoView = scrolled
+    rows[0].focus()
+    rows[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    await flushPromises()
+    expect(document.activeElement).toBe(all('[data-test="update-version"]')[1])
+    expect(scrolled).toHaveBeenCalled()
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'End', bubbles: true })
+    )
+    await flushPromises()
+    expect(document.activeElement?.textContent).toContain('v0.1.1')
+  })
 })

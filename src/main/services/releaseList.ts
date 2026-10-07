@@ -29,6 +29,9 @@ function notesText(notes: unknown): string {
   return ''
 }
 
+const isEmpty = (r: ReleaseNotes): boolean =>
+  !r.highlights.length && !r.added.length && !r.fixed.length && !r.text
+
 /**
  * The notes of every release the update brings: after the running version, up to the offered
  * one, newest first. Read from the GitHub API with the updater's read-only token; anything that
@@ -68,7 +71,14 @@ export async function loadReleaseNotes(opts: {
       .sort((a, b) => compareVersions(b.version, a.version))
       .map((r) => parseReleaseNotes(r.version, r.published_at ?? null, r.body))
     if (!list.some((r) => compareVersions(r.version, offered.version) === 0)) return fallback
-    return list
+    // electron-builder writes the notes into latest-mac.yml, not into the GitHub body; when the
+    // body is empty, the offered version's notes are the ones the updater read from the yml
+    const own = fallback[0]
+    return list.map((r) =>
+      compareVersions(r.version, offered.version) === 0 && isEmpty(r) && !isEmpty(own)
+        ? { ...own, date: own.date ?? r.date }
+        : r
+    )
   } catch {
     return fallback
   }
