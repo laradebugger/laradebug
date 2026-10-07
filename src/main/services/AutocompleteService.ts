@@ -7,6 +7,7 @@ import {
 } from '../../shared/validation'
 import type {
   ClassInfo,
+  ClassMembers,
   MethodInfo,
   FunctionInfo,
   FacadeInfo,
@@ -14,7 +15,7 @@ import type {
 } from '../../shared/types'
 import { logger } from './LoggerService'
 import { resolvePhpPath } from '../utils/phpResolver'
-import { mergeClassMethods, type OwnedDoc } from '../utils/phpDocMethods'
+import { mergeClassMembers, type RawClassMembers } from '../utils/phpDocMethods'
 
 // Re-export types for backwards compatibility
 export type {
@@ -37,7 +38,7 @@ interface CacheEntry<T> {
 
 export class AutocompleteService {
   private classCache: Map<string, CacheEntry<ClassInfo[]>> = new Map()
-  private methodCache: Map<string, CacheEntry<MethodInfo[]>> = new Map()
+  private methodCache: Map<string, CacheEntry<ClassMembers>> = new Map()
   private functionCache: Map<string, CacheEntry<FunctionInfo[]>> = new Map()
   private facadeCache: Map<string, CacheEntry<FacadeInfo[]>> = new Map()
   private eloquentMethodsCache: Map<string, CacheEntry<MethodInfo[]>> = new Map()
@@ -156,114 +157,165 @@ export class AutocompleteService {
   }
 
   async getClassMethods(className: string, projectPath: string): Promise<MethodInfo[]> {
+    return (await this.getClassMembers(className, projectPath)).methods
+  }
+
+  /**
+   * A class's members for completion: reflected public methods (a trait's method belongs to the
+   * trait), the `@method` / `@property` lines of the class, its parents, its traits and its
+   * `@mixin` classes (3 deep: a relation reaches the Eloquent and the query builder), return
+   * types from `@return` where they say more, a model's scopes as called, constants and enum
+   * cases. Cached 30 s, so an edited class shows its new members.
+   */
+  async getClassMembers(className: string, projectPath: string): Promise<ClassMembers> {
     // Validate inputs to prevent injection
     validateProjectPath(projectPath)
     validatePhpClassName(className)
 
     const cacheKey = `${projectPath}:${className}`
-
-    // Check cache first (with TTL)
     const cached = this.methodCache.get(cacheKey)
     if (this.isCacheValid(cached, FRESH_TTL_MS)) {
       return cached.data
     }
 
-    // Sanitize for use in PHP strings
     const sanitizedPath = sanitizeProjectPath(projectPath)
     const sanitizedClass = sanitizeClassName(className)
 
-    // Note: No <?php tag when using php -r
+    // Note: No <?php tag when using php -r. Regexes use # and [ \t] so no backslash has to
+    // survive this template string.
     const phpScript = `
       require_once '${sanitizedPath}/vendor/autoload.php';
 
+      $out = ['methods' => [], 'scopes' => [], 'docs' => [], 'properties' => [], 'constants' => []];
       try {
         $reflection = new ReflectionClass('${sanitizedClass}');
 
-        // The traits it uses: their docblocks, and which methods they brought (PHP reports a
-        // trait's method as the using class's own; its file says otherwise)
-        $traits = function_exists('class_uses_recursive') ? class_uses_recursive($reflection->getName()) : [];
-        $traitFiles = [];
-        foreach ($traits as $trait) {
-          $traitFiles[(new ReflectionClass($trait))->getFileName()] = $trait;
-        }
-
-        $describe = function (ReflectionMethod $method) use ($traitFiles) {
+        $typeName = function ($type) {
+          if ($type instanceof ReflectionNamedType) return $type->getName();
+          if ($type instanceof ReflectionUnionType) {
+            return implode('|', array_map(fn($t) => $t instanceof ReflectionNamedType ? $t->getName() : '', $type->getTypes()));
+          }
+          return null;
+        };
+        $traitFilesOf = function (ReflectionClass $class) {
+          $files = [];
+          $traits = function_exists('class_uses_recursive') ? class_uses_recursive($class->getName()) : [];
+          foreach ($traits as $trait) {
+            $files[(new ReflectionClass($trait))->getFileName()] = $trait;
+          }
+          return $files;
+        };
+        $describe = function (ReflectionMethod $method, array $traitFiles) use ($typeName) {
           $params = [];
           foreach ($method->getParameters() as $param) {
-            $type = $param->getType();
-            $typeName = null;
-            if ($type instanceof ReflectionNamedType) {
-              $typeName = $type->getName();
-            } elseif ($type instanceof ReflectionUnionType) {
-              $typeName = implode('|', array_map(fn($t) => $t->getName(), $type->getTypes()));
-            }
-
             $params[] = [
               'name' => $param->getName(),
-              'type' => $typeName,
+              'type' => $typeName($param->getType()),
               'hasDefault' => $param->isDefaultValueAvailable()
             ];
           }
-
-          $returnType = $method->getReturnType();
-          $returnTypeName = null;
-          if ($returnType instanceof ReflectionNamedType) {
-            $returnTypeName = $returnType->getName();
-          }
-
+          $docReturn = null;
+          $doc = $method->getDocComment();
+          if ($doc && preg_match('#@return[ \t]+([^\r\n]+)#', $doc, $m)) $docReturn = trim($m[1], " \t*/");
           return [
             'name' => $method->getName(),
             'parameters' => $params,
-            'returnType' => $returnTypeName,
+            'returnType' => $typeName($method->getReturnType()),
+            'docReturn' => $docReturn,
             'visibility' => 'public',
             'isStatic' => $method->isStatic(),
             'declaringClass' => $traitFiles[$method->getFileName()] ?? $method->getDeclaringClass()->getName()
           ];
         };
 
-        $methods = [];
+        $traitFiles = $traitFilesOf($reflection);
         foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
-          $methods[] = $describe($method);
+          $out['methods'][] = $describe($method, $traitFiles);
         }
 
         // A model's local scopes: scopeActive(), or Laravel 12's #[Scope] on any visibility
-        $scopes = [];
-        if ($reflection->isSubclassOf('Illuminate\\Database\\Eloquent\\Model')) {
+        if ($reflection->isSubclassOf('Illuminate' . chr(92) . 'Database' . chr(92) . 'Eloquent' . chr(92) . 'Model')) {
+          $scopeAttribute = implode(chr(92), ['Illuminate', 'Database', 'Eloquent', 'Attributes', 'Scope']);
           foreach ($reflection->getMethods() as $method) {
-            $marked = method_exists($method, 'getAttributes')
-              && count($method->getAttributes('Illuminate\\Database\\Eloquent\\Attributes\\Scope')) > 0;
-            if ($marked || ($method->isPublic() && preg_match('/^scope[A-Z]/', $method->getName()))) {
-              $scopes[] = $describe($method);
+            $marked = method_exists($method, 'getAttributes') && count($method->getAttributes($scopeAttribute)) > 0;
+            if ($marked || ($method->isPublic() && preg_match('#^scope[A-Z]#', $method->getName()))) {
+              $out['scopes'][] = $describe($method, $traitFiles);
             }
           }
         }
 
-        // The docblocks' @method lines: what a facade or __call forwards (Http::get, post…), with
-        // those of the traits it uses (SoftDeletes lists withTrashed, onlyTrashed)
-        $docs = [['owner' => $reflection->getName(), 'doc' => $reflection->getDocComment() ?: '']];
-        foreach ($traits as $trait) {
-          $docs[] = ['owner' => $trait, 'doc' => (new ReflectionClass($trait))->getDocComment() ?: ''];
+        // Docblocks: the class, its parents, its traits; then each @mixin the same way
+        $seenOwners = [];
+        $addDocs = function (ReflectionClass $class, int $level) use (&$addDocs, &$out, &$seenOwners, $describe, $traitFilesOf) {
+          $owners = [];
+          for ($c = $class; $c; $c = $c->getParentClass()) $owners[] = $c;
+          $traits = function_exists('class_uses_recursive') ? class_uses_recursive($class->getName()) : [];
+          foreach ($traits as $trait) $owners[] = new ReflectionClass($trait);
+          $mixins = [];
+          foreach ($owners as $owner) {
+            $name = $owner->getName();
+            if (isset($seenOwners[$name])) continue;
+            $seenOwners[$name] = true;
+            $doc = $owner->getDocComment() ?: '';
+            if ($doc === '') continue;
+            $out['docs'][] = ['owner' => $name, 'doc' => $doc];
+            if (preg_match_all('#@mixin[ \t]+([^ \t\r\n<]+)#', $doc, $found)) {
+              foreach ($found[1] as $mixin) {
+                $mixin = ltrim($mixin, chr(92));
+                $namespace = $owner->getNamespaceName();
+                if (!class_exists($mixin) && $namespace !== '' && class_exists($namespace . chr(92) . $mixin)) {
+                  $mixin = $namespace . chr(92) . $mixin;
+                }
+                if (class_exists($mixin)) $mixins[] = $mixin;
+              }
+            }
+          }
+          if ($level >= 3) return;
+          foreach ($mixins as $mixin) {
+            if (isset($seenOwners[$mixin])) continue;
+            $mixed = new ReflectionClass($mixin);
+            $files = $traitFilesOf($mixed);
+            foreach ($mixed->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+              $out['methods'][] = $describe($method, $files);
+            }
+            $addDocs($mixed, $level + 1);
+          }
+        };
+        $addDocs($reflection, 0);
+
+        foreach ($reflection->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+          $out['properties'][] = [
+            'name' => $property->getName(),
+            'type' => $typeName($property->getType()),
+            'readOnly' => method_exists($property, 'isReadOnly') && $property->isReadOnly(),
+            'isStatic' => $property->isStatic()
+          ];
         }
-        echo json_encode(['methods' => $methods, 'scopes' => $scopes, 'docs' => $docs]);
-      } catch (Exception $e) {
-        echo json_encode(['methods' => [], 'scopes' => [], 'docs' => []]);
+
+        foreach ($reflection->getReflectionConstants() as $constant) {
+          if (!$constant->isPublic()) continue;
+          $value = $constant->getValue();
+          $isCase = method_exists($constant, 'isEnumCase') && $constant->isEnumCase();
+          if ($isCase) {
+            $out['constants'][] = ['name' => $constant->getName(), 'kind' => 'case', 'value' => property_exists($value, 'value') ? (string) $value->value : null];
+          } else {
+            $out['constants'][] = ['name' => $constant->getName(), 'kind' => 'constant', 'value' => is_scalar($value) ? (string) $value : null];
+          }
+        }
+      } catch (Throwable $e) {
+        // not a class we can reflect: nothing to offer
       }
+      echo json_encode($out);
     `
 
     try {
       const output = await this.executePhp(projectPath, phpScript)
-      const found = JSON.parse(output) as {
-        methods?: MethodInfo[]
-        scopes?: MethodInfo[]
-        docs?: OwnedDoc[]
-      }
-      const methods = mergeClassMethods(found.methods ?? [], found.docs ?? [], found.scopes ?? [])
-
-      this.methodCache.set(cacheKey, { data: methods, timestamp: Date.now() })
-      return methods
+      const members = mergeClassMembers(JSON.parse(output) as RawClassMembers)
+      this.methodCache.set(cacheKey, { data: members, timestamp: Date.now() })
+      return members
     } catch (error) {
-      logger.error('Failed to get class methods:', error)
-      return []
+      logger.error('Failed to get class members:', error)
+      return { methods: [], properties: [], constants: [] }
     }
   }
 

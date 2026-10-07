@@ -1,4 +1,4 @@
-import type { MethodInfo } from '../../shared/types'
+import type { ClassMembers, MethodInfo } from '../../shared/types'
 
 /**
  * A class's `@method` docblock lines as methods. Facades forward to their accessor through
@@ -145,4 +145,80 @@ function isParam(
   p: MethodInfo['parameters'][number] | null
 ): p is MethodInfo['parameters'][number] {
   return p !== null
+}
+
+export interface DocProperty {
+  name: string
+  type: string | null
+  readOnly: boolean
+}
+
+/** `@property` and `@property-read` lines (Carbon's $year, a model's columns); -write is set only */
+export function parseDocProperties(doc: string): DocProperty[] {
+  const found: DocProperty[] = []
+  for (const line of doc.split('\n')) {
+    const m = /@property(-read|-write)?\s+(?:([^\s$][^\s]*)\s+)?\$(\w+)/.exec(line)
+    if (!m || m[1] === '-write') continue
+    found.push({ name: m[3], type: m[2] ?? null, readOnly: m[1] === '-read' })
+  }
+  return found
+}
+
+/**
+ * The return type to resolve a chain with: the docblock's when it says more (`$this` for a native
+ * `static`, `Collection<int, TModel>` for `Collection`, `TValue|null` with no native type), the
+ * native one when the docblock is conditional (`($tz is null ? … : …)`) or missing.
+ */
+export function pickReturnType(native: string | null, doc: string | null): string | null {
+  if (doc && !doc.trimStart().startsWith('(')) return typeToken(doc.trim()) || native
+  return native
+}
+
+/** The type at the start of a docblock value: up to the first space outside <…>, (…), {…} */
+function typeToken(s: string): string {
+  let depth = 0
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if ('<({['.includes(c)) depth++
+    else if ('>)}]'.includes(c)) depth--
+    else if (/\s/.test(c) && depth <= 0) {
+      // `Collection<int, T>` has its space inside the <>, `int | null` is rare: stop here
+      return s.slice(0, i)
+    }
+  }
+  return s
+}
+
+/** What the members script prints */
+export interface RawClassMembers {
+  methods: (MethodInfo & { docReturn?: string | null })[]
+  scopes: (MethodInfo & { docReturn?: string | null })[]
+  docs: OwnedDoc[]
+  properties: ClassMembers['properties']
+  constants: ClassMembers['constants']
+}
+
+export function mergeClassMembers(raw: RawClassMembers): ClassMembers {
+  const withReturn = ({
+    docReturn,
+    ...m
+  }: MethodInfo & { docReturn?: string | null }): MethodInfo => ({
+    ...m,
+    returnType: pickReturnType(m.returnType, docReturn ?? null)
+  })
+  const methods = mergeClassMethods(
+    raw.methods.map(withReturn),
+    raw.docs,
+    raw.scopes.map(withReturn)
+  )
+  const properties = [...raw.properties]
+  const seen = new Set(properties.map((p) => p.name))
+  for (const { doc } of raw.docs) {
+    for (const p of parseDocProperties(doc)) {
+      if (seen.has(p.name)) continue
+      seen.add(p.name)
+      properties.push({ ...p, isStatic: false })
+    }
+  }
+  return { methods, properties, constants: raw.constants }
 }

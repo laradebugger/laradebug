@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { parseDocMethods, mergeClassMethods } from '../phpDocMethods'
+import {
+  parseDocMethods,
+  mergeClassMethods,
+  parseDocProperties,
+  pickReturnType,
+  mergeClassMembers
+} from '../phpDocMethods'
 
 // Lines as Laravel writes them in Illuminate/Support/Facades/Http.php and Artisan.php
 const HTTP_DOC = `/**
@@ -186,5 +192,91 @@ describe('mergeClassMethods', () => {
       ['put', 'App\\Support\\Settings'],
       ['withTrashed', 'Illuminate\\Database\\Eloquent\\SoftDeletes']
     ])
+  })
+})
+
+describe('parseDocProperties', () => {
+  it('reads @property and @property-read with their types; @property-write is not offered', () => {
+    expect(
+      parseDocProperties(`/**
+ * @property int $year
+ * @property-read string $dayName the day
+ * @property-write int $timestamp
+ * @property \\Carbon\\Carbon|null $sent_at
+ * @property $untyped
+ */`)
+    ).toEqual([
+      { name: 'year', type: 'int', readOnly: false },
+      { name: 'dayName', type: 'string', readOnly: true },
+      { name: 'sent_at', type: '\\Carbon\\Carbon|null', readOnly: false },
+      { name: 'untyped', type: null, readOnly: false }
+    ])
+  })
+})
+
+describe('pickReturnType', () => {
+  it('the docblock when it says more than the native type', () => {
+    expect(pickReturnType('static', '$this')).toBe('$this')
+    expect(
+      pickReturnType(
+        'Illuminate\\Support\\Collection',
+        '\\Illuminate\\Database\\Eloquent\\Collection<int, TModel>'
+      )
+    ).toBe('\\Illuminate\\Database\\Eloquent\\Collection<int, TModel>')
+    expect(pickReturnType(null, 'TValue|null')).toBe('TValue|null')
+  })
+
+  it('the native type when the docblock is conditional or missing', () => {
+    expect(pickReturnType('Carbon\\CarbonInterface', '($tz is null ? \\Carbon : mixed)')).toBe(
+      'Carbon\\CarbonInterface'
+    )
+    expect(pickReturnType('array', null)).toBe('array')
+    expect(pickReturnType(null, null)).toBeNull()
+  })
+})
+
+describe('pickReturnType with a description after the type', () => {
+  it('reads only the type, generics and all', () => {
+    expect(pickReturnType(null, '$this Add days to the instance')).toBe('$this')
+    expect(pickReturnType(null, '\\Illuminate\\Support\\Collection<int, TValue> the items')).toBe(
+      '\\Illuminate\\Support\\Collection<int, TValue>'
+    )
+  })
+})
+
+describe('mergeClassMembers', () => {
+  it('return types from @return, properties from the docblocks after the real ones, constants as given', () => {
+    const merged = mergeClassMembers({
+      methods: [
+        {
+          name: 'where',
+          parameters: [],
+          returnType: 'static',
+          docReturn: '$this',
+          visibility: 'public',
+          isStatic: false,
+          declaringClass: 'B'
+        }
+      ],
+      scopes: [],
+      docs: [
+        {
+          owner: 'Carbon\\Carbon',
+          doc: ' * @property int $year\n * @method $this addDays(int $value = 1)'
+        }
+      ],
+      properties: [{ name: 'year', type: 'int', readOnly: false, isStatic: false }],
+      constants: [{ name: 'Draft', kind: 'case', value: 'draft' }]
+    })
+    expect(merged.methods.find((m) => m.name === 'where')).toMatchObject({ returnType: '$this' })
+    expect(merged.methods.find((m) => m.name === 'where')).not.toHaveProperty('docReturn')
+    expect(merged.methods.find((m) => m.name === 'addDays')).toMatchObject({
+      returnType: '$this',
+      declaringClass: 'Carbon\\Carbon'
+    })
+    expect(merged.properties).toEqual([
+      { name: 'year', type: 'int', readOnly: false, isStatic: false }
+    ])
+    expect(merged.constants).toEqual([{ name: 'Draft', kind: 'case', value: 'draft' }])
   })
 })

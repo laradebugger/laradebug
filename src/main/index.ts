@@ -167,6 +167,7 @@ const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   'tinker:projectInfo': { limit: 20, windowMs: 60000 },
   'autocomplete:classes': { limit: 60, windowMs: 60000 }, // 60 per minute
   'autocomplete:methods': { limit: 60, windowMs: 60000 },
+  'autocomplete:members': { limit: 120, windowMs: 60000 }, // a chain asks for each class on it
   'autocomplete:functions': { limit: 60, windowMs: 60000 },
   'autocomplete:facades': { limit: 60, windowMs: 60000 },
   'autocomplete:eloquentMethods': { limit: 60, windowMs: 60000 },
@@ -734,6 +735,12 @@ ipcMain.handle('autocomplete:methods', async (_event, className: string, project
   requireProjectRoot(projectPath)
   checkRateLimit('autocomplete:methods')
   return await autocompleteService.getClassMethods(className, projectPath)
+})
+
+ipcMain.handle('autocomplete:members', async (_event, className: string, projectPath: string) => {
+  requireProjectRoot(projectPath)
+  checkRateLimit('autocomplete:members')
+  return await autocompleteService.getClassMembers(className, projectPath)
 })
 
 ipcMain.handle('autocomplete:functions', async (_event, projectPath: string) => {

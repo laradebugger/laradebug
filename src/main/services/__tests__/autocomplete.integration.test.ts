@@ -118,4 +118,55 @@ describe.skipIf(!laravel)('autocomplete against a real Laravel project', () => {
     // nothing twice
     expect(new Set(props.map((p) => p.name)).size).toBe(props.length)
   }, 60000)
+
+  describe('class members', () => {
+    const members = async (cls: string) => {
+      const { AutocompleteService } = await import('../AutocompleteService')
+      return new AutocompleteService().getClassMembers(cls, laravel!)
+    }
+
+    it("Carbon: methods and properties from its parent's docblock", async () => {
+      const m = await members('Illuminate\\Support\\Carbon')
+      const addDays = m.methods.find((x) => x.name === 'addDays')
+      expect(addDays?.isStatic).toBe(false)
+      expect(addDays?.returnType).toMatch(/static|\$this|Carbon/)
+      expect(m.methods.find((x) => x.name === 'format')).toBeDefined()
+      expect(m.properties.find((p) => p.name === 'year')).toMatchObject({ type: 'int' })
+    }, 30000)
+
+    it('the Eloquent builder: docblock return types, and the query builder through @mixin', async () => {
+      const m = await members('Illuminate\\Database\\Eloquent\\Builder')
+      const ret = (n: string) => m.methods.find((x) => x.name === n)?.returnType
+      expect(ret('where')).toBe('$this')
+      expect(ret('get')).toMatch(/Eloquent\\Collection<int, TModel>/)
+      expect(m.methods.find((x) => x.name === 'lockForUpdate')?.declaringClass).toBe(
+        'Illuminate\\Database\\Query\\Builder'
+      )
+    }, 30000)
+
+    it("a relation has the builder's methods through its @mixin", async () => {
+      const m = await members('Illuminate\\Database\\Eloquent\\Relations\\HasMany')
+      const names = m.methods.map((x) => x.name)
+      expect(names).toEqual(expect.arrayContaining(['create', 'where', 'whereIn', 'get', 'first']))
+    }, 30000)
+
+    it("an enum's cases with their values, and its constants", async () => {
+      const m = await members('App\\Enums\\InvoiceStatus')
+      expect(m.constants).toEqual(
+        expect.arrayContaining([
+          { name: 'Draft', kind: 'case', value: 'draft' },
+          { name: 'Paid', kind: 'case', value: 'paid' },
+          expect.objectContaining({ name: 'DEFAULT', kind: 'constant' })
+        ])
+      )
+      expect(m.methods.map((x) => x.name)).toEqual(
+        expect.arrayContaining(['label', 'cases', 'from'])
+      )
+    }, 30000)
+
+    it('a facade: the @method return types (Http::withToken returns a PendingRequest)', async () => {
+      const m = await members('Illuminate\\Support\\Facades\\Http')
+      expect(m.methods.find((x) => x.name === 'withToken')?.returnType).toMatch(/PendingRequest$/)
+    }, 30000)
+  })
 })

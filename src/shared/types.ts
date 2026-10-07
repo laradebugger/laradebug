@@ -465,6 +465,13 @@ export interface MethodInfo {
   declaringClass?: string // where reflection found it; absent for a docblock @method line
 }
 
+/** What completion knows of a class: methods (with return types), properties, constants and cases */
+export interface ClassMembers {
+  methods: MethodInfo[]
+  properties: { name: string; type: string | null; readOnly: boolean; isStatic: boolean }[]
+  constants: { name: string; kind: 'case' | 'constant'; value: string | null }[]
+}
+
 export interface FunctionInfo {
   name: string
   parameters: { name: string; type: string | null; hasDefault: boolean }[]
