@@ -82,7 +82,7 @@ describe('mergeClassMethods', () => {
     declaringClass
   })
 
-  it("adds the docblock's methods, drops the Facade base plumbing, keeps its test helpers", () => {
+  it("adds the docblock's methods, drops the Facade base plumbing and mocking helpers, keeps the facade's own fake", () => {
     const FACADE = 'Illuminate\\Support\\Facades\\Facade'
     const merged = mergeClassMethods(
       [
@@ -97,7 +97,7 @@ describe('mergeClassMethods', () => {
     const names = merged.map((m) => m.name)
     expect(names).toContain('get')
     expect(names).toContain('fake')
-    expect(names).toContain('spy')
+    expect(names).not.toContain('spy')
     expect(names).not.toContain('__callStatic')
     expect(names).not.toContain('getFacadeRoot')
     expect(names).not.toContain('clearResolvedInstance')
@@ -110,5 +110,62 @@ describe('mergeClassMethods', () => {
     expect(merged.find((m) => m.name === 'get')!.parameters).toEqual([])
     const names = merged.map((m) => m.name)
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
+  })
+
+  it("a model's scopes become what you call: scopeActive(Builder $q) is active(), static, without $q", () => {
+    const builder = {
+      name: 'query',
+      type: 'Illuminate\\Database\\Eloquent\\Builder',
+      hasDefault: false
+    }
+    const merged = mergeClassMethods(
+      [
+        {
+          ...reflected('scopeActive', 'App\\Models\\Project'),
+          isStatic: false,
+          parameters: [builder]
+        },
+        reflected('save', 'Illuminate\\Database\\Eloquent\\Model')
+      ],
+      '',
+      [
+        {
+          ...reflected('scopeOwnedBy', 'App\\Models\\Project'),
+          isStatic: false,
+          parameters: [builder, { name: 'userId', type: 'int', hasDefault: false }]
+        },
+        // Laravel 12: #[Scope] on a protected method named as it is called
+        {
+          ...reflected('published', 'App\\Models\\Project'),
+          isStatic: false,
+          visibility: 'protected' as never,
+          parameters: [builder]
+        },
+        {
+          ...reflected('scopeActive', 'App\\Models\\Project'),
+          isStatic: false,
+          parameters: [builder]
+        }
+      ]
+    )
+    const names = merged.map((m) => m.name)
+    expect(names).toEqual(['active', 'ownedBy', 'published', 'save'])
+    expect(merged.find((m) => m.name === 'ownedBy')).toMatchObject({
+      isStatic: true,
+      visibility: 'public',
+      parameters: [{ name: 'userId', type: 'int', hasDefault: false }]
+    })
+  })
+
+  it('magic methods (__callStatic, __call, __get) are never offered', () => {
+    const merged = mergeClassMethods(
+      [
+        reflected('__callStatic', 'App\\Support\\Settings'),
+        reflected('__get', 'X'),
+        reflected('format', 'X')
+      ],
+      ''
+    )
+    expect(merged.map((m) => m.name)).toEqual(['format'])
   })
 })

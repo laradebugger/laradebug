@@ -32,8 +32,9 @@ export function parseDocMethods(doc: string): MethodInfo[] {
 
 type Reflected = MethodInfo & { declaringClass?: string }
 
-// What every facade inherits and nobody calls from Tinker; the testing helpers (fake, spy,
-// shouldReceive, expects, partialMock, swap) stay
+// What every facade inherits: its plumbing, and the Mockery helpers for PHPUnit tests (spy,
+// shouldReceive, expects, partialMock, swap) that do nothing useful in Tinker. A facade's own
+// methods stay, Http::fake() among them.
 const FACADE_BASE = 'Illuminate\\Support\\Facades\\Facade'
 const FACADE_PLUMBING = new Set([
   '__callStatic',
@@ -44,14 +45,42 @@ const FACADE_PLUMBING = new Set([
   'clearResolvedInstances',
   'defaultAliases',
   'resolved',
-  'isFake'
+  'isFake',
+  'spy',
+  'partialMock',
+  'shouldReceive',
+  'expects',
+  'swap'
 ])
 
-/** Reflected public methods plus the docblock's, without the Facade base plumbing, sorted */
-export function mergeClassMethods(reflected: Reflected[], doc: string): MethodInfo[] {
+/**
+ * Reflected public methods plus the docblock's, without the Facade base plumbing, sorted. A
+ * model's `scopes` (scopeX methods, or Laravel 12's #[Scope]) are listed as they are called:
+ * `Project::active()` for `scopeActive(Builder $query)`, static, without the builder.
+ */
+export function mergeClassMethods(
+  reflected: Reflected[],
+  doc: string,
+  scopes: Reflected[] = []
+): MethodInfo[] {
   const byName = new Map<string, MethodInfo>()
+  for (const s of scopes) {
+    const name = s.name.replace(/^scope([A-Z])/, (_, c: string) => c.toLowerCase())
+    if (byName.has(name)) continue
+    byName.set(name, {
+      name,
+      parameters: s.parameters.slice(1),
+      returnType: 'Illuminate\\Database\\Eloquent\\Builder',
+      visibility: 'public',
+      isStatic: true
+    })
+  }
+  const scopeNames = new Set(scopes.map((s) => s.name))
   for (const { declaringClass, ...m } of reflected) {
     if (declaringClass === FACADE_BASE && FACADE_PLUMBING.has(m.name)) continue
+    // PHP calls magic methods itself (__callStatic, __call, __get); nobody types them
+    if (m.name.startsWith('__')) continue
+    if (scopeNames.has(m.name) || byName.has(m.name)) continue
     byName.set(m.name, m)
   }
   for (const m of parseDocMethods(doc)) if (!byName.has(m.name)) byName.set(m.name, m)

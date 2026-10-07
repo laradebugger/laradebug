@@ -25,8 +25,10 @@ export type {
   ModelPropertyInfo
 } from '../../shared/types'
 
-// Cache TTL: 5 minutes
+// Cache TTL: 5 minutes (functions, facades, Eloquent: booting Laravel is slow, they rarely change)
 const CACHE_TTL_MS = 5 * 60 * 1000
+// The class list and a class's methods: a class created or edited while the app is open
+const FRESH_TTL_MS = 30 * 1000
 
 interface CacheEntry<T> {
   data: T
@@ -44,9 +46,12 @@ export class AutocompleteService {
   /**
    * Check if a cache entry is still valid (not expired)
    */
-  private isCacheValid<T>(entry: CacheEntry<T> | undefined): entry is CacheEntry<T> {
+  private isCacheValid<T>(
+    entry: CacheEntry<T> | undefined,
+    ttl = CACHE_TTL_MS
+  ): entry is CacheEntry<T> {
     if (!entry) return false
-    return Date.now() - entry.timestamp < CACHE_TTL_MS
+    return Date.now() - entry.timestamp < ttl
   }
 
   async getProjectClasses(projectPath: string): Promise<ClassInfo[]> {
@@ -55,7 +60,7 @@ export class AutocompleteService {
 
     // Check cache first (with TTL)
     const cached = this.classCache.get(projectPath)
-    if (this.isCacheValid(cached)) {
+    if (this.isCacheValid(cached, FRESH_TTL_MS)) {
       return cached.data
     }
 
@@ -91,6 +96,42 @@ export class AutocompleteService {
         ];
       }
 
+      // The project's own PSR-4 folders (App\\ => app/): the classmap only has a class once
+      // composer dump-autoload ran after it was created. Vendor folders stay classmap-only.
+      $psr4 = @include '${sanitizedPath}/vendor/composer/autoload_psr4.php';
+      $seen = array_flip(array_keys($classmap));
+      $added = 0;
+      if (is_array($psr4)) {
+        foreach ($psr4 as $prefix => $dirs) {
+          foreach ((array) $dirs as $dir) {
+            $root = realpath($dir);
+            if (!$root || !is_dir($root) || strpos($root, $vendorPath) === 0) continue;
+            $files = new RecursiveIteratorIterator(
+              new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)
+            );
+            foreach ($files as $file) {
+              if ($added >= 5000) break 3;
+              if ($file->getExtension() !== 'php') continue;
+              $relative = substr($file->getPathname(), strlen($root) + 1, -4);
+              // only paths that are class names (no blade views, no kebab-case files)
+              if (!preg_match('#^[A-Za-z_][A-Za-z0-9_]*(/[A-Za-z_][A-Za-z0-9_]*)*$#', $relative)) continue;
+              $class = $prefix . str_replace('/', $backslash, $relative);
+              if (isset($seen[$class])) continue;
+              $seen[$class] = true;
+              $added++;
+              $parts = explode($backslash, $class);
+              $result[] = [
+                'name' => $class,
+                'shortName' => end($parts),
+                'namespace' => implode($backslash, array_slice($parts, 0, -1)),
+                'filePath' => $file->getPathname(),
+                'isVendor' => false
+              ];
+            }
+          }
+        }
+      }
+
       echo json_encode($result);
     `
 
@@ -123,7 +164,7 @@ export class AutocompleteService {
 
     // Check cache first (with TTL)
     const cached = this.methodCache.get(cacheKey)
-    if (this.isCacheValid(cached)) {
+    if (this.isCacheValid(cached, FRESH_TTL_MS)) {
       return cached.data
     }
 
@@ -137,9 +178,7 @@ export class AutocompleteService {
 
       try {
         $reflection = new ReflectionClass('${sanitizedClass}');
-        $methods = [];
-
-        foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+        $describe = function (ReflectionMethod $method) {
           $params = [];
           foreach ($method->getParameters() as $param) {
             $type = $param->getType();
@@ -163,7 +202,7 @@ export class AutocompleteService {
             $returnTypeName = $returnType->getName();
           }
 
-          $methods[] = [
+          return [
             'name' => $method->getName(),
             'parameters' => $params,
             'returnType' => $returnTypeName,
@@ -171,10 +210,31 @@ export class AutocompleteService {
             'isStatic' => $method->isStatic(),
             'declaringClass' => $method->getDeclaringClass()->getName()
           ];
+        };
+
+        $methods = [];
+        foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+          $methods[] = $describe($method);
+        }
+
+        // A model's local scopes: scopeActive(), or Laravel 12's #[Scope] on any visibility
+        $scopes = [];
+        if ($reflection->isSubclassOf('Illuminate\\Database\\Eloquent\\Model')) {
+          foreach ($reflection->getMethods() as $method) {
+            $marked = method_exists($method, 'getAttributes')
+              && count($method->getAttributes('Illuminate\\Database\\Eloquent\\Attributes\\Scope')) > 0;
+            if ($marked || ($method->isPublic() && preg_match('/^scope[A-Z]/', $method->getName()))) {
+              $scopes[] = $describe($method);
+            }
+          }
         }
 
         // The docblock's @method lines: what a facade or __call forwards (Http::get, post…)
-        echo json_encode(['methods' => $methods, 'doc' => $reflection->getDocComment() ?: '']);
+        echo json_encode([
+          'methods' => $methods,
+          'scopes' => $scopes,
+          'doc' => $reflection->getDocComment() ?: ''
+        ]);
       } catch (Exception $e) {
         echo json_encode(['methods' => [], 'doc' => '']);
       }
@@ -182,8 +242,12 @@ export class AutocompleteService {
 
     try {
       const output = await this.executePhp(projectPath, phpScript)
-      const found = JSON.parse(output) as { methods?: MethodInfo[]; doc?: string }
-      const methods = mergeClassMethods(found.methods ?? [], found.doc ?? '')
+      const found = JSON.parse(output) as {
+        methods?: MethodInfo[]
+        scopes?: MethodInfo[]
+        doc?: string
+      }
+      const methods = mergeClassMethods(found.methods ?? [], found.doc ?? '', found.scopes ?? [])
 
       this.methodCache.set(cacheKey, { data: methods, timestamp: Date.now() })
       return methods
