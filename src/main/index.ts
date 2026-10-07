@@ -9,7 +9,8 @@ import {
   nativeImage,
   globalShortcut
 } from 'electron'
-import { join, normalize, relative, isAbsolute } from 'path'
+import { join, normalize, relative } from 'path'
+import { assertWithinProject, assertProjectRoot } from './utils/projectPaths'
 import { pathToFileURL } from 'url'
 import { existsSync } from 'fs'
 import { readFile } from 'fs/promises'
@@ -45,7 +46,6 @@ import { createMenu } from './menu'
 import { initPhpPath } from './utils/phpResolver'
 import { isAppUrl, isSafeExternalUrl } from './utils/navigation'
 import { readBranch } from './utils/gitBranch'
-import { validateProjectPath } from '../shared/validation'
 import type {
   AppSettings,
   AIMessage,
@@ -208,23 +208,16 @@ function checkRateLimit(channel: string): void {
 }
 
 /**
- * Validates that a file path is within an allowed project directory.
- * Prevents path traversal attacks that could write to system files.
+ * The path is a known project's folder or sits under one (files, folders, search roots).
+ * Every path from the renderer is checked in main; utils/projectPaths.ts has the rules.
  */
-function validatePathWithinProject(filePath: string): void {
-  const normalizedPath = normalize(filePath)
-  const projects = projectService.getRecentProjects()
+function validatePathWithinProject(filePath: unknown): void {
+  assertWithinProject(filePath, projectService.getRecentProjects())
+}
 
-  // Check if path is within any known project
-  const isWithinProject = projects.some((project) => {
-    const projectPath = normalize(project.path)
-    const rel = relative(projectPath, normalizedPath)
-    return !rel.startsWith('..') && !isAbsolute(rel)
-  })
-
-  if (!isWithinProject) {
-    throw new Error('File path must be within a project directory')
-  }
+/** The path is exactly a known project's folder: anything that runs PHP, git or a watcher there. */
+function requireProjectRoot(projectPath: unknown): void {
+  assertProjectRoot(projectPath, projectService.getRecentProjects())
 }
 
 /**
@@ -491,7 +484,7 @@ ipcMain.handle('project:setVersions', (_event, id: string, v: { php?: string; la
 // The branch of a project that may not be open; read-only, no watcher
 ipcMain.handle('git:branch', async (_event, projectPath: string) => {
   try {
-    validateProjectPath(projectPath)
+    requireProjectRoot(projectPath)
   } catch {
     return null
   }
@@ -507,12 +500,14 @@ ipcMain.handle(
 
 // Docker Detection
 ipcMain.handle('docker:detect', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   return await dockerDetectionService.detectProjectType(projectPath)
 })
 
 ipcMain.handle(
   'docker:testConnection',
   async (_event, projectPath: string, dockerSettings?: DockerSettings) => {
+    requireProjectRoot(projectPath)
     return await tinkerService.testConnection(projectPath, dockerSettings)
   }
 )
@@ -537,7 +532,7 @@ ipcMain.handle(
       replaces: string | null
     }
   ) => {
-    validatePathWithinProject(req.ctx.projectPath)
+    requireProjectRoot(req.ctx.projectPath)
     const bad = migrationInputError({ description: 'x', name: req.name, source: req.source })
     if (bad) throw new Error(bad)
     // The one overwrite: the file the revised proposal of this conversation wrote, still as it was
@@ -556,7 +551,7 @@ ipcMain.handle(
 // or SSH (the service refuses)
 ipcMain.handle('migration:preview', async (_event, ctx: DbToolContext, source: string) => {
   checkRateLimit('migration:migrate')
-  validatePathWithinProject(ctx.projectPath)
+  requireProjectRoot(ctx.projectPath)
   return migrationService.preview(ctx, source)
 })
 
@@ -564,7 +559,7 @@ ipcMain.handle(
   'migration:migrate',
   async (_event, ctx: DbToolContext, path: string, previewed: string) => {
     checkRateLimit('migration:migrate')
-    validatePathWithinProject(ctx.projectPath)
+    requireProjectRoot(ctx.projectPath)
     const result = await migrationService.migrate(ctx, path, previewed)
     if (result.status === 'migrated') migrationLedger.markPath(path, 'migrated')
     return result
@@ -573,7 +568,7 @@ ipcMain.handle(
 
 ipcMain.handle('migration:rollback', async (_event, ctx: DbToolContext, path: string) => {
   checkRateLimit('migration:rollback')
-  validatePathWithinProject(ctx.projectPath)
+  requireProjectRoot(ctx.projectPath)
   const result = await migrationService.rollback(ctx, path)
   if (result.status === 'rolledBack') migrationLedger.markPath(path, 'rolledBack')
   return result
@@ -682,6 +677,7 @@ ipcMain.handle('ssh:testConnection', async (_event, ssh: SshSettings): Promise<S
 
 // Tinker Execution
 ipcMain.handle('tinker:start', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   return await tinkerService.startSession(projectPath)
 })
 
@@ -710,6 +706,7 @@ ipcMain.handle('tinker:cancel', async (_event, sessionId: string) => {
 ipcMain.handle(
   'tinker:loadRelation',
   async (_event, projectPath: string, input: RelationLoadInput, sshSettings?: SshSettings) => {
+    requireProjectRoot(projectPath)
     checkRateLimit('tinker:loadRelation')
     return await tinkerService.loadRelation(projectPath, input, sshSettings)
   }
@@ -720,33 +717,38 @@ ipcMain.handle(
   'tinker:projectInfo',
   async (_event, projectPath: string, sshSettings?: SshSettings) => {
     checkRateLimit('tinker:projectInfo')
-    validatePathWithinProject(projectPath)
+    requireProjectRoot(projectPath)
     return await tinkerService.projectInfo(projectPath, sshSettings)
   }
 )
 
 // Autocomplete
 ipcMain.handle('autocomplete:classes', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   checkRateLimit('autocomplete:classes')
   return await autocompleteService.getProjectClasses(projectPath)
 })
 
 ipcMain.handle('autocomplete:methods', async (_event, className: string, projectPath: string) => {
+  requireProjectRoot(projectPath)
   checkRateLimit('autocomplete:methods')
   return await autocompleteService.getClassMethods(className, projectPath)
 })
 
 ipcMain.handle('autocomplete:functions', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   checkRateLimit('autocomplete:functions')
   return await autocompleteService.getProjectFunctions(projectPath)
 })
 
 ipcMain.handle('autocomplete:facades', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   checkRateLimit('autocomplete:facades')
   return await autocompleteService.getProjectFacades(projectPath)
 })
 
 ipcMain.handle('autocomplete:eloquent', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   checkRateLimit('autocomplete:eloquentMethods')
   return await autocompleteService.getEloquentMethods(projectPath)
 })
@@ -754,6 +756,7 @@ ipcMain.handle('autocomplete:eloquent', async (_event, projectPath: string) => {
 ipcMain.handle(
   'autocomplete:modelProperties',
   async (_event, modelClass: string, projectPath: string) => {
+    requireProjectRoot(projectPath)
     checkRateLimit('autocomplete:modelProperties')
     return await autocompleteService.getModelProperties(modelClass, projectPath)
   }
@@ -813,11 +816,13 @@ ipcMain.handle('ray:status', (): DebuggerStatus => {
 
 // Check Debugger Installation
 ipcMain.handle('project:checkRay', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   return await projectService.checkDebuggerInstalled(projectPath)
 })
 
 // Project Environment
 ipcMain.handle('project:getEnv', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   // Try .env file first (fast)
   const envFiles = ['.env', '.env.local']
   for (const file of envFiles) {
@@ -861,6 +866,7 @@ ipcMain.handle('project:getEnv', async (_event, projectPath: string) => {
 
 // Service Status Checks
 ipcMain.handle('status:checkAll', async (_event, projectPath: string, sshSettings?: SshSettings) => {
+  requireProjectRoot(projectPath)
   return await statusCheckService.checkAllStatuses(projectPath, sshSettings)
 })
 
@@ -873,14 +879,17 @@ debuggerService.on('rayEvent', (event) => {
 
 // Pail Service
 ipcMain.handle('pail:start', async (_event, projectPath: string, sshSettings?: SshSettings) => {
+  requireProjectRoot(projectPath)
   return await pailService.start(projectPath, sshSettings)
 })
 
 ipcMain.handle('pail:stop', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   return await pailService.stop(projectPath)
 })
 
 ipcMain.handle('pail:status', (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   return { isRunning: pailService.isRunning(projectPath) }
 })
 
@@ -1020,10 +1029,12 @@ ipcMain.handle('settings:reset', () => {
 
 // File System Operations
 ipcMain.handle('fs:readDirectory', async (_event, dirPath: string) => {
+  validatePathWithinProject(dirPath)
   return await fileService.readDirectory(dirPath)
 })
 
 ipcMain.handle('fs:readFile', async (_event, filePath: string) => {
+  validatePathWithinProject(filePath)
   return await fileService.readFile(filePath)
 })
 
@@ -1075,16 +1086,19 @@ ipcMain.handle('fs:createFolder', async (_event, folderPath: string) => {
 })
 
 ipcMain.handle('fs:showInFinder', async (_event, filePath: string) => {
+  validatePathWithinProject(filePath)
   const { shell } = await import('electron')
   shell.showItemInFolder(filePath)
   return { success: true }
 })
 
 ipcMain.handle('fs:searchFiles', async (_event, baseDir: string, query: string) => {
+  validatePathWithinProject(baseDir)
   return await fileService.searchFiles(baseDir, query)
 })
 
 ipcMain.handle('fs:openInExternalEditor', async (_event, filePath: string) => {
+  validatePathWithinProject(filePath)
   const { spawn } = await import('child_process')
   const settings = settingsService.getAll()
   const editor: ExternalEditor = settings.externalEditor || 'vscode'
@@ -1151,45 +1165,57 @@ ipcMain.handle('fs:openInExternalEditor', async (_event, filePath: string) => {
 // ============ File Watcher IPC Handlers ============
 
 ipcMain.handle('watcher:start', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   return await fileWatcherService.startWatching(projectPath)
 })
 
 ipcMain.handle('watcher:stop', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   await fileWatcherService.stopWatching(projectPath)
   return { success: true }
 })
 
 ipcMain.handle('watcher:status', (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   return { isWatching: fileWatcherService.isWatching(projectPath) }
 })
 
 // ============ Git IPC Handlers ============
 
 ipcMain.handle('git:initialize', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   return await gitService.initialize(projectPath)
 })
 
 ipcMain.handle('git:getStatus', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   return await gitService.getStatus(projectPath)
 })
 
 ipcMain.handle('git:refreshStatus', async (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   return await gitService.refreshStatus(projectPath)
 })
 
 ipcMain.handle('git:isIgnored', (_event, projectPath: string, filePath: string) => {
+  requireProjectRoot(projectPath)
+  validatePathWithinProject(filePath)
   return gitService.isIgnored(projectPath, filePath)
 })
 
 ipcMain.handle('git:getFileStatus', (_event, projectPath: string, filePath: string) => {
+  requireProjectRoot(projectPath)
+  validatePathWithinProject(filePath)
   return gitService.getFileStatus(projectPath, filePath)
 })
 
 ipcMain.handle('git:getIgnoredFiles', (_event, projectPath: string, filePaths: string[]) => {
+  requireProjectRoot(projectPath)
   return gitService.getIgnoredFiles(projectPath, filePaths)
 })
 
 ipcMain.handle('git:cleanup', (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
   gitService.cleanup(projectPath)
   return { success: true }
 })
@@ -1197,6 +1223,7 @@ ipcMain.handle('git:cleanup', (_event, projectPath: string) => {
 // ============ Database IPC Handlers ============
 
 ipcMain.handle('database:getAvailableConnections', async (_event, projectPath: string, sshSettings?: SshSettings) => {
+  requireProjectRoot(projectPath)
   try {
     return await databaseService.getAvailableConnections(projectPath, sshSettings)
   } catch (err) {
@@ -1205,6 +1232,7 @@ ipcMain.handle('database:getAvailableConnections', async (_event, projectPath: s
 })
 
 ipcMain.handle('database:getConnectionInfo', async (_event, projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  requireProjectRoot(projectPath)
   try {
     return await databaseService.getConnectionInfo(projectPath, sshSettings, connectionName, databaseOverride)
   } catch (err) {
@@ -1213,6 +1241,7 @@ ipcMain.handle('database:getConnectionInfo', async (_event, projectPath: string,
 })
 
 ipcMain.handle('database:getTables', async (_event, projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  requireProjectRoot(projectPath)
   try {
     return await databaseService.getTables(projectPath, sshSettings, connectionName, databaseOverride)
   } catch (err) {
@@ -1221,6 +1250,7 @@ ipcMain.handle('database:getTables', async (_event, projectPath: string, sshSett
 })
 
 ipcMain.handle('database:getColumns', async (_event, projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  requireProjectRoot(projectPath)
   try {
     return await databaseService.getTableColumns(projectPath, table, sshSettings, connectionName, databaseOverride)
   } catch (err) {
@@ -1229,6 +1259,7 @@ ipcMain.handle('database:getColumns', async (_event, projectPath: string, table:
 })
 
 ipcMain.handle('database:getForeignKeys', async (_event, projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  requireProjectRoot(projectPath)
   try {
     return await databaseService.getForeignKeys(projectPath, table, sshSettings, connectionName, databaseOverride)
   } catch (err) {
@@ -1238,17 +1269,20 @@ ipcMain.handle('database:getForeignKeys', async (_event, projectPath: string, ta
 })
 
 ipcMain.handle('database:getFkLabels', async (_event, projectPath: string, requests: FkLabelRequest[], sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  requireProjectRoot(projectPath)
   checkRateLimit('database:getFkLabels')
   return await databaseService.getFkLabels(projectPath, Array.isArray(requests) ? requests : [], sshSettings, connectionName, databaseOverride)
 })
 
 ipcMain.handle('database:explain', async (_event, projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  requireProjectRoot(projectPath)
   return await databaseService.explain(projectPath, sql, sshSettings, connectionName, databaseOverride)
 })
 
 ipcMain.handle(
   'database:getData',
   async (_event, projectPath: string, table: string, options: QueryOptions, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+    requireProjectRoot(projectPath)
     checkRateLimit('database:getData')
     try {
       return await databaseService.getTableData(projectPath, table, options, sshSettings, connectionName, databaseOverride)
@@ -1259,6 +1293,7 @@ ipcMain.handle(
 )
 
 ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  requireProjectRoot(projectPath)
   try {
     return await databaseService.executeRawSql(projectPath, sql, sshSettings, connectionName, databaseOverride)
   } catch (err) {
@@ -1267,11 +1302,13 @@ ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: s
 })
 
 ipcMain.handle('database:activityBatch', async (_event, projectPath: string, request: ActivityBatchRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  requireProjectRoot(projectPath)
   return await databaseService.activityBatch(projectPath, request, sshSettings, connectionName, databaseOverride)
 })
 
 // Export CSV: the save dialog, then the rows, then the file — the rows never cross IPC
 ipcMain.handle('database:exportCsv', async (_event, projectPath: string, request: ExportRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<ExportResult> => {
+  requireProjectRoot(projectPath)
   const { writeFile } = await import('fs/promises')
   const { join } = await import('path')
   const { toCsv } = await import('./utils/csv')
@@ -1296,6 +1333,7 @@ ipcMain.handle('database:cancel', (_event, runId: string) => {
 ipcMain.handle(
   'database:commitChanges',
   async (_event, projectPath: string, payload: DatabaseCommitPayload, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+    requireProjectRoot(projectPath)
     try {
       return await databaseService.commitChanges(projectPath, payload, sshSettings, connectionName, databaseOverride)
     } catch (err) {
@@ -1355,6 +1393,7 @@ ipcMain.handle(
     projectPath?: string,
     database?: DbToolContext
   ) => {
+    if (projectPath !== undefined) requireProjectRoot(projectPath)
     // The drawer's connection, when the renderer has one: it must be about the same project
     const db = database && database.projectPath === projectPath ? database : undefined
     await aiService.streamMessage(conversationId, messages, projectPath, db)
@@ -1492,19 +1531,21 @@ ipcMain.handle('conversations:removeAll', (_event, projectId: string) =>
 ipcMain.handle(
   'breakGlass:start',
   (_event, projectPath: string, minutes: number, typedName: string) => {
-    validatePathWithinProject(projectPath)
+    requireProjectRoot(projectPath)
     return breakGlassService.start(projectPath, minutes, typedName)
   }
 )
-ipcMain.handle('breakGlass:extend', (_event, projectPath: string) =>
-  breakGlassService.extend(projectPath)
-)
-ipcMain.handle('breakGlass:end', (_event, projectPath: string) =>
-  breakGlassService.end(projectPath)
-)
+ipcMain.handle('breakGlass:extend', (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
+  return breakGlassService.extend(projectPath)
+})
+ipcMain.handle('breakGlass:end', (_event, projectPath: string) => {
+  requireProjectRoot(projectPath)
+  return breakGlassService.end(projectPath)
+})
 ipcMain.handle('breakGlass:status', () => breakGlassService.all())
 ipcMain.handle('breakGlass:log', (_event, projectPath: string) => {
-  validatePathWithinProject(projectPath)
+  requireProjectRoot(projectPath)
   return breakGlassLog.read(projectPath)
 })
 breakGlassService.on('changed', (change) => {
