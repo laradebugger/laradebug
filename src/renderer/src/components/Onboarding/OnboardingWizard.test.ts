@@ -117,3 +117,84 @@ describe('OnboardingWizard', () => {
     }
   })
 })
+
+describe('OnboardingWizard: the assistant', () => {
+  async function toAssistant() {
+    const w = setup()
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    return w
+  }
+
+  it('lists the providers with Off; choosing one saves it and enables the assistant; Off disables it', async () => {
+    const w = await toAssistant()
+    expect(all('[data-test="provider-card"]').map((c) => c.dataset.value)).toEqual([
+      'claude-code',
+      'anthropic',
+      'openai',
+      'google',
+      'ollama',
+      'off'
+    ])
+    all('[data-test="provider-card"]')[1].click()
+    await flushPromises()
+    expect(useSettingsStore().settings.ai.provider).toBe('anthropic')
+    expect(useSettingsStore().settings.ai.enabled).toBe(true)
+    all('[data-test="provider-card"]')[5].click()
+    await flushPromises()
+    expect(useSettingsStore().settings.ai.enabled).toBe(false)
+    w.unmount()
+  })
+
+  it('an API-key provider shows the key, the model and the test, with its result inline', async () => {
+    const w = await toAssistant()
+    window.electronAPI.aiTestConnection = vi.fn(async () => ({
+      success: false,
+      error: 'invalid x-api-key'
+    })) as never
+    all('[data-test="provider-card"]')[1].click()
+    await flushPromises()
+    expect(q('[data-test="assistant-key"]')).not.toBeNull()
+    expect(q('[data-test="assistant-model"]')).not.toBeNull()
+    q('[data-test="assistant-test"]')!.click()
+    await flushPromises()
+    expect(q('[data-test="assistant-test-result"]')?.textContent).toMatch(/key/i)
+    // a failed test never blocks going on
+    expect(primary().hasAttribute('disabled')).toBe(false)
+    w.unmount()
+  })
+
+  it('Claude Code: signed in, not signed in (Sign in), not installed (how to install)', async () => {
+    for (const [status, text] of [
+      [{ installed: true, authenticated: true }, 'Signed in'],
+      [{ installed: true, authenticated: false }, 'Sign in'],
+      [{ installed: false, authenticated: false }, 'npm install -g @anthropic-ai/claude-code']
+    ] as const) {
+      const w = setup()
+      window.electronAPI.aiCheckClaudeCodeStatus = vi.fn(async () => status) as never
+      await flushPromises()
+      primary().click()
+      await flushPromises()
+      primary().click()
+      await flushPromises()
+      all('[data-test="provider-card"]')[0].click()
+      await flushPromises()
+      expect(document.body.textContent).toContain(text)
+      w.unmount()
+    }
+  })
+
+  it('leaving with ⎋ after choosing a provider keeps it', async () => {
+    const w = await toAssistant()
+    all('[data-test="provider-card"]')[2].click()
+    await flushPromises()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(useSettingsStore().settings.ai.provider).toBe('openai')
+    expect(updateSettings).toHaveBeenCalledWith({ onboardingComplete: true })
+    w.unmount()
+  })
+})
