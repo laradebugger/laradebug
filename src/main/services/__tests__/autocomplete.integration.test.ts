@@ -150,6 +150,20 @@ describe.skipIf(!laravel)('autocomplete against a real Laravel project', () => {
       expect(names).toEqual(expect.arrayContaining(['create', 'where', 'whereIn', 'get', 'first']))
     }, 30000)
 
+    it('ancestors: the parents and interfaces, so a model, a relation or a collection is known by them', async () => {
+      const rel = await members('Illuminate\\Database\\Eloquent\\Relations\\HasMany')
+      expect(rel.ancestors).toContain('Illuminate\\Database\\Eloquent\\Relations\\Relation')
+      const model = await members('App\\Models\\Invoice')
+      expect(model.ancestors).toContain('Illuminate\\Database\\Eloquent\\Model')
+      const coll = await members('Illuminate\\Database\\Eloquent\\Collection')
+      expect(coll.ancestors).toEqual(
+        expect.arrayContaining([
+          'Illuminate\\Support\\Collection',
+          'Illuminate\\Support\\Enumerable'
+        ])
+      )
+    }, 30000)
+
     it("an enum's cases with their values, and its constants", async () => {
       const m = await members('App\\Enums\\InvoiceStatus')
       expect(m.constants).toEqual(

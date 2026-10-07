@@ -196,6 +196,7 @@ export interface RawClassMembers {
   docs: OwnedDoc[]
   properties: ClassMembers['properties']
   constants: ClassMembers['constants']
+  ancestors?: string[]
 }
 
 export function mergeClassMembers(raw: RawClassMembers): ClassMembers {
@@ -220,5 +221,5 @@ export function mergeClassMembers(raw: RawClassMembers): ClassMembers {
       properties.push({ ...p, isStatic: false })
     }
   }
-  return { methods, properties, constants: raw.constants }
+  return { methods, properties, constants: raw.constants, ancestors: raw.ancestors ?? [] }
 }

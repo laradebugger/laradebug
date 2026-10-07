@@ -470,6 +470,7 @@ export interface ClassMembers {
   methods: MethodInfo[]
   properties: { name: string; type: string | null; readOnly: boolean; isStatic: boolean }[]
   constants: { name: string; kind: 'case' | 'constant'; value: string | null }[]
+  ancestors: string[] // parent classes and interfaces: a model, a relation, a collection by them
 }
 
 export interface FunctionInfo {

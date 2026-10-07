@@ -278,5 +278,6 @@ describe('mergeClassMembers', () => {
       { name: 'year', type: 'int', readOnly: false, isStatic: false }
     ])
     expect(merged.constants).toEqual([{ name: 'Draft', kind: 'case', value: 'draft' }])
+    expect(merged.ancestors).toEqual([])
   })
 })

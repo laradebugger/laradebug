@@ -186,9 +186,10 @@ export class AutocompleteService {
     const phpScript = `
       require_once '${sanitizedPath}/vendor/autoload.php';
 
-      $out = ['methods' => [], 'scopes' => [], 'docs' => [], 'properties' => [], 'constants' => []];
+      $out = ['methods' => [], 'scopes' => [], 'docs' => [], 'properties' => [], 'constants' => [], 'ancestors' => []];
       try {
         $reflection = new ReflectionClass('${sanitizedClass}');
+        $out['ancestors'] = array_values(array_merge(class_parents($reflection->getName()) ?: [], class_implements($reflection->getName()) ?: []));
 
         $typeName = function ($type) {
           if ($type instanceof ReflectionNamedType) return $type->getName();
@@ -315,7 +316,7 @@ export class AutocompleteService {
       return members
     } catch (error) {
       logger.error('Failed to get class members:', error)
-      return { methods: [], properties: [], constants: [] }
+      return { methods: [], properties: [], constants: [], ancestors: [] }
     }
   }
 
