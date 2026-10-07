@@ -27,7 +27,7 @@ import BreakGlassBar from './BreakGlassBar.vue'
 import TopBar from './TopBar.vue'
 import StatusBar from './StatusBar.vue'
 import HistoryTab from '../Sidebar/HistoryTab.vue'
-import OnboardingModal from '../Onboarding/OnboardingModal.vue'
+import OnboardingWizard from '../Onboarding/OnboardingWizard.vue'
 import ConfirmModal from '../UI/ConfirmModal.vue'
 import NoticeLine from '../UI/NoticeLine.vue'
 import { useFileStore } from '../../stores/fileStore'
@@ -423,7 +423,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
     <CommandPalette />
 
     <!-- Onboarding Modal -->
-    <OnboardingModal :show="showOnboarding" @complete="showOnboarding = false" />
+    <OnboardingWizard :show="showOnboarding" @complete="showOnboarding = false" />
 
     <!-- About Modal -->
     <AboutModal :show="showAbout" @close="showAbout = false" />

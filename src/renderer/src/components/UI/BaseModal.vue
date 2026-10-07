@@ -14,7 +14,7 @@ const props = withDefaults(
   defineProps<{
     open: boolean
     title: string
-    size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'prefs' | 'menu' | 'update'
+    size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'prefs' | 'menu' | 'update' | 'setup'
     closable?: boolean
     initialFocus?: string
     anchor?: 'center' | 'top'
@@ -41,7 +41,8 @@ const widths = {
   xl: '1180px',
   prefs: '900px',
   menu: '600px',
-  update: '900px'
+  update: '900px',
+  setup: '720px'
 }
 const index = computed(() => overlays.indexOf(id))
 const zIndex = computed(() => OVERLAY_Z_BASE + Math.max(index.value, 0) * 10)

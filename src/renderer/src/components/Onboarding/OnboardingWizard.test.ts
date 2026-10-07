@@ -1,0 +1,119 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
+import OnboardingWizard from './OnboardingWizard.vue'
+import { useSettingsStore } from '../../stores/settingsStore'
+
+let updateSettings: ReturnType<typeof vi.spyOn>
+let updateSetting: ReturnType<typeof vi.spyOn>
+function setup() {
+  document.body.innerHTML = '<div id="app"></div><div id="overlays"></div>'
+  setActivePinia(createPinia())
+  window.electronAPI = new Proxy(
+    {
+      aiCheckClaudeCodeStatus: vi.fn(async () => ({ installed: true, authenticated: true })),
+      aiGetModels: vi.fn(async () => ({ available: true, models: [{ id: 'sonnet' }] }))
+    },
+    { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => Promise.resolve()) }
+  ) as never
+  window.matchMedia = vi.fn(() => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  })) as never
+  const s = useSettingsStore()
+  updateSetting = vi.spyOn(s, 'updateSetting').mockImplementation(async (k, v) => {
+    ;(s.settings as Record<string, unknown>)[k] = v
+  })
+  updateSettings = vi.spyOn(s, 'updateSettings').mockImplementation(async (u) => {
+    Object.assign(s.settings, u)
+  })
+  return mount(OnboardingWizard, { props: { show: true }, attachTo: '#app' })
+}
+const q = (sel: string) => document.querySelector(sel) as HTMLElement | null
+const all = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)]
+const primary = () => q('[data-test="wizard-next"]')!
+const pillState = (i: number) => all('[data-test="step-pill"]')[i].dataset.state
+
+describe('OnboardingWizard', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('starts on Before you run: the mark, the welcome, three numbered lines, no Back', async () => {
+    const w = setup()
+    await flushPromises()
+    // "of 2" until Tasks 4 and 5 add their steps; those tasks' tests check "of 4"
+    expect(q('[data-test="wizard-count"]')?.textContent).toMatch(/^1 of /)
+    expect(q('[data-test="wizard-mark"]')).not.toBeNull()
+    expect(document.body.textContent).toContain('Welcome to Laradebug')
+    expect(all('[data-test="safety-line"]').map((l) => l.textContent?.trim().slice(0, 1))).toEqual([
+      '1',
+      '2',
+      '3'
+    ])
+    expect(q('[data-test="wizard-back"]')).toBeNull()
+    expect(pillState(0)).toBe('current')
+    expect(pillState(1)).toBe('ahead')
+    w.unmount()
+  })
+
+  it('walks forward and back; a done step is green and can be clicked; steps ahead cannot', async () => {
+    const w = setup()
+    await flushPromises()
+    all('[data-test="step-pill"]')[1].click()
+    await flushPromises()
+    expect(q('[data-test="wizard-count"]')?.textContent).toMatch(/^1 of /)
+    primary().click()
+    await flushPromises()
+    expect(q('[data-test="wizard-count"]')?.textContent).toMatch(/^2 of /)
+    expect(pillState(0)).toBe('done')
+    all('[data-test="step-pill"]')[0].click()
+    await flushPromises()
+    expect(q('[data-test="wizard-count"]')?.textContent).toMatch(/^1 of /)
+    expect(q('[data-test="wizard-back"]')).toBeNull()
+    w.unmount()
+  })
+
+  it('⌘↵ continues', async () => {
+    const w = setup()
+    await flushPromises()
+    q('[role="dialog"]')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true })
+    )
+    await flushPromises()
+    expect(q('[data-test="wizard-count"]')?.textContent).toMatch(/^2 of /)
+    w.unmount()
+  })
+
+  it('the theme applies and saves on click; System is chosen for a new install', async () => {
+    const w = setup()
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    const cards = all('[data-test="theme-card"]')
+    expect(cards.map((c) => c.dataset.value)).toEqual(['system', 'dark', 'light'])
+    expect(cards[0].getAttribute('aria-pressed')).toBe('true')
+    cards[2].click()
+    await flushPromises()
+    expect(updateSetting).toHaveBeenCalledWith('theme', 'light')
+    w.unmount()
+  })
+
+  it('Skip setup, ✕ and ⎋ mark it done and close, keeping what was chosen', async () => {
+    for (const how of ['skip', 'close', 'escape'] as const) {
+      const w = setup()
+      await flushPromises()
+      primary().click()
+      await flushPromises()
+      all('[data-test="theme-card"]')[2].click()
+      await flushPromises()
+      if (how === 'skip') q('[data-test="wizard-skip"]')!.click()
+      if (how === 'close') q('[aria-label="Close"]')!.click()
+      if (how === 'escape') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await flushPromises()
+      expect(updateSettings).toHaveBeenCalledWith({ onboardingComplete: true })
+      expect(useSettingsStore().settings.theme).toBe('light')
+      expect(w.emitted('complete')).toBeTruthy()
+      w.unmount()
+    }
+  })
+})

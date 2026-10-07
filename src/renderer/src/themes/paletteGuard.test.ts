@@ -19,6 +19,8 @@ const ALLOWED: Record<string, string[]> = {
   // A border and a hover glow, not fills under text
   'components/Database/CellEditor.vue': ['color-mix(in srgb, var(--accent-color) 45%'],
   'components/Mosaic/Mosaic.vue': ['color-mix(in srgb, var(--accent-color) 20%'],
+  // The current setup step's ring: around the pill, not under text
+  'components/Onboarding/OnboardingWizard.vue': ['color-mix(in srgb, var(--accent-color) 25%'],
   'components/Database/renderers/HighlightedText.vue': [
     'color-mix(in srgb, var(--accent-color) 35%',
     'color-mix(in srgb, var(--accent-color) 50%'
