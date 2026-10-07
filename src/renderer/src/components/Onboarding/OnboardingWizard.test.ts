@@ -196,6 +196,41 @@ describe('OnboardingWizard: the assistant', () => {
     w.unmount()
   })
 
+  it('opening the step with Claude Code already chosen lists its live models', async () => {
+    const w = setup()
+    const s = useSettingsStore()
+    s.settings.ai = { ...s.settings.ai, provider: 'claude-code', model: 'sonnet', enabled: true }
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    expect(window.electronAPI.aiGetModels).toHaveBeenCalledWith('claude-code', false)
+    const sel = q('[data-test="assistant-model"]') as HTMLSelectElement
+    expect([...sel.options].map((o) => o.value)).toEqual(['sonnet'])
+    w.unmount()
+  })
+
+  it('while the live list loads the select says so, never the built-in list', async () => {
+    let answer: (v: unknown) => void = () => {}
+    const w = setup()
+    window.electronAPI.aiGetModels = vi.fn(() => new Promise((r) => (answer = r))) as never
+    const s = useSettingsStore()
+    s.settings.ai = { ...s.settings.ai, provider: 'claude-code', model: 'sonnet', enabled: true }
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    primary().click()
+    await flushPromises()
+    const sel = () => q('[data-test="assistant-model"]') as HTMLSelectElement
+    expect([...sel().options].map((o) => o.text.trim())).toEqual(['Loading models…'])
+    expect(sel().disabled).toBe(true)
+    answer({ available: true, models: [{ id: 'opus', displayName: 'Opus 5.5' }] })
+    await flushPromises()
+    expect([...sel().options].map((o) => o.text.trim())).toEqual(['sonnet', 'Opus 5.5'])
+    w.unmount()
+  })
+
   it('the model select shows a saved model the list does not have, never a blank', async () => {
     const w = setup()
     const s = useSettingsStore()

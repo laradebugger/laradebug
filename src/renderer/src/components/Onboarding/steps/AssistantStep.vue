@@ -49,7 +49,13 @@ const testText = computed(() => {
   if (!t) return ''
   return t.success ? `Answered in ${((t.ms ?? 0) / 1000).toFixed(1)} s` : (t.error ?? 'No answer')
 })
-onMounted(() => void a.checkClaude())
+// The built-in list is the fallback when the live one fails, not a placeholder while it loads
+const listLoading = computed(() => a.loading.value && a.models.value.length === 0)
+// As Preferences does: the live list for the provider already chosen, not the static fallback
+onMounted(() => {
+  void a.checkClaude()
+  if (chosen.value !== 'off') void a.fetchModels()
+})
 </script>
 
 <template>
@@ -182,19 +188,23 @@ onMounted(() => void a.checkClaude())
         <select
           id="assistant-model"
           data-test="assistant-model"
-          :value="a.ai.value.model"
-          class="h-7 rounded-[5px] border theme-edge px-2 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus"
+          :value="listLoading ? '' : a.ai.value.model"
+          :disabled="listLoading"
+          class="h-7 rounded-[5px] border theme-edge px-2 text-xs theme-bg-primary theme-text-primary focus:theme-edge-focus disabled:opacity-60"
           @change="(e) => a.saveAi({ model: (e.target as HTMLSelectElement).value })"
         >
-          <option
-            v-if="!a.modelList.value.some((m) => m.id === a.ai.value.model)"
-            :value="a.ai.value.model"
-          >
-            {{ a.ai.value.model }}
-          </option>
-          <option v-for="m in a.modelList.value" :key="m.id" :value="m.id">
-            {{ m.displayName ?? m.id }}
-          </option>
+          <option v-if="listLoading" value="">Loading models…</option>
+          <template v-else>
+            <option
+              v-if="!a.modelList.value.some((m) => m.id === a.ai.value.model)"
+              :value="a.ai.value.model"
+            >
+              {{ a.ai.value.model }}
+            </option>
+            <option v-for="m in a.modelList.value" :key="m.id" :value="m.id">
+              {{ m.displayName ?? m.id }}
+            </option>
+          </template>
         </select>
         <span></span>
         <span class="flex items-center gap-2.5">

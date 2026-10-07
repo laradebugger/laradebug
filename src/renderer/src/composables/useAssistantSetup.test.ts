@@ -61,4 +61,15 @@ describe('useAssistantSetup', () => {
     await a.pickProvider('openai')
     expect(a.modelList.value.map((m) => m.id)).toContain(a.ai.value.model)
   })
+
+  it("a provider switch drops the old provider's live list before the new one arrives", async () => {
+    const a = useAssistantSetup()
+    await a.fetchModels()
+    expect(a.models.value.length).toBeGreaterThan(0)
+    api.aiGetModels.mockImplementationOnce(() => new Promise(() => {}) as never)
+    void a.pickProvider('claude-code')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(a.models.value).toEqual([])
+  })
 })

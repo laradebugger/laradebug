@@ -96,6 +96,7 @@ export function useAssistantSetup() {
   async function pickProvider(p: AIProvider): Promise<void> {
     if (p === ai.value.provider) return
     test.value = null
+    models.value = []
     await saveAi({
       provider: p,
       ...(p === 'claude-code' && !ai.value.model ? { model: 'sonnet' } : {})
