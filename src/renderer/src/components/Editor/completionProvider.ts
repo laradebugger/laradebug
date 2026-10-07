@@ -332,16 +332,22 @@ export function createPhpCompletionProvider(
       const from = lexical.from ?? 0
       const access = parseAccess(before.slice(from))
       if (access) {
-        const resolved = await resolveAccess(before, oracle, from)
-        if (!resolved?.type) return { suggestions: [], incomplete: true }
-        const methodRange: Monaco.IRange = {
-          startLineNumber: position.lineNumber,
-          endLineNumber: position.lineNumber,
-          startColumn: position.column - access.partial.length,
-          endColumn: position.column
+        // a failing lookup offers nothing, never breaks completion
+        try {
+          const resolved = await resolveAccess(before, oracle, from)
+          if (!resolved?.type) return { suggestions: [], incomplete: true }
+          const methodRange: Monaco.IRange = {
+            startLineNumber: position.lineNumber,
+            endLineNumber: position.lineNumber,
+            startColumn: position.column - access.partial.length,
+            endColumn: position.column
+          }
+          const items = await memberItems(resolved.type, access.partial, oracle)
+          return { suggestions: items.map((i) => toSuggestion(i, methodRange)), incomplete: true }
+        } catch (e) {
+          console.error('[CompletionProvider] Could not resolve', e)
+          return { suggestions: [], incomplete: true }
         }
-        const items = await memberItems(resolved.type, access.partial, oracle)
-        return { suggestions: items.map((i) => toSuggestion(i, methodRange)), incomplete: true }
       }
 
       // Add project classes (App\Models\User, etc.)
@@ -482,41 +488,6 @@ export function createPhpCompletionProvider(
         }
       }
 
-      // Debug: Log some class suggestions with their filterText
-      if (hasNamespace) {
-        const classSuggestions = suggestions
-          .filter((s) => s.kind === monaco.languages.CompletionItemKind.Class)
-          .slice(0, 10)
-        console.log(
-          '[CompletionProvider] Sample class suggestions:',
-          JSON.stringify(
-            classSuggestions.map((s) => ({
-              label: typeof s.label === 'object' ? s.label.label : s.label,
-              filterText: s.filterText,
-              insertText: s.insertText,
-              range: s.range
-            })),
-            null,
-            2
-          )
-        )
-        // Also log range info
-        console.log('[CompletionProvider] Range info:', {
-          namespacePrefix,
-          word: word.word,
-          startColumn: word.startColumn,
-          rangeStart: range.startColumn,
-          rangeEnd: range.endColumn
-        })
-      }
-      console.log(
-        '[CompletionProvider] Returning',
-        suggestions.length,
-        'suggestions, hasNamespace:',
-        hasNamespace,
-        'word:',
-        word.word
-      )
       // Return incomplete: true when typing namespace paths to force Monaco to re-query
       return { suggestions, incomplete: hasNamespace }
     }

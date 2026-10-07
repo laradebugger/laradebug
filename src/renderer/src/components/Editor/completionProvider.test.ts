@@ -221,6 +221,21 @@ describe('createPhpCompletionProvider', () => {
       ).toContain('paid_at')
     })
 
+    it('a lookup that throws never breaks completion: it offers nothing', async () => {
+      project = 'a'
+      const p = createPhpCompletionProvider(
+        {
+          ...deps(),
+          getModelProperties: () => {
+            throw new Error('boom')
+          }
+        },
+        monaco
+      )
+      const res = await list(p, '$invoice = Invoice::first();\n$invoice->')
+      expect(res.suggestions).toEqual([])
+    })
+
     it('after -> on something unknown: nothing, never every class', async () => {
       project = 'a'
       const res = await list(provider(), '$nope->')

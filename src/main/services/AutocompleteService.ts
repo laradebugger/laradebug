@@ -711,7 +711,7 @@ export class AutocompleteService {
 
     // Check cache first (with TTL)
     const cached = this.modelPropertiesCache.get(cacheKey)
-    if (this.isCacheValid(cached)) {
+    if (this.isCacheValid(cached, FRESH_TTL_MS)) {
       return cached.data
     }
 

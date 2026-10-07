@@ -8,9 +8,6 @@ export function useAutocomplete(projectPath: () => string | undefined) {
   const isLoading = ref(false)
   const error = ref<string | null>(null)
 
-  // Cache for model properties
-  const modelPropertiesCache = new Map<string, ModelPropertyInfo[]>()
-
   async function loadClasses(): Promise<void> {
     const path = projectPath()
     if (!path) return
@@ -93,20 +90,13 @@ export function useAutocomplete(projectPath: () => string | undefined) {
     }
   }
 
+  // main caches (30 s) and the completion provider caches per class until its list refreshes,
+  // so a new column or relation shows up without a project switch
   async function getModelProperties(modelClass: string): Promise<ModelPropertyInfo[]> {
     const path = projectPath()
     if (!path) return []
-
-    const cacheKey = `${path}:${modelClass}`
-
-    if (modelPropertiesCache.has(cacheKey)) {
-      return modelPropertiesCache.get(cacheKey)!
-    }
-
     try {
-      const properties = await window.electronAPI.getModelProperties(modelClass, path)
-      modelPropertiesCache.set(cacheKey, properties)
-      return properties
+      return await window.electronAPI.getModelProperties(modelClass, path)
     } catch (e) {
       console.error(`Failed to get model properties for ${modelClass}:`, e)
       return []
@@ -117,7 +107,6 @@ export function useAutocomplete(projectPath: () => string | undefined) {
     classes.value = []
     functions.value = []
     facades.value = []
-    modelPropertiesCache.clear()
   }
 
   // Reload classes when project changes
