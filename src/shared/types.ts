@@ -579,6 +579,7 @@ export interface DebuggerEvent {
   level?: 'error' | 'warning' | null
   // the line in the run's code, when the dump came from a run here (psysh's eval)
   line?: number
+  seq?: number // set by the renderer's store: the row key (ids repeat across calls)
   origin?: {
     file?: string
     line_number?: number

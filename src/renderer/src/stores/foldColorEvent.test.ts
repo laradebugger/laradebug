@@ -3,8 +3,19 @@ import { foldEvent } from './foldColorEvent'
 import type { DebuggerEvent } from './debuggerStore'
 
 const log = (id: string): DebuggerEvent => ({ id, timestamp: '', type: 'log', content: 'x' })
-const color = (id: string, c: string): DebuggerEvent => ({ id, timestamp: '', type: 'color', content: c })
-const label = (id: string, l: string): DebuggerEvent => ({ id, timestamp: '', type: 'label', content: l, label: l })
+const color = (id: string, c: string): DebuggerEvent => ({
+  id,
+  timestamp: '',
+  type: 'color',
+  content: c
+})
+const label = (id: string, l: string): DebuggerEvent => ({
+  id,
+  timestamp: '',
+  type: 'label',
+  content: l,
+  label: l
+})
 
 describe('foldEvent', () => {
   it('a colour sets the colour of its dump; red and orange also set the level', () => {
@@ -34,5 +45,11 @@ describe('foldEvent', () => {
 
   it('anything else is not folded', () => {
     expect(foldEvent([log('a')], log('a'))).toBe(false)
+  })
+
+  it('a colour it cannot read is listed, never swallowed', () => {
+    expect(
+      foldEvent([log('a')], { id: 'a', timestamp: '', type: 'color', content: { color: 'red' } })
+    ).toBe(false)
   })
 })

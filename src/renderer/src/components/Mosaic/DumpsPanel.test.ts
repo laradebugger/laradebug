@@ -1,6 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import * as dumpValueModule from '../../utils/dumpValue'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
+vi.mock('../../utils/dumpValue', async (load) => {
+  const real = await load<typeof import('../../utils/dumpValue')>()
+  return { ...real, dumpPreview: vi.fn(real.dumpPreview) }
+})
 import DumpsPanel from './DumpsPanel.vue'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useAIStore } from '../../stores/aiStore'
@@ -119,6 +124,41 @@ describe('DumpsPanel', () => {
       useMosaicStore().setHover({ line: 6, block: null })
       await w.vm.$nextTick()
       expect(w.get('[data-test="dump-row"]').attributes('data-lit')).toBe('true')
+    })
+
+    it('a dump is parsed once, however often the hover changes', async () => {
+      const w = setup()
+      add({ id: 'h', content: "[\n    'a' => 1,\n]", line: 2 })
+      await w.vm.$nextTick()
+      const preview = vi.mocked(dumpValueModule.dumpPreview)
+      preview.mockClear()
+      for (const line of [1, 2, 3, 2, 1]) {
+        useMosaicStore().setHover({ line, block: null })
+        await w.vm.$nextTick()
+      }
+      expect(preview).not.toHaveBeenCalled()
+    })
+
+    it('Enter on Ask or the line chip does not open the dialog; Enter and Space on the row do', async () => {
+      const w = setup()
+      add({ id: 'k', line: 2 })
+      await w.vm.$nextTick()
+      await w.get('[data-test="trace-chip"]').trigger('keydown', { key: 'Enter' })
+      await w.get('[data-test="ask"]').trigger('keydown', { key: 'Enter' })
+      expect(useModalStack().modalStack.value).toHaveLength(0)
+      await w.get('[data-test="dump-row"]').trigger('keydown', { key: ' ' })
+      expect(useModalStack().modalStack.value).toHaveLength(1)
+    })
+
+    it('dumps sharing one id (ray(42, true, null)) are three rows, each with its own key', async () => {
+      const w = setup()
+      add({ id: 'same', content: '42' })
+      add({ id: 'same', content: { content: true, label: 'Boolean' }, type: 'custom' })
+      add({ id: 'same', content: { content: null, label: 'Null' }, type: 'custom' })
+      await w.vm.$nextTick()
+      expect(w.findAll('[data-test="dump-row"]')).toHaveLength(3)
+      const seqs = useDebuggerStore().events.map((e) => e.seq)
+      expect(new Set(seqs).size).toBe(3)
     })
   })
 })

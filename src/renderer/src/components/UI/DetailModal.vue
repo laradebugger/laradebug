@@ -120,7 +120,18 @@ const dump = computed(() => {
       : e.origin?.file
         ? `${e.origin.file.split('/').slice(-2).join('/')}${e.origin.line_number ? `:${e.origin.line_number}` : ''}`
         : null
-  return { kind: dumpKind(e, maxItems()), label: e.label, where, source: e.source === 'laradumps' ? 'ds' : 'ray' }
+  // the full path on hover, for a dump from elsewhere
+  const path =
+    e.line === undefined && e.origin?.file
+      ? `${e.origin.file}${e.origin.line_number ? `:${e.origin.line_number}` : ''}`
+      : undefined
+  return {
+    kind: dumpKind(e, maxItems()),
+    label: e.label,
+    where,
+    path,
+    source: e.source === 'laradumps' ? 'ds' : 'ray'
+  }
 })
 const measure = computed(() => {
   if (props.modal.panelType !== 'debugger') return null
@@ -655,6 +666,8 @@ onMounted(() => {
                 >
                 <span
                   v-if="dump.where"
+                  data-test="dump-where"
+                  :title="dump.path"
                   class="rounded border theme-border px-1.5 font-mono text-[10px] theme-text-secondary"
                   >{{ dump.where }}</span
                 >

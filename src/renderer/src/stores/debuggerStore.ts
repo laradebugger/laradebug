@@ -51,9 +51,11 @@ export const useDebuggerStore = defineStore('debugger', () => {
   const eventCount = computed(() => filteredEvents.value.length)
   const totalEventCount = computed(() => events.value.length)
 
+  // one key per dump: ray and LaraDumps reuse an id for every call on the same ray() instance
+  let seq = 0
   function addEvent(event: DebuggerEvent) {
     if (foldEvent(events.value, event)) return
-    events.value.push(event)
+    events.value.push({ ...event, seq: ++seq })
   }
 
   function clearEvents() {

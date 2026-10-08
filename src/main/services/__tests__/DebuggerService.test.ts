@@ -155,12 +155,33 @@ describe('DebuggerService', () => {
           {
             type: 'log',
             content: { values: ['Syncing 42 deployments'] },
-            origin: { file: EVAL, line_number: 3 }
+            origin: { file: EVAL + "(87) : eval()'d code", line_number: 3 }
           }
         ]
       })
       expect(e.source).toBe('ray')
       expect(e.line).toBe(3)
+    })
+
+    it("only the app's own run (two evals: psysh's and the runner's) gives a run line", () => {
+      const [mine] = ingest({
+        uuid: 'r1',
+        payloads: [
+          {
+            type: 'log',
+            content: { values: ['x'] },
+            origin: { file: EVAL + "(87) : eval()'d code", line_number: 5 }
+          }
+        ]
+      })
+      const [terminal] = ingest({
+        uuid: 'r2',
+        payloads: [
+          { type: 'log', content: { values: ['x'] }, origin: { file: EVAL, line_number: 5 } }
+        ]
+      })
+      expect(mine.line).toBe(5)
+      expect(terminal.line).toBeUndefined()
     })
 
     it('a ray dump from elsewhere keeps its file and line, and no run line', () => {
@@ -199,7 +220,7 @@ describe('DebuggerService', () => {
             type: 'log',
             content: {
               values: [
-                "RuntimeException#1\n(\n    [*:message] => 'Card declined for invoice 1042'\n    [*:code] => 0\n)"
+                "RuntimeException#1\n(\n    [*:message] => 'Card declined for invoice 1042'\n    [*:code] => 0\n    [*:file] => '/x.php'\n    [*:line] => 3\n)"
               ]
             }
           }
@@ -245,6 +266,30 @@ describe('DebuggerService', () => {
         label: 'queue',
         source: 'laradumps'
       })
+    })
+
+    it('LaraDumps: a colour payload carries the colour name', () => {
+      const [e] = ingest({
+        id: 'ld-5',
+        type: 'color',
+        color: { color: 'red', original_content: 'red' },
+        with_label: { label: '' },
+        ide_handle: { real_path: '' }
+      })
+      expect(e).toMatchObject({ id: 'ld-5', type: 'color', content: 'red' })
+    })
+
+    it('an object whose class ends in Error is an exception only when it has the exception fields', () => {
+      const [dto] = ingest({
+        uuid: 'e1',
+        payloads: [
+          {
+            type: 'log',
+            content: { values: ["App\\Data\\ImportError#3\n(\n    [*:message] => 'row 4'\n)"] }
+          }
+        ]
+      })
+      expect(dto.type).toBe('log')
     })
 
     it('LaraDumps: an origin when ide_handle has one', () => {

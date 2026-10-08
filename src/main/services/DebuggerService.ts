@@ -260,7 +260,11 @@ export class DebuggerService extends EventEmitter {
       model: () => payload.model,
       validate: () => payload.validate,
       http: () => payload.http,
-      color: () => payload.color
+      // ds()->color('red'): { color: { color: 'red', original_content: 'red' } }
+      color: () =>
+        typeof payload.color === 'object' && payload.color !== null
+          ? (payload.color as { color?: string }).color
+          : payload.color
     }
 
     // Use extractor if available, otherwise return the payload property matching the type
@@ -446,9 +450,13 @@ export class DebuggerService extends EventEmitter {
 
 const RAY_TYPE_LABELS = new Set(['Boolean', 'Null', 'Table', 'Array', 'Integer', 'Float', 'String'])
 
-/** psysh's eval: `…/ExecutionClosure.php(41) : eval()'d code` */
+/**
+ * The app's own run: psysh evals the runner and the runner evals the code, so the frame says
+ * `eval()'d code` twice (as the runner's own frame() reads it). Once is a plain Tinker or another
+ * eval, whose line is not a line of the code in the editor.
+ */
 function isEvalFile(file: string | undefined): boolean {
-  return !!file && file.includes("eval()'d code")
+  return !!file && file.split("eval()'d code").length - 1 >= 2
 }
 
 /** `RuntimeException#1 ( [*:message] => '…' …)`: an exception passed to ray() as a value */
@@ -457,5 +465,7 @@ function exceptionFromDump(content: unknown): { class: string; message: string }
   const head = /^\\?([A-Za-z_][\w\\]*(?:Exception|Error))#\d+\s*\(/.exec(content)
   if (!head) return null
   const message = /\[\*:message\] => '((?:[^'\\]|\\.)*)'/.exec(content)
-  return { class: head[1], message: message ? message[1].replace(/\\'/g, "'") : '' }
+  // a Throwable has a file and a line; an ImportError DTO does not
+  if (!message || !/\[\*:file\] =>/.test(content) || !/\[\*:line\] =>/.test(content)) return null
+  return { class: head[1], message: message[1].replace(/\\'/g, "'") }
 }

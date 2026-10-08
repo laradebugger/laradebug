@@ -232,6 +232,9 @@ describe('DetailModal', () => {
       })
       const header = dialog.querySelector('[data-test="dump-meta"]')!.textContent!
       expect(header).toContain('Jobs/SyncSite.php:42')
+      expect(dialog.querySelector('[data-test="dump-where"]')?.getAttribute('title')).toBe(
+        '/app/app/Jobs/SyncSite.php:42'
+      )
       expect(header).toContain('ds')
       w.unmount()
     })
