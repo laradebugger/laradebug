@@ -586,14 +586,21 @@ interface RayFrame {
   method?: string | null
   vendor_frame?: boolean
 }
-function toFrame(f: unknown): { file: string; line: number; call: string; isVendor: boolean } {
+function toFrame(f: unknown): {
+  file: string
+  line: number
+  call: string
+  isVendor: boolean
+  isUser?: boolean
+} {
   const r = (f ?? {}) as RayFrame
   return {
     file: String(r.file_name ?? ''),
     line: Number(r.line_number ?? 0),
     call: r.class ? `${r.class}::${r.method ?? ''}` : String(r.method ?? ''),
     // the code run here sits under psysh's vendor/ path, but it is the user's
-    isVendor: !!r.vendor_frame && !isEvalFile(r.file_name)
+    isVendor: !!r.vendor_frame && !isEvalFile(r.file_name),
+    ...(isEvalFile(r.file_name) ? { isUser: true } : {})
   }
 }
 

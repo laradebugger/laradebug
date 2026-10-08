@@ -523,13 +523,19 @@ describe('DebuggerService', () => {
     })
 
     it("in a trace, the frame of the code run here is the app's, not vendor", () => {
-      const RUN = "/p/vendor/psy/psysh/src/ExecutionClosure.php(41) : eval()'d code(87) : eval()'d code"
+      const RUN =
+        "/p/vendor/psy/psysh/src/ExecutionClosure.php(41) : eval()'d code(87) : eval()'d code"
       const [trace] = ingest(
         ray('trace', {
-          frames: [{ file_name: RUN, line_number: 2, class: null, method: 'eval', vendor_frame: true }]
+          frames: [
+            { file_name: RUN, line_number: 2, class: null, method: 'eval', vendor_frame: true }
+          ]
         })
       )
-      expect((trace.content as { frames: { isVendor: boolean }[] }).frames[0].isVendor).toBe(false)
+      expect((trace.content as { frames: unknown[] }).frames[0]).toMatchObject({
+        isVendor: false,
+        isUser: true
+      })
     })
 
     it("Ray's trace and caller carry frames", () => {

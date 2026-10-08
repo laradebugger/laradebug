@@ -20,4 +20,22 @@ describe('StackFrames', () => {
     expect(w.findAll('[data-test="stack-frame"]')).toHaveLength(2)
     expect(w.text()).toContain('Hide 2 vendor frames')
   })
+
+  it('a frame in the code run here reads as its line', () => {
+    const w = mount(StackFrames, {
+      props: {
+        frames: [
+          {
+            file: "/p/x.php(41) : eval()'d code",
+            line: 3,
+            call: 'eval',
+            isVendor: false,
+            isUser: true
+          }
+        ]
+      }
+    })
+    expect(w.get('[data-test="stack-frame"]').text()).toContain('line 3')
+    expect(w.text()).not.toContain("eval()'d code")
+  })
 })

@@ -27,9 +27,9 @@ function shortPath(file: string): string {
         :class="frame.isVendor ? 'opacity-60' : 'theme-bg-primary'"
       >
         <div class="flex items-baseline gap-2">
-          <span class="theme-text-secondary truncate"
-            >{{ shortPath(frame.file) }}:{{ frame.line }}</span
-          >
+          <span class="theme-text-secondary truncate">{{
+            frame.isUser ? `line ${frame.line}` : `${shortPath(frame.file)}:${frame.line}`
+          }}</span>
         </div>
         <div v-if="frame.call" class="theme-text-muted truncate">{{ frame.call }}</div>
         <pre
