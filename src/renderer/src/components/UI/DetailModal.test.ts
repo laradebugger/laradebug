@@ -247,6 +247,17 @@ describe('DetailModal', () => {
       w.unmount()
     })
 
+    it("a measure's first call says the timer started", async () => {
+      const { w, dialog } = await open({
+        type: 'measure',
+        content: { name: 'default', time: 0, maxMemory: 0 }
+      })
+      expect(dialog.querySelector('[data-test="dump-measure"]')!.textContent).toContain(
+        'timer started'
+      )
+      w.unmount()
+    })
+
     it('an exception opens in the exception view', async () => {
       const { w, dialog } = await open({
         type: 'exception',

@@ -127,6 +127,8 @@ const measure = computed(() => {
   const e = props.modal.data as DebuggerEvent
   if (e.type !== 'measure' || e.content === null || typeof e.content !== 'object') return null
   const c = e.content as { time?: number; maxMemory?: number; name?: string }
+  // ray()->measure()'s first call only starts the timer
+  if (!c.time && !c.maxMemory) return { time: 'timer started', memory: null, name: null }
   return {
     time: typeof c.time === 'number' ? `${Math.round(c.time)} ms` : '—',
     memory: typeof c.maxMemory === 'number' ? `${(c.maxMemory / 1024 / 1024).toFixed(1)} MB` : null,

@@ -56,6 +56,21 @@ describe('dumpValue', () => {
     })
   })
 
+  it("ray()->json() arrives as { content: '<a Symfony dump>' }: still a tree", () => {
+    expect(
+      dumpValue(
+        ev('custom', {
+          content: 'array:1 [\n  "user" => array:1 [\n    "id" => 1\n  ]\n]',
+          label: ''
+        }),
+        50
+      )
+    ).toMatchObject({
+      t: 'array',
+      count: 1
+    })
+  })
+
   it('plain text, an exception and a measure have no tree', () => {
     expect(dumpValue(ev('log', 'Syncing 42 deployments'), 50)).toBeNull()
     expect(dumpValue(ev('exception', { class: 'RuntimeException', message: 'x' }), 50)).toBeNull()
@@ -111,6 +126,18 @@ describe('dumpPreview', () => {
         )
       )
     ).toBe('Invoice {amount_cents: 1250}')
+  })
+
+  it('a custom dump with plain text previews as that text, not as JSON', () => {
+    expect(previewText(dumpPreview(ev('custom', { content: 'hello', label: 'mine' }), 50))).toBe(
+      "'hello'"
+    )
+  })
+
+  it("a measure's first call only starts the timer", () => {
+    expect(
+      previewText(dumpPreview(ev('measure', { name: 'default', time: 0, maxMemory: 0 }), 50))
+    ).toBe('timer started')
   })
 
   it('parts carry the colour they are drawn in', () => {

@@ -30,6 +30,8 @@ export function dumpValue(e: DebuggerEvent, maxItems: number): ValueNode | null 
   }
   // ray(true), ray(null): { content, label } where the label is ray's type name
   if (isObj(c) && 'content' in c && Object.keys(c).every((k) => k === 'content' || k === 'label')) {
+    // ray()->json() wraps a Symfony dump of the decoded value
+    if (typeof c.content === 'string') return textValue(c.content, maxItems)
     return fromJson(c.content, maxItems)
   }
   if (typeof c === 'string') return textValue(c, maxItems)
@@ -106,6 +108,8 @@ export function dumpPreview(e: DebuggerEvent, maxItems: number): PreviewPart[] {
     ]
   }
   if (e.type === 'measure' && isObj(c)) {
+    // ray()->measure()'s first call only starts the timer
+    if (!c.time && !c.maxMemory) return [{ text: 'timer started', tone: 'meta' }]
     const ms = typeof c.time === 'number' ? `${Math.round(c.time)} ms` : '—'
     const mb = typeof c.maxMemory === 'number' ? `${(c.maxMemory / 1024 / 1024).toFixed(1)} MB` : ''
     return mb
@@ -119,6 +123,8 @@ export function dumpPreview(e: DebuggerEvent, maxItems: number): PreviewPart[] {
   const node = dumpValue(e, maxItems)
   if (node) return nodeParts(node, 0)
   if (typeof c === 'string') return scalarText(c)
+  // ray's custom payload: { content, label }
+  if (isObj(c) && typeof c.content === 'string') return scalarText(c.content)
   if (typeof c === 'number') return [{ text: String(c), tone: 'number' }]
   if (typeof c === 'boolean' || c === null) return [{ text: String(c), tone: 'const' }]
   return [{ text: JSON.stringify(c) ?? '', tone: 'text' }]
