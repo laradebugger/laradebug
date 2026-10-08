@@ -306,6 +306,233 @@ describe('DebuggerService', () => {
     })
   })
 
+  describe('every payload type (captured from ray 1.48 / laravel-ray 1.43 / laradumps 5.4)', () => {
+    const ingest = (...payloads: unknown[]): DebuggerEvent[] => {
+      const events: DebuggerEvent[] = []
+      service.on('rayEvent', (e: DebuggerEvent) => events.push(e))
+      const s = service as unknown as { processDebuggerPayload(p: unknown): void }
+      for (const p of payloads) s.processDebuggerPayload(p)
+      return events
+    }
+    const ray = (type: string, content: unknown, file = '/app/Jobs/Sync.php') => ({
+      uuid: `u-${type}`,
+      payloads: [{ type, content, origin: { file, line_number: 7 } }]
+    })
+    const ds = (type: string, body: Record<string, unknown>) => ({
+      id: `d-${type}`,
+      type,
+      ide_handle: { real_path: '', line: '' },
+      with_label: { label: '' },
+      ...body
+    })
+    const SF = (inner: string) =>
+      `<pre class=sf-dump id=sf-dump-1 data-indent-pad="  ">${inner}</pre><script>Sfdump("sf-dump-1")</script>`
+
+    it('a terminal Tinker (one eval) or a vendor file is no origin', () => {
+      const EVAL = "/p/vendor/psy/psysh/src/ExecutionClosure.php(41) : eval()'d code"
+      const [terminal, vendor, app] = ingest(
+        ray('log', { values: ['x'] }, EVAL),
+        ray('executed_query', { sql: 'select 1' }, '/p/vendor/laravel/framework/src/Facade.php'),
+        ray('log', { values: ['x'] })
+      )
+      expect(terminal.origin).toBeUndefined()
+      expect(vendor.origin).toBeUndefined()
+      expect(app.origin).toMatchObject({ file: '/app/Jobs/Sync.php' })
+    })
+
+    it('commands to the Ray app are dropped, except the four the panel acts on', () => {
+      const events = ingest(
+        ...['hide', 'confetti', 'size', 'expand', 'screen_color', 'show_app', 'hide_app'].map((t) =>
+          ray(t, {})
+        ),
+        ray('create_lock', { name: 'l' }),
+        ds('screen', { screen: { original_content: 'Other' } }),
+        ds('context', { context: { context: [] } }),
+        ds('json_validate', { json_validate: [] }),
+        ray('separator', []),
+        ray('new_screen', { name: 'screen two' }),
+        ray('clear_all', []),
+        ds('clear', { clear: [] }),
+        ray('remove', []),
+        ray('notify', { value: 'hello' })
+      )
+      expect(events.map((e) => [e.type, e.content])).toEqual([
+        ['separator', ''],
+        ['separator', 'screen two'],
+        ['clear_all', null],
+        ['clear_all', null],
+        ['remove', null],
+        ['notify', 'hello']
+      ])
+    })
+
+    it('a LaraDumps model is a model, its attributes the dump text', () => {
+      const [e] = ingest(
+        ds('model', {
+          model: {
+            relations: [],
+            className: 'App\\Models\\Invoice',
+            attributes: [
+              SF(
+                '<span class=sf-dump-note>array:1</span> [<samp data-depth=1 class=sf-dump-expanded>\n  "<span class=sf-dump-key>amount_cents</span>" => <span class=sf-dump-num>5</span>\n</samp>]\n'
+              ),
+              '812541826'
+            ]
+          }
+        })
+      )
+      expect(e.type).toBe('eloquent_model')
+      expect(e.content).toEqual({
+        class_name: 'App\\Models\\Invoice',
+        attributes: 'array:1 [\n  "amount_cents" => 5\n]'
+      })
+    })
+
+    it('JSON from either package is json with the decoded value, text when it does not decode', () => {
+      const [a, b, c] = ingest(
+        ds('json', { json: { string: '{"a":1}', original_content: '{"a":1}' } }),
+        ray('json_string', { value: '{"user":{"id":1}}' }),
+        ray('json_string', { value: '{oops' })
+      )
+      expect([a.type, a.content]).toEqual(['json', { a: 1 }])
+      expect([b.type, b.content]).toEqual(['json', { user: { id: 1 } }])
+      expect([c.type, c.content]).toEqual(['json', '{oops'])
+    })
+
+    it('a LaraDumps timer is a measure: started, then the time since the start of that name', () => {
+      const [start, stop] = ingest(
+        ds('time_track', {
+          time_track: { tracker_id: 'a', time: 1000.5, original_content: 't' },
+          with_label: { label: 't' }
+        }),
+        ds('time_track', {
+          time_track: {
+            tracker_id: 'b',
+            time: 1000.556,
+            end_time: 1000.556001,
+            original_content: 't'
+          },
+          with_label: { label: 't' }
+        })
+      )
+      expect([start.type, start.content]).toEqual(['measure', { name: 't', time: 0, maxMemory: 0 }])
+      expect(stop.type).toBe('measure')
+      expect((stop.content as { time: number }).time).toBeCloseTo(56, 0)
+    })
+
+    it('a LaraDumps benchmark is a table of dump text', () => {
+      const [e] = ingest(
+        ds('table_v2', {
+          table_v2: {
+            values: {
+              'Closure 0': [SF('"<span class=sf-dump-str>0 ms</span>"'), '2072590316']
+            }
+          }
+        })
+      )
+      expect([e.type, e.content]).toEqual(['table', { 'Closure 0': '"0 ms"' }])
+    })
+
+    it("Ray's custom text, XML, HTML, markdown and images arrive without markup", () => {
+      const events = ingest(
+        ray('custom', { content: 'plain&nbsp;text', label: 'Text' }),
+        ray('custom', {
+          content: '&lt;a&gt;<br>&nbsp;&nbsp;&lt;b&gt;1&lt;/b&gt;<br>&lt;/a&gt;',
+          label: 'XML'
+        }),
+        ray('custom', { content: '<b>bold</b>', label: 'HTML' }),
+        ray('custom', {
+          content: '<style>a { x:y }</style><div class="w-100">Title</div>',
+          label: 'Markdown'
+        }),
+        ray('custom', { content: '<img src="https://example.com/x.png" alt="" />', label: 'Image' })
+      )
+      expect(events.map((e) => (e.content as { content: string }).content)).toEqual([
+        'plain text',
+        '<a>\n  <b>1</b>\n</a>',
+        'bold',
+        'Title',
+        'https://example.com/x.png'
+      ])
+    })
+
+    it('table cells that are markup become their text; other cells stay as written', () => {
+      const [env] = ingest(
+        ray('table', {
+          values: {
+            APP_KEY: '<div class="text-gray-400">base64:abc=</div>',
+            Event: '<code>Key written</code>',
+            Note: 'a < b',
+            Value: 1
+          },
+          label: 'Cache'
+        })
+      )
+      expect(env.content).toEqual({
+        APP_KEY: 'base64:abc=',
+        Event: 'Key written',
+        Note: 'a < b',
+        Value: 1
+      })
+    })
+
+    it('a LaraDumps object is read from its dump, not from original_content', () => {
+      const [e] = ingest(
+        ds('dump', {
+          dump: {
+            dump: SF(
+              '<span class=sf-dump-note>Closure()</span> {<a class=sf-dump-ref>#6079</a><samp data-depth=1 class=sf-dump-expanded>\n  <span class=sf-dump-meta>line</span>: "<span class=sf-dump-str>1 to 1</span>"\n</samp>}\n'
+            ),
+            original_content: '(object) array(\n)',
+            variable_type: 'object'
+          }
+        })
+      )
+      expect(e.content).toBe('Closure() {#6079\n  line: "1 to 1"\n}')
+    })
+
+    it("Ray's trace and caller carry frames", () => {
+      const [trace, caller] = ingest(
+        ray('trace', {
+          frames: [
+            {
+              file_name: '/app/Jobs/Sync.php',
+              line_number: 3,
+              class: 'App\\Jobs\\Sync',
+              method: 'handle',
+              vendor_frame: false
+            },
+            {
+              file_name: '/p/vendor/x/Y.php',
+              line_number: 9,
+              class: null,
+              method: 'call',
+              vendor_frame: true
+            }
+          ]
+        }),
+        ray('caller', {
+          frame: {
+            file_name: '/app/Http/Kernel.php',
+            line_number: 41,
+            class: null,
+            method: 'boot',
+            vendor_frame: false
+          }
+        })
+      )
+      expect(trace.content).toEqual({
+        frames: [
+          { file: '/app/Jobs/Sync.php', line: 3, call: 'App\\Jobs\\Sync::handle', isVendor: false },
+          { file: '/p/vendor/x/Y.php', line: 9, call: 'call', isVendor: true }
+        ]
+      })
+      expect(caller.content).toEqual({
+        frames: [{ file: '/app/Http/Kernel.php', line: 41, call: 'boot', isVendor: false }]
+      })
+    })
+  })
+
   it('reports the ports it bound and none when stopped', async () => {
     expect(service.ports()).toEqual([])
     const port = 23000 + Math.floor(Math.random() * 1000)

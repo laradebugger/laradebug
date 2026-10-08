@@ -181,6 +181,8 @@ export class DebuggerService extends EventEmitter {
     logger.debug(`Debugger processing ${rayPayload.payloads.length} payload items`)
 
     for (const item of rayPayload.payloads) {
+      // commands to the Ray app's window, not dumps
+      if (RAY_DROPPED.has(item.type)) continue
       const content = this.extractContent(item)
       // ray(new RuntimeException(…)) arrives as an object dump: read it as the exception it is
       const thrown =
@@ -188,19 +190,20 @@ export class DebuggerService extends EventEmitter {
       const event: DebuggerEvent = {
         id: rayPayload.uuid || `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         timestamp: new Date().toISOString(),
-        type: thrown ? 'exception' : item.type || 'log',
+        type: thrown ? 'exception' : (RAY_TYPES[item.type] ?? item.type ?? 'log'),
         content: thrown ?? content,
         label: this.extractLabel(item),
         source: 'ray',
         // psysh evaluates the run's code: its line there is the line in the code (never moved)
         line: item.origin && isEvalFile(item.origin.file) ? item.origin.line_number : undefined,
-        origin: item.origin
-          ? {
-              file: item.origin.file,
-              line_number: item.origin.line_number,
-              function_name: item.origin.function_name
-            }
-          : undefined
+        origin:
+          item.origin && meaningfulOrigin(item.origin.file)
+            ? {
+                file: item.origin.file,
+                line_number: item.origin.line_number,
+                function_name: item.origin.function_name
+              }
+            : undefined
       }
 
       logger.debug(`Debugger emitting event: type=${event.type}, id=${event.id}`)
@@ -214,6 +217,8 @@ export class DebuggerService extends EventEmitter {
   private processLaraDumpsPayload(payload: LaraDumpsPayload): void {
     logger.debug('Processing LaraDumps payload')
 
+    if (laraDumpsDropped(payload)) return
+
     // ds()->label('x') sends the label as its own payload with the dump's id; the store folds it
     const label =
       (typeof payload.label === 'string' && payload.label) || payload.with_label?.label || undefined
@@ -222,7 +227,7 @@ export class DebuggerService extends EventEmitter {
     const event: DebuggerEvent = {
       id: payload.id || `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       timestamp: new Date().toISOString(),
-      type: payload.type || 'dump',
+      type: LARADUMPS_TYPES[payload.type] ?? (payload.type || 'dump'),
       content: isLabel ? label : this.extractLaraDumpsContent(payload),
       label,
       source: 'laradumps',
@@ -247,17 +252,28 @@ export class DebuggerService extends EventEmitter {
 
     // Map of type to content extractor
     const extractors: Record<string, () => unknown> = {
-      // original_content is var_export text (clean, indented); the sf-dump HTML is the fallback
+      // original_content is var_export text (clean, indented) except for objects, which it loses
+      // (`(object) array(`): those, and anything without it, come from the Symfony dump
       dump: () =>
-        typeof payload.dump?.original_content === 'string' && payload.dump.original_content !== ''
+        payload.dump?.variable_type !== 'object' &&
+        typeof payload.dump?.original_content === 'string' &&
+        payload.dump.original_content !== ''
           ? payload.dump.original_content
           : this.parseVarDumperHtml(payload.dump?.dump ?? payload.dump?.original_content),
+      // the same shape as ray's eloquent_model
+      model: () => {
+        const m = payload.model as { className?: string; attributes?: unknown } | undefined
+        return m && { class_name: m.className, attributes: this.parseVarDumperHtml(m.attributes) }
+      },
+      json: () => decodeJson((payload.json as { string?: unknown } | undefined)?.string),
+      time_track: () => this.timer(payload),
+      table_v2: () =>
+        this.parseVarDumperHtml((payload.table_v2 as { values?: unknown } | undefined)?.values),
+      clear: () => null,
       queries: () => payload.queries,
       logs: () => payload.logs,
       table: () => payload.table?.values ?? payload.table,
-      json: () => payload.json?.value ?? payload.json,
       mailable: () => payload.mailable,
-      model: () => payload.model,
       validate: () => payload.validate,
       http: () => payload.http,
       // ds()->color('red'): { color: { color: 'red', original_content: 'red' } }
@@ -283,6 +299,25 @@ export class DebuggerService extends EventEmitter {
     return payload
   }
 
+  // ds()->time('t') … ds()->stopTime('t'): the stop carries its own clock, not the elapsed time
+  private timers = new Map<string, number>()
+  private timer(payload: LaraDumpsPayload): { name: string; time: number; maxMemory?: number } {
+    const t = (payload.time_track ?? {}) as {
+      time?: number
+      end_time?: number
+      original_content?: string
+    }
+    const name = String(t.original_content ?? payload.with_label?.label ?? '')
+    const at = typeof t.time === 'number' ? t.time : 0
+    if (t.end_time === undefined) {
+      this.timers.set(name, at)
+      return { name, time: 0, maxMemory: 0 }
+    }
+    const start = this.timers.get(name)
+    this.timers.delete(name)
+    return { name, time: start === undefined ? NaN : (at - start) * 1000 }
+  }
+
   private extractContent(item: DebuggerPayload['payloads'][0]): unknown {
     const content = item.content
 
@@ -294,13 +329,33 @@ export class DebuggerService extends EventEmitter {
 
     // Handle different debugger payload types
     switch (item.type) {
-      case 'log':
+      case 'separator':
+        return ''
+      case 'new_screen':
+        return typeof content.name === 'string' ? content.name : ''
+      case 'clear_all':
+      case 'remove':
+        return null
+      case 'notify':
+        return String(content.value ?? '')
+      case 'json_string':
+        return decodeJson(content.value)
+      case 'caller':
+        return { frames: [toFrame(content.frame)] }
+      case 'trace':
+        return { frames: Array.isArray(content.frames) ? content.frames.map(toFrame) : [] }
+      // ray()->text / html / xml / markdown / image / file: HTML for the Ray app's window
       case 'custom':
+        if (typeof content.content === 'string' && !content.content.includes('sf-dump')) {
+          return { content: htmlToText(content.content), label: content.label }
+        }
+        return this.parseVarDumperHtml(content.value ?? content.values ?? content)
+      case 'log':
         return this.parseVarDumperHtml(content.value ?? content.values ?? content)
       case 'dump':
         return this.parseVarDumperHtml(content.dump ?? content)
       case 'table':
-        return content.values ?? content
+        return cellsToText(content.values ?? content)
       case 'json':
         return content.value ?? content
       case 'exception':
@@ -319,10 +374,6 @@ export class DebuggerService extends EventEmitter {
         return content.color ?? content
       case 'label':
         return content.label ?? content
-      case 'caller':
-        return content
-      case 'trace':
-        return content.frames ?? content
       case 'query':
         return {
           sql: content.sql,
@@ -342,6 +393,15 @@ export class DebuggerService extends EventEmitter {
   private parseVarDumperHtml(value: unknown): unknown {
     // Handle arrays - debugger sometimes sends content as an array
     if (Array.isArray(value)) {
+      // LaraDumps sends a dump as [html, its sf-dump id]
+      if (
+        value.length === 2 &&
+        typeof value[0] === 'string' &&
+        value[0].includes('sf-dump') &&
+        /^\d+$/.test(String(value[1]))
+      ) {
+        return this.parseVarDumperHtml(value[0])
+      }
       if (value.length === 1) {
         return this.parseVarDumperHtml(value[0])
       }
@@ -468,4 +528,113 @@ function exceptionFromDump(content: unknown): { class: string; message: string }
   // a Throwable has a file and a line; an ImportError DTO does not
   if (!message || !/\[\*:file\] =>/.test(content) || !/\[\*:line\] =>/.test(content)) return null
   return { class: head[1], message: message[1].replace(/\\'/g, "'") }
+}
+
+/** Commands to the Ray app's window (hide it, size a dump, confetti): nothing to list */
+const RAY_DROPPED = new Set([
+  'hide',
+  'confetti',
+  'size',
+  'expand',
+  'screen_color',
+  'show_app',
+  'hide_app',
+  'create_lock'
+])
+/** Kinds both packages share go under one name */
+const RAY_TYPES: Record<string, string> = { new_screen: 'separator', json_string: 'json' }
+const LARADUMPS_TYPES: Record<string, string> = {
+  model: 'eloquent_model',
+  time_track: 'measure',
+  table_v2: 'table',
+  clear: 'clear_all'
+}
+
+/** ds()->toScreen() and empty context / JSON checks: commands, or nothing to show */
+function laraDumpsDropped(p: { type: string; [k: string]: unknown }): boolean {
+  if (p.type === 'screen') return true
+  const body = p[p.type]
+  const empty =
+    body === undefined ||
+    (Array.isArray(body) && body.length === 0) ||
+    (p.type === 'context' &&
+      Array.isArray((body as { context?: unknown }).context) &&
+      (body as { context: unknown[] }).context.length === 0)
+  return (p.type === 'context' || p.type === 'json_validate') && empty
+}
+
+/** An origin worth showing: not a terminal Tinker's single eval, not a frame inside vendor/ */
+function meaningfulOrigin(file: string | undefined): boolean {
+  if (!file) return false
+  if (file.includes("eval()'d code") && !isEvalFile(file)) return false
+  return !file.includes('/vendor/')
+}
+
+function decodeJson(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  try {
+    return JSON.parse(value)
+  } catch {
+    return value
+  }
+}
+
+interface RayFrame {
+  file_name?: string
+  line_number?: number
+  class?: string | null
+  method?: string | null
+  vendor_frame?: boolean
+}
+function toFrame(f: unknown): { file: string; line: number; call: string; isVendor: boolean } {
+  const r = (f ?? {}) as RayFrame
+  return {
+    file: String(r.file_name ?? ''),
+    line: Number(r.line_number ?? 0),
+    call: r.class ? `${r.class}::${r.method ?? ''}` : String(r.method ?? ''),
+    isVendor: !!r.vendor_frame
+  }
+}
+
+const ENTITIES: Record<string, string> = {
+  lt: '<',
+  gt: '>',
+  amp: '&',
+  quot: '"',
+  nbsp: ' ',
+  apos: "'"
+}
+function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === '#') {
+      const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
+      return Number.isFinite(n) ? String.fromCodePoint(n) : m
+    }
+    return ENTITIES[e.toLowerCase()] ?? m
+  })
+}
+
+/** HTML meant for the Ray app's window as the text it shows; an image is its URL */
+function htmlToText(html: string): string {
+  const img = /^\s*<img\b[^>]*\bsrc="([^"]*)"[^>]*>\s*$/i.exec(html)
+  if (img) return decodeEntities(img[1])
+  const text = html
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+  return decodeEntities(text).trim()
+}
+
+/** Ray's env and cache tables wrap a cell in markup; a cell that is not markup stays as written */
+function cellsToText(values: unknown): unknown {
+  if (Array.isArray(values)) return values.map(cellsToText)
+  if (values !== null && typeof values === 'object') {
+    return Object.fromEntries(
+      Object.entries(values as Record<string, unknown>).map(([k, v]) => [k, cellsToText(v)])
+    )
+  }
+  if (typeof values === 'string' && /^\s*<[a-z][^>]*>[\s\S]*<\/[a-z]+>\s*$/i.test(values)) {
+    return htmlToText(values)
+  }
+  return values
 }
