@@ -141,4 +141,9 @@ describe('valueTree', () => {
     expect(a).toMatchObject({ t: 'array', list: true, count: 3, cut: true })
     expect((a as Extract<ValueNode, { t: 'array' }>).items).toHaveLength(2)
   })
+
+  it('an object rebuilt from text (no PHP object id, 0) is named by its class alone', () => {
+    expect(summary({ t: 'object', class: 'App\\Models\\Invoice', id: 0, props: [], count: 0 })).toBe('Invoice')
+    expect(summary({ t: 'object', class: 'App\\Models\\Invoice', id: 7, props: [], count: 0 })).toBe('Invoice #7')
+  })
 })

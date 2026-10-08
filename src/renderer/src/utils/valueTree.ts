@@ -65,7 +65,8 @@ export function summary(node: ValueNode): string {
     case 'array':
       return `array (${count(node.count)})`
     case 'object':
-      return `${shortClass(node.class)} #${node.id}`
+      // id 0: rebuilt from text (a dump), PHP's object ids start at 1
+      return node.id ? `${shortClass(node.class)} #${node.id}` : shortClass(node.class)
     case 'model':
       return `${shortClass(node.class)} #${node.key ? String(node.key.value) : node.id}`
     case 'collection':
