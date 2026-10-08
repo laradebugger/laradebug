@@ -338,6 +338,21 @@ describe.skipIf(!laravel)('runner against a real Laravel project', () => {
     }, 30000)
   })
 
+  it('gives a LaraDumps dump the line of the code run here, as ray() has it', async () => {
+    const result = await run(
+      [
+        "$p = new \\LaraDumps\\LaraDumpsCore\\Payloads\\DumpPayload('x'); $p->setNotificationId('n');",
+        '(\\LaraDumps\\LaraDumpsCore\\LaraDumps::$beforeSend)($p, true);',
+        "return $p->toArray()['ide_handle'];"
+      ].join('\n')
+    )
+    expect(result.status).toBe('ok')
+    const ide = valueOf(result)
+    const field = (k: string) => ide.items.find((i: { k: string }) => i.k === k)?.v.v
+    expect(String(field('real_path')).split("eval()'d code").length - 1).toBeGreaterThanOrEqual(2)
+    expect(field('line')).toBe('2')
+  }, 30000)
+
   it('does not wrap dump() and ray() calls', async () => {
     const result = await run('dump("once");')
 

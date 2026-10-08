@@ -231,6 +231,11 @@ export class DebuggerService extends EventEmitter {
       content: isLabel ? label : this.extractLaraDumpsContent(payload),
       label,
       source: 'laradumps',
+      // the runner hands LaraDumps the frame of the code run here (see installLaraDumpsFrame)
+      line:
+        isEvalFile(payload.ide_handle?.real_path) && payload.ide_handle?.line
+          ? parseInt(payload.ide_handle.line, 10)
+          : undefined,
       origin: where
         ? {
             file: where.real_path,
@@ -566,7 +571,8 @@ function laraDumpsDropped(p: { type: string; [k: string]: unknown }): boolean {
 /** An origin worth showing: not a terminal Tinker's single eval, not a frame inside vendor/ */
 function meaningfulOrigin(file: string | undefined): boolean {
   if (!file) return false
-  if (file.includes("eval()'d code") && !isEvalFile(file)) return false
+  // the run's own code is shown by its line; a single eval is a terminal Tinker
+  if (file.includes("eval()'d code")) return false
   return !file.includes('/vendor/')
 }
 

@@ -509,6 +509,21 @@ describe('DebuggerService', () => {
       expect(vendor.origin).toBeUndefined()
     })
 
+    it("a LaraDumps dump from the app's run carries its run line (the runner sets the frame)", () => {
+      const [e] = ingest(
+        ds('dump', {
+          dump: { dump: 'x', original_content: 'x', variable_type: 'string' },
+          ide_handle: {
+            real_path:
+              "vendor/psy/psysh/src/ExecutionClosure.php(41) : eval()'d code(75) : eval()'d code",
+            line: '5'
+          }
+        })
+      )
+      expect(e.line).toBe(5)
+      expect(e.origin).toBeUndefined()
+    })
+
     it('a LaraDumps type without its own reader still has its dump HTML read', () => {
       const [e] = ingest(
         ds('log_application', {

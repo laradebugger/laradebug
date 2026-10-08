@@ -421,6 +421,42 @@ if (!class_exists('LaradebugRunner', false)) {
             if (!empty(self::$options['captureHttp'])) {
                 self::installHttpCapture();
             }
+            self::installLaraDumpsFrame();
+        }
+
+        /**
+         * LaraDumps only takes application frames, and the code run here is eval'd inside psysh's
+         * vendor/ path, so its dumps carry no line. Before each one is sent, hand it the frame of
+         * the code run here (two `eval()'d code` markers, as ray() reports it), unless an app file
+         * called it, which LaraDumps found itself. A beforeSend the project set still runs after.
+         */
+        private static function installLaraDumpsFrame()
+        {
+            $class = 'LaraDumps\\LaraDumpsCore\\LaraDumps';
+            if (!class_exists($class) || !property_exists($class, 'beforeSend')) {
+                return;
+            }
+            $theirs = $class::$beforeSend;
+            $class::$beforeSend = function ($payload, $withFrame = true) use ($theirs) {
+                if ($withFrame && is_object($payload) && method_exists($payload, 'setFrame')) {
+                    foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+                        $file = isset($frame['file']) ? $frame['file'] : '';
+                        if ($file === '') {
+                            continue;
+                        }
+                        if (substr_count($file, "eval()'d code") >= 2) {
+                            $payload->setFrame(['file' => $file, 'line' => isset($frame['line']) ? $frame['line'] : 0]);
+                            break;
+                        }
+                        if (strpos(str_replace('\\', '/', $file), '/vendor/') === false) {
+                            break;
+                        }
+                    }
+                }
+                if ($theirs instanceof \Closure) {
+                    $theirs($payload, $withFrame);
+                }
+            };
         }
 
         /** @var bool the request/response listeners are registered once per process */

@@ -313,7 +313,11 @@ const activeSession = computed(() => sessionStore.activeSession)
 const hoverOriginLines = computed(() =>
   isFileEditMode.value || (activeSession.value?.result?.source.kind ?? 'user') !== 'user'
     ? []
-    : originLines(activeSession.value?.result ?? null)
+    : originLines(
+        activeSession.value?.result ?? null,
+        // a divider is no dump: hovering its line would light nothing
+        debuggerStore.filteredEvents.filter((e) => e.type !== 'separator').map((e) => e.line)
+      )
 )
 
 // Optimize layout when AI panel is toggled

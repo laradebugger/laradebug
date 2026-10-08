@@ -19,6 +19,11 @@ describe('hoverTrace', () => {
     expect(originLines(null)).toEqual([])
   })
 
+  it("adds the lines the run's dumps came from, so a ray() / ds() line lights its dump", () => {
+    expect(originLines(result, [5, 7, undefined])).toEqual([3, 5, 7, 9, 12, 14])
+    expect(originLines(null, [2])).toEqual([2])
+  })
+
   it('resolves a mouse line to the statement that starts at or above it', () => {
     const lines = [3, 7, 12]
     expect(statementAt(3, lines)).toBe(3)

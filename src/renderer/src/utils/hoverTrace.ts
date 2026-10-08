@@ -6,10 +6,17 @@ import type { ExecutionResult, RunOrigin } from '@shared/types'
  * mouse line is resolved to the statement that starts at or above it.
  */
 
-/** Every line the run reported something on: shown results, warnings, queries, requests. */
-export function originLines(result: ExecutionResult | null): number[] {
-  if (!result) return []
+/**
+ * Every line the run reported something on: shown results, warnings, queries, requests, and the
+ * lines its dumps came from (ray() and ds() report theirs on their own, outside the run's records).
+ */
+export function originLines(
+  result: ExecutionResult | null,
+  dumpLines: (number | undefined)[] = []
+): number[] {
   const lines = new Set<number>()
+  for (const l of dumpLines) if (l) lines.add(l)
+  if (!result) return [...lines].sort((a, b) => a - b)
   for (const block of result.blocks) {
     if ((block.kind === 'expression' || block.kind === 'warning') && block.line)
       lines.add(block.line)
