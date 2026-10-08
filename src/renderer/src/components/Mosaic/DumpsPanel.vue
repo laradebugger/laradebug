@@ -1,32 +1,29 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import {
-  Trash2,
-  MessageSquare,
-  Code,
-  Table,
-  AlertTriangle,
-  Timer,
-  Palette,
-  FileText,
-  Search,
-  RotateCcw,
-  Filter
-} from 'lucide-vue-next'
+import { Trash2, Search, RotateCcw, Filter } from 'lucide-vue-next'
 import { useDebuggerStore, type DebuggerEvent } from '../../stores/debuggerStore'
 import { useModalStack } from '../../composables/useModalStack'
 import { usePalette } from '../../composables/usePalette'
-import { parseExceptionDump } from '../../utils/exceptionDump'
+import { useMosaicStore } from '../../stores/mosaicStore'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { DEFAULT_VALUE_CAPTURE } from '@shared/types'
+import { dumpPreview, previewText, type Tone } from '../../utils/dumpValue'
 import MosaicPanel from './MosaicPanel.vue'
+import TraceChip from './TraceChip.vue'
 import AskButton from '../Assistant/AskButton.vue'
 import { dumpAttachment } from '../../assistant/context'
 
+// One line per dump (board B): rail, time, where it came from, label, the value, the source. A
+// click opens it in the detail dialog; its line chip follows the line instead.
 const debuggerStore = useDebuggerStore()
+const mosaic = useMosaicStore()
+const settings = useSettingsStore()
 const { pushDetailModal } = useModalStack()
 
 const emit = defineEmits<{ toggleCapture: [] }>()
 
 const events = computed(() => debuggerStore.filteredEvents)
+const maxItems = () => (settings.settings.valueCapture ?? DEFAULT_VALUE_CAPTURE).maxItems
 
 // The Dumps panel's empty hint names the ports the servers bound
 const emptyHint = computed(() =>
@@ -34,55 +31,41 @@ const emptyHint = computed(() =>
     ? `listening on ${debuggerStore.ports.join(' · ')}`
     : 'not listening'
 )
-// The last dump as one line: its label, else the first line of its content as `formatContent` renders it
+// The last dump as one line: its label, else its value
 const lastLine = computed(() => {
   const last = events.value[events.value.length - 1]
   if (!last) return ''
-  return last.label || formatContent(last).split('\n')[0]
+  return last.label || previewText(dumpPreview(last, maxItems()))
 })
 
-function getEventIcon(type: string) {
-  switch (type) {
-    case 'log':
-    case 'custom':
-      return MessageSquare
-    case 'dump':
-      return Code
-    case 'table':
-      return Table
-    case 'exception':
-      return AlertTriangle
-    case 'measure':
-      return Timer
-    case 'color':
-      return Palette
-    case 'caller':
-    case 'trace':
-      return FileText
-    default:
-      return MessageSquare
-  }
+const TONE: Record<Tone, string> = {
+  key: 'theme-hl-key',
+  string: 'theme-hl-string',
+  number: 'theme-hl-number',
+  class: 'theme-hl-class',
+  const: 'theme-hl-const',
+  meta: 'theme-hl-meta',
+  error: 'theme-err',
+  text: 'theme-text-primary'
 }
 
-function getEventColor(type: string): string {
-  switch (type) {
-    case 'exception':
-      return 'theme-err'
-    case 'dump':
-      return 'theme-dump'
-    case 'table':
-      return 'theme-query'
-    case 'measure':
-      return 'theme-hl-number'
-    case 'color':
-      return 'theme-hl-keyword'
-    default:
-      return 'theme-ok'
-  }
+// ray's colours, in the theme's own
+const RAIL: Record<string, string> = {
+  red: 'var(--error-color)',
+  orange: 'var(--warning-color)',
+  green: 'var(--success-color)',
+  blue: 'var(--info-color)',
+  purple: 'var(--query-color)',
+  gray: 'var(--text-muted)'
+}
+function rail(event: DebuggerEvent): string {
+  if (event.type === 'exception' || event.level === 'error') return 'var(--error-color)'
+  return (event.color && RAIL[event.color]) || 'var(--dump-color)'
 }
 
 function formatTimestamp(timestamp: string): string {
   const date = new Date(timestamp)
+  if (isNaN(date.getTime())) return timestamp
   return date.toLocaleTimeString('en-US', {
     hour12: false,
     hour: '2-digit',
@@ -91,31 +74,21 @@ function formatTimestamp(timestamp: string): string {
   })
 }
 
-function formatContent(event: DebuggerEvent): string {
-  const content = event.content
-  if (content === null) return 'null'
-  if (content === undefined) return 'undefined'
-  if (typeof content === 'string') return content
-  if (typeof content === 'number' || typeof content === 'boolean') return String(content)
-  try {
-    return JSON.stringify(content, null, 2)
-  } catch {
-    return String(content)
-  }
+/** A dump from elsewhere (a queue worker, a web request): its file's last two segments and line */
+function where(event: DebuggerEvent): string | null {
+  if (event.line !== undefined || !event.origin?.file) return null
+  const short = event.origin.file.split('/').slice(-2).join('/')
+  return event.origin.line_number ? `${short}:${event.origin.line_number}` : short
 }
 
-function asException(event: DebuggerEvent) {
-  return parseExceptionDump(event.content)
-}
+const lit = (event: DebuggerEvent) =>
+  event.line !== undefined &&
+  mosaic.hover !== null &&
+  mosaic.hover.block === null &&
+  mosaic.hover.line === event.line
 
-function getOriginPath(event: DebuggerEvent): string | null {
-  if (!event.origin?.file) return null
-  const file = event.origin.file
-  const line = event.origin.line_number
-  // Shorten the path to show only the last two segments
-  const parts = file.split('/')
-  const shortPath = parts.slice(-2).join('/')
-  return line ? `${shortPath}:${line}` : shortPath
+function hover(event: DebuggerEvent | null) {
+  mosaic.setHover(event?.line !== undefined ? { line: event.line, block: null } : null)
 }
 
 function handleClear() {
@@ -135,7 +108,7 @@ function openSearchModal() {
 }
 
 function openDetailModal(event: DebuggerEvent) {
-  const title = `Debug: ${event.type}${event.label ? ` (${event.label})` : ''}`
+  const title = `Dump${event.label ? ` · ${event.label}` : ''}`
   pushDetailModal('debugger', event, title)
 }
 </script>
@@ -205,60 +178,59 @@ function openDetailModal(event: DebuggerEvent) {
       </button>
     </template>
 
-    <div class="p-3">
-      <div class="space-y-2">
-        <div
-          v-for="event in events"
-          :key="event.id"
-          data-test="dump-row"
-          class="group rounded-lg border theme-border overflow-hidden theme-bg-secondary cursor-pointer hover:border-accent/50 transition-colors"
-          @click="openDetailModal(event)"
-        >
-          <!-- Event Header -->
-          <div
-            class="flex items-center justify-between px-3 py-1.5 theme-bg-tertiary/50 border-b theme-border"
+    <div>
+      <div
+        v-for="event in events"
+        :key="event.id"
+        data-test="dump-row"
+        role="button"
+        tabindex="0"
+        class="group relative flex h-[26px] cursor-pointer items-stretch border-b theme-border hover:theme-bg-hover"
+        :class="{ 'theme-bg-hover': lit(event) }"
+        :data-lit="lit(event) ? 'true' : undefined"
+        @click="openDetailModal(event)"
+        @keydown.enter="openDetailModal(event)"
+        @mouseenter="hover(event)"
+        @mouseleave="hover(null)"
+      >
+        <span
+          data-test="dump-rail"
+          class="w-[2px] flex-none"
+          :style="{ background: rail(event) }"
+        ></span>
+        <span class="flex min-w-0 flex-1 items-center gap-2 px-3 text-xs">
+          <span data-test="dump-time" class="flex-none font-mono text-[10.5px] theme-text-muted">{{
+            formatTimestamp(event.timestamp)
+          }}</span>
+          <TraceChip v-if="event.line !== undefined" :origin="{ line: event.line, block: null }" />
+          <span
+            v-else-if="where(event)"
+            data-test="dump-where"
+            class="flex-none rounded border theme-border px-1.5 font-mono text-[10px] theme-text-secondary"
+            :title="event.origin?.file"
+            >{{ where(event) }}</span
           >
-            <div class="flex items-center gap-2">
-              <component
-                :is="getEventIcon(event.type)"
-                class="w-3.5 h-3.5"
-                :class="getEventColor(event.type)"
-              />
-              <span class="text-[10px] font-medium uppercase" :class="getEventColor(event.type)">
-                {{ event.type }}
-              </span>
-              <span
-                v-if="event.label"
-                class="px-1.5 py-0.5 text-[10px] font-medium rounded theme-accent-soft theme-accent"
-              >
-                {{ event.label }}
-              </span>
-            </div>
-            <span class="flex items-center gap-2 text-[10px] theme-text-muted font-mono">
-              {{ formatTimestamp(event.timestamp) }}
-              <AskButton :attachment="() => dumpAttachment(event)" />
-            </span>
-          </div>
-
-          <!-- Event Content -->
-          <div v-if="asException(event)" class="text-xs p-3">
-            <span class="font-semibold theme-err">{{ asException(event)!.class }}</span>
-            <span class="theme-text-primary"> — {{ asException(event)!.message }}</span>
-          </div>
-          <pre
-            v-else
-            class="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary max-h-48 overflow-auto"
-            >{{ formatContent(event) }}</pre
+          <span
+            v-if="event.label"
+            data-test="dump-label"
+            class="flex-none rounded px-1.5 text-[10.5px] theme-accent theme-accent-soft"
+            >{{ event.label }}</span
           >
-
-          <!-- Origin -->
-          <div
-            v-if="getOriginPath(event)"
-            class="px-3 py-1.5 theme-bg-tertiary/30 border-t theme-border text-[10px] theme-text-muted font-mono"
+          <span data-test="dump-value" class="min-w-0 flex-1 truncate font-mono text-[11.5px]"
+            ><span
+              v-for="(part, i) in dumpPreview(event, maxItems())"
+              :key="i"
+              :class="TONE[part.tone]"
+              >{{ part.text }}</span
+            ></span
           >
-            {{ getOriginPath(event) }}
-          </div>
-        </div>
+          <span
+            data-test="dump-source"
+            class="flex-none rounded px-1.5 text-[10px] theme-bg-tertiary theme-text-secondary"
+            >{{ event.source === 'laradumps' ? 'ds' : 'ray' }}</span
+          >
+          <AskButton :attachment="() => dumpAttachment(event)" />
+        </span>
       </div>
     </div>
   </MosaicPanel>

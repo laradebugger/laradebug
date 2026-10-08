@@ -5,6 +5,8 @@ import DumpsPanel from './DumpsPanel.vue'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useAIStore } from '../../stores/aiStore'
 import { useProjectStore } from '../../stores/projectStore'
+import { useMosaicStore } from '../../stores/mosaicStore'
+import { useModalStack } from '../../composables/useModalStack'
 
 describe('DumpsPanel', () => {
   beforeEach(() => {
@@ -30,5 +32,93 @@ describe('DumpsPanel', () => {
     const w = mount(DumpsPanel)
     await w.get('[data-test="dump-row"] [data-test="ask"]').trigger('click')
     expect(useAIStore().sticky[0].attachment).toMatchObject({ kind: 'dump', event: { id: 'd1' } })
+  })
+
+  describe('one line per dump (board B)', () => {
+    const add = (e: Record<string, unknown>) =>
+      useDebuggerStore().addEvent({
+        id: String(Math.random()),
+        timestamp: '2026-10-08T18:52:47.000Z',
+        type: 'log',
+        content: 'x',
+        ...e
+      } as never)
+    const setup = () => {
+      useDebuggerStore().setListening(true)
+      useModalStack().closeAll()
+      return mount(DumpsPanel)
+    }
+
+    it('a row: rail, time, line chip, label, the value on one line, the source', async () => {
+      const w = setup()
+      add({
+        id: 'a',
+        content: "[\n    'site' => 'shop',\n]",
+        line: 2,
+        source: 'ray',
+        label: 'sites'
+      })
+      await w.vm.$nextTick()
+      const row = w.get('[data-test="dump-row"]')
+      expect(row.get('[data-test="dump-time"]').text()).toMatch(/^\d\d:\d\d:\d\d$/)
+      expect(row.get('[data-test="trace-chip"]').text()).toBe('line 2')
+      expect(row.get('[data-test="dump-label"]').text()).toBe('sites')
+      expect(row.get('[data-test="dump-value"]').text()).toBe("['site' => 'shop']")
+      expect(row.get('[data-test="dump-source"]').text()).toBe('ray')
+      expect(row.get('[data-test="dump-rail"]').attributes('style')).toContain('var(--dump-color)')
+    })
+
+    it('a dump from elsewhere shows file:line; LaraDumps from Tinker shows no origin', async () => {
+      const w = setup()
+      add({
+        id: 'b',
+        origin: { file: '/app/app/Jobs/SyncSite.php', line_number: 42 },
+        source: 'ray'
+      })
+      add({ id: 'c', source: 'laradumps' })
+      await w.vm.$nextTick()
+      const rows = w.findAll('[data-test="dump-row"]')
+      expect(rows[0].get('[data-test="dump-where"]').text()).toBe('Jobs/SyncSite.php:42')
+      expect(rows[1].find('[data-test="dump-where"]').exists()).toBe(false)
+      expect(rows[1].find('[data-test="trace-chip"]').exists()).toBe(false)
+      expect(rows[1].get('[data-test="dump-source"]').text()).toBe('ds')
+    })
+
+    it("a ray colour colours the rail; an exception's rail is the error colour", async () => {
+      const w = setup()
+      add({ id: 'd', color: 'green' })
+      add({ id: 'e', type: 'exception', content: { class: 'RuntimeException', message: 'boom' } })
+      await w.vm.$nextTick()
+      const rails = w.findAll('[data-test="dump-rail"]').map((r) => r.attributes('style'))
+      expect(rails[0]).toContain('var(--success-color)')
+      expect(rails[1]).toContain('var(--error-color)')
+    })
+
+    it('a click opens the dump in the detail dialog; the line chip only follows the line', async () => {
+      const w = setup()
+      add({ id: 'f', line: 4 })
+      await w.vm.$nextTick()
+      await w.get('[data-test="trace-chip"]').trigger('click')
+      expect(useModalStack().modalStack.value).toHaveLength(0)
+      expect(useMosaicStore().trace?.target).toMatchObject({ kind: 'line', line: 4 })
+      await w.get('[data-test="dump-row"]').trigger('click')
+      expect(useModalStack().modalStack.value[0]).toMatchObject({
+        panelType: 'debugger',
+        data: { id: 'f' }
+      })
+    })
+
+    it('hovering a row lights its line; the line hovered in the code lights the row', async () => {
+      const w = setup()
+      add({ id: 'g', line: 6 })
+      await w.vm.$nextTick()
+      await w.get('[data-test="dump-row"]').trigger('mouseenter')
+      expect(useMosaicStore().hover).toEqual({ line: 6, block: null })
+      await w.get('[data-test="dump-row"]').trigger('mouseleave')
+      expect(useMosaicStore().hover).toBeNull()
+      useMosaicStore().setHover({ line: 6, block: null })
+      await w.vm.$nextTick()
+      expect(w.get('[data-test="dump-row"]').attributes('data-lit')).toBe('true')
+    })
   })
 })
