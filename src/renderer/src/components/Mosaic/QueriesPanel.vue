@@ -337,6 +337,13 @@ function tokenize(query: string): Token[] {
             formatMs(query.time)
           }}</span>
           <TraceChip :origin="query.origin" />
+          <span
+            v-if="query.source"
+            data-test="query-source"
+            class="flex-none rounded px-1.5 font-sans text-[10px] theme-bg-tertiary theme-text-secondary"
+            :title="query.source === 'ray' ? 'Reported by ray()' : 'Reported by ds()'"
+            >{{ query.source === 'laradumps' ? 'ds' : 'ray' }}</span
+          >
           <span class="min-w-0 flex-1 truncate theme-text-secondary"
             ><template v-for="(token, _t) in tokenize(shapeOf(query.query))" :key="_t"
               ><span

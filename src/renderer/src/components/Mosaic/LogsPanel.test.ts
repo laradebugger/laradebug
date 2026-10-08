@@ -59,6 +59,20 @@ describe('LogsPanel', () => {
       "id: 1 · user: array ( 'name' => 'Sally', )"
     )
   })
+  it('a log forwarded by ray() or ds() says so; one tailed by Pail does not', () => {
+    const store = usePailStore()
+    const base = { timestamp: '2026-10-04T18:56:10.000Z', level: 'info' as const, raw: '' }
+    store.addLog({ ...base, id: '1', message: 'from pail' })
+    store.addLog({ ...base, id: '2', message: 'from ray', reporter: 'ray' })
+    store.addLog({ ...base, id: '3', message: 'from ds', reporter: 'laradumps' })
+    const rows = mount(LogsPanel).findAll('[data-test="log-row"]')
+    expect(
+      rows.map((r) =>
+        r.find('[data-test="log-source"]').exists() ? r.get('[data-test="log-source"]').text() : ''
+      )
+    ).toEqual(['', 'ray', 'ds'])
+  })
+
   it('gives a row an Ask that attaches the log entry, without opening the row', async () => {
     const store = usePailStore()
     store.addLog({ id: '7', timestamp: '14:02:11', level: 'error', message: 'boom' } as never)

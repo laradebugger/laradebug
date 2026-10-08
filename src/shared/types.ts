@@ -257,6 +257,7 @@ export interface SQLQuery {
   time: number
   connection?: string
   origin?: RunOrigin
+  source?: 'ray' | 'laradumps' // reported through ray() / ds(), not captured by the run
 }
 
 // ============ HTTP Types ============
@@ -597,6 +598,7 @@ export interface PailLogEntry {
   message: string
   context?: Record<string, unknown>
   raw: string
+  reporter?: 'ray' | 'laradumps' // forwarded by ray() / ds(), not tailed by Pail
 }
 
 // ============ Editor State Types ============

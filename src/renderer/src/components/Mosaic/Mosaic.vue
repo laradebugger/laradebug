@@ -12,6 +12,8 @@ import RequestsPanel from './RequestsPanel.vue'
 import LogsPanel from './LogsPanel.vue'
 import DumpsPanel from './DumpsPanel.vue'
 import { PANEL_HEADER_PX } from '../../utils/panelHeader'
+import { mergeQueries } from '../../utils/dumpCaptures'
+import { useDebuggerStore } from '../../stores/debuggerStore'
 
 // Places and sizes the five capture panels; each panel decides what it shows
 defineProps<{ result: ExecutionResult | null; isExecuting: boolean; startedAt: number | null }>()
@@ -25,6 +27,7 @@ const STRIP_PX = PANEL_HEADER_PX // a collapsed panel is its header
 const mosaic = useMosaicStore()
 const projectStore = useProjectStore()
 const sessionStore = useSessionStore()
+const debuggerStore = useDebuggerStore()
 const projectId = computed(() => projectStore.activeProjectId ?? '')
 const layout = computed(() => mosaic.layout(projectId.value))
 
@@ -68,7 +71,10 @@ function clampSplit(pct: number, px: number): number {
 const effectiveSplit = computed(() => clampSplit(layout.value.split, width.value))
 
 const outputPanelRef = ref<InstanceType<typeof OutputPanel> | null>(null)
-const queries = computed(() => sessionStore.activeSession?.sqlQueries ?? [])
+// the run's own queries, then those ray() / ds() reported that it did not capture itself
+const queries = computed(() =>
+  mergeQueries(sessionStore.activeSession?.sqlQueries ?? [], debuggerStore.queries)
+)
 
 // Open stack panels share the height by weight; strips take their own 28 px
 function cellStyle(id: StackPanelId | 'output'): Record<string, string> {

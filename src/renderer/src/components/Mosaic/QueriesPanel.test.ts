@@ -158,4 +158,20 @@ describe('QueriesPanel', () => {
     expect(w.find('[data-test="query-open"]').exists()).toBe(false)
     expect(mount(QueriesPanel, { props: { queries } }).findAll('[data-test="ask"]')).toHaveLength(0)
   })
+
+  it('a query reported through ray() or ds() says so, instead of a line chip', () => {
+    const w = mount(QueriesPanel, {
+      props: {
+        queries: [
+          queries[0],
+          { query: 'select 2', bindings: [], time: 0.2, source: 'ray' as const },
+          { query: 'select 3', bindings: [], time: 0.2, source: 'laradumps' as const }
+        ]
+      }
+    })
+    const rows = w.findAll('[data-test="query-row"]')
+    expect(rows[0].find('[data-test="query-source"]').exists()).toBe(false)
+    expect(rows[1].get('[data-test="query-source"]').text()).toBe('ray')
+    expect(rows[2].get('[data-test="query-source"]').text()).toBe('ds')
+  })
 })

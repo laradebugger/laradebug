@@ -3,7 +3,9 @@ import { ref, computed } from 'vue'
 import { useSettingsStore } from './settingsStore'
 import { foldEvent } from './foldColorEvent'
 import { notify } from './noticeStore'
-import type { DebuggerEvent } from '@shared/types'
+import type { DebuggerEvent, SQLQuery } from '@shared/types'
+import { usePailStore } from './pailStore'
+import { queryFromDump, logFromDump } from '../utils/dumpCaptures'
 
 // one shape across main and the renderer (source, line, colour, level included)
 export type { DebuggerEvent }
@@ -18,6 +20,8 @@ export const useDebuggerStore = defineStore('debugger', () => {
   const settingsStore = useSettingsStore()
 
   const events = ref<DebuggerEvent[]>([])
+  // queries ray() / ds() reported: the Queries panel lists them after the run's own
+  const queries = ref<SQLQuery[]>([])
   const isListening = ref(false) // Will be set based on installation status
   const ports = ref<number[]>([]) // what the servers bound, from ray:status; the Dumps panel's empty hint
   const showPanel = ref(true) // Open by default, user can close
@@ -68,6 +72,17 @@ export const useDebuggerStore = defineStore('debugger', () => {
       notify({ kind: 'info', message: String(event.content ?? ''), scope: 'dumps' })
       return
     }
+    // queries and logs have panels of their own
+    const query = queryFromDump(event)
+    if (query) {
+      queries.value.push(query)
+      return
+    }
+    const log = logFromDump(event)
+    if (log) {
+      usePailStore().addLog(log)
+      return
+    }
     if (foldEvent(events.value, event)) return
     events.value.push({ ...event, seq: ++seq })
   }
@@ -81,6 +96,7 @@ export const useDebuggerStore = defineStore('debugger', () => {
 
   function clearEvents() {
     events.value = []
+    queries.value = []
   }
 
   function togglePanel() {
@@ -136,6 +152,7 @@ export const useDebuggerStore = defineStore('debugger', () => {
 
   return {
     events,
+    queries,
     filteredEvents,
     isListening,
     ports,

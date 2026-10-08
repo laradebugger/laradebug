@@ -270,6 +270,12 @@ function openDetailModal(log: PailLogEntry) {
           <div class="flex items-center gap-2">
             <AskButton :attachment="() => logAttachment(log)" class="order-last" />
             <span
+              v-if="log.reporter"
+              data-test="log-source"
+              class="order-last flex-none rounded px-1.5 font-sans text-[10px] theme-bg-tertiary theme-text-secondary"
+              >{{ log.reporter === 'laradumps' ? 'ds' : 'ray' }}</span
+            >
+            <span
               class="flex-shrink-0 text-[10px] font-semibold uppercase"
               :class="getLevelColor(log.level)"
             >

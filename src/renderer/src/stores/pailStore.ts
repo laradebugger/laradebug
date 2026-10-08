@@ -3,14 +3,8 @@ import { ref, computed } from 'vue'
 import { notify, useNoticeStore } from './noticeStore'
 import { useSettingsStore } from './settingsStore'
 
-export interface PailLogEntry {
-  id: string
-  timestamp: string
-  level: 'debug' | 'info' | 'notice' | 'warning' | 'error' | 'critical' | 'alert' | 'emergency'
-  message: string
-  context?: Record<string, unknown>
-  raw: string
-}
+import type { PailLogEntry } from '@shared/types'
+export type { PailLogEntry }
 
 export const usePailStore = defineStore('pail', () => {
   const logs = ref<PailLogEntry[]>([])
@@ -21,7 +15,16 @@ export const usePailStore = defineStore('pail', () => {
 
   const logCount = computed(() => logs.value.length)
 
+  // Pail tails the log that ray() / ds() also forward: one log, two reporters. A message another
+  // reporter brought in the last 5 s is not added again (by arrival: their timestamps differ)
+  const recent: { message: string; source: string; at: number }[] = []
   function addLog(entry: PailLogEntry) {
+    const now = Date.now()
+    while (recent.length && now - recent[0].at > 5000) recent.shift()
+    const source = entry.reporter ?? 'pail'
+    const message = entry.message.trim()
+    if (recent.some((r) => r.message === message && r.source !== source)) return
+    recent.push({ message, source, at: now })
     logs.value.push(entry)
   }
 
