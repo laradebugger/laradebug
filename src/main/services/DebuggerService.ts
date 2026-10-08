@@ -223,7 +223,7 @@ export class DebuggerService extends EventEmitter {
     const label =
       (typeof payload.label === 'string' && payload.label) || payload.with_label?.label || undefined
     const isLabel = payload.type === 'label'
-    const where = payload.ide_handle?.real_path ? payload.ide_handle : undefined
+    const where = meaningfulOrigin(payload.ide_handle?.real_path) ? payload.ide_handle : undefined
     const event: DebuggerEvent = {
       id: payload.id || `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       timestamp: new Date().toISOString(),

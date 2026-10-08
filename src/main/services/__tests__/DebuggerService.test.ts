@@ -491,6 +491,24 @@ describe('DebuggerService', () => {
       expect(e.content).toBe('Closure() {#6079\n  line: "1 to 1"\n}')
     })
 
+    it('a LaraDumps origin in a terminal Tinker or in vendor/ is no origin either', () => {
+      const [terminal, vendor] = ingest(
+        ds('dump', {
+          dump: { dump: 'x', original_content: 'x', variable_type: 'string' },
+          ide_handle: {
+            real_path: "/p/vendor/psy/psysh/src/ExecutionClosure.php(41) : eval()'d code",
+            line: '8'
+          }
+        }),
+        ds('queries', {
+          queries: { sql: 'select 1' },
+          ide_handle: { real_path: '/p/vendor/laravel/framework/src/Facade.php', line: '363' }
+        })
+      )
+      expect(terminal.origin).toBeUndefined()
+      expect(vendor.origin).toBeUndefined()
+    })
+
     it('a LaraDumps type without its own reader still has its dump HTML read', () => {
       const [e] = ingest(
         ds('log_application', {
