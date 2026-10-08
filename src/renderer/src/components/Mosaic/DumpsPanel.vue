@@ -28,8 +28,10 @@ const emptyHint = computed(() =>
     : 'not listening'
 )
 // The last dump as one line: its label, else its value
+// separators are dividers between dumps, not dumps
+const dumps = computed(() => events.value.filter((e) => e.type !== 'separator'))
 const lastLine = computed(() => {
-  const last = events.value[events.value.length - 1]
+  const last = dumps.value[dumps.value.length - 1]
   if (!last) return ''
   return last.label || previewText(dumpPreview(last, maxItems()))
 })
@@ -60,7 +62,7 @@ function openDetailModal(event: DebuggerEvent) {
   <MosaicPanel
     id="dumps"
     title="Dumps"
-    :count="events.length"
+    :count="dumps.length"
     :off="!debuggerStore.isListening"
     :empty-hint="emptyHint"
     :last-line="lastLine"
@@ -122,13 +124,19 @@ function openDetailModal(event: DebuggerEvent) {
     </template>
 
     <div>
-      <DumpRow
-        v-for="event in events"
-        :key="event.seq ?? event.id"
-        :event="event"
-        :max-items="maxItems()"
-        @open="openDetailModal"
-      />
+      <template v-for="event in events" :key="event.seq ?? event.id">
+        <!-- ray()->separator() / ->newScreen('name') -->
+        <div
+          v-if="event.type === 'separator'"
+          data-test="dump-divider"
+          class="flex h-[18px] items-center gap-2 border-b theme-border px-3 text-[10px] uppercase tracking-[.1em] theme-text-muted"
+        >
+          <span class="h-px flex-1 theme-bg-tertiary"></span
+          ><span v-if="event.content">{{ event.content }}</span
+          ><span v-if="event.content" class="h-px flex-1 theme-bg-tertiary"></span>
+        </div>
+        <DumpRow v-else :event="event" :max-items="maxItems()" @open="openDetailModal" />
+      </template>
     </div>
   </MosaicPanel>
 </template>

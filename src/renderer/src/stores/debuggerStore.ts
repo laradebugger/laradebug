@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useSettingsStore } from './settingsStore'
 import { foldEvent } from './foldColorEvent'
+import { notify } from './noticeStore'
 import type { DebuggerEvent } from '@shared/types'
 
 // one shape across main and the renderer (source, line, colour, level included)
@@ -54,6 +55,19 @@ export const useDebuggerStore = defineStore('debugger', () => {
   // one key per dump: ray and LaraDumps reuse an id for every call on the same ray() instance
   let seq = 0
   function addEvent(event: DebuggerEvent) {
+    // commands from ray() / ds(): act on them, never list them
+    if (event.type === 'clear_all') {
+      events.value = []
+      return
+    }
+    if (event.type === 'remove') {
+      events.value = events.value.filter((e) => e.id !== event.id)
+      return
+    }
+    if (event.type === 'notify') {
+      notify({ kind: 'info', message: String(event.content ?? ''), scope: 'dumps' })
+      return
+    }
     if (foldEvent(events.value, event)) return
     events.value.push({ ...event, seq: ++seq })
   }

@@ -7,6 +7,7 @@ vi.mock('../../utils/dumpValue', async (load) => {
   return { ...real, dumpPreview: vi.fn(real.dumpPreview) }
 })
 import DumpsPanel from './DumpsPanel.vue'
+import MosaicPanel from './MosaicPanel.vue'
 import { useDebuggerStore } from '../../stores/debuggerStore'
 import { useAIStore } from '../../stores/aiStore'
 import { useProjectStore } from '../../stores/projectStore'
@@ -159,6 +160,20 @@ describe('DumpsPanel', () => {
       expect(w.findAll('[data-test="dump-row"]')).toHaveLength(3)
       const seqs = useDebuggerStore().events.map((e) => e.seq)
       expect(new Set(seqs).size).toBe(3)
+    })
+
+    it('a separator or a new screen is a divider, with the screen name, that opens nothing', async () => {
+      const w = setup()
+      add({ content: 'before' })
+      add({ type: 'separator', content: '' })
+      add({ type: 'separator', content: 'screen two' })
+      await w.vm.$nextTick()
+      expect(w.findAll('[data-test="dump-row"]')).toHaveLength(1)
+      expect(w.findComponent(MosaicPanel).props('count')).toBe(1)
+      const dividers = w.findAll('[data-test="dump-divider"]')
+      expect(dividers.map((d) => d.text())).toEqual(['', 'screen two'])
+      await dividers[1].trigger('click')
+      expect(useModalStack().modalStack.value).toHaveLength(0)
     })
   })
 })
