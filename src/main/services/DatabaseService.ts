@@ -232,8 +232,14 @@ export class DatabaseService {
     return result
   }
 
+  /** What getConnectionInfo learned, per project, target and connection, for a minute */
+  private connectionInfoCache = new Map<string, { info: ConnectionInfo; at: number }>()
+
   /**
-   * Get database connection info from .env file
+   * The driver and database Laravel itself uses for the connection. Not the `.env` text: the
+   * environment (a test, Docker's `-e`), a cached config or `config/database.php` can say
+   * otherwise, and the wrong driver means the wrong SQL (`SHOW TABLES` on SQLite). The `.env`
+   * text is the fallback when Laravel cannot answer.
    */
   async getConnectionInfo(
     projectPath: string,
@@ -241,8 +247,31 @@ export class DatabaseService {
     connectionName?: string,
     databaseOverride?: string
   ): Promise<ConnectionInfo> {
-    // When a specific connection or database override is requested, use tinker to get info
-    if (sshSettings || connectionName || databaseOverride) {
+    const key = JSON.stringify([
+      projectPath,
+      sshSettings ?? null,
+      connectionName ?? null,
+      databaseOverride ?? null
+    ])
+    const cached = this.connectionInfoCache.get(key)
+    if (cached && Date.now() - cached.at < 60_000) return cached.info
+    const info = await this.readConnectionInfo(
+      projectPath,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
+    this.connectionInfoCache.set(key, { info, at: Date.now() })
+    return info
+  }
+
+  private async readConnectionInfo(
+    projectPath: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ): Promise<ConnectionInfo> {
+    {
       try {
         const dbSetup = this.getDbSetupCode(connectionName, databaseOverride)
         const phpCode = `
@@ -255,12 +284,14 @@ export class DatabaseService {
           driver: string
           database: string
         }
-        return {
-          driver: result.driver as ConnectionInfo['driver'],
-          database: result.database
+        if (result && typeof result.driver === 'string') {
+          return {
+            driver: result.driver as ConnectionInfo['driver'],
+            database: result.database
+          }
         }
       } catch {
-        return { driver: 'mysql', database: '' }
+        // Laravel could not answer: what .env says
       }
     }
 

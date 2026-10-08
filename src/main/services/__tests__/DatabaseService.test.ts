@@ -61,7 +61,23 @@ describe('DatabaseService', () => {
     const module = await import('../DatabaseService')
     DatabaseService = module.DatabaseService
     databaseService = new DatabaseService()
+    await driverIs('mysql')
   })
+
+  /** Laravel says the default connection of /project uses this driver (asked once, then cached) */
+  async function driverIs(driver: string, database = ''): Promise<void> {
+    const childProcess = await import('child_process')
+    ;(
+      databaseService as unknown as { connectionInfoCache: Map<string, unknown> }
+    ).connectionInfoCache.clear()
+    vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
+      const proc = new MockChildProcess()
+      setImmediate(() => proc.simulateOutput(resultRecord({ driver, database }), 0))
+      return proc as unknown as ReturnType<typeof childProcess.spawn>
+    })
+    await databaseService.getConnectionInfo('/project')
+    vi.mocked(childProcess.spawn).mockClear()
+  }
 
   afterEach(() => {
     vi.clearAllMocks()
@@ -69,7 +85,55 @@ describe('DatabaseService', () => {
 
   // Note: getSafeEnvironment is now tested in src/main/utils/__tests__/safeEnvironment.test.ts
 
-  describe('getConnectionInfo', () => {
+  describe('getConnectionInfo: the driver Laravel uses, not what .env says', () => {
+    const answer = async (result: unknown) => {
+      const childProcess = await import('child_process')
+      vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput(resultRecord(result), 0))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+    }
+
+    it('asks Laravel: .env may say mysql while the environment or config says sqlite', async () => {
+      const fs = await import('fs/promises')
+      vi.mocked(fs.readFile).mockResolvedValue(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await answer({ driver: 'sqlite', database: '/tmp/test.sqlite' })
+      const info = await databaseService.getConnectionInfo('/app')
+      expect(info).toEqual({ driver: 'sqlite', database: '/tmp/test.sqlite' })
+    })
+
+    it('asks once a minute per project and connection', async () => {
+      const childProcess = await import('child_process')
+      await answer({ driver: 'pgsql', database: 'app' })
+      await databaseService.getConnectionInfo('/app')
+      await databaseService.getConnectionInfo('/app')
+      expect(childProcess.spawn).toHaveBeenCalledTimes(1)
+      await answer({ driver: 'sqlite', database: 'other' })
+      expect((await databaseService.getConnectionInfo('/app', undefined, 'sqlite')).driver).toBe(
+        'sqlite'
+      )
+    })
+
+    it('reads .env when Laravel cannot answer (the database is down, the app does not boot)', async () => {
+      const fs = await import('fs/promises')
+      const childProcess = await import('child_process')
+      vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
+        const proc = new MockChildProcess()
+        setImmediate(() => proc.simulateOutput('', 1))
+        return proc as unknown as ReturnType<typeof childProcess.spawn>
+      })
+      vi.mocked(fs.readFile).mockResolvedValueOnce(
+        createMockEnvFile({ DB_CONNECTION: 'pgsql', DB_DATABASE: 'from_env' })
+      )
+      expect(await databaseService.getConnectionInfo('/app')).toEqual({
+        driver: 'pgsql',
+        database: 'from_env'
+      })
+    })
+  })
+
+  describe('getConnectionInfo (fallback: .env)', () => {
     it('should parse connection info from .env file', async () => {
       const fs = await import('fs/promises')
       vi.mocked(fs.readFile).mockResolvedValueOnce(
@@ -79,7 +143,7 @@ describe('DatabaseService', () => {
         })
       )
 
-      const result = await databaseService.getConnectionInfo('/project')
+      const result = await databaseService.getConnectionInfo('/env')
 
       expect(result.driver).toBe('mysql')
       expect(result.database).toBe('testdb')
@@ -94,7 +158,7 @@ describe('DatabaseService', () => {
         })
       )
 
-      const result = await databaseService.getConnectionInfo('/project')
+      const result = await databaseService.getConnectionInfo('/env')
 
       expect(result.driver).toBe('sqlite')
     })
@@ -108,7 +172,7 @@ describe('DatabaseService', () => {
         })
       )
 
-      const result = await databaseService.getConnectionInfo('/project')
+      const result = await databaseService.getConnectionInfo('/env')
 
       expect(result.driver).toBe('pgsql')
     })
@@ -117,7 +181,7 @@ describe('DatabaseService', () => {
       const fs = await import('fs/promises')
       vi.mocked(fs.readFile).mockRejectedValueOnce(new Error('ENOENT'))
 
-      const result = await databaseService.getConnectionInfo('/project')
+      const result = await databaseService.getConnectionInfo('/env')
 
       expect(result.driver).toBe('mysql')
       expect(result.database).toBe('')
@@ -167,11 +231,10 @@ describe('DatabaseService', () => {
     })
 
     it('should return tables for mysql', async () => {
-      const fs = await import('fs/promises')
       const childProcess = await import('child_process')
 
       // Mock env file for mysql
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await driverIs('mysql')
 
       // Mock spawn to return table list
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
@@ -203,8 +266,7 @@ describe('DatabaseService', () => {
     }
 
     it('asks mysql for sizes, FK targets and timestamp columns in one closure', async () => {
-      const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await driverIs('mysql')
       const args = await spawnWith([
         { name: 'users', rowCount: 3, references: ['sites'], timestamps: ['created_at'] }
       ])
@@ -223,8 +285,7 @@ describe('DatabaseService', () => {
     })
 
     it('asks sqlite per table: count(*), foreign_key_list, table_info', async () => {
-      const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'sqlite' }))
+      await driverIs('sqlite')
       const args = await spawnWith([])
       await databaseService.getTables('/project')
       const php = phpSent(args())
@@ -234,8 +295,7 @@ describe('DatabaseService', () => {
     })
 
     it('asks postgres pg_class for reltuples and pg_constraint for targets', async () => {
-      const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'pgsql' }))
+      await driverIs('pgsql')
       const args = await spawnWith([])
       await databaseService.getTables('/project')
       const php = phpSent(args())
@@ -245,10 +305,9 @@ describe('DatabaseService', () => {
     })
 
     it('should return tables for sqlite', async () => {
-      const fs = await import('fs/promises')
       const childProcess = await import('child_process')
 
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'sqlite' }))
+      await driverIs('sqlite')
 
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
@@ -265,10 +324,9 @@ describe('DatabaseService', () => {
     })
 
     it('should handle errors', async () => {
-      const fs = await import('fs/promises')
       const childProcess = await import('child_process')
 
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await driverIs('mysql')
 
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
@@ -284,10 +342,9 @@ describe('DatabaseService', () => {
 
   describe('getTableColumns', () => {
     it('should return columns for mysql table', async () => {
-      const fs = await import('fs/promises')
       const childProcess = await import('child_process')
 
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await driverIs('mysql')
 
       vi.mocked(childProcess.spawn).mockImplementationOnce(() => {
         const proc = new MockChildProcess()
@@ -326,10 +383,9 @@ describe('DatabaseService', () => {
     })
 
     it('should sanitize table name to prevent SQL injection', async () => {
-      const fs = await import('fs/promises')
       const childProcess = await import('child_process')
 
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await driverIs('mysql')
 
       let capturedArgs: string[] = []
       vi.mocked(childProcess.spawn).mockImplementationOnce((_cmd, args) => {
@@ -359,8 +415,7 @@ describe('DatabaseService', () => {
 
   describe('getTableData', () => {
     beforeEach(async () => {
-      const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValue(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await driverIs('mysql')
     })
 
     it('should return paginated data', async () => {
@@ -604,8 +659,7 @@ describe('DatabaseService', () => {
 
   describe('executeRawSql', () => {
     beforeEach(async () => {
-      const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValue(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await driverIs('mysql')
     })
 
     it('should execute SELECT queries', async () => {
@@ -723,8 +777,7 @@ describe('DatabaseService', () => {
     }
 
     it('mysql: sets the statement timeout, decodes the base64 request, limits to 50, marks 3024 as slow, resets at the end', async () => {
-      const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await driverIs('mysql')
       const args = await spawnOnce(empty)
       const result = await databaseService.activityBatch('/project', request)
       expect(result).toEqual(empty)
@@ -745,14 +798,13 @@ describe('DatabaseService', () => {
     })
 
     it('pgsql: sets statement_timeout and marks 57014 as slow; sqlite: no timeout statement', async () => {
-      const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'pgsql' }))
+      await driverIs('pgsql')
       let args = await spawnOnce(empty)
       await databaseService.activityBatch('/project', request)
       let php = phpSent(args())
       expect(php).toContain('SET statement_timeout = 5000')
       expect(php).toContain('57014')
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'sqlite' }))
+      await driverIs('sqlite')
       args = await spawnOnce(empty)
       await databaseService.activityBatch('/project', request)
       php = phpSent(args())
@@ -772,8 +824,7 @@ describe('DatabaseService', () => {
     })
 
     it('accepts seconds', async () => {
-      const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'sqlite' }))
+      await driverIs('sqlite')
       const args = await spawnOnce(empty)
       await databaseService.activityBatch('/project', { ...request, unit: 'seconds' })
       expect(phpSent(args())).toContain('subSeconds')
@@ -864,8 +915,7 @@ describe('DatabaseService', () => {
     }
 
     it('prefixes EXPLAIN on mysql and EXPLAIN QUERY PLAN on sqlite, the sql as base64', async () => {
-      const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await driverIs('mysql')
       let args = await spawnOnce(rows)
       await databaseService.explain('/project', 'select * from users')
       let php = phpSent(args())
@@ -873,7 +923,7 @@ describe('DatabaseService', () => {
       expect(php).toContain(
         Buffer.from(JSON.stringify({ sql: 'select * from users' })).toString('base64')
       )
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'sqlite' }))
+      await driverIs('sqlite')
       args = await spawnOnce(rows)
       await databaseService.explain('/project', 'select 1')
       php = phpSent(args())
@@ -912,8 +962,7 @@ describe('DatabaseService', () => {
     })
 
     it('exports a table with its filters and sort, 10,000 rows at most, and says when it was capped', async () => {
-      const fs = await import('fs/promises')
-      vi.mocked(fs.readFile).mockResolvedValueOnce(createMockEnvFile({ DB_CONNECTION: 'mysql' }))
+      await driverIs('mysql')
       const args = await spawnOnce(page(10000))
       const out = await databaseService.exportRows('/project', {
         table: 'users',
