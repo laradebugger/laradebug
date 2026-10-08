@@ -62,4 +62,13 @@ describe('parseLogValue', () => {
     expect(parseLogValue('checked')).toBeNull()
     expect(parseLogValue('42')).toBeNull()
   })
+
+  it('reads the short [ … ] form ray and LaraDumps write', () => {
+    expect(
+      parseVarExport(
+        "[\n    'site' => 'shop',\n    'servers' => [    \n        0 => 'web-1',\n        1 => 'web-2',\n    ],\n    'retries' => 3,\n]"
+      )
+    ).toEqual({ site: 'shop', servers: ['web-1', 'web-2'], retries: 3 })
+    expect(parseVarExport('[]')).toEqual([])
+  })
 })

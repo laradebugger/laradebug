@@ -11,7 +11,7 @@ import { tryParseDataOnly } from './bodySniffer'
  *     ),
  *   )
  *
- * Strings are single-quoted with `\'` and `\\` escapes; `true`, `false`, `NULL`; numbers as PHP
+ * Also the short form `[ 'key' => value, ]` (ray, LaraDumps). Strings are single-quoted with `\'` and `\\` escapes; `true`, `false`, `NULL`; numbers as PHP
  * prints them (`1.0E+25`); an object is `\Foo::__set_state(array(…))`, read as a map with its
  * class under `@class`. A list (keys 0..n-1 in order) becomes an array, anything else a map.
  * Returns undefined when the text is not a var_export.
@@ -63,8 +63,10 @@ class Parser {
     if (this.take('array')) {
       this.ws()
       if (!this.take('(')) this.fail()
-      return this.entries()
+      return this.entries(')')
     }
+    // the short form ray and LaraDumps write: [ 'key' => value, ]
+    if (this.take('[')) return this.entries(']')
     if (this.s[this.at] === "'") return this.string()
     if (this.take('true')) return true
     if (this.take('false')) return false
@@ -78,7 +80,7 @@ class Parser {
     const obj = /^\\?([A-Za-z_][\w\\]*)::__set_state\s*\(\s*array\s*\(/.exec(this.s.slice(this.at))
     if (obj) {
       this.at += obj[0].length
-      const map = this.entries()
+      const map = this.entries(')')
       this.ws()
       if (!this.take(')')) this.fail()
       return { '@class': obj[1], ...(map as Record<string, unknown>) }
@@ -86,13 +88,13 @@ class Parser {
     this.fail()
   }
 
-  /** After `array (`: `key => value,` until `)`. */
-  private entries(): unknown {
+  /** After `array (` or `[`: `key => value,` until the closer. */
+  private entries(close: ')' | ']'): unknown {
     const keys: (string | number)[] = []
     const values: unknown[] = []
     for (;;) {
       this.ws()
-      if (this.take(')')) break
+      if (this.take(close)) break
       const key = this.s[this.at] === "'" ? this.string() : this.int()
       this.ws()
       if (!this.take('=>')) this.fail()
