@@ -191,6 +191,18 @@ describe('DumpsPanel', () => {
       expect(useModalStack().modalStack.value).toHaveLength(0)
     })
 
+    it('a check folded onto a dump shows as a badge that says whether it passed', async () => {
+      const w = setup()
+      add({ id: 'c1', content: 'hello world', check: { label: "contains 'world'", ok: true } })
+      add({ id: 'c2', content: 'nope', check: { label: 'JSON', ok: false } })
+      await w.vm.$nextTick()
+      const badges = w.findAll('[data-test="dump-check"]')
+      expect(badges.map((b) => [b.text(), b.attributes('data-ok')])).toEqual([
+        ["contains 'world'", 'true'],
+        ['JSON', 'false']
+      ])
+    })
+
     it('a separator or a new screen is a divider, with the screen name, that opens nothing', async () => {
       const w = setup()
       add({ content: 'before' })

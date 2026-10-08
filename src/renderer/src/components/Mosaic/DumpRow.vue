@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Check, X } from 'lucide-vue-next'
 import type { DebuggerEvent } from '../../stores/debuggerStore'
 import { useMosaicStore } from '../../stores/mosaicStore'
 import { dumpPreview, type Tone } from '../../utils/dumpValue'
@@ -105,6 +106,17 @@ function hover(on: boolean) {
         data-test="dump-label"
         class="flex-none rounded px-1.5 text-[10.5px] theme-accent theme-accent-soft"
         >{{ event.label }}</span
+      >
+      <span
+        v-if="event.check"
+        data-test="dump-check"
+        :data-ok="String(event.check.ok)"
+        class="flex flex-none items-center gap-1 rounded px-1.5 text-[10.5px] theme-bg-tertiary theme-text-primary"
+        :title="event.check.ok ? 'Passed' : 'Failed'"
+        ><Check v-if="event.check.ok" class="h-3 w-3 theme-ok" /><X
+          v-else
+          class="h-3 w-3 theme-err"
+        />{{ event.check.label }}</span
       >
       <span data-test="dump-value" class="min-w-0 flex-1 truncate font-mono text-[11.5px]"
         ><span v-for="(part, i) in preview" :key="i" :class="TONE[part.tone]">{{

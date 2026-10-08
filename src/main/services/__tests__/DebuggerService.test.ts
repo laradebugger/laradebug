@@ -347,7 +347,6 @@ describe('DebuggerService', () => {
         ),
         ds('screen', { screen: { original_content: 'Other' } }),
         ds('context', { context: { context: [] } }),
-        ds('json_validate', { json_validate: [] }),
         ray('separator', []),
         ray('new_screen', { name: 'screen two' }),
         ray('clear_all', []),
@@ -363,6 +362,23 @@ describe('DebuggerService', () => {
         ['remove', null],
         ['notify', 'hello']
       ])
+    })
+
+    it('ds()->isJson() and ->contains() pass on as checks for the store to fold onto their dump', () => {
+      const [json, contains] = ingest(
+        ds('json_validate', { json_validate: [] }),
+        ds('validate', {
+          validate: {
+            type: 'contains',
+            content: 'world',
+            is_case_sensitive: false,
+            is_whole_word: false
+          }
+        })
+      )
+      expect(json.type).toBe('json_validate')
+      expect(contains.type).toBe('validate')
+      expect(contains.content).toMatchObject({ type: 'contains', content: 'world' })
     })
 
     it('a LaraDumps model is a model, its attributes the dump text', () => {

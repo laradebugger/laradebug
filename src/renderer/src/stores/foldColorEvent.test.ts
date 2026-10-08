@@ -52,4 +52,48 @@ describe('foldEvent', () => {
       foldEvent([log('a')], { id: 'a', timestamp: '', type: 'color', content: { color: 'red' } })
     ).toBe(false)
   })
+
+  it('ds()->contains() and ->isJson() fold onto their dump as a check, read against its text', () => {
+    const dump = (id: string, type: string, content: unknown): DebuggerEvent => ({
+      id,
+      timestamp: '',
+      type,
+      content
+    })
+    const check = (id: string, type: string, content: unknown = null): DebuggerEvent => ({
+      id,
+      timestamp: '',
+      type,
+      content
+    })
+    const events = [
+      dump('a', 'dump', 'hello world'),
+      dump('b', 'dump', 'Hello World'),
+      dump('c', 'json', { a: 1 }),
+      dump('d', 'dump', 'not json'),
+      dump('e', 'dump', 'swordfish')
+    ]
+    const contains = (word: string, extra = {}) => ({
+      type: 'contains',
+      content: word,
+      is_case_sensitive: false,
+      is_whole_word: false,
+      ...extra
+    })
+    expect(foldEvent(events, check('a', 'validate', contains('world')))).toBe(true)
+    foldEvent(events, check('b', 'validate', contains('world', { is_case_sensitive: true })))
+    foldEvent(events, check('c', 'json_validate'))
+    foldEvent(events, check('d', 'json_validate'))
+    foldEvent(events, check('e', 'validate', contains('word', { is_whole_word: true })))
+    expect(events.map((e) => e.check)).toEqual([
+      { label: "contains 'world'", ok: true },
+      { label: "contains 'world'", ok: false },
+      { label: 'JSON', ok: true },
+      { label: 'JSON', ok: false },
+      { label: "contains 'word'", ok: false }
+    ])
+    expect(events).toHaveLength(5)
+    // a check with no dump to fold onto is dropped
+    expect(foldEvent(events, check('zzz', 'json_validate'))).toBe(true)
+  })
 })

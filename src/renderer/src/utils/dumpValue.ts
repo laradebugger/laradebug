@@ -149,6 +149,35 @@ export function dumpPreview(e: DebuggerEvent, maxItems: number): PreviewPart[] {
       ...(c.timezone ? [{ text: ` ${String(c.timezone)}`, tone: 'meta' as const }] : [])
     ]
   }
+  // ray()->showEvents(), ->view(), ->mailable(): what it is, then the tree in the dialog
+  if (e.type === 'event' && isObj(c) && typeof c.name === 'string') {
+    return [
+      { text: 'event ', tone: 'meta' },
+      { text: c.name, tone: 'class' }
+    ]
+  }
+  if (e.type === 'view' && isObj(c)) {
+    const path = c.view_path_relative_to_project_root ?? c.view_path
+    if (typeof path === 'string') {
+      return [
+        { text: 'view ', tone: 'meta' },
+        { text: path, tone: 'text' }
+      ]
+    }
+  }
+  if (e.type === 'mailable' && isObj(c)) {
+    const to = Array.isArray(c.to)
+      ? c.to.map((p) => (isObj(p) ? String(p.email ?? p.name ?? '') : String(p))).filter(Boolean)
+      : []
+    return [
+      { text: 'mail ', tone: 'meta' },
+      {
+        text: typeof c.subject === 'string' && c.subject ? c.subject : '(no subject)',
+        tone: 'text'
+      },
+      ...(to.length ? [{ text: ` → ${to.join(', ')}`, tone: 'meta' as const }] : [])
+    ]
+  }
   if (STACK.has(e.type)) {
     const frames = framesOf(e)
     const at = frames.find((f) => !f.isVendor) ?? frames[0]
@@ -269,6 +298,9 @@ export function dumpKind(e: DebuggerEvent, maxItems: number): string {
     eloquent_model: 'model',
     json: 'json',
     carbon: 'date',
+    event: 'event',
+    view: 'view',
+    mailable: 'mail',
     trace: 'trace',
     caller: 'caller'
   }

@@ -195,3 +195,28 @@ describe('every payload type', () => {
     expect(previewText(dumpPreview(ev('json', '{oops'), 50))).toBe("'{oops'")
   })
 })
+
+describe('events, views and mail', () => {
+  it('each previews as what it is', () => {
+    const event = ev('event', { name: 'App\\Events\\InvoicePaid', event: null, payload: null })
+    expect(previewText(dumpPreview(event, 50))).toBe('event App\\Events\\InvoicePaid')
+    expect(dumpKind(event, 50)).toBe('event')
+    const view = ev('view', {
+      view_path: '/app/resources/views/welcome.blade.php',
+      view_path_relative_to_project_root: 'resources/views/welcome.blade.php',
+      data: {}
+    })
+    expect(previewText(dumpPreview(view, 50))).toBe('view resources/views/welcome.blade.php')
+    expect(dumpKind(view, 50)).toBe('view')
+    const mail = ev('mailable', {
+      html: 'Hi',
+      subject: 'Your invoice',
+      to: [{ email: 'ada@example.com', name: 'Ada' }],
+      from: [],
+      cc: [],
+      bcc: []
+    })
+    expect(previewText(dumpPreview(mail, 50))).toBe('mail Your invoice → ada@example.com')
+    expect(dumpKind(mail, 50)).toBe('mail')
+  })
+})

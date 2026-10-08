@@ -582,6 +582,7 @@ export interface DebuggerEvent {
   line?: number
   seq?: number // set by the renderer's store: the row key (ids repeat across calls)
   paused?: 'continued' | 'stopped' // a ray()->pause() row once answered
+  check?: { label: string; ok: boolean } // ds()->contains() / ->isJson(), folded onto the dump
   origin?: {
     file?: string
     line_number?: number

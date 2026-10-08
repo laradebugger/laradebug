@@ -581,17 +581,13 @@ const LARADUMPS_TYPES: Record<string, string> = {
   clear: 'clear_all'
 }
 
-/** ds()->toScreen() and empty context / JSON checks: commands, or nothing to show */
+/** ds()->toScreen() and an empty context: a command, or nothing to show. ds()->isJson() is empty too, but
+ * the store folds it onto its dump as a check */
 function laraDumpsDropped(p: { type: string; [k: string]: unknown }): boolean {
   if (p.type === 'screen') return true
-  const body = p[p.type]
-  const empty =
-    body === undefined ||
-    (Array.isArray(body) && body.length === 0) ||
-    (p.type === 'context' &&
-      Array.isArray((body as { context?: unknown }).context) &&
-      (body as { context: unknown[] }).context.length === 0)
-  return (p.type === 'context' || p.type === 'json_validate') && empty
+  // ds()->withContext([]) with nothing in it
+  const body = p.context as { context?: unknown } | undefined
+  return p.type === 'context' && Array.isArray(body?.context) && body.context.length === 0
 }
 
 /** An origin worth showing: not a terminal Tinker's single eval, not a frame inside vendor/ */

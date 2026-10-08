@@ -13,6 +13,11 @@ function colorToLevel(color: string): 'error' | 'warning' | undefined {
  * incoming event is not to be listed.
  */
 export function foldEvent(events: DebuggerEvent[], incoming: DebuggerEvent): boolean {
+  if (incoming.type === 'validate' || incoming.type === 'json_validate') {
+    const dump = [...events].reverse().find((e) => e.id === incoming.id)
+    if (dump) dump.check = checkOf(dump, incoming)
+    return true
+  }
   if (incoming.type !== 'color' && incoming.type !== 'label') return false
   const value = typeof incoming.content === 'string' ? incoming.content : (incoming.label ?? '')
   // a colour it cannot read is listed rather than swallowed
@@ -32,4 +37,34 @@ export function foldEvent(events: DebuggerEvent[], incoming: DebuggerEvent): boo
     return true
   }
   return true
+}
+
+/** The dump as the text a check reads (LaraDumps checks its own dump text the same way) */
+function textOf(e: DebuggerEvent): string {
+  if (typeof e.content === 'string') return e.content
+  return JSON.stringify(e.content) ?? ''
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** ds()->isJson(): whether the dump is JSON; ds()->contains('x'): whether its text has x */
+function checkOf(dump: DebuggerEvent, check: DebuggerEvent): { label: string; ok: boolean } {
+  if (check.type === 'json_validate') {
+    if (dump.type === 'json') return { label: 'JSON', ok: typeof dump.content !== 'string' }
+    try {
+      JSON.parse(textOf(dump))
+      return { label: 'JSON', ok: true }
+    } catch {
+      return { label: 'JSON', ok: false }
+    }
+  }
+  const c = (check.content ?? {}) as {
+    content?: unknown
+    is_case_sensitive?: boolean
+    is_whole_word?: boolean
+  }
+  const word = String(c.content ?? '')
+  const pattern = c.is_whole_word ? `\\b${escapeRe(word)}\\b` : escapeRe(word)
+  const ok = new RegExp(pattern, c.is_case_sensitive ? '' : 'i').test(textOf(dump))
+  return { label: `contains '${word}'`, ok }
 }
