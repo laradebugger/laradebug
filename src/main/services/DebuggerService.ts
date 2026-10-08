@@ -10,7 +10,8 @@ export type { DebuggerPayload, DebuggerEvent } from '../../shared/types'
 interface LaraDumpsPayload {
   id: string
   type: string
-  label?: string
+  label?: unknown
+  with_label?: { label?: string }
   ide_handle?: {
     real_path?: string
     line?: string
@@ -18,7 +19,7 @@ interface LaraDumpsPayload {
     project_path?: string
   }
   // Content fields - varies by type
-  dump?: { dump: string; original_content?: string; variable_type?: string }
+  dump?: { dump: string; original_content?: unknown; variable_type?: string }
   queries?: unknown
   logs?: unknown
   table?: { values: unknown; header?: string[] }
@@ -158,7 +159,11 @@ export class DebuggerService extends EventEmitter {
 
   private processDebuggerPayload(payload: DebuggerPayload | LaraDumpsPayload): void {
     // Check if this is a LaraDumps payload (has 'dump' at root level)
-    if ('dump' in payload && !('payloads' in payload)) {
+    // LaraDumps: no payloads array; a dump carries `dump`, a label only `with_label` / `ide_handle`
+    if (
+      !('payloads' in payload) &&
+      ('dump' in payload || 'ide_handle' in payload || 'with_label' in payload)
+    ) {
       this.processLaraDumpsPayload(payload as LaraDumpsPayload)
       return
     }
@@ -176,12 +181,19 @@ export class DebuggerService extends EventEmitter {
     logger.debug(`Debugger processing ${rayPayload.payloads.length} payload items`)
 
     for (const item of rayPayload.payloads) {
+      const content = this.extractContent(item)
+      // ray(new RuntimeException(…)) arrives as an object dump: read it as the exception it is
+      const thrown =
+        item.type === 'log' || item.type === 'custom' ? exceptionFromDump(content) : null
       const event: DebuggerEvent = {
         id: rayPayload.uuid || `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         timestamp: new Date().toISOString(),
-        type: item.type || 'log',
-        content: this.extractContent(item),
+        type: thrown ? 'exception' : item.type || 'log',
+        content: thrown ?? content,
         label: this.extractLabel(item),
+        source: 'ray',
+        // psysh evaluates the run's code: its line there is the line in the code (never moved)
+        line: item.origin && isEvalFile(item.origin.file) ? item.origin.line_number : undefined,
         origin: item.origin
           ? {
               file: item.origin.file,
@@ -202,19 +214,23 @@ export class DebuggerService extends EventEmitter {
   private processLaraDumpsPayload(payload: LaraDumpsPayload): void {
     logger.debug('Processing LaraDumps payload')
 
+    // ds()->label('x') sends the label as its own payload with the dump's id; the store folds it
+    const label =
+      (typeof payload.label === 'string' && payload.label) || payload.with_label?.label || undefined
+    const isLabel = payload.type === 'label'
+    const where = payload.ide_handle?.real_path ? payload.ide_handle : undefined
     const event: DebuggerEvent = {
       id: payload.id || `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       timestamp: new Date().toISOString(),
       type: payload.type || 'dump',
-      content: this.extractLaraDumpsContent(payload),
-      label: payload.label,
-      origin: payload.ide_handle
+      content: isLabel ? label : this.extractLaraDumpsContent(payload),
+      label,
+      source: 'laradumps',
+      origin: where
         ? {
-            file: payload.ide_handle.real_path,
-            line_number: payload.ide_handle.line
-              ? parseInt(payload.ide_handle.line, 10)
-              : undefined,
-            function_name: payload.ide_handle.class_name
+            file: where.real_path,
+            line_number: where.line ? parseInt(where.line, 10) : undefined,
+            function_name: where.class_name
           }
         : undefined
     }
@@ -231,7 +247,11 @@ export class DebuggerService extends EventEmitter {
 
     // Map of type to content extractor
     const extractors: Record<string, () => unknown> = {
-      dump: () => this.parseVarDumperHtml(payload.dump?.dump ?? payload.dump?.original_content),
+      // original_content is var_export text (clean, indented); the sf-dump HTML is the fallback
+      dump: () =>
+        typeof payload.dump?.original_content === 'string' && payload.dump.original_content !== ''
+          ? payload.dump.original_content
+          : this.parseVarDumperHtml(payload.dump?.dump ?? payload.dump?.original_content),
       queries: () => payload.queries,
       logs: () => payload.logs,
       table: () => payload.table?.values ?? payload.table,
@@ -416,8 +436,26 @@ export class DebuggerService extends EventEmitter {
   private extractLabel(item: DebuggerPayload['payloads'][0]): string | undefined {
     const content = item.content
     if (content.label && typeof content.label === 'string') {
+      // ray labels some values by their type; that is not the user's label
+      if (item.type !== 'label' && RAY_TYPE_LABELS.has(content.label)) return undefined
       return content.label
     }
     return undefined
   }
+}
+
+const RAY_TYPE_LABELS = new Set(['Boolean', 'Null', 'Table', 'Array', 'Integer', 'Float', 'String'])
+
+/** psysh's eval: `…/ExecutionClosure.php(41) : eval()'d code` */
+function isEvalFile(file: string | undefined): boolean {
+  return !!file && file.includes("eval()'d code")
+}
+
+/** `RuntimeException#1 ( [*:message] => '…' …)`: an exception passed to ray() as a value */
+function exceptionFromDump(content: unknown): { class: string; message: string } | null {
+  if (typeof content !== 'string') return null
+  const head = /^\\?([A-Za-z_][\w\\]*(?:Exception|Error))#\d+\s*\(/.exec(content)
+  if (!head) return null
+  const message = /\[\*:message\] => '((?:[^'\\]|\\.)*)'/.exec(content)
+  return { class: head[1], message: message ? message[1].replace(/\\'/g, "'") : '' }
 }

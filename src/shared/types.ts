@@ -574,6 +574,11 @@ export interface DebuggerEvent {
   type: string
   content: unknown
   label?: string
+  source?: 'ray' | 'laradumps'
+  color?: string // the ray colour name (->red()), folded in by the store
+  level?: 'error' | 'warning' | null
+  // the line in the run's code, when the dump came from a run here (psysh's eval)
+  line?: number
   origin?: {
     file?: string
     line_number?: number

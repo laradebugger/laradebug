@@ -137,6 +137,130 @@ describe('DebuggerService', () => {
     })
   })
 
+  describe('normalised events (payloads captured from the scratch project)', () => {
+    const ingest = (payload: unknown): DebuggerEvent[] => {
+      const events: DebuggerEvent[] = []
+      service.on('rayEvent', (e: DebuggerEvent) => events.push(e))
+      ;(service as unknown as { processDebuggerPayload(p: unknown): void }).processDebuggerPayload(
+        payload
+      )
+      return events
+    }
+    const EVAL = "/project/vendor/psy/psysh/src/ExecutionClosure.php(41) : eval()'d code"
+
+    it('a ray dump from a run here: source ray, the line in the code, no eval path shown as origin', () => {
+      const [e] = ingest({
+        uuid: 'u1',
+        payloads: [
+          {
+            type: 'log',
+            content: { values: ['Syncing 42 deployments'] },
+            origin: { file: EVAL, line_number: 3 }
+          }
+        ]
+      })
+      expect(e.source).toBe('ray')
+      expect(e.line).toBe(3)
+    })
+
+    it('a ray dump from elsewhere keeps its file and line, and no run line', () => {
+      const [e] = ingest({
+        uuid: 'u2',
+        payloads: [
+          {
+            type: 'log',
+            content: { values: ['x'] },
+            origin: { file: '/app/Jobs/SyncSite.php', line_number: 42 }
+          }
+        ]
+      })
+      expect(e.line).toBeUndefined()
+      expect(e.origin).toMatchObject({ file: '/app/Jobs/SyncSite.php', line_number: 42 })
+    })
+
+    it("ray's own type labels (Boolean, Null, Table) are not labels", () => {
+      const evs = ingest({
+        uuid: 'u3',
+        payloads: [
+          { type: 'custom', content: { content: true, label: 'Boolean' } },
+          { type: 'custom', content: { content: null, label: 'Null' } },
+          { type: 'table', content: { values: { id: 7 }, label: 'Table' } },
+          { type: 'custom', content: { content: 'x', label: 'mine' } }
+        ]
+      })
+      expect(evs.map((e) => e.label)).toEqual([undefined, undefined, undefined, 'mine'])
+    })
+
+    it('an exception object passed to ray() is read as an exception', () => {
+      const [e] = ingest({
+        uuid: 'u4',
+        payloads: [
+          {
+            type: 'log',
+            content: {
+              values: [
+                "RuntimeException#1\n(\n    [*:message] => 'Card declined for invoice 1042'\n    [*:code] => 0\n)"
+              ]
+            }
+          }
+        ]
+      })
+      expect(e.type).toBe('exception')
+      expect(e.content).toMatchObject({
+        class: 'RuntimeException',
+        message: 'Card declined for invoice 1042'
+      })
+    })
+
+    it('LaraDumps: source laradumps, the clean var_export text, its inline label', () => {
+      const [e] = ingest({
+        id: 'ld-2',
+        type: 'dump',
+        dump: {
+          dump: '<pre class=sf-dump>…</pre>',
+          original_content: "[\n    'queue' => 'emails',\n]",
+          variable_type: 'array'
+        },
+        ide_handle: { path: 'empty', real_path: '', line: '' },
+        with_label: { label: 'inline' }
+      })
+      expect(e.source).toBe('laradumps')
+      expect(e.content).toBe("[\n    'queue' => 'emails',\n]")
+      expect(e.label).toBe('inline')
+      expect(e.origin).toBeUndefined()
+    })
+
+    it('LaraDumps: a following label payload is passed on as a label for that dump', () => {
+      const [e] = ingest({
+        id: 'ld-3',
+        type: 'label',
+        label: [],
+        with_label: { label: 'queue' },
+        ide_handle: { real_path: '', line: '' }
+      })
+      expect(e).toMatchObject({
+        id: 'ld-3',
+        type: 'label',
+        content: 'queue',
+        label: 'queue',
+        source: 'laradumps'
+      })
+    })
+
+    it('LaraDumps: an origin when ide_handle has one', () => {
+      const [e] = ingest({
+        id: 'ld-4',
+        type: 'dump',
+        dump: { dump: 'plain', original_content: 'plain', variable_type: 'string' },
+        ide_handle: { real_path: '/app/Http/Controllers/HomeController.php', line: '12' }
+      })
+      expect(e.origin).toMatchObject({
+        file: '/app/Http/Controllers/HomeController.php',
+        line_number: 12
+      })
+    })
+  })
+
   it('reports the ports it bound and none when stopped', async () => {
     expect(service.ports()).toEqual([])
     const port = 23000 + Math.floor(Math.random() * 1000)
