@@ -1,21 +1,11 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useSettingsStore } from './settingsStore'
-import { foldColorEvent } from './foldColorEvent'
+import { foldEvent } from './foldColorEvent'
+import type { DebuggerEvent } from '@shared/types'
 
-export interface DebuggerEvent {
-  id: string
-  timestamp: string
-  type: string
-  content: unknown
-  label?: string
-  level?: 'error' | 'warning' | null
-  origin?: {
-    file?: string
-    line_number?: number
-    function_name?: string
-  }
-}
+// one shape across main and the renderer (source, line, colour, level included)
+export type { DebuggerEvent }
 
 export interface ExecutionContext {
   executionId: string
@@ -62,7 +52,7 @@ export const useDebuggerStore = defineStore('debugger', () => {
   const totalEventCount = computed(() => events.value.length)
 
   function addEvent(event: DebuggerEvent) {
-    if (foldColorEvent(events.value, event)) return
+    if (foldEvent(events.value, event)) return
     events.value.push(event)
   }
 

@@ -1,30 +1,38 @@
 import { describe, it, expect } from 'vitest'
-import { foldColorEvent } from './foldColorEvent'
+import { foldEvent } from './foldColorEvent'
 import type { DebuggerEvent } from './debuggerStore'
 
-const log = (id: string): DebuggerEvent => ({ id, timestamp: '', type: 'application_log', content: { value: 'x' } })
+const log = (id: string): DebuggerEvent => ({ id, timestamp: '', type: 'log', content: 'x' })
 const color = (id: string, c: string): DebuggerEvent => ({ id, timestamp: '', type: 'color', content: c })
+const label = (id: string, l: string): DebuggerEvent => ({ id, timestamp: '', type: 'label', content: l, label: l })
 
-describe('foldColorEvent', () => {
-  it('folds a red color onto the prior same-uuid event and reports folded', () => {
-    const events = [log('uuid-1')]
-    const folded = foldColorEvent(events, color('uuid-1', 'red'))
-    expect(folded).toBe(true)
-    expect(events).toHaveLength(1)
-    expect(events[0].level).toBe('error')
+describe('foldEvent', () => {
+  it('a colour sets the colour of its dump; red and orange also set the level', () => {
+    const events = [log('a'), log('b'), log('c')]
+    expect(foldEvent(events, color('a', 'red'))).toBe(true)
+    foldEvent(events, color('b', 'orange'))
+    foldEvent(events, color('c', 'green'))
+    expect(events.map((e) => [e.color, e.level])).toEqual([
+      ['red', 'error'],
+      ['orange', 'warning'],
+      ['green', undefined]
+    ])
+    expect(events).toHaveLength(3)
   })
 
-  it('maps orange to warning', () => {
-    const events = [log('uuid-2')]
-    foldColorEvent(events, color('uuid-2', 'orange'))
-    expect(events[0].level).toBe('warning')
+  it('a label sets the label of its dump, for ray and LaraDumps alike', () => {
+    const events = [log('ray-uuid'), log('ld-id')]
+    expect(foldEvent(events, label('ray-uuid', 'invoice'))).toBe(true)
+    foldEvent(events, { ...label('ld-id', 'queue'), source: 'laradumps' })
+    expect(events.map((e) => e.label)).toEqual(['invoice', 'queue'])
   })
 
-  it('does not fold non-color events', () => {
-    expect(foldColorEvent([log('a')], log('a'))).toBe(false)
+  it('a label or colour with no dump yet is dropped, never listed', () => {
+    expect(foldEvent([log('a')], color('b', 'red'))).toBe(true)
+    expect(foldEvent([log('a')], label('b', 'x'))).toBe(true)
   })
 
-  it('does not fold a color with no matching sibling', () => {
-    expect(foldColorEvent([log('a')], color('b', 'red'))).toBe(false)
+  it('anything else is not folded', () => {
+    expect(foldEvent([log('a')], log('a'))).toBe(false)
   })
 })
