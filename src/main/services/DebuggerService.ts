@@ -592,7 +592,8 @@ function toFrame(f: unknown): { file: string; line: number; call: string; isVend
     file: String(r.file_name ?? ''),
     line: Number(r.line_number ?? 0),
     call: r.class ? `${r.class}::${r.method ?? ''}` : String(r.method ?? ''),
-    isVendor: !!r.vendor_frame
+    // the code run here sits under psysh's vendor/ path, but it is the user's
+    isVendor: !!r.vendor_frame && !isEvalFile(r.file_name)
   }
 }
 

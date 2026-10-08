@@ -6,7 +6,8 @@ import type { ExceptionFrame } from '@shared/types'
 // A stack: app frames shown, vendor frames behind a toggle (an exception's, ray()->trace())
 const props = defineProps<{ frames: ExceptionFrame[] }>()
 
-const showVendor = ref(false)
+// with no app frame to show, folding the vendor ones would leave nothing
+const showVendor = ref(props.frames.every((f) => f.isVendor))
 const vendorCount = computed(() => props.frames.filter((f) => f.isVendor).length)
 const visibleFrames = computed(() => props.frames.filter((f) => !f.isVendor || showVendor.value))
 
