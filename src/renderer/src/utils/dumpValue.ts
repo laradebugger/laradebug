@@ -193,3 +193,18 @@ function nodeParts(node: ValueNode, depth: number): PreviewPart[] {
       return [{ text: node.t, tone: 'meta' }]
   }
 }
+
+/** What a dump is, in a word: for the dialog's header */
+export function dumpKind(e: DebuggerEvent, maxItems: number): string {
+  const named: Record<string, string> = {
+    exception: 'exception',
+    measure: 'measure',
+    table: 'table',
+    eloquent_model: 'model',
+    json: 'json'
+  }
+  if (named[e.type]) return named[e.type]
+  const node = dumpValue(e, maxItems)
+  if (node) return node.t === 'object' ? 'object' : node.t
+  return 'text'
+}

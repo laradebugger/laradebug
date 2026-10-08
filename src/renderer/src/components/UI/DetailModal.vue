@@ -4,13 +4,6 @@ import {
   Copy,
   Download,
   Search,
-  MessageSquare,
-  Code,
-  Table,
-  AlertTriangle,
-  Timer,
-  Palette,
-  FileText,
   ChevronUp,
   ChevronDown
 } from 'lucide-vue-next'
@@ -24,6 +17,7 @@ import type {
   OutputData
 } from '../../../../shared/types'
 import { parseExceptionDump } from '../../utils/exceptionDump'
+import { dumpValue, dumpKind } from '../../utils/dumpValue'
 import ExceptionView from './ExceptionView.vue'
 import BaseModal from './BaseModal.vue'
 import DetailValue from '../Detail/DetailValue.vue'
@@ -104,6 +98,7 @@ const maxItems = (): number =>
   (settingsStore.settings.valueCapture ?? DEFAULT_VALUE_CAPTURE).maxItems
 const valueNode = computed(() => {
   if (props.modal.panelType === 'output') return (props.modal.data as OutputData).value ?? null
+  if (props.modal.panelType === 'debugger') return dumpValue(props.modal.data as DebuggerEvent, maxItems())
   return loggedValue.value !== null ? fromJson(loggedValue.value, maxItems()) : null
 })
 // The value's text: the log message itself; its context is shown under the value instead
@@ -114,6 +109,29 @@ const contextNode = computed(() => {
   if (loggedValue.value === null) return null
   const context = (props.modal.data as PailLogEntry).context
   return context && Object.keys(context).length > 0 ? fromJson(context, maxItems()) : null
+})
+// A dump: what it is, where it came from, and a measure's numbers
+const dump = computed(() => {
+  if (props.modal.panelType !== 'debugger') return null
+  const e = props.modal.data as DebuggerEvent
+  const where =
+    e.line !== undefined
+      ? `line ${e.line}`
+      : e.origin?.file
+        ? `${e.origin.file.split('/').slice(-2).join('/')}${e.origin.line_number ? `:${e.origin.line_number}` : ''}`
+        : null
+  return { kind: dumpKind(e, maxItems()), label: e.label, where, source: e.source === 'laradumps' ? 'ds' : 'ray' }
+})
+const measure = computed(() => {
+  if (props.modal.panelType !== 'debugger') return null
+  const e = props.modal.data as DebuggerEvent
+  if (e.type !== 'measure' || e.content === null || typeof e.content !== 'object') return null
+  const c = e.content as { time?: number; maxMemory?: number; name?: string }
+  return {
+    time: typeof c.time === 'number' ? `${Math.round(c.time)} ms` : '—',
+    memory: typeof c.maxMemory === 'number' ? `${(c.maxMemory / 1024 / 1024).toFixed(1)} MB` : null,
+    name: c.name && c.name !== 'default' ? c.name : null
+  }
 })
 const httpRequest = computed(() =>
   props.modal.panelType === 'http' ? (props.modal.data as HttpRequest) : null
@@ -598,45 +616,7 @@ function getStatusColor(status: number | null): string {
   return 'theme-text-secondary'
 }
 
-function getEventIcon(type: string) {
-  switch (type) {
-    case 'log':
-    case 'custom':
-      return MessageSquare
-    case 'dump':
-      return Code
-    case 'table':
-      return Table
-    case 'exception':
-      return AlertTriangle
-    case 'measure':
-      return Timer
-    case 'color':
-      return Palette
-    case 'caller':
-    case 'trace':
-      return FileText
-    default:
-      return MessageSquare
-  }
-}
 
-function getEventColor(type: string): string {
-  switch (type) {
-    case 'exception':
-      return 'theme-err'
-    case 'dump':
-      return 'theme-dump'
-    case 'table':
-      return 'theme-query'
-    case 'measure':
-      return 'theme-hl-number'
-    case 'color':
-      return 'theme-hl-keyword'
-    default:
-      return 'theme-ok'
-  }
-}
 
 onMounted(() => {
   nextTick(() => {
@@ -662,24 +642,23 @@ onMounted(() => {
               </span>
             </template>
 
-            <!-- Debugger metadata -->
-            <template v-else-if="modal.panelType === 'debugger'">
-              <component
-                :is="getEventIcon(metadata?.type ?? '')"
-                class="w-3.5 h-3.5"
-                :class="getEventColor(metadata?.type ?? '')"
-              />
-              <span
-                class="text-[10px] font-medium uppercase"
-                :class="getEventColor(metadata?.type ?? '')"
-              >
-                {{ metadata?.type }}
-              </span>
-              <span
-                v-if="metadata?.label"
-                class="px-1.5 py-0.5 text-[10px] font-medium rounded theme-accent-soft theme-accent"
-              >
-                {{ metadata?.label }}
+            <!-- Dump metadata: kind, label, where it came from, source -->
+            <template v-else-if="dump">
+              <span data-test="dump-meta" class="flex items-center gap-2">
+                <span class="text-[11px] theme-dump">{{ dump.kind }}</span>
+                <span
+                  v-if="dump.label"
+                  class="px-1.5 py-0.5 text-[10px] font-medium rounded theme-accent-soft theme-accent"
+                  >{{ dump.label }}</span
+                >
+                <span
+                  v-if="dump.where"
+                  class="rounded border theme-border px-1.5 font-mono text-[10px] theme-text-secondary"
+                  >{{ dump.where }}</span
+                >
+                <span class="rounded px-1.5 text-[10px] theme-bg-tertiary theme-text-secondary">{{
+                  dump.source
+                }}</span>
               </span>
             </template>
 
@@ -797,6 +776,12 @@ onMounted(() => {
           :exception="parsedException"
           :level="(modal.data as any)?.level ?? null"
         />
+        <div v-else-if="measure" data-test="dump-measure" class="flex items-baseline gap-3 font-mono">
+          <span class="text-2xl font-medium theme-hl-number">{{ measure.time }}</span>
+          <span v-if="measure.memory" class="text-sm theme-text-primary">{{ measure.memory }}</span>
+          <span v-if="measure.memory" class="text-xs theme-text-muted">peak memory</span>
+          <span v-if="measure.name" class="text-xs theme-text-muted">· {{ measure.name }}</span>
+        </div>
         <pre
           v-else
           class="font-mono text-xs leading-relaxed whitespace-pre-wrap break-words m-0 theme-text-primary"
@@ -819,12 +804,7 @@ onMounted(() => {
         </span>
       </div>
 
-      <div
-        v-if="modal.panelType === 'debugger' && metadata?.origin"
-        class="px-4 py-2 border-t theme-border theme-bg-tertiary/50 text-xs theme-text-muted font-mono"
-      >
-        {{ metadata.origin }}
-      </div>
+
     </div>
   </BaseModal>
 </template>

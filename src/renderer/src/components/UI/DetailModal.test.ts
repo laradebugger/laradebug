@@ -185,4 +185,77 @@ describe('DetailModal', () => {
     expect(dialog.querySelector('.theme-hl-key')).not.toBeNull()
     w.unmount()
   })
+
+  describe('a dump', () => {
+    const open = async (event: Record<string, unknown>) => {
+      const { pushDetailModal, modalStack } = useModalStack()
+      pushDetailModal(
+        'debugger',
+        {
+          id: 'd',
+          timestamp: '2026-10-08T18:52:47.000Z',
+          type: 'log',
+          content: 'x',
+          ...event
+        } as never,
+        'Dump',
+        0
+      )
+      const w = mount(DetailModal, { props: { modal: modalStack.value[0] } })
+      await nextTick()
+      await new Promise((r) => setTimeout(r, 30))
+      await nextTick()
+      return { w, dialog: document.querySelector<HTMLElement>('#overlays [role="dialog"]')! }
+    }
+
+    it('a value opens in the value views; the header names the kind, label, line and source', async () => {
+      const { w, dialog } = await open({
+        content: "[\n    'site' => 'shop',\n]",
+        line: 3,
+        source: 'ray',
+        label: 'sites'
+      })
+      expect(dialog.querySelector('[data-test="view-tree"]')).not.toBeNull()
+      const header = dialog.querySelector('[data-test="dump-meta"]')!.textContent!
+      expect(header).toContain('array')
+      expect(header).toContain('sites')
+      expect(header).toContain('line 3')
+      expect(header).toContain('ray')
+      expect(dialog.textContent).not.toContain("eval()'d code")
+      w.unmount()
+    })
+
+    it('a dump from elsewhere names its file and line', async () => {
+      const { w, dialog } = await open({
+        origin: { file: '/app/app/Jobs/SyncSite.php', line_number: 42 },
+        source: 'laradumps'
+      })
+      const header = dialog.querySelector('[data-test="dump-meta"]')!.textContent!
+      expect(header).toContain('Jobs/SyncSite.php:42')
+      expect(header).toContain('ds')
+      w.unmount()
+    })
+
+    it('a measure shows its time and peak memory', async () => {
+      const { w, dialog } = await open({
+        type: 'measure',
+        content: { name: 'default', time: 126.2, maxMemory: 42467328 }
+      })
+      const m = dialog.querySelector('[data-test="dump-measure"]')!.textContent!
+      expect(m).toContain('126 ms')
+      expect(m).toContain('40.5 MB')
+      w.unmount()
+    })
+
+    it('an exception opens in the exception view', async () => {
+      const { w, dialog } = await open({
+        type: 'exception',
+        content: { class: 'RuntimeException', message: 'Card declined' }
+      })
+      expect(dialog.textContent).toContain('RuntimeException')
+      expect(dialog.textContent).toContain('Card declined')
+      expect(dialog.querySelector('[data-test="view-tree"]')).toBeNull()
+      w.unmount()
+    })
+  })
 })
