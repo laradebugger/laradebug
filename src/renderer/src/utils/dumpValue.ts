@@ -1,4 +1,4 @@
-import type { DebuggerEvent, ValueNode, ValueProp } from '@shared/types'
+import type { DebuggerEvent, ExceptionFrame, ValueNode, ValueProp } from '@shared/types'
 import { fromJson } from './valueTree'
 import { parseVarExport } from './varExport'
 import { parseSfDump } from './sfDump'
@@ -13,7 +13,8 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 
 /** The dump as a tree, bounded by maxItems; null when it is text, an exception or a measure */
 export function dumpValue(e: DebuggerEvent, maxItems: number): ValueNode | null {
-  if (e.type === 'exception' || e.type === 'measure') return null
+  // these have views of their own: the exception, the numbers, the stack
+  if (STACK.has(e.type) || e.type === 'exception' || e.type === 'measure') return null
   const c = e.content
   if (e.type === 'eloquent_model' && isObj(c) && typeof c.class_name === 'string') {
     const attrs =
@@ -32,11 +33,31 @@ export function dumpValue(e: DebuggerEvent, maxItems: number): ValueNode | null 
   if (isObj(c) && 'content' in c && Object.keys(c).every((k) => k === 'content' || k === 'label')) {
     // ray()->json() wraps a Symfony dump of the decoded value
     if (typeof c.content === 'string') return textValue(c.content, maxItems)
-    return fromJson(c.content, maxItems)
+    return nested(fromJson(c.content, maxItems), maxItems)
   }
   if (typeof c === 'string') return textValue(c, maxItems)
-  if (c !== null && typeof c === 'object') return fromJson(c, maxItems)
+  if (c !== null && typeof c === 'object') return nested(fromJson(c, maxItems), maxItems)
   return null
+}
+
+const STACK = new Set(['trace', 'caller'])
+
+// `array:2 [`, `Class {#12`, `Closure($a) {#12`, `Carbon @123 {#12`
+const SF_HEAD = /^(array:\d+ \[|\\?[A-Za-z_][\w\\]*(\([^)\n]*\))?( @-?\d+)? \{#\d+)/
+
+/** A Symfony dump inside a value (a benchmark cell, a log's context) read as the value it shows */
+function nested(node: ValueNode, maxItems: number): ValueNode {
+  if (node.t === 'string' && SF_HEAD.test(node.v)) {
+    const parsed = parseSfDump(node.v)
+    return parsed ? bound(parsed, maxItems) : node
+  }
+  if (node.t === 'array') {
+    return { ...node, items: node.items.map((it) => ({ k: it.k, v: nested(it.v, maxItems) })) }
+  }
+  if (node.t === 'object') {
+    return { ...node, props: node.props.map((p) => ({ ...p, v: nested(p.v, maxItems) })) }
+  }
+  return node
 }
 
 function textValue(s: string, maxItems: number): ValueNode | null {
@@ -120,6 +141,29 @@ export function dumpPreview(e: DebuggerEvent, maxItems: number): PreviewPart[] {
         ]
       : [{ text: ms, tone: 'number' }]
   }
+  // ray()->carbon(), ray(now())
+  if (e.type === 'carbon' && isObj(c) && typeof c.formatted === 'string') {
+    return [
+      { text: 'Carbon ', tone: 'class' },
+      { text: c.formatted, tone: 'text' },
+      ...(c.timezone ? [{ text: ` ${String(c.timezone)}`, tone: 'meta' as const }] : [])
+    ]
+  }
+  if (STACK.has(e.type)) {
+    const frames = framesOf(e)
+    const at = frames.find((f) => !f.isVendor) ?? frames[0]
+    const where = at ? `${shortPath(at.file)}:${at.line}` : ''
+    if (e.type === 'caller') {
+      return [
+        { text: where, tone: 'text' },
+        ...(at?.call ? [{ text: ` ${at.call}`, tone: 'meta' as const }] : [])
+      ]
+    }
+    return [
+      { text: `${frames.length} frame${frames.length === 1 ? '' : 's'}`, tone: 'number' },
+      ...(where ? [{ text: ` · ${where}`, tone: 'meta' as const }] : [])
+    ]
+  }
   const node = dumpValue(e, maxItems)
   if (node) return nodeParts(node, 0)
   if (typeof c === 'string') return scalarText(c)
@@ -142,6 +186,14 @@ function scalarText(s: string): PreviewPart[] {
   const line = t.split('\n')[0]
   if (t.includes('\n')) return [{ text: line, tone: 'text' }]
   return [{ text: `'${clip(line)}'`, tone: 'string' }]
+}
+
+const shortPath = (file: string) => file.split('/').slice(-2).join('/')
+
+/** The frames of a ray()->trace() / ->caller() */
+export function framesOf(e: DebuggerEvent): ExceptionFrame[] {
+  const c = e.content
+  return isObj(c) && Array.isArray(c.frames) ? (c.frames as ExceptionFrame[]) : []
 }
 
 const clip = (s: string) => (s.length > STRING_MAX ? s.slice(0, STRING_MAX) + '…' : s)
@@ -178,6 +230,14 @@ function nodeParts(node: ValueNode, depth: number): PreviewPart[] {
     case 'object': {
       const name = shortClass(node.class)
       if (depth > 0) return [{ text: name, tone: 'class' }]
+      // a dumped Carbon / DateTime: its date says it all
+      const date = node.props.find((p) => p.n === 'date' && p.v.t === 'string')
+      if (date && date.v.t === 'string' && /Carbon|DateTime/.test(node.class)) {
+        return [
+          { text: name + ' ', tone: 'class' },
+          { text: date.v.v, tone: 'text' }
+        ]
+      }
       const out: PreviewPart[] = [
         { text: name + ' ', tone: 'class' },
         { text: '{', tone: 'meta' }
@@ -207,7 +267,10 @@ export function dumpKind(e: DebuggerEvent, maxItems: number): string {
     measure: 'measure',
     table: 'table',
     eloquent_model: 'model',
-    json: 'json'
+    json: 'json',
+    carbon: 'date',
+    trace: 'trace',
+    caller: 'caller'
   }
   if (named[e.type]) return named[e.type]
   const node = dumpValue(e, maxItems)

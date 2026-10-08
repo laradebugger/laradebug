@@ -54,4 +54,23 @@ describe('parseSfDump', () => {
     expect(parseSfDump('array:2 [ "a" => ')).toBeNull()
     expect(parseSfDump('')).toBeNull()
   })
+
+  it("Carbon's header (`Class @123 {#id`) and its unprefixed meta line `date: …`", () => {
+    const node = parseSfDump(
+      'Illuminate\\Support\\Carbon @1791495876 {#5564\n  #endOfTime: false\n  -clock: null\n  #dumpProperties: array:1 [\n    0 => "date"\n  ]\ndate: 2026-10-08 21:44:36.573205 UTC (+00:00)\n}'
+    )
+    expect(node).toMatchObject({ t: 'object', class: 'Illuminate\\Support\\Carbon', id: 5564 })
+    expect(node?.t === 'object' && node.props.map((p) => [p.n, p.vis, p.v])).toEqual([
+      ['endOfTime', 'protected', { t: 'bool', v: false }],
+      ['clock', 'private', { t: 'null' }],
+      ['dumpProperties', 'protected', expect.objectContaining({ t: 'array' })],
+      ['date', 'public', { t: 'string', v: '2026-10-08 21:44:36.573205 UTC (+00:00)', len: 39 }]
+    ])
+  })
+
+  it('a closure: `Closure($a) {#id` with file and line', () => {
+    const node = parseSfDump('Closure($a) {#5564\n  file: "/app/x.php"\n  line: "2 to 2"\n}')
+    expect(node).toMatchObject({ t: 'object', class: 'Closure($a)', id: 5564 })
+    expect(node?.t === 'object' && node.props.map((p) => p.n)).toEqual(['file', 'line'])
+  })
 })

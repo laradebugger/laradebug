@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { dumpValue, dumpPreview, previewText } from './dumpValue'
+import { dumpValue, dumpPreview, previewText, dumpKind } from './dumpValue'
 import type { DebuggerEvent } from '@shared/types'
 
 const ev = (type: string, content: unknown, extra: Partial<DebuggerEvent> = {}): DebuggerEvent => ({
@@ -145,5 +145,53 @@ describe('dumpPreview', () => {
     expect(parts.find((p) => p.text === "'Ada'")?.tone).toBe('string')
     expect(parts.find((p) => p.text === '7')?.tone).toBe('number')
     expect(parts.find((p) => p.text === "'id'")?.tone).toBe('key')
+  })
+})
+
+describe('every payload type', () => {
+  const CARBON =
+    'Illuminate\\Support\\Carbon @1791495876 {#5564\n  #endOfTime: false\ndate: 2026-10-08 21:44:36.573205 UTC (+00:00)\n}'
+
+  it('a date, from ray()->carbon() or a dumped Carbon, previews as the date', () => {
+    const ray = ev('carbon', { formatted: '2026-10-08 21:44:36', timestamp: 1, timezone: 'UTC' })
+    expect(previewText(dumpPreview(ray, 50))).toBe('Carbon 2026-10-08 21:44:36 UTC')
+    expect(dumpKind(ray, 50)).toBe('date')
+    expect(previewText(dumpPreview(ev('dump', CARBON), 50))).toBe(
+      'Carbon 2026-10-08 21:44:36.573205 UTC (+00:00)'
+    )
+  })
+
+  it('a Symfony dump inside a value (a table cell, a log context) is read as a value', () => {
+    const table = dumpValue(
+      ev('table', { 'Closure 0': 'array:1 [\n  "Total Time" => "0 ms"\n]' }),
+      50
+    )
+    expect(table?.t === 'array' && table.items[0].v).toMatchObject({ t: 'array', count: 1 })
+    const log = dumpValue(
+      ev('log_application', { message: 'ctx', context: 'array:1 [\n  "user" => 1\n]' }),
+      50
+    )
+    expect(log?.t === 'array' && log.items.find((i) => i.k === 'context')?.v).toMatchObject({
+      t: 'array'
+    })
+  })
+
+  it('a trace and a caller preview their frames, and open as a stack rather than a tree', () => {
+    const frames = [
+      { file: '/p/vendor/x/Y.php', line: 9, call: 'call', isVendor: true },
+      { file: '/app/Jobs/Sync.php', line: 3, call: 'App\\Jobs\\Sync::handle', isVendor: false }
+    ]
+    const trace = ev('trace', { frames })
+    expect(previewText(dumpPreview(trace, 50))).toBe('2 frames · Jobs/Sync.php:3')
+    expect(dumpKind(trace, 50)).toBe('trace')
+    expect(dumpValue(trace, 50)).toBeNull()
+    const caller = ev('caller', { frames: [frames[1]] })
+    expect(previewText(dumpPreview(caller, 50))).toBe('Jobs/Sync.php:3 App\\Jobs\\Sync::handle')
+    expect(dumpKind(caller, 50)).toBe('caller')
+  })
+
+  it('json that did not decode is its text', () => {
+    expect(dumpValue(ev('json', '{oops'), 50)).toBeNull()
+    expect(previewText(dumpPreview(ev('json', '{oops'), 50))).toBe("'{oops'")
   })
 })

@@ -271,5 +271,29 @@ describe('DetailModal', () => {
       expect(dialog.querySelector('[data-test="view-tree"]')).toBeNull()
       w.unmount()
     })
+
+    it('a trace opens as a stack: app frames shown, vendor frames folded', async () => {
+      const { w, dialog } = await open({
+        type: 'trace',
+        content: {
+          frames: [
+            {
+              file: '/app/app/Jobs/Sync.php',
+              line: 3,
+              call: 'App\\Jobs\\Sync::handle',
+              isVendor: false
+            },
+            { file: '/app/vendor/x/Y.php', line: 9, call: 'call', isVendor: true }
+          ]
+        }
+      })
+      const frames = [...dialog.querySelectorAll('[data-test="stack-frame"]')]
+      expect(frames).toHaveLength(1)
+      expect(frames[0].textContent).toContain('Jobs/Sync.php:3')
+      expect(frames[0].textContent).toContain('App\\Jobs\\Sync::handle')
+      expect(dialog.textContent).toContain('Show 1 vendor frame')
+      expect(dialog.querySelector('[data-test="view-tree"]')).toBeNull()
+      w.unmount()
+    })
   })
 })

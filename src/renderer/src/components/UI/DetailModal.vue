@@ -17,8 +17,9 @@ import type {
   OutputData
 } from '../../../../shared/types'
 import { parseExceptionDump } from '../../utils/exceptionDump'
-import { dumpValue, dumpKind } from '../../utils/dumpValue'
+import { dumpValue, dumpKind, framesOf } from '../../utils/dumpValue'
 import ExceptionView from './ExceptionView.vue'
+import StackFrames from './StackFrames.vue'
 import BaseModal from './BaseModal.vue'
 import DetailValue from '../Detail/DetailValue.vue'
 import { highlightBlock, markMatches } from '../../utils/highlight'
@@ -203,6 +204,12 @@ const rawContent = computed(() => {
   }
 })
 
+// ray()->trace() / ->caller()
+const stack = computed(() => {
+  if (props.modal.panelType !== 'debugger') return null
+  const e = props.modal.data as DebuggerEvent
+  return e.type === 'trace' || e.type === 'caller' ? framesOf(e) : null
+})
 const parsedException = computed(() => {
   if (props.modal.panelType !== 'debugger') return null
   return parseExceptionDump((props.modal.data as DebuggerEvent).content)
@@ -791,6 +798,7 @@ onMounted(() => {
           :exception="parsedException"
           :level="(modal.data as any)?.level ?? null"
         />
+        <StackFrames v-else-if="stack" class="font-mono text-xs" :frames="stack" />
         <div v-else-if="measure" data-test="dump-measure" class="flex items-baseline gap-3 font-mono">
           <span class="text-2xl font-medium theme-hl-number">{{ measure.time }}</span>
           <span v-if="measure.memory" class="text-sm theme-text-primary">{{ measure.memory }}</span>

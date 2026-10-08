@@ -292,7 +292,7 @@ export class DebuggerService extends EventEmitter {
 
     // Fallback: try to get content from a property matching the type name
     if (type in payload && payload[type] !== undefined) {
-      return payload[type]
+      return this.parseVarDumperHtml(payload[type])
     }
 
     // Last resort: return the whole payload

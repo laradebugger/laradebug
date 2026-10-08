@@ -491,6 +491,19 @@ describe('DebuggerService', () => {
       expect(e.content).toBe('Closure() {#6079\n  line: "1 to 1"\n}')
     })
 
+    it('a LaraDumps type without its own reader still has its dump HTML read', () => {
+      const [e] = ingest(
+        ds('log_application', {
+          log_application: {
+            message: 'ctx',
+            level: 'info',
+            context: [SF('<span class=sf-dump-num>1</span>'), '504305935']
+          }
+        })
+      )
+      expect(e.content).toMatchObject({ message: 'ctx', context: '1' })
+    })
+
     it("Ray's trace and caller carry frames", () => {
       const [trace, caller] = ingest(
         ray('trace', {

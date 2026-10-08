@@ -67,7 +67,8 @@ class Parser {
       this.at += arr[0].length
       return this.array(Number(arr[1]))
     }
-    const obj = /^\\?([A-Za-z_][\w\\]*)\s*\{#(\d+)/.exec(this.rest())
+    // `Class {#12`, a closure's `Closure($a) {#12`, Carbon's `Carbon @1791495876 {#12`
+    const obj = /^\\?([A-Za-z_][\w\\]*(?:\([^)\n]*\))?)(?:\s+@-?\d+)?\s*\{#(\d+)/.exec(this.rest())
     if (obj) {
       this.at += obj[0].length
       return this.object(obj[1], Number(obj[2]))
@@ -108,15 +109,33 @@ class Parser {
         cut = true
         continue
       }
-      const m = /^([+#-])"?([\w$]+)"?\s*:/.exec(this.rest())
+      // a closure's `file:` and Carbon's `date:` are shown without a visibility sign
+      const m = /^([+#-]?)"?([\w$]+)"?\s*:/.exec(this.rest())
       if (!m) this.fail()
       this.at += m[0].length
-      const vis = m[1] === '+' ? 'public' : m[1] === '#' ? 'protected' : 'private'
-      props.push({ n: m[2], vis, v: this.value() })
+      const vis = m[1] === '#' ? 'protected' : m[1] === '-' ? 'private' : 'public'
+      props.push({ n: m[2], vis, v: this.propValue() })
     }
     const node: ValueNode = { t: 'object', class: cls, id, props, count: props.length }
     if (cut) node.cut = true
     return node
+  }
+
+  /** A value that fills its line, else the line as text (Carbon's `date: 2026-10-08 … UTC`) */
+  private propValue(): ValueNode {
+    const start = this.at
+    try {
+      const v = this.value()
+      if (/^[^\S\n]*(\n|\}|$)/.test(this.rest())) return v
+    } catch {
+      // not a value: the line as written
+    }
+    this.at = start
+    this.ws()
+    const end = this.s.indexOf('\n', this.at)
+    const text = this.s.slice(this.at, end === -1 ? undefined : end).trim()
+    this.at = end === -1 ? this.s.length : end
+    return { t: 'string', v: text, len: text.length }
   }
 
   private cutMarker(): boolean {
