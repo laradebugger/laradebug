@@ -227,7 +227,10 @@ export interface ElectronAPI {
   discoverPhpVersions: () => Promise<DetectedPhp[]>
 
   // Service Status
-  checkServiceStatus: (projectPath: string, sshSettings?: SshSettings) => Promise<ServiceCheckResult>
+  checkServiceStatus: (
+    projectPath: string,
+    sshSettings?: SshSettings
+  ) => Promise<ServiceCheckResult>
 
   // Tinker Execution
   startSession: (projectPath: string) => Promise<string>
@@ -255,7 +258,10 @@ export interface ElectronAPI {
   // Autocomplete
   getProjectClasses: (projectPath: string) => Promise<ClassInfo[]>
   getClassMembers: (className: string, projectPath: string) => Promise<ClassMembers>
-  getStringKeys: (kind: 'config' | 'route' | 'env' | 'table', projectPath: string) => Promise<string[]>
+  getStringKeys: (
+    kind: 'config' | 'route' | 'env' | 'table',
+    projectPath: string
+  ) => Promise<string[]>
   getProjectFunctions: (projectPath: string) => Promise<FunctionInfo[]>
   getProjectFacades: (projectPath: string) => Promise<FacadeInfo[]>
   getModelProperties: (modelClass: string, projectPath: string) => Promise<ModelPropertyInfo[]>
@@ -306,12 +312,16 @@ export interface ElectronAPI {
   // Debugger Server
   debuggerStart: (port?: number) => Promise<{ success: boolean; error?: string }>
   debuggerStop: () => Promise<{ success: boolean; error?: string }>
+  debuggerReleaseLock: (name: string, stop: boolean) => Promise<void>
   debuggerStatus: () => Promise<DebuggerStatus>
   onDebuggerEvent: (callback: (event: DebuggerEvent) => void) => () => void
   onDebuggerPortConflict: (callback: (data: { port: number }) => void) => () => void
 
   // Pail (Laravel log tailing)
-  pailStart: (projectPath: string, sshSettings?: SshSettings) => Promise<{ success: boolean; error?: string }>
+  pailStart: (
+    projectPath: string,
+    sshSettings?: SshSettings
+  ) => Promise<{ success: boolean; error?: string }>
   pailStop: (projectPath: string) => Promise<{ success: boolean }>
   pailStatus: (projectPath: string) => Promise<{ isRunning: boolean }>
   onPailLog: (callback: (projectPath: string, entry: PailLogEntry) => void) => () => void
@@ -319,7 +329,10 @@ export interface ElectronAPI {
   onPailError: (callback: (projectPath: string, message: string) => void) => () => void
 
   // SSH Tunnel
-  sshTunnelOpen: (sshSettings: SshSettings, ports: number[]) => Promise<{ success: boolean; error?: string }>
+  sshTunnelOpen: (
+    sshSettings: SshSettings,
+    ports: number[]
+  ) => Promise<{ success: boolean; error?: string }>
   sshTunnelClose: (sshSettings: SshSettings) => Promise<void>
   sshTunnelStatus: (sshSettings: SshSettings) => Promise<{ isOpen: boolean }>
 
@@ -384,13 +397,50 @@ export interface ElectronAPI {
   onGitStatusChanged: (callback: (projectPath: string, status: GitStatus) => void) => () => void
 
   // Database Viewer
-  databaseGetAvailableConnections: (projectPath: string, sshSettings?: SshSettings) => Promise<AvailableConnectionsResult>
-  databaseGetConnectionInfo: (projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ConnectionInfo>
-  databaseGetTables: (projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<TableInfo[]>
-  databaseGetColumns: (projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ColumnInfo[]>
-  databaseGetForeignKeys: (projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ForeignKeyInfo[]>
-  databaseGetFkLabels: (projectPath: string, requests: FkLabelRequest[], sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<Record<string, string>[]>
-  databaseExplain: (projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<DbQueryResult>
+  databaseGetAvailableConnections: (
+    projectPath: string,
+    sshSettings?: SshSettings
+  ) => Promise<AvailableConnectionsResult>
+  databaseGetConnectionInfo: (
+    projectPath: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => Promise<ConnectionInfo>
+  databaseGetTables: (
+    projectPath: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => Promise<TableInfo[]>
+  databaseGetColumns: (
+    projectPath: string,
+    table: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => Promise<ColumnInfo[]>
+  databaseGetForeignKeys: (
+    projectPath: string,
+    table: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => Promise<ForeignKeyInfo[]>
+  databaseGetFkLabels: (
+    projectPath: string,
+    requests: FkLabelRequest[],
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => Promise<Record<string, string>[]>
+  databaseExplain: (
+    projectPath: string,
+    sql: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => Promise<DbQueryResult>
   databaseGetData: (
     projectPath: string,
     table: string,
@@ -399,10 +449,28 @@ export interface ElectronAPI {
     connectionName?: string,
     databaseOverride?: string
   ) => Promise<DbQueryResult>
-  databaseExecuteRaw: (projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<DbQueryResult>
-  databaseActivityBatch: (projectPath: string, request: ActivityBatchRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ActivityBatchResult>
+  databaseExecuteRaw: (
+    projectPath: string,
+    sql: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => Promise<DbQueryResult>
+  databaseActivityBatch: (
+    projectPath: string,
+    request: ActivityBatchRequest,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => Promise<ActivityBatchResult>
   databaseCancel: (runId: string) => Promise<boolean>
-  databaseExportCsv: (projectPath: string, request: ExportRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => Promise<ExportResult>
+  databaseExportCsv: (
+    projectPath: string,
+    request: ExportRequest,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => Promise<ExportResult>
   databaseCommitChanges: (
     projectPath: string,
     payload: DatabaseCommitPayload,
@@ -442,10 +510,7 @@ export interface ElectronAPI {
     contextLines: number
     maxTokens: number
   }) => Promise<{ text: string } | null>
-  aiGetModels: (
-    provider: AIProvider,
-    forceRefresh?: boolean
-  ) => Promise<AIModelFetchResult>
+  aiGetModels: (provider: AIProvider, forceRefresh?: boolean) => Promise<AIModelFetchResult>
   aiGetOllamaModels: () => Promise<{ available: boolean; models: string[]; error?: string }>
   aiCheckOllamaStatus: () => Promise<{ running: boolean }>
   aiCheckClaudeCodeStatus: () => Promise<{ installed: boolean; authenticated: boolean }>
@@ -454,9 +519,7 @@ export interface ElectronAPI {
   onAIToolRequest: (callback: (request: ToolRequest) => void) => () => void
   onAIToolRequestWithdrawn: (callback: (event: ToolRequestWithdrawn) => void) => () => void
   onAIToolActivity: (callback: (activity: ToolActivityEvent) => void) => () => void
-  onAIModelDeprecated: (
-    callback: (data: { model: string; provider: string }) => void
-  ) => () => void
+  onAIModelDeprecated: (callback: (data: { model: string; provider: string }) => void) => () => void
 
   // Permissions (macOS TCC pre-flight for Claude Code)
   permissionsGetStatus: () => Promise<PermissionsSnapshot>
@@ -487,7 +550,14 @@ export interface ElectronAPI {
 }
 
 export interface UpdateStatus {
-  state: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
+  state:
+    | 'idle'
+    | 'checking'
+    | 'available'
+    | 'not-available'
+    | 'downloading'
+    | 'downloaded'
+    | 'error'
   info?: {
     version: string
     releaseDate?: string
@@ -556,7 +626,8 @@ const electronAPI: ElectronAPI = {
   discoverPhpVersions: () => ipcRenderer.invoke('php:discoverVersions'),
 
   // Service Status
-  checkServiceStatus: (projectPath, sshSettings?) => ipcRenderer.invoke('status:checkAll', projectPath, sshSettings),
+  checkServiceStatus: (projectPath, sshSettings?) =>
+    ipcRenderer.invoke('status:checkAll', projectPath, sshSettings),
 
   // Tinker Execution
   startSession: (projectPath) => ipcRenderer.invoke('tinker:start', projectPath),
@@ -578,8 +649,6 @@ const electronAPI: ElectronAPI = {
   getProjectFacades: (projectPath) => ipcRenderer.invoke('autocomplete:facades', projectPath),
   getModelProperties: (modelClass, projectPath) =>
     ipcRenderer.invoke('autocomplete:modelProperties', modelClass, projectPath),
-
-
 
   // Menu Events
   onMenuOpenProject: (callback) => {
@@ -673,8 +742,10 @@ const electronAPI: ElectronAPI = {
     return () => ipcRenderer.removeListener('menu:focusOutput', handler)
   },
   onMenuDatabase: (callback) => {
-    const handler = (_event: Electron.IpcRendererEvent, action: 'toggle' | 'findTable' | 'newSql') =>
-      callback(action)
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      action: 'toggle' | 'findTable' | 'newSql'
+    ) => callback(action)
     ipcRenderer.on('menu:database', handler)
     return () => ipcRenderer.removeListener('menu:database', handler)
   },
@@ -697,6 +768,8 @@ const electronAPI: ElectronAPI = {
   // Debugger Server
   debuggerStart: (port?: number) => ipcRenderer.invoke('ray:start', port),
   debuggerStop: () => ipcRenderer.invoke('ray:stop'),
+  debuggerReleaseLock: (name: string, stop: boolean) =>
+    ipcRenderer.invoke('ray:releaseLock', name, stop),
   debuggerStatus: () => ipcRenderer.invoke('ray:status'),
   onDebuggerEvent: (callback) => {
     const handler = (_event: Electron.IpcRendererEvent, debuggerEvent: DebuggerEvent) => {
@@ -737,11 +810,7 @@ const electronAPI: ElectronAPI = {
     return () => ipcRenderer.removeListener('pail:stopped', handler)
   },
   onPailError: (callback) => {
-    const handler = (
-      _event: Electron.IpcRendererEvent,
-      projectPath: string,
-      message: string
-    ) => {
+    const handler = (_event: Electron.IpcRendererEvent, projectPath: string, message: string) => {
       callback(projectPath, message)
     }
     ipcRenderer.on('pail:error', handler)
@@ -751,8 +820,7 @@ const electronAPI: ElectronAPI = {
   // SSH Tunnel
   sshTunnelOpen: (sshSettings: SshSettings, ports: number[]) =>
     ipcRenderer.invoke('sshTunnel:open', sshSettings, ports),
-  sshTunnelClose: (sshSettings: SshSettings) =>
-    ipcRenderer.invoke('sshTunnel:close', sshSettings),
+  sshTunnelClose: (sshSettings: SshSettings) => ipcRenderer.invoke('sshTunnel:close', sshSettings),
   sshTunnelStatus: (sshSettings: SshSettings) =>
     ipcRenderer.invoke('sshTunnel:status', sshSettings),
 
@@ -850,28 +918,111 @@ const electronAPI: ElectronAPI = {
   databaseGetAvailableConnections: (projectPath, sshSettings?) =>
     ipcRenderer.invoke('database:getAvailableConnections', projectPath, sshSettings),
   databaseGetConnectionInfo: (projectPath, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:getConnectionInfo', projectPath, sshSettings, connectionName, databaseOverride),
+    ipcRenderer.invoke(
+      'database:getConnectionInfo',
+      projectPath,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    ),
   databaseGetTables: (projectPath, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:getTables', projectPath, sshSettings, connectionName, databaseOverride),
+    ipcRenderer.invoke(
+      'database:getTables',
+      projectPath,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    ),
   databaseGetColumns: (projectPath, table, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:getColumns', projectPath, table, sshSettings, connectionName, databaseOverride),
+    ipcRenderer.invoke(
+      'database:getColumns',
+      projectPath,
+      table,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    ),
   databaseGetForeignKeys: (projectPath, table, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:getForeignKeys', projectPath, table, sshSettings, connectionName, databaseOverride),
+    ipcRenderer.invoke(
+      'database:getForeignKeys',
+      projectPath,
+      table,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    ),
   databaseGetFkLabels: (projectPath, requests, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:getFkLabels', projectPath, requests, sshSettings, connectionName, databaseOverride),
+    ipcRenderer.invoke(
+      'database:getFkLabels',
+      projectPath,
+      requests,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    ),
   databaseExplain: (projectPath, sql, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:explain', projectPath, sql, sshSettings, connectionName, databaseOverride),
-  databaseGetData: (projectPath, table, options, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:getData', projectPath, table, options, sshSettings, connectionName, databaseOverride),
+    ipcRenderer.invoke(
+      'database:explain',
+      projectPath,
+      sql,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    ),
+  databaseGetData: (
+    projectPath,
+    table,
+    options,
+    sshSettings?,
+    connectionName?,
+    databaseOverride?
+  ) =>
+    ipcRenderer.invoke(
+      'database:getData',
+      projectPath,
+      table,
+      options,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    ),
   databaseExecuteRaw: (projectPath, sql, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:executeRaw', projectPath, sql, sshSettings, connectionName, databaseOverride),
+    ipcRenderer.invoke(
+      'database:executeRaw',
+      projectPath,
+      sql,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    ),
   databaseActivityBatch: (projectPath, request, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:activityBatch', projectPath, request, sshSettings, connectionName, databaseOverride),
+    ipcRenderer.invoke(
+      'database:activityBatch',
+      projectPath,
+      request,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    ),
   databaseCancel: (runId) => ipcRenderer.invoke('database:cancel', runId),
   databaseExportCsv: (projectPath, request, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:exportCsv', projectPath, request, sshSettings, connectionName, databaseOverride),
+    ipcRenderer.invoke(
+      'database:exportCsv',
+      projectPath,
+      request,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    ),
   databaseCommitChanges: (projectPath, payload, sshSettings?, connectionName?, databaseOverride?) =>
-    ipcRenderer.invoke('database:commitChanges', projectPath, payload, sshSettings, connectionName, databaseOverride),
+    ipcRenderer.invoke(
+      'database:commitChanges',
+      projectPath,
+      payload,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    ),
 
   // Window State
   isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),
@@ -883,8 +1034,7 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.on('window:confirmClose', handler)
     return () => ipcRenderer.removeListener('window:confirmClose', handler)
   },
-  answerCloseConfirmation: (discard) =>
-    ipcRenderer.invoke('window:confirmCloseResult', discard),
+  answerCloseConfirmation: (discard) => ipcRenderer.invoke('window:confirmCloseResult', discard),
   onFullscreenChange: (callback) => {
     const handler = (_event: Electron.IpcRendererEvent, isFullscreen: boolean) => {
       callback(isFullscreen)

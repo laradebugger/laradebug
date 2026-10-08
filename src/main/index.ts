@@ -815,6 +815,11 @@ ipcMain.handle('ray:stop', async () => {
   return result
 })
 
+// Continue or Stop a script waiting in ray()->pause()
+ipcMain.handle('ray:releaseLock', (_event, name: unknown, stop: unknown) => {
+  if (typeof name === 'string') debuggerService.releaseLock(name, stop === true)
+})
+
 ipcMain.handle('ray:status', (): DebuggerStatus => {
   return { isRunning: debuggerService.isRunning(), ports: debuggerService.ports() }
 })

@@ -37,6 +37,13 @@ export class DebuggerService extends EventEmitter {
   private activePorts: number[] = []
   private isListening = false
   private readonly RAY_PORT = 23517
+  /** ray()->pause() locks: held until Continue (released) or Stop (stop_execution) */
+  private locks = new Map<string, 'active' | 'continue' | 'stop'>()
+
+  /** Continue (or Stop) a script waiting in ray()->pause() */
+  releaseLock(name: string, stop: boolean): void {
+    if (this.locks.get(name) === 'active') this.locks.set(name, stop ? 'stop' : 'continue')
+  }
   private readonly LARADUMPS_PORT = 9191
 
   async startServer(port: number = this.RAY_PORT): Promise<{ success: boolean; error?: string }> {
@@ -57,6 +64,17 @@ export class DebuggerService extends EventEmitter {
       if (req.method === 'OPTIONS') {
         res.writeHead(200)
         res.end()
+        return
+      }
+
+      // ray()->pause() asks every second whether its lock is still held
+      const lockName =
+        req.method === 'GET' ? /^\/locks\/([^/?]+)/.exec(req.url ?? '')?.[1] : undefined
+      if (lockName) {
+        const state = this.locks.get(decodeURIComponent(lockName))
+        if (state && state !== 'active') this.locks.delete(decodeURIComponent(lockName))
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ active: state === 'active', stop_execution: state === 'stop' }))
         return
       }
 
@@ -183,6 +201,9 @@ export class DebuggerService extends EventEmitter {
     for (const item of rayPayload.payloads) {
       // commands to the Ray app's window, not dumps
       if (RAY_DROPPED.has(item.type)) continue
+      if (item.type === 'create_lock' && typeof item.content.name === 'string') {
+        this.locks.set(item.content.name, 'active')
+      }
       const content = this.extractContent(item)
       // ray(new RuntimeException(…)) arrives as an object dump: read it as the exception it is
       const thrown =
@@ -341,6 +362,8 @@ export class DebuggerService extends EventEmitter {
       case 'clear_all':
       case 'remove':
         return null
+      case 'create_lock':
+        return String(content.name ?? '')
       case 'notify':
         return String(content.value ?? '')
       case 'json_string':
@@ -543,11 +566,14 @@ const RAY_DROPPED = new Set([
   'expand',
   'screen_color',
   'show_app',
-  'hide_app',
-  'create_lock'
+  'hide_app'
 ])
 /** Kinds both packages share go under one name */
-const RAY_TYPES: Record<string, string> = { new_screen: 'separator', json_string: 'json' }
+const RAY_TYPES: Record<string, string> = {
+  new_screen: 'separator',
+  json_string: 'json',
+  create_lock: 'pause'
+}
 const LARADUMPS_TYPES: Record<string, string> = {
   model: 'eloquent_model',
   time_track: 'measure',

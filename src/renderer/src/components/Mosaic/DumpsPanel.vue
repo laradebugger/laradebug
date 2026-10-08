@@ -9,6 +9,7 @@ import { DEFAULT_VALUE_CAPTURE } from '@shared/types'
 import { dumpPreview, previewText } from '../../utils/dumpValue'
 import MosaicPanel from './MosaicPanel.vue'
 import DumpRow from './DumpRow.vue'
+import TraceChip from './TraceChip.vue'
 
 // One line per dump (board B): rail, time, where it came from, label, the value, the source. A
 // click opens it in the detail dialog; its line chip follows the line instead.
@@ -33,6 +34,7 @@ const dumps = computed(() => events.value.filter((e) => e.type !== 'separator'))
 const lastLine = computed(() => {
   const last = dumps.value[dumps.value.length - 1]
   if (!last) return ''
+  if (last.type === 'pause') return last.paused ?? 'paused'
   return last.label || previewText(dumpPreview(last, maxItems()))
 })
 
@@ -134,6 +136,38 @@ function openDetailModal(event: DebuggerEvent) {
           <span class="h-px flex-1 theme-bg-tertiary"></span
           ><span v-if="event.content">{{ event.content }}</span
           ><span v-if="event.content" class="h-px flex-1 theme-bg-tertiary"></span>
+        </div>
+        <!-- ray()->pause(): the script waits for an answer -->
+        <div
+          v-else-if="event.type === 'pause'"
+          data-test="dump-pause"
+          class="flex h-[26px] items-center gap-2 border-b theme-border pr-3 text-xs"
+        >
+          <span class="h-full w-[2px] flex-none theme-warn-bg"></span>
+          <TraceChip v-if="event.line !== undefined" :origin="{ line: event.line, block: null }" />
+          <template v-if="event.paused">
+            <span class="theme-text-muted">{{ event.paused }}</span>
+          </template>
+          <template v-else>
+            <span class="theme-text-primary">paused</span>
+            <span class="flex-1"></span>
+            <button
+              type="button"
+              data-test="pause-continue"
+              class="rounded px-2 py-0.5 text-[11px] theme-accent-soft theme-text-primary hover:underline"
+              @click="debuggerStore.releaseLock(event, false)"
+            >
+              Continue
+            </button>
+            <button
+              type="button"
+              data-test="pause-stop"
+              class="rounded border theme-err-line px-2 py-0.5 text-[11px] theme-err hover:theme-err-soft"
+              @click="debuggerStore.releaseLock(event, true)"
+            >
+              Stop
+            </button>
+          </template>
         </div>
         <DumpRow v-else :event="event" :max-items="maxItems()" @open="openDetailModal" />
       </template>

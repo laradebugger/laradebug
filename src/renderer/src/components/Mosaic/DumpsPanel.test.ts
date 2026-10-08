@@ -162,6 +162,35 @@ describe('DumpsPanel', () => {
       expect(new Set(seqs).size).toBe(3)
     })
 
+    it('ray()->pause() is a paused row with Continue and Stop; the answer goes to main', async () => {
+      const released: unknown[] = []
+      window.electronAPI = {
+        ...window.electronAPI,
+        debuggerReleaseLock: async (name: string, stop: boolean) => {
+          released.push([name, stop])
+        }
+      } as never
+      const w = setup()
+      add({ id: 'p1', type: 'pause', content: 'abc', line: 4 })
+      add({ id: 'p2', type: 'pause', content: 'def' })
+      await w.vm.$nextTick()
+      const rows = w.findAll('[data-test="dump-pause"]')
+      expect(rows).toHaveLength(2)
+      expect(rows[0].text()).toContain('paused')
+      await rows[0].get('[data-test="pause-continue"]').trigger('click')
+      await rows[1].get('[data-test="pause-stop"]').trigger('click')
+      await w.vm.$nextTick()
+      expect(released).toEqual([
+        ['abc', false],
+        ['def', true]
+      ])
+      const after = w.findAll('[data-test="dump-pause"]')
+      expect(after[0].text()).toContain('continued')
+      expect(after[1].text()).toContain('stopped')
+      expect(after[0].find('[data-test="pause-continue"]').exists()).toBe(false)
+      expect(useModalStack().modalStack.value).toHaveLength(0)
+    })
+
     it('a separator or a new screen is a divider, with the screen name, that opens nothing', async () => {
       const w = setup()
       add({ content: 'before' })

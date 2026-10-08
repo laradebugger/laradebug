@@ -72,6 +72,13 @@ export const useDebuggerStore = defineStore('debugger', () => {
     events.value.push({ ...event, seq: ++seq })
   }
 
+  /** Answer a ray()->pause(): the script goes on, or stops */
+  async function releaseLock(event: DebuggerEvent, stop: boolean) {
+    await window.electronAPI.debuggerReleaseLock(String(event.content ?? ''), stop)
+    const listed = events.value.find((e) => e.seq === event.seq)
+    if (listed) listed.paused = stop ? 'stopped' : 'continued'
+  }
+
   function clearEvents() {
     events.value = []
   }
@@ -141,6 +148,7 @@ export const useDebuggerStore = defineStore('debugger', () => {
     eventCount,
     totalEventCount,
     addEvent,
+    releaseLock,
     clearEvents,
     togglePanel,
     setPanelVisible,

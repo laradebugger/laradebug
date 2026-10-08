@@ -340,12 +340,11 @@ describe('DebuggerService', () => {
       expect(app.origin).toMatchObject({ file: '/app/Jobs/Sync.php' })
     })
 
-    it('commands to the Ray app are dropped, except the four the panel acts on', () => {
+    it('commands to the Ray app are dropped, except the ones the panel acts on (pause has its own test)', () => {
       const events = ingest(
         ...['hide', 'confetti', 'size', 'expand', 'screen_color', 'show_app', 'hide_app'].map((t) =>
           ray(t, {})
         ),
-        ray('create_lock', { name: 'l' }),
         ds('screen', { screen: { original_content: 'Other' } }),
         ds('context', { context: { context: [] } }),
         ds('json_validate', { json_validate: [] }),
@@ -593,6 +592,41 @@ describe('DebuggerService', () => {
         frames: [{ file: '/app/Http/Kernel.php', line: 41, call: 'boot', isVendor: false }]
       })
     })
+  })
+
+  it('ray()->pause(): a lock is listed, held while Ray polls, and released by Continue or Stop', async () => {
+    const port = 24000 + Math.floor(Math.random() * 1000)
+    expect((await service.startServer(port)).success).toBe(true)
+    const events: DebuggerEvent[] = []
+    service.on('rayEvent', (e: DebuggerEvent) => events.push(e))
+    const base = `http://127.0.0.1:${port}`
+    const lock = async (name: string) => (await fetch(`${base}/locks/${name}?hostname=h`)).json()
+    try {
+      // Ray's availability check expects a 404
+      expect((await fetch(`${base}/_availability_check`)).status).toBe(404)
+      for (const name of ['abc', 'def']) {
+        await fetch(base, {
+          method: 'POST',
+          body: JSON.stringify({
+            uuid: `u-${name}`,
+            payloads: [{ type: 'create_lock', content: { name } }]
+          })
+        })
+      }
+      expect(events.map((e) => [e.type, e.content])).toEqual([
+        ['pause', 'abc'],
+        ['pause', 'def']
+      ])
+      expect(await lock('abc')).toEqual({ active: true, stop_execution: false })
+      service.releaseLock('abc', false)
+      expect(await lock('abc')).toEqual({ active: false, stop_execution: false })
+      service.releaseLock('def', true)
+      expect(await lock('def')).toEqual({ active: false, stop_execution: true })
+      // a lock it never heard of is not held
+      expect(await lock('nope')).toEqual({ active: false, stop_execution: false })
+    } finally {
+      await service.stopServer()
+    }
   })
 
   it('reports the ports it bound and none when stopped', async () => {
