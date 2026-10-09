@@ -210,4 +210,30 @@ describe('Composer', () => {
     expect(useNoticeStore().notices[0].message).toContain('b.pdf (over 20 MB in one message)')
     w.unmount()
   })
+
+  it('only files are taken: a text drag passes through; the outline does not flicker over the textarea', async () => {
+    const w = mount(Composer, { attachTo: '#app' })
+    const box = w.get('[data-test="composer-box"]')
+    const drag = (type: string, types: string[]) => {
+      const e = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(e, 'dataTransfer', { value: { files: [], types } })
+      box.element.dispatchEvent(e)
+      return e
+    }
+    // dragging selected text from the editor: left alone
+    expect(drag('dragover', ['text/plain']).defaultPrevented).toBe(false)
+    await w.vm.$nextTick()
+    expect(box.classes()).not.toContain('theme-edge-focus')
+    // files: entering the box, then its textarea (enter child before leaving parent), keeps it on
+    drag('dragenter', ['Files'])
+    drag('dragenter', ['Files'])
+    drag('dragleave', ['Files'])
+    expect(drag('dragover', ['Files']).defaultPrevented).toBe(true)
+    await w.vm.$nextTick()
+    expect(box.classes()).toContain('theme-edge-focus')
+    drag('dragleave', ['Files'])
+    await w.vm.$nextTick()
+    expect(box.classes()).not.toContain('theme-edge-focus')
+    w.unmount()
+  })
 })

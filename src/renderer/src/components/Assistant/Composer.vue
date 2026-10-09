@@ -28,9 +28,29 @@ const ready = computed(() => ai.isEnabled.value && ai.isConfigured.value)
 const hasFiles = computed(() =>
   store.focused.some((c) => ['diskFile', 'image', 'pdf'].includes(c.attachment.kind))
 )
-// Files dragged over the composer: the box shows where they will land
+// Files dragged over the composer: the box shows where they will land. Only files: a text drag
+// (a selection from the editor) is left to the textarea. A depth count, because moving onto the
+// textarea fires dragleave on the box before the dragenter of its child.
 const dragging = ref(false)
+let depth = 0
+const hasFilesIn = (e: DragEvent) => !!e.dataTransfer?.types?.includes('Files')
+function onDragEnter(event: DragEvent) {
+  if (!hasFilesIn(event)) return
+  depth++
+  dragging.value = true
+}
+function onDragOver(event: DragEvent) {
+  if (hasFilesIn(event)) event.preventDefault()
+}
+function onDragLeave(event: DragEvent) {
+  if (!hasFilesIn(event)) return
+  depth = Math.max(0, depth - 1)
+  if (depth === 0) dragging.value = false
+}
 function onDrop(event: DragEvent) {
+  if (!hasFilesIn(event)) return
+  event.preventDefault()
+  depth = 0
   dragging.value = false
   const files = [...(event.dataTransfer?.files ?? [])]
   if (files.length) void ai.attachDroppedFiles(files)
@@ -150,9 +170,10 @@ defineExpose({ focus, openModelPicker: () => pickerRef.value?.open() })
         data-test="composer-box"
         class="relative rounded-lg border theme-edge theme-bg-primary focus-within:theme-edge-focus"
         :class="dragging ? 'theme-edge-focus' : ''"
-        @dragover.prevent="dragging = true"
-        @dragleave="dragging = false"
-        @drop.prevent="onDrop"
+        @dragenter="onDragEnter"
+        @dragover="onDragOver"
+        @dragleave="onDragLeave"
+        @drop="onDrop"
       >
         <SlashMenu
           v-if="slashOpen"
