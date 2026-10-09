@@ -66,6 +66,8 @@ describe('DumpsPanel', () => {
       })
       await w.vm.$nextTick()
       const row = w.get('[data-test="dump-row"]')
+      // a row that takes focus shows the same ring as a button
+      expect(row.classes()).toContain('focus-ring')
       expect(row.get('[data-test="dump-time"]').text()).toMatch(/^\d\d:\d\d:\d\d$/)
       expect(row.get('[data-test="trace-chip"]').text()).toBe('line 2')
       expect(row.get('[data-test="dump-label"]').text()).toBe('sites')

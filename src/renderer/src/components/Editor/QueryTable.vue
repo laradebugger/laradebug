@@ -150,18 +150,8 @@ function copyToClipboard() {
   gap: 4px;
   padding: 3px 8px;
   font-size: 11px;
-  background: var(--bg-secondary);
   border: 1px solid var(--border-color);
   border-radius: 4px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.btn-sm:hover {
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  border-color: var(--accent-color);
 }
 
 .table-scroll {

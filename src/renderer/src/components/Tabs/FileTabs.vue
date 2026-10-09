@@ -122,13 +122,6 @@ function handleCloseFile(fileId: string) {
   align-items: center;
   justify-content: center;
   border-radius: 3px;
-  color: var(--text-secondary);
-  transition: all 0.15s ease;
-}
-
-.tab-close:hover {
-  background: var(--bg-active);
-  color: var(--text-primary);
 }
 
 .close-all-btn {
@@ -137,14 +130,7 @@ function handleCloseFile(fileId: string) {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted);
-  transition: all 0.15s ease;
   border-left: 1px solid var(--border-color);
-}
-
-.close-all-btn:hover {
-  background: var(--bg-secondary);
-  color: var(--text-primary);
 }
 
 .tab-file-icon {

@@ -52,9 +52,13 @@ describe('button roles (spec 2026-10-09)', () => {
   })
 
   it('a selected quiet button (an underline tab) has primary text', () => {
-    expect(block('btn-quiet')).toMatch(/&\[aria-selected=['"]true['"]\][^{]*\{[^}]*color:\s*var\(--text-primary\)/)
+    expect(block('btn-quiet')).toMatch(
+      /&\[aria-selected=['"]true['"]\][^{]*\{[^}]*color:\s*var\(--text-primary\)/
+    )
     // the current step of a wizard (aria-current) reads the same
-    expect(block('btn-quiet')).toMatch(/&\[aria-current\][^{]*\{[^}]*color:\s*var\(--text-primary\)/)
+    expect(block('btn-quiet')).toMatch(
+      /&\[aria-current\][^{]*\{[^}]*color:\s*var\(--text-primary\)/
+    )
   })
 
   it('a chip (a quiet button with theme-bg-tertiary) keeps its fill and hovers one step up', () => {
@@ -63,12 +67,18 @@ describe('button roles (spec 2026-10-09)', () => {
       expect(block(`btn-${role}`), role).not.toMatch(/\{\s*background-color:\s*transparent/)
     }
     for (const role of ['icon', 'quiet'])
-      expect(block(`btn-${role}`)).toMatch(/&\.theme-bg-tertiary:hover:not\(:disabled\)[^{]*\{[^}]*var\(--bg-active\)/)
+      expect(block(`btn-${role}`)).toMatch(
+        /&\.theme-bg-tertiary:hover:not\(:disabled\)[^{]*\{[^}]*var\(--bg-active\)/
+      )
   })
 
   it('a radio row or toggle (aria-checked) shows its on state like aria-selected / aria-pressed', () => {
-    expect(block('btn-row')).toMatch(/\[aria-checked=['"]true['"]\][^{]*\{[^}]*var\(--bg-tertiary\)/)
-    expect(block('btn-toggle')).toMatch(/\[aria-checked=['"]true['"]\][^{]*\{[^}]*var\(--bg-tertiary\)/)
+    expect(block('btn-row')).toMatch(
+      /\[aria-checked=['"]true['"]\][^{]*\{[^}]*var\(--bg-tertiary\)/
+    )
+    expect(block('btn-toggle')).toMatch(
+      /\[aria-checked=['"]true['"]\][^{]*\{[^}]*var\(--bg-tertiary\)/
+    )
   })
 
   it('a destructive menu row (data-danger) reads in the error colour and hovers to its soft fill', () => {
@@ -79,5 +89,10 @@ describe('button roles (spec 2026-10-09)', () => {
 
   it('a focus-ring utility for rows that are not buttons', () => {
     expect(block('focus-ring')).toMatch(/&:focus-visible/)
+  })
+
+  it('the old button classes are gone', () => {
+    expect(css).not.toMatch(/\.btn-(?:primary|secondary|ghost)\s*[:{]/)
+    expect(css).not.toMatch(/\.btn\s*\{/)
   })
 })

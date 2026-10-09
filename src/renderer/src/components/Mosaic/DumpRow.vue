@@ -79,7 +79,7 @@ function hover(on: boolean) {
     data-test="dump-row"
     role="button"
     tabindex="0"
-    class="group relative flex h-[26px] cursor-pointer items-stretch border-b theme-border hover:theme-bg-hover"
+    class="focus-ring group relative flex h-[26px] cursor-pointer items-stretch border-b theme-border hover:theme-bg-hover"
     :class="{ 'theme-bg-hover': lit }"
     :data-lit="lit ? 'true' : undefined"
     @click="emit('open', event)"

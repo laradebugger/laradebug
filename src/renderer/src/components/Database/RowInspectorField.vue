@@ -244,14 +244,8 @@ async function copyValue() {
   align-items: center;
   justify-content: center;
   border-radius: 4px;
-  color: var(--theme-text-secondary, rgba(255, 255, 255, 0.6));
-  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.action-btn:hover {
-  background: var(--theme-bg-hover, rgba(255, 255, 255, 0.06));
-  color: var(--theme-text-primary, rgba(255, 255, 255, 0.9));
-}
 
 .field-value {
   font-size: 12px;

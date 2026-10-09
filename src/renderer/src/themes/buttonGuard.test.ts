@@ -3,8 +3,6 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 const ROOT = resolve(process.cwd(), 'src/renderer/src/components')
-// Folders not yet moved to the roles; each migration task removes its own
-const PENDING = new Set<string>([])
 const ROLE = /(?<![\w-])btn-(?:primary|secondary|icon|quiet|toggle|row|danger|link)(?![\w-])/g
 // a button hidden until hover still shows on keyboard focus: focus(-visible):opacity-* is a reveal
 const STATE = /(?<![\w-])(?:hover|active|focus|focus-visible|focus-within|disabled):(?!opacity-)/
@@ -45,7 +43,9 @@ export function buttonProblems(file: string, whole: string): string[] {
     if (ROLE.test(bound)) out.push(`${at} sets a role in :class`)
     ROLE.lastIndex = 0
     // in :class only the class names count, not object keys like { active: on }
-    const boundNames = [...bound.matchAll(/'([^']*)'|`([^`]*)`/g)].map((x) => x[1] ?? x[2]).join(' ')
+    const boundNames = [...bound.matchAll(/'([^']*)'|`([^`]*)`/g)]
+      .map((x) => x[1] ?? x[2])
+      .join(' ')
     if (STATE.test(stat) || STATE.test(boundNames)) out.push(`${at} has its own state class`)
     if (OUTLINE_OFF.test(stat) || OUTLINE_OFF.test(bound)) out.push(`${at} turns its outline off`)
     if (
@@ -62,7 +62,9 @@ describe('buttons (spec 2026-10-09)', () => {
     const p = (s: string) => buttonProblems('x.vue', s)
     expect(p('<button class="btn-quiet h-6">a</button>')).toEqual([])
     expect(
-      p('<script>\n// a <button> in a comment\n</script>\n<template>\n<button class="btn-quiet">a</button>\n</template>')
+      p(
+        '<script>\n// a <button> in a comment\n</script>\n<template>\n<button class="btn-quiet">a</button>\n</template>'
+      )
     ).toEqual([])
     expect(p('<button class="h-6">a</button>')).toEqual(['x.vue:1 has 0 role classes'])
     expect(p('<button class="btn-quiet btn-icon">a</button>')).toEqual([
@@ -88,15 +90,19 @@ describe('buttons (spec 2026-10-09)', () => {
       p('<button class="h-6" :class="x ? \'btn-primary\' : \'btn-quiet\'">a</button>')
     ).toContain('x.vue:1 sets a role in :class')
     expect(p('<button class="h-6" data-btn-exempt="drawn by the tab">a</button>')).toEqual([])
-    expect(p('<template>\n<!-- a <button> in a comment -->\n<button class="btn-quiet">a</button>\n</template>')).toEqual([])
+    expect(
+      p(
+        '<template>\n<!-- a <button> in a comment -->\n<button class="btn-quiet">a</button>\n</template>'
+      )
+    ).toEqual([])
     // an arrow function in an attribute is not the end of the tag
     expect(p('<button @click="() => go()" class="btn-quiet h-6">a</button>')).toEqual([])
   })
 
   it('every migrated button has one role and no state classes of its own', () => {
-    const problems = vueFiles(ROOT)
-      .filter((f) => !PENDING.has(relative(ROOT, f).split('/')[0]))
-      .flatMap((f) => buttonProblems(relative(ROOT, f), readFileSync(f, 'utf8')))
+    const problems = vueFiles(ROOT).flatMap((f) =>
+      buttonProblems(relative(ROOT, f), readFileSync(f, 'utf8'))
+    )
     expect(problems).toEqual([])
   })
 })

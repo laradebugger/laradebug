@@ -112,12 +112,7 @@ const databaseStore = useDatabaseStore()
   height: 24px;
   padding: 0 8px;
   border-radius: 5px;
-  color: var(--text-secondary);
   white-space: nowrap;
-}
-.tb-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
 }
 .tb-btn:disabled {
   opacity: 0.4;
