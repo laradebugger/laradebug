@@ -21,7 +21,9 @@ describe('button roles (spec 2026-10-09)', () => {
     expect(b, `@utility btn-${role}`).not.toBe('')
     expect(b).toMatch(/&:hover:not\(:disabled\)/)
     expect(b).toMatch(/&:active:not\(:disabled\)/)
-    expect(b).toMatch(/&:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent-color\)[^}]*outline-offset:\s*2px[^}]*var\(--focus-halo\)/)
+    expect(b).toMatch(
+      /&:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent-color\)[^}]*outline-offset:\s*2px[^}]*var\(--focus-halo\)/
+    )
     expect(b).toMatch(/&:disabled\s*\{[^}]*opacity:\s*0?\.4/)
     expect(b).not.toMatch(/transform|scale|translate/)
     expect(b).not.toMatch(/(?:^|[;{\s])(?:width|height|padding|margin|border-radius):/)
@@ -34,10 +36,19 @@ describe('button roles (spec 2026-10-09)', () => {
   })
 
   it('quiet fills step to bg-active on something already tinted', () => {
-    for (const role of ['icon', 'quiet']) expect(block(`btn-${role}`)).toMatch(/theme-bg-tertiary[^{]*&:hover:not\(:disabled\)|:where\(\.theme-bg-tertiary\) &:hover:not\(:disabled\)/)
-    expect(block('btn-toggle')).toMatch(/\[aria-pressed=['"]true['"]\][^{]*\{[^}]*var\(--bg-tertiary\)/)
-    expect(block('btn-toggle')).toMatch(/\[aria-pressed=['"]true['"]\]:hover:not\(:disabled\)[^{]*\{[^}]*var\(--bg-active\)/)
-    expect(block('btn-row')).toMatch(/\[aria-selected=['"]true['"]\]:hover:not\(:disabled\)[^{]*\{[^}]*var\(--bg-active\)/)
+    for (const role of ['icon', 'quiet'])
+      expect(block(`btn-${role}`)).toMatch(
+        /theme-bg-tertiary[^{]*&:hover:not\(:disabled\)|:where\(\.theme-bg-tertiary\) &:hover:not\(:disabled\)/
+      )
+    expect(block('btn-toggle')).toMatch(
+      /\[aria-pressed=['"]true['"]\][^{]*\{[^}]*var\(--bg-tertiary\)/
+    )
+    expect(block('btn-toggle')).toMatch(
+      /\[aria-pressed=['"]true['"]\]:hover:not\(:disabled\)[^{]*\{[^}]*var\(--bg-active\)/
+    )
+    expect(block('btn-row')).toMatch(
+      /\[aria-selected=['"]true['"]\]:hover:not\(:disabled\)[^{]*\{[^}]*var\(--bg-active\)/
+    )
   })
 
   it('a focus-ring utility for rows that are not buttons', () => {
