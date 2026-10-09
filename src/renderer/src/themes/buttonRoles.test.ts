@@ -21,9 +21,11 @@ describe('button roles (spec 2026-10-09)', () => {
     expect(b, `@utility btn-${role}`).not.toBe('')
     expect(b).toMatch(/&:hover:not\(:disabled\)/)
     expect(b).toMatch(/&:active:not\(:disabled\)/)
-    expect(b).toMatch(
-      /&:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent-color\)[^}]*outline-offset:\s*2px[^}]*var\(--focus-halo\)/
-    )
+    // rows ring inside (their own test); every other role rings 2 px out with the halo
+    if (role !== 'row')
+      expect(b).toMatch(
+        /&:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent-color\)[^}]*outline-offset:\s*2px[^}]*var\(--focus-halo\)/
+      )
     expect(b).toMatch(/&:disabled\s*\{[^}]*opacity:\s*0?\.4/)
     expect(b).not.toMatch(/transform|scale|translate/)
     expect(b).not.toMatch(/(?:^|[;{\s])(?:width|height|padding|margin|border-radius):/)
@@ -117,5 +119,19 @@ describe('button roles (spec 2026-10-09)', () => {
     expect(b).toMatch(
       /&\[data-tone=['"]warn['"]\]:hover:not\(:disabled\)[^{]*\{[^}]*text-decoration:\s*underline/
     )
+  })
+
+  it('a row rings inside (rows fill their list edge to edge), and reads any aria-current as current', () => {
+    const b = block('btn-row')
+    expect(b).toMatch(/&:focus-visible\s*\{[^}]*outline-offset:\s*-2px[^}]*box-shadow:\s*none/)
+    expect(b).toMatch(
+      /\[aria-current\]:not\(\[aria-current=['"]false['"]\]\)[^{]*\{[^}]*var\(--bg-tertiary\)/
+    )
+  })
+
+  it('a link has an accent tone (a value you can follow) and an inherit tone (on a coloured bar)', () => {
+    const b = block('btn-link')
+    expect(b).toMatch(/&\[data-tone=['"]accent['"]\]\s*\{[^}]*color:\s*var\(--accent-color\)/)
+    expect(b).toMatch(/&\[data-tone=['"]inherit['"]\]\s*\{[^}]*color:\s*inherit/)
   })
 })

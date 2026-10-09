@@ -82,8 +82,12 @@ describe('UpdateModal', () => {
     ])
     const changesTab = q('[data-test="tab-changes"]')!
     expect(changesTab.textContent).toContain('2')
+    expect(q('[data-test="tab-highlights"]')?.getAttribute('aria-selected')).toBe('true')
     changesTab.click()
     await flushPromises()
+    // the selected tab says so (and reads as primary text)
+    expect(changesTab.getAttribute('aria-selected')).toBe('true')
+    expect(q('[data-test="tab-highlights"]')?.getAttribute('aria-selected')).toBe('false')
     const changes = () =>
       all('[data-test="update-change"]').map((c) =>
         [...c.children].map((part) => part.textContent?.trim()).join(' ')

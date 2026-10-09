@@ -465,14 +465,15 @@
 @utility btn-row {
   color: var(--text-primary);
   transition: background-color 120ms, color 120ms, border-color 120ms;
-  &[aria-selected='true'], &[aria-current='true'], &[aria-checked='true'], &[data-active] { background-color: var(--bg-tertiary); }
+  &[aria-selected='true'], &[aria-current]:not([aria-current='false']), &[aria-checked='true'], &[data-active] { background-color: var(--bg-tertiary); }
   &:hover:not(:disabled) { background-color: var(--bg-hover); }
-  &[aria-selected='true']:hover:not(:disabled), &[aria-current='true']:hover:not(:disabled), &[aria-checked='true']:hover:not(:disabled), &[data-active]:hover:not(:disabled) { background-color: var(--bg-active); }
+  &[aria-selected='true']:hover:not(:disabled), &[aria-current]:not([aria-current='false']):hover:not(:disabled), &[aria-checked='true']:hover:not(:disabled), &[data-active]:hover:not(:disabled) { background-color: var(--bg-active); }
   /* a destructive item in a menu: Delete, Remove from list */
   &[data-danger] { color: var(--error-color); }
   &[data-danger]:hover:not(:disabled) { background-color: color-mix(in srgb, var(--error-color) 12%, transparent); }
   &:active:not(:disabled) { background-color: var(--bg-active); }
-  &:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus-halo); }
+  /* rows fill their list edge to edge: the ring sits inside, or the list would cut it */
+  &:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; box-shadow: none; }
   &:disabled { opacity: .4; cursor: default; }
 }
 @utility btn-danger {
@@ -489,6 +490,10 @@
   transition: background-color 120ms, color 120ms, border-color 120ms;
   &:hover:not(:disabled) { color: var(--text-primary); text-decoration: underline; }
   &:active:not(:disabled) { color: var(--text-primary); text-decoration: underline; }
+  /* a value you can follow (a foreign key, a table name in prose): accent, underline on hover */
+  &[data-tone='accent'] { color: var(--accent-color); }
+  /* on a coloured bar (break glass): the bar's own colour */
+  &[data-tone='inherit'] { color: inherit; }
   &:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus-halo); }
   &:disabled { opacity: .4; cursor: default; }
 }

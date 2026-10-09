@@ -83,6 +83,8 @@ describe('RequestsPanel', () => {
     expect(open.get('[data-test="open-headers"]').text()).toContain('Response headers')
     const body = open.get('[data-test="open-body"]')
     expect(body.get('[data-test="body-json"]').attributes('aria-pressed')).toBe('true')
+    // a toggle: the chosen view is drawn as on
+    expect(body.get('[data-test="body-json"]').classes()).toContain('btn-toggle')
     expect(body.html()).toContain('theme-hl-key') // a key
     expect(body.text()).toContain('"name": "Leanne"')
     await body.get('[data-test="body-raw"]').trigger('click')

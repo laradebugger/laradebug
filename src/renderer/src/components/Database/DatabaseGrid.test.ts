@@ -49,6 +49,8 @@ describe('DatabaseGrid', () => {
     let cells = w.findAll('[data-test="fk-cell"]')
     expect(cells[0].text().replace(/\s+/g, ' ')).toBe('14') // the pending edit, no label for 14
     expect(cells[1].text().replace(/\s+/g, ' ')).toBe('13')
+    // a foreign key reads as something you can follow: an accent link
+    expect(cells[1].get('button').attributes('data-tone')).toBe('accent')
     const s = useDatabaseStore()
     s.pendingUpdates = new Map()
     await w.vm.$nextTick()

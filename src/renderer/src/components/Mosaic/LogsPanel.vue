@@ -222,11 +222,12 @@ function openDetailModal(log: PailLogEntry) {
         :key="level"
         @click="toggleFilter(level)"
         class="btn-quiet flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium flex-shrink-0"
-        :class="[
+        :class="
           isFilterActive(level)
-            ? getLevelBgColor(level) + '' + getLevelChipText(level)
-            : 'hover:opacity-75'
-        ]"
+            ? getLevelBgColor(level) + ' ' + getLevelChipText(level)
+            : 'theme-bg-tertiary theme-text-muted opacity-50'
+        "
+        :aria-pressed="isFilterActive(level)"
       >
         <span class="uppercase">{{ level }}</span>
         <span class="opacity-70">{{ levelCounts[level] }}</span>

@@ -82,8 +82,8 @@ const databaseStore = useDatabaseStore()
     <button
       data-test="filters"
       type="button"
-      class="btn-quiet tb-btn"
-      :class="{ 'tb-on': databaseStore.showFilters || databaseStore.filters.length }"
+      class="btn-toggle tb-btn"
+      :aria-pressed="databaseStore.showFilters || databaseStore.filters.length > 0"
       @click="databaseStore.toggleFilters()"
     >
       <Filter class="h-3 w-3" /> Filters
@@ -121,9 +121,5 @@ const databaseStore = useDatabaseStore()
   font-family: 'Geist Mono', ui-monospace, monospace;
   font-size: 10px;
   color: var(--text-muted);
-}
-.tb-on {
-  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
-  color: var(--accent-color);
 }
 </style>

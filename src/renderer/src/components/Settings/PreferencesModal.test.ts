@@ -58,6 +58,8 @@ describe('PreferencesModal', () => {
     await flushPromises()
     expect(q('[data-test="pref-project-group"]')).toBeNull()
     expect(q('[data-test="pref-nav-capture"]')?.getAttribute('aria-current')).toBe('page')
+    // a row: its current page gets the row's fill, not only brighter text
+    expect(q('[data-test="pref-nav-capture"]')?.classList.contains('btn-row')).toBe(true)
     q('[data-test="pref-nav-editor"]')!.click()
     await flushPromises()
     expect(s.page).toBe('editor')

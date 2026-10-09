@@ -173,7 +173,7 @@ async function close(): Promise<void> {
                 <div class="flex-shrink-0">
                   <button
                     v-if="status[row.key] === 'granted'"
-                    class="btn btn-secondary text-xs px-2 py-1 inline-flex items-center gap-1 opacity-60 cursor-default"
+                    class="btn-secondary text-xs px-2 py-1 rounded-md font-medium inline-flex items-center gap-1 opacity-60"
                     disabled
                   >
                     <Check class="w-3.5 h-3.5" />
@@ -181,7 +181,7 @@ async function close(): Promise<void> {
                   </button>
                   <button
                     v-else-if="status[row.key] === 'denied'"
-                    class="btn btn-secondary text-xs px-2 py-1 inline-flex items-center gap-1"
+                    class="btn-secondary text-xs px-2 py-1 rounded-md font-medium inline-flex items-center gap-1"
                     @click="openSystemSettings"
                   >
                     <ExternalLink class="w-3.5 h-3.5" />
@@ -189,7 +189,7 @@ async function close(): Promise<void> {
                   </button>
                   <button
                     v-else
-                    class="btn btn-primary text-xs px-2 py-1 inline-flex items-center gap-1"
+                    class="btn-primary text-xs px-2 py-1 rounded-md font-medium inline-flex items-center gap-1"
                     :disabled="pending !== null"
                     @click="grant(row.key)"
                   >
@@ -213,8 +213,8 @@ async function close(): Promise<void> {
 
           </div>
     <template #footer>
-      <button class="btn btn-secondary" @click="close">Skip for now</button>
-      <button class="btn btn-primary" @click="close">Done</button>
+      <button class="btn-secondary h-7 rounded-[5px] px-3 text-xs" @click="close">Skip for now</button>
+      <button class="btn-primary h-7 rounded-[5px] px-3 text-xs font-semibold" @click="close">Done</button>
     </template>
   </BaseModal>
 </template>

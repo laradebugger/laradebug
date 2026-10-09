@@ -125,7 +125,7 @@ function onKeydown(e: KeyboardEvent, code: string): void {
           <button
             data-test="run-snippet"
             type="button"
-            class="btn-quiet absolute right-[70px] top-1.5 hidden h-[18px] items-center rounded px-1.5 text-[10px] group-hover/row:flex group-focus-within/row:flex"
+            class="btn-quiet absolute right-[70px] top-1.5 hidden h-[18px] items-center rounded px-1.5 text-[10px] theme-bg-tertiary group-hover/row:flex group-focus-within/row:flex"
             title="Save this run as a snippet"
             @click.stop="emit('snippet', e.code)"
           >

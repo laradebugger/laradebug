@@ -154,7 +154,6 @@ onUnmounted(() => cleanup?.())
             :tabindex="r.version === selected?.version ? 0 : -1"
             :aria-selected="r.version === selected?.version"
             class="btn-row flex h-7 flex-none items-center gap-2 rounded px-2.5 text-left font-mono text-xs"
-            :class="r.version === selected?.version ? '' : ''"
             @click="selectedVersion = r.version"
           >
             <span class="min-w-0 truncate" :class="{ 'theme-accent': i === 0 }"
@@ -172,10 +171,12 @@ onUnmounted(() => cleanup?.())
       </div>
 
       <div class="flex min-w-0 flex-1 flex-col">
-        <div class="flex items-end gap-1 border-b theme-border px-4">
+        <div class="flex items-end gap-1 border-b theme-border px-4" role="tablist">
           <button
             data-test="tab-highlights"
             type="button"
+            role="tab"
+            :aria-selected="tab === 'highlights'"
             class="btn-quiet h-[30px] px-3 text-xs"
             :class="tab === 'highlights' ? 'tab-on' : ''"
             @click="tab = 'highlights'"
@@ -185,6 +186,8 @@ onUnmounted(() => cleanup?.())
           <button
             data-test="tab-changes"
             type="button"
+            role="tab"
+            :aria-selected="tab === 'changes'"
             class="btn-quiet flex h-[30px] items-center gap-1.5 px-3 text-xs"
             :class="tab === 'changes' ? 'tab-on' : ''"
             @click="tab = 'changes'"

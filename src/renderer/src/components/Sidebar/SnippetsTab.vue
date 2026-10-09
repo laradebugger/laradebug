@@ -389,7 +389,7 @@ watch(
                 e.unreadable ? "can't be read" : e.firstLine
               }}</span>
               <span
-                class="absolute right-2 top-2 hidden gap-1 group-hover:inline-flex group-focus-within:inline-flex"
+                class="absolute right-2 top-2 hidden gap-1 rounded theme-bg-tertiary group-hover:inline-flex group-focus-within:inline-flex"
               >
                 <button
                   data-test="snippet-insert"
@@ -447,7 +447,7 @@ watch(
             e.unreadable ? "can't be read" : e.firstLine
           }}</span>
           <span
-            class="absolute right-2 top-2 hidden gap-1 group-hover:inline-flex group-focus-within:inline-flex"
+            class="absolute right-2 top-2 hidden gap-1 rounded theme-bg-tertiary group-hover:inline-flex group-focus-within:inline-flex"
           >
             <button
               data-test="snippet-insert"

@@ -162,6 +162,11 @@ describe('SnippetsTab', () => {
     await flushPromises()
     const files = useFileStore()
     const open = vi.spyOn(files, 'openSnippet').mockResolvedValue()
+    // Insert / Run / ⋯ sit over the row's text: their group has a fill, so the text does not show through
+    const overlay = (
+      rowNamed('Failed deployments').querySelector('[data-test="snippet-insert"]') as HTMLElement
+    ).parentElement!
+    expect(overlay.classList.contains('theme-bg-tertiary')).toBe(true)
     rowNamed('Failed deployments').click()
     await flushPromises()
     expect(open).toHaveBeenCalledWith(

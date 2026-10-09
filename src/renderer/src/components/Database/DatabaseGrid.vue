@@ -387,6 +387,7 @@ function handleKeydown(event: KeyboardEvent) {
             >
               <button
                 type="button"
+                data-tone="accent"
                 class="btn-link truncate"
                 :title="`Go to ${databaseStore.foreignKeys.get(col.name)?.referencedTable}`"
                 @click="handleFkClick($event, getRowKey(row), col.name)"

@@ -38,6 +38,9 @@ describe('BreakGlassBar', () => {
     expect(bar.text()).toContain('BREAK GLASS')
     expect(bar.text()).toContain('deployer')
     expect(bar.text()).toContain('0:59')
+    // the actions take the bar's red, not the grey of a plain link
+    for (const t of ['bg-extend', 'bg-log'])
+      expect(w.get(`[data-test="${t}"]`).attributes('data-tone')).toBe('inherit')
     await w.get('[data-test="bg-extend"]').trigger('click')
     expect(api.breakGlassExtend).toHaveBeenCalledWith('/sites/deployer')
     await w.get('[data-test="bg-log"]').trigger('click')

@@ -250,7 +250,7 @@ defineExpose({ focus })
         <span class="font-mono text-[11px] theme-text-secondary">Running… {{ elapsed }} s</span>
         <button
           type="button"
-          class="btn-quiet flex h-5 items-center gap-1 rounded border border-[var(--error-color)]/40 px-1.5 text-[11px] text-[var(--error-color)]"
+          class="btn-danger flex h-5 items-center gap-1 rounded px-1.5 text-[11px]"
           title="Cancel run"
           @click="emit('cancel')"
         >

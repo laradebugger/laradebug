@@ -564,7 +564,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
                     style="font-size: 11px"
                   >
                     <button
-                      class="btn-quiet"
+                      class="btn-toggle rounded px-1"
                       v-if="bodyIsJson(request)"
                       data-test="body-json"
                       type="button"
@@ -574,7 +574,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
                       JSON
                     </button>
                     <button
-                      class="btn-quiet"
+                      class="btn-toggle rounded px-1"
                       v-if="request.responseBody"
                       data-test="body-raw"
                       type="button"

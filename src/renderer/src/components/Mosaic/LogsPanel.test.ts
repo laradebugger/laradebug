@@ -82,4 +82,24 @@ describe('LogsPanel', () => {
     expect(useAIStore().sticky[0].attachment).toMatchObject({ kind: 'log', entry: { id: '7' } })
     expect(useModalStack().modalStack.value).toHaveLength(pushed)
   })
+
+  it('the level filter chips say which levels are shown, in their level colour', async () => {
+    const store = usePailStore()
+    const base = { timestamp: '2026-10-04T18:56:10.000Z', raw: '' }
+    store.addLog({ ...base, id: '1', level: 'info', message: 'a' })
+    store.addLog({ ...base, id: '2', level: 'error', message: 'b' })
+    const w = mount(LogsPanel)
+    const levelChips = () =>
+      w.findAll('button[aria-pressed]').filter((b) => /^(info|error)\s*\d/i.test(b.text().trim()))
+    const chips = levelChips()
+    expect(chips.length).toBeGreaterThanOrEqual(2)
+    for (const c of chips) expect(c.classes().join(' ')).not.toMatch(/soft[a-z]/)
+    expect(chips.every((c) => c.attributes('aria-pressed') === 'true')).toBe(true)
+    await chips[0].trigger('click')
+    const after = levelChips()
+    expect(after.map((c) => c.attributes('aria-pressed'))).toContain('false')
+    expect(after.find((c) => c.attributes('aria-pressed') === 'false')!.classes()).toContain(
+      'opacity-50'
+    )
+  })
 })

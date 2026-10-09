@@ -880,32 +880,24 @@ defineExpose({
 
                 <!-- Database button -->
                 <button
-                  class="btn-quiet flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded"
-                  :class="
-                    databaseStore.isOpen
-                      ? 'theme-query-soft theme-query'
-                      : ''
-                  "
+                  class="btn-toggle flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded"
+                  :aria-pressed="databaseStore.isOpen"
                   @click="databaseStore.togglePanel()"
                   title="Toggle database viewer"
                 >
-                  <Database class="w-4 h-4" />
+                  <Database class="w-4 h-4" :class="databaseStore.isOpen ? 'theme-query' : ''" />
                   <span>Database</span>
                 </button>
 
                 <!-- AI Assistant button -->
                 <button
-                  class="btn-quiet flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded"
-                  :class="
-                    showAIAssistant
-                      ? 'theme-info-soft theme-info'
-                      : ''
-                  "
+                  class="btn-toggle flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded"
+                  :aria-pressed="showAIAssistant"
                   data-test="ai-toggle"
                   @click="toggleAIAssistant"
                   title="Toggle AI Assistant"
                 >
-                  <Sparkles class="w-4 h-4" />
+                  <Sparkles class="w-4 h-4" :class="showAIAssistant ? 'theme-info' : ''" />
                   <span>AI</span>
                 </button>
               </div>

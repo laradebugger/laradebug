@@ -133,7 +133,13 @@ function relative(timestamp: string): string {
             errored.map((e) => `${e.table}: ${e.message}`).join('; ')
           }}</span></template
         >
-        <button data-test="retry-skipped" type="button" class="btn-link" @click="retrySkipped">
+        <button
+          data-test="retry-skipped"
+          type="button"
+          data-tone="accent"
+          class="btn-link"
+          @click="retrySkipped"
+        >
           retry
         </button>
       </span>

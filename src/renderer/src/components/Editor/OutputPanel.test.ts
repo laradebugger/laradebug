@@ -84,6 +84,9 @@ describe('OutputPanel', () => {
       props: { result: null, isExecuting: true, startedAt: Date.now() }
     })
     expect(running.text()).toContain('Cancel')
+    // the same destructive button as Cancel in the Code header
+    const cancel = running.findAll('button').find((b) => b.text().includes('Cancel'))!
+    expect(cancel.classes()).toContain('btn-danger')
     expect(running.get('[data-test="panel-header"]').text()).toContain('0')
   })
 

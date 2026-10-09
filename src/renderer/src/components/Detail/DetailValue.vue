@@ -65,7 +65,12 @@ const bound = computed(() =>
       class="flex h-7 flex-none items-center gap-3 border-t theme-border px-3 text-[11px] theme-text-muted"
     >
       <span>{{ bound }}</span>
-      <button type="button" class="btn-link" @click="settingsStore.openModal('debugger')">
+      <button
+        type="button"
+        data-tone="accent"
+        class="btn-link"
+        @click="settingsStore.openModal('debugger')"
+      >
         Capture settings…
       </button>
     </div>

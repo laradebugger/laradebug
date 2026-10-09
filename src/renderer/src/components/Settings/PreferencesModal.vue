@@ -259,7 +259,7 @@ watch(
           :data-test="`pref-nav-${p.id}`"
           type="button"
           :aria-current="navOn(p.id) ? 'page' : undefined"
-          class="btn-quiet flex h-[26px] items-center gap-2 px-3 text-left text-xs"
+          class="btn-row flex h-[26px] items-center gap-2 px-3 text-left text-xs"
           :class="navOn(p.id) ? 'pref-nav-on' : ''"
           @click="showPage(p.id)"
         >
@@ -279,7 +279,7 @@ watch(
             :data-test="`pref-nav-${p.id}`"
             type="button"
             :aria-current="navOn(p.id) ? 'page' : undefined"
-            class="btn-quiet flex h-[26px] items-center gap-2 px-3 text-left text-xs"
+            class="btn-row flex h-[26px] items-center gap-2 px-3 text-left text-xs"
             :class="navOn(p.id) ? 'pref-nav-on' : ''"
             @click="showPage(p.id)"
           >

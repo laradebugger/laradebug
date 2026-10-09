@@ -5,7 +5,8 @@ import { join, relative, resolve } from 'node:path'
 const ROOT = resolve(process.cwd(), 'src/renderer/src/components')
 const ROLE = /(?<![\w-])btn-(?:primary|secondary|icon|quiet|toggle|row|danger|link)(?![\w-])/g
 // a button hidden until hover still shows on keyboard focus: focus(-visible):opacity-* is a reveal
-const STATE = /(?<![\w-])(?:hover|active|focus|focus-visible|focus-within|disabled):(?!opacity-)/
+const STATE =
+  /(?<![\w-])(?:(?:hover|active|focus-within|disabled):|(?:focus|focus-visible):(?!opacity-))/
 const OUTLINE_OFF = /(?<![\w-])outline-(?:none|0)(?![\w-])/
 
 function vueFiles(dir: string): string[] {
@@ -40,6 +41,8 @@ export function buttonProblems(file: string, whole: string): string[] {
     const bound = [...attrs.matchAll(/:class="([^"]*)"/g)].map((x) => x[1]).join(' ')
     const roles = stat.match(ROLE) ?? []
     if (roles.length !== 1) out.push(`${at} has ${roles.length} role classes`)
+    // the old .btn class is gone; a leftover draws nothing
+    if (/(?<![\w-])btn(?![\w-])/.test(stat)) out.push(`${at} has the old btn class`)
     if (ROLE.test(bound)) out.push(`${at} sets a role in :class`)
     ROLE.lastIndex = 0
     // in :class only the class names count, not object keys like { active: on }
@@ -95,6 +98,12 @@ describe('buttons (spec 2026-10-09)', () => {
         '<template>\n<!-- a <button> in a comment -->\n<button class="btn-quiet">a</button>\n</template>'
       )
     ).toEqual([])
+    expect(p('<button class="btn-quiet hover:opacity-75">a</button>')).toEqual([
+      'x.vue:1 has its own state class'
+    ])
+    expect(p('<button class="btn btn-secondary">a</button>')).toEqual([
+      'x.vue:1 has the old btn class'
+    ])
     // an arrow function in an attribute is not the end of the tag
     expect(p('<button @click="() => go()" class="btn-quiet h-6">a</button>')).toEqual([])
   })

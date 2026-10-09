@@ -298,6 +298,8 @@ describe('EditorContainer', () => {
     await w.get('[data-test="ai-toggle"]').trigger('click')
     expect(ai.showPanel).toBe(true)
     expect(db.view).toBe('open')
+    // a toggle: on is an attribute the role draws, so hovering an on toggle keeps it on
+    expect(w.get('[data-test="ai-toggle"]').attributes('aria-pressed')).toBe('true')
   })
   it('docked and out of sight: a tool request arriving reveals the drawer', async () => {
     const w = mount(EditorContainer, { global: { stubs }, attachTo: document.body })

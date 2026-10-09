@@ -87,5 +87,7 @@ describe('HistoryTab', () => {
     await w.findAll('[data-test="run-snippet"]')[3].trigger('click')
     expect(w.emitted('snippet')?.[0]).toEqual(['d;'])
     expect(w.emitted('load')).toBeUndefined()
+    // it sits over the code line: a filled chip, so the code does not show through
+    expect(w.findAll('[data-test="run-snippet"]')[3].classes()).toContain('theme-bg-tertiary')
   })
 })

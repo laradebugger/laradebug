@@ -30,6 +30,7 @@ const logOpen = ref(false)
       <button
         data-test="bg-extend"
         type="button"
+        data-tone="inherit"
         class="btn-link rounded px-2 py-0.5"
         @click="store.extend(project.path)"
       >
@@ -38,6 +39,7 @@ const logOpen = ref(false)
       <button
         data-test="bg-log"
         type="button"
+        data-tone="inherit"
         class="btn-link rounded px-2 py-0.5"
         @click="logOpen = true"
       >
@@ -46,6 +48,7 @@ const logOpen = ref(false)
       <button
         data-test="bg-end"
         type="button"
+        data-tone="inherit"
         class="btn-link rounded border theme-err-line px-2 py-0.5"
         @click="store.end(project.path)"
       >

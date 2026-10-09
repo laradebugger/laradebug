@@ -123,6 +123,7 @@ defineExpose({ focus })
         v-if="databaseStore.sqlTab?.explain"
         data-test="back-to-result"
         type="button"
+        data-tone="accent"
         class="btn-link"
         @click="databaseStore.clearExplain()"
       >
