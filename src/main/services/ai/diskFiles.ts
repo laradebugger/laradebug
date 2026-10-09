@@ -1,4 +1,4 @@
-import { lstat, open, readFile, realpath, stat } from 'fs/promises'
+import { lstat, open, realpath } from 'fs/promises'
 import { basename, extname } from 'path'
 import type { DiskFileResult, ImageMediaType } from '../../../shared/types'
 import { isBlacklisted } from './projectTools'
@@ -65,84 +65,104 @@ function pageCount(pdf: Buffer): number | null {
 
 const mb = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`
 
+// Folders that hold keys and tokens, wherever they are; names that are secrets on their own
+const SECRET_DIRS = ['.ssh', '.gnupg', '.aws', '.kube', '.docker', '.azure', '.gcloud']
+const SECRET_NAMES = ['.netrc', '.pgpass', '.git-credentials', '.my.cnf']
+
+/** A path the assistant never sees: the project blacklist, plus what a home folder holds */
+export function isSecretPath(path: string): boolean {
+  if (isBlacklisted(path)) return true
+  const parts = path.toLowerCase().split('/')
+  const name = parts[parts.length - 1] ?? ''
+  if (name.startsWith('.env')) return true // .env.example too, as the project blacklist has it
+  if (SECRET_NAMES.includes(name) || name.endsWith('_history')) return true
+  if (parts.some((p) => SECRET_DIRS.includes(p))) return true
+  return parts.some((p, i) => p === '.config' && parts[i + 1] === 'gh')
+}
+
+const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----/
+
 async function readOne(path: string): Promise<DiskFileResult> {
   const name = basename(path)
   const refuse = (reason: string): DiskFileResult => ({ path, ok: false, name, reason })
   try {
-    if (isBlacklisted(path)) return refuse('looks like a secret')
-    const link = await lstat(path)
-    // a symlink is followed, and where it leads must pass too
-    const target = link.isSymbolicLink() ? await realpath(path) : path
-    if (target !== path && isBlacklisted(target)) return refuse('looks like a secret')
-    const info = link.isSymbolicLink() ? await stat(target) : link
-    if (!info.isFile()) return refuse('not a file')
-    if (info.size > PDF_BYTES && info.size > IMAGE_BYTES) {
-      // only its first bytes, to say which limit it broke
-      const fh = await open(target, 'r')
-      const head = Buffer.alloc(16)
-      try {
-        await fh.read(head, 0, 16, 0)
-      } finally {
-        await fh.close()
-      }
-      if (isPdf(head)) return refuse(`over ${mb(PDF_BYTES)}`)
-      if (imageType(head)) return refuse(`over ${mb(IMAGE_BYTES)}`)
-      return refuse(`over ${TEXT_BYTES / 1024} KB`)
-    }
-    const bytes = await readFile(target)
-    const head = bytes.subarray(0, 16)
-
-    const image = imageType(head)
-    if (image) {
-      if (bytes.length > IMAGE_BYTES) return refuse(`over ${mb(IMAGE_BYTES)}`)
-      return {
-        path,
-        ok: true,
-        attachment: {
-          kind: 'image',
-          name,
-          mediaType: image,
-          bytes: bytes.length,
-          data: bytes.toString('base64')
-        }
-      }
-    }
-    if (isPdf(head)) {
-      if (bytes.length > PDF_BYTES) return refuse(`over ${mb(PDF_BYTES)}`)
-      return {
-        path,
-        ok: true,
-        attachment: {
-          kind: 'pdf',
-          name,
-          bytes: bytes.length,
-          pages: pageCount(bytes),
-          data: bytes.toString('base64')
-        }
-      }
-    }
-
-    if (bytes.length > TEXT_BYTES) return refuse(`over ${TEXT_BYTES / 1024} KB`)
-    if (bytes.subarray(0, 8192).includes(0)) return refuse('not text')
-    let text: string
+    if (isSecretPath(path)) return refuse('looks like a secret')
+    // where it really is (a symlink, or a symlinked folder on the way) must pass too
+    const real = await realpath(path)
+    if (isSecretPath(real)) return refuse('looks like a secret')
+    if (!(await lstat(real)).isFile()) return refuse('not a file')
+    // one handle from here: what is checked is what is read
+    const fh = await open(real, 'r')
     try {
-      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    } catch {
-      return refuse('not text')
-    }
-    const all = text.replace(/\n$/, '').split('\n')
-    const kept = all.slice(0, MAX_LINES)
-    return {
-      path,
-      ok: true,
-      attachment: {
-        kind: 'diskFile',
-        name,
-        content: kept.join('\n'),
-        lines: kept.length,
-        totalLines: all.length,
-        language: LANGUAGES[extname(name).slice(1).toLowerCase()] ?? 'text'
+      const info = await fh.stat()
+      if (!info.isFile()) return refuse('not a file')
+      const head = Buffer.alloc(16)
+      await fh.read(head, 0, 16, 0)
+      const image = imageType(head)
+      const pdf = isPdf(head)
+      const limit = image ? IMAGE_BYTES : pdf ? PDF_BYTES : TEXT_BYTES
+      if (info.size > limit) {
+        return refuse(limit === TEXT_BYTES ? `over ${TEXT_BYTES / 1024} KB` : `over ${mb(limit)}`)
       }
+      // at most the limit and one byte: a file that grew since is refused, not read whole
+      const buf = Buffer.alloc(Math.min(info.size, limit) + 1)
+      const { bytesRead } = await fh.read(buf, 0, buf.length, 0)
+      if (bytesRead > limit) {
+        return refuse(limit === TEXT_BYTES ? `over ${TEXT_BYTES / 1024} KB` : `over ${mb(limit)}`)
+      }
+      const bytes = buf.subarray(0, bytesRead)
+
+      if (image) {
+        return {
+          path,
+          ok: true,
+          attachment: {
+            kind: 'image',
+            name,
+            mediaType: image,
+            bytes: bytes.length,
+            data: bytes.toString('base64')
+          }
+        }
+      }
+      if (pdf) {
+        return {
+          path,
+          ok: true,
+          attachment: {
+            kind: 'pdf',
+            name,
+            bytes: bytes.length,
+            pages: pageCount(bytes),
+            data: bytes.toString('base64')
+          }
+        }
+      }
+
+      if (bytes.subarray(0, 8192).includes(0)) return refuse('not text')
+      let text: string
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      } catch {
+        return refuse('not text')
+      }
+      if (PRIVATE_KEY.test(text)) return refuse('looks like a secret')
+      const all = text.replace(/\n$/, '').split('\n')
+      const kept = all.slice(0, MAX_LINES)
+      return {
+        path,
+        ok: true,
+        attachment: {
+          kind: 'diskFile',
+          name,
+          content: kept.join('\n'),
+          lines: kept.length,
+          totalLines: all.length,
+          language: LANGUAGES[extname(name).slice(1).toLowerCase()] ?? 'text'
+        }
+      }
+    } finally {
+      await fh.close()
     }
   } catch {
     return refuse('could not be read')

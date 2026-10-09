@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { mkdtempSync, writeFileSync, symlinkSync, mkdirSync } from 'fs'
+import { execFileSync } from 'child_process'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { readDiskFiles } from '../diskFiles'
@@ -97,5 +98,54 @@ describe('readDiskFiles', () => {
       expect.objectContaining({ ok: false, reason: '10 files at a time' }),
       expect.objectContaining({ ok: false, reason: '10 files at a time' })
     ])
+  })
+
+  it('secrets a project blacklist would miss: every .env*, key folders, key contents, auth files', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'laradebug-home-'))
+    const put = (rel: string, text: string) => {
+      const full = join(home, rel)
+      mkdirSync(join(full, '..'), { recursive: true })
+      writeFileSync(full, text)
+      return full
+    }
+    const secrets = [
+      put('shop/.env.sail', 'DB_PASSWORD=x'),
+      put('shop/.env.prod', 'APP_KEY=x'),
+      put('.ssh/github', 'ssh-ed25519 AAAA'),
+      put('.ssh/config', 'Host prod'),
+      put('.aws/config', '[default]'),
+      put('.kube/config', 'apiVersion: v1'),
+      put('.docker/config.json', '{"auths":{}}'),
+      put('.config/gh/hosts.yml', 'github.com:'),
+      put('.gnupg/pubring.kbx', 'x'),
+      put('.netrc', 'machine github.com password x'),
+      put('.pgpass', 'localhost:5432:*:me:x'),
+      put('.zsh_history', ': 1:0;export TOKEN=x'),
+      put(
+        'notes/deploy-key.txt',
+        '-----BEGIN OPENSSH PRIVATE KEY-----\nb3Blbg==\n-----END OPENSSH PRIVATE KEY-----'
+      )
+    ]
+    for (const path of secrets) {
+      const [r] = await readDiskFiles([path])
+      expect(r, path).toMatchObject({ ok: false, reason: 'looks like a secret' })
+    }
+  })
+
+  it('a secret folder reached through a symlinked parent is still a secret', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'laradebug-home-'))
+    mkdirSync(join(home, '.ssh'))
+    writeFileSync(join(home, '.ssh', 'notes.txt'), 'harmless looking')
+    symlinkSync(join(home, '.ssh'), join(home, 'keys'))
+    expect((await readDiskFiles([join(home, 'keys', 'notes.txt')]))[0]).toMatchObject({
+      ok: false,
+      reason: 'looks like a secret'
+    })
+  })
+
+  it('a FIFO is not a file (reading it would hang)', async () => {
+    const fifo = join(dir, 'pipe')
+    execFileSync('mkfifo', [fifo])
+    expect(await one('pipe')).toMatchObject({ ok: false, reason: 'not a file' })
   })
 })
