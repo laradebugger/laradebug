@@ -9,7 +9,8 @@ import {
   nativeImage,
   globalShortcut
 } from 'electron'
-import { join, normalize, relative } from 'path'
+import { readDiskFiles } from './services/ai/diskFiles'
+import { isAbsolute, join, normalize, relative } from 'path'
 import { assertWithinProject, assertProjectRoot } from './utils/projectPaths'
 import { editorCommand } from './utils/editorCommand'
 import { pathToFileURL } from 'url'
@@ -22,7 +23,7 @@ import type { ExecuteOptions } from './services/TinkerService'
 import { dockerDetectionService } from './services/DockerDetectionService'
 import { AutocompleteService, type StringKeyKind } from './services/AutocompleteService'
 import { SnippetFiles, type SnippetFolderRef } from './services/SnippetFiles'
-import type { SnippetRef, SnippetScope } from '../shared/types'
+import type { DiskFileResult, SnippetRef, SnippetScope } from '../shared/types'
 import { DebuggerService } from './services/DebuggerService'
 import { PailService } from './services/PailService'
 import { SshTunnelService } from './services/SshTunnelService'
@@ -389,6 +390,22 @@ ipcMain.handle('app:getInfo', () => {
 })
 
 // Dialog
+// Files for the assistant, anywhere on disk: the user picks them; main reads them (ai:readDiskFiles)
+ipcMain.handle('dialog:pickAttachments', async (): Promise<string[]> => {
+  const result = await dialog.showOpenDialog({
+    properties: ['openFile', 'multiSelections'],
+    title: 'Attach to the assistant'
+  })
+  return result.canceled ? [] : result.filePaths
+})
+
+// What the user picked or dropped: any path, but only regular files, never secrets (diskFiles.ts)
+ipcMain.handle('ai:readDiskFiles', async (_event, paths: unknown): Promise<DiskFileResult[]> => {
+  if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string' && isAbsolute(p) && !p.includes('\0')))
+    return []
+  return readDiskFiles(paths)
+})
+
 ipcMain.handle('dialog:selectDirectory', async () => {
   const result = await dialog.showOpenDialog({
     properties: ['openDirectory'],

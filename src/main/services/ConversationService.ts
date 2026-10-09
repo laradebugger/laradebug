@@ -1,6 +1,11 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'fs/promises'
 import { join } from 'path'
-import type { ConversationSummary, ExecutionResult, SavedConversation } from '../../shared/types'
+import type {
+  AIMessage,
+  ConversationSummary,
+  ExecutionResult,
+  SavedConversation
+} from '../../shared/types'
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/
 const MAX = 20
@@ -32,6 +37,19 @@ function summarized(r: ExecutionResult): ExecutionResult {
 }
 
 const bytes = (s: string): number => Buffer.byteLength(s, 'utf8')
+
+/** Images and PDFs from disk keep their name, type, size and pages, never their bytes */
+function withoutBinaries(m: AIMessage): AIMessage {
+  if (!m.attachments?.some((a) => (a.kind === 'image' || a.kind === 'pdf') && a.data)) return m
+  return {
+    ...m,
+    attachments: m.attachments.map((a) => {
+      if (a.kind !== 'image' && a.kind !== 'pdf') return a
+      const { data: _data, ...kept } = a
+      return kept
+    })
+  }
+}
 
 /**
  * The thread as JSON within 2 MB where it can be: run results become their summary, oldest first
@@ -151,6 +169,7 @@ export class ConversationService {
     return this.serial(async () => {
       const c: SavedConversation = {
         ...input,
+        messages: input.messages.map(withoutBinaries),
         runs: { ...input.runs },
         claudeCodeSession: session
       }

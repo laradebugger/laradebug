@@ -117,6 +117,39 @@ describe('ConversationService', () => {
     expect(loaded.runs.a2[1].result.output).toBe(big)
   })
 
+  it('keeps no image or PDF bytes: their name, type, size and pages stay', async () => {
+    await service.save(
+      conv('c7', {
+        messages: [
+          {
+            id: 'u1',
+            role: 'user',
+            content: 'what is this',
+            timestamp: '',
+            attachments: [
+              {
+                kind: 'image',
+                name: 'shot.png',
+                mediaType: 'image/png',
+                bytes: 2048,
+                data: 'AAAA'
+              },
+              { kind: 'pdf', name: 'spec.pdf', bytes: 4096, pages: 3, data: 'BBBB' }
+            ]
+          }
+        ]
+      })
+    )
+    const text = readFileSync(join(root, 'p1', 'c7.json'), 'utf8')
+    expect(text).not.toContain('AAAA')
+    expect(text).not.toContain('BBBB')
+    const back = await service.load('p1', 'c7')
+    expect(back?.messages[0].attachments).toEqual([
+      { kind: 'image', name: 'shot.png', mediaType: 'image/png', bytes: 2048 },
+      { kind: 'pdf', name: 'spec.pdf', bytes: 4096, pages: 3 }
+    ])
+  })
+
   it('refuses ids that could leave the folder', async () => {
     await expect(service.save(conv('../evil'))).rejects.toThrow(/id/)
     await expect(service.save(conv('c1', { projectId: '../p' }))).rejects.toThrow(/id/)

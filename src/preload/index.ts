@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 // Import all types from shared module
 import type {
+  DiskFileResult,
   ModelPropertyInfo,
   SaveFileOptions,
   CloseConfirmationRequest,
@@ -170,6 +171,8 @@ export interface ElectronAPI {
 
   // Dialog
   selectDirectory: () => Promise<string | null>
+  pickAttachments: () => Promise<string[]>
+  readDiskFiles: (paths: string[]) => Promise<DiskFileResult[]>
   selectFile: (options?: { title?: string; showHiddenFiles?: boolean }) => Promise<string | null>
   saveFile: (
     options: SaveFileOptions
@@ -583,6 +586,8 @@ const electronAPI: ElectronAPI = {
 
   // Dialog
   selectDirectory: () => ipcRenderer.invoke('dialog:selectDirectory'),
+  pickAttachments: () => ipcRenderer.invoke('dialog:pickAttachments'),
+  readDiskFiles: (paths) => ipcRenderer.invoke('ai:readDiskFiles', paths),
   selectFile: (options) => ipcRenderer.invoke('dialog:selectFile', options),
   saveFile: (options) => ipcRenderer.invoke('dialog:saveFile', options),
 
