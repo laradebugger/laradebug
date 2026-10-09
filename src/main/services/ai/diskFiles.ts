@@ -1,4 +1,5 @@
 import { lstat, open, realpath } from 'fs/promises'
+import { createHash } from 'crypto'
 import { basename, extname } from 'path'
 import type { DiskFileResult, ImageMediaType } from '../../../shared/types'
 import { isBlacklisted } from './projectTools'
@@ -111,6 +112,8 @@ async function readOne(path: string): Promise<DiskFileResult> {
         return refuse(limit === TEXT_BYTES ? `over ${TEXT_BYTES / 1024} KB` : `over ${mb(limit)}`)
       }
       const bytes = buf.subarray(0, bytesRead)
+      // the chip's identity: the same file picked and dropped is one chip; a namesake is another
+      const hash = createHash('sha1').update(bytes).digest('hex').slice(0, 12)
 
       if (image) {
         return {
@@ -121,7 +124,8 @@ async function readOne(path: string): Promise<DiskFileResult> {
             name,
             mediaType: image,
             bytes: bytes.length,
-            data: bytes.toString('base64')
+            data: bytes.toString('base64'),
+            hash
           }
         }
       }
@@ -134,7 +138,8 @@ async function readOne(path: string): Promise<DiskFileResult> {
             name,
             bytes: bytes.length,
             pages: pageCount(bytes),
-            data: bytes.toString('base64')
+            data: bytes.toString('base64'),
+            hash
           }
         }
       }
@@ -158,7 +163,8 @@ async function readOne(path: string): Promise<DiskFileResult> {
           content: kept.join('\n'),
           lines: kept.length,
           totalLines: all.length,
-          language: LANGUAGES[extname(name).slice(1).toLowerCase()] ?? 'text'
+          language: LANGUAGES[extname(name).slice(1).toLowerCase()] ?? 'text',
+          hash
         }
       }
     } finally {

@@ -369,4 +369,18 @@ describe('chips for files, images and PDFs from disk', () => {
     expect(toChip(image).sticky).toBe(false)
     expect(toChip(text).sticky).toBe(false)
   })
+
+  it('two different files with the same name and size are two chips; the same file is one', () => {
+    const log = (hash: string) => ({
+      kind: 'diskFile' as const,
+      name: 'laravel.log',
+      content: 'x',
+      lines: 3,
+      totalLines: 3,
+      language: 'text',
+      hash
+    })
+    expect(chipId(log('aaaaaaaaaaaa'))).not.toBe(chipId(log('bbbbbbbbbbbb')))
+    expect(chipId(log('aaaaaaaaaaaa'))).toBe(chipId(log('aaaaaaaaaaaa')))
+  })
 })

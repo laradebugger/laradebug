@@ -80,7 +80,7 @@ function fit(c: SavedConversation): string {
           }
         }
         if (a.kind === 'result') return { ...a, json: undefined }
-        if (a.kind === 'file' && a.content.length > 64 * 1024) {
+        if ((a.kind === 'file' || a.kind === 'diskFile') && a.content.length > 64 * 1024) {
           return { ...a, content: a.content.slice(0, 64 * 1024) }
         }
         return a

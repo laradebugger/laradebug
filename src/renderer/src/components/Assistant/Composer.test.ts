@@ -236,4 +236,25 @@ describe('Composer', () => {
     expect(box.classes()).not.toContain('theme-edge-focus')
     w.unmount()
   })
+
+  it('a dropped file that is not on disk (dragged from a browser) is named, not lost', async () => {
+    const { useNoticeStore } = await import('../../stores/noticeStore')
+    const read = vi.fn(async () => [])
+    Object.assign(api, {
+      readDroppedFiles: read,
+      getPathForFile: (f: File) => (f.name === 'from-browser.png' ? '' : `/Users/me/${f.name}`)
+    })
+    const w = mount(Composer, { attachTo: '#app' })
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { files: [new File(['x'], 'from-browser.png')], types: ['Files'] }
+    })
+    w.get('[data-test="composer-box"]').element.dispatchEvent(drop)
+    await vi.waitFor(() =>
+      expect(useNoticeStore().notices[0]?.message).toContain(
+        'from-browser.png (not a file on disk: save it first)'
+      )
+    )
+    w.unmount()
+  })
 })

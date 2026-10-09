@@ -916,10 +916,25 @@ export type AIAttachment =
       lines: number
       totalLines: number
       language: string
+      hash?: string // 12 hex of the bytes: the chip's identity (older saved threads have none)
     }
   // images and PDFs go to the model as content parts; a kept thread drops their `data`
-  | { kind: 'image'; name: string; mediaType: ImageMediaType; bytes: number; data?: string }
-  | { kind: 'pdf'; name: string; bytes: number; pages: number | null; data?: string }
+  | {
+      kind: 'image'
+      name: string
+      mediaType: ImageMediaType
+      bytes: number
+      data?: string
+      hash?: string
+    }
+  | {
+      kind: 'pdf'
+      name: string
+      bytes: number
+      pages: number | null
+      data?: string
+      hash?: string
+    }
 
 export type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
 

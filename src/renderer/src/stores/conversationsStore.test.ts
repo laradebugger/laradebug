@@ -98,6 +98,34 @@ describe('conversationsStore', () => {
     expect(c.owner).toBe('p2')
   })
 
+  it('a switch while an answer streams: the thread is saved under its own project, the other starts empty', async () => {
+    api.conversationsList.mockImplementation(async (pid: string) =>
+      pid === 'p2' ? [{ id: 'p2-old', title: 'o', updatedAt: '', messages: 1 }] : []
+    )
+    const c = useConversationsStore()
+    await c.ensure()
+    const ai = useAIStore()
+    const thread = ai.conversationId
+    ai.addUserMessage('why did the deploy fail', [])
+    ai.startStreaming('a1')
+    ai.appendStreamContent('Because the migr')
+    expect(ai.isStreaming).toBe(true)
+    useProjectStore().activeProjectId = 'p2'
+    await vi.waitFor(() => expect(c.owner).toBe('p2'))
+    // the streaming thread went to p1, never to p2
+    const saves = api.conversationsSave.mock.calls.map(
+      ([saved]) => saved as { id: string; projectId: string }
+    )
+    expect(saves.filter((x) => x.id === thread).map((x) => x.projectId)).toEqual(['p1'])
+    expect(saves.some((x) => x.projectId === 'p2')).toBe(false)
+    // its turn is stopped in main, and p2 starts empty with its own list
+    expect(api.aiClearConversation).toHaveBeenCalledWith(thread)
+    expect(ai.conversationId).not.toBe(thread)
+    expect(ai.messages).toEqual([])
+    expect(ai.isStreaming).toBe(false)
+    expect(c.list.map((r) => r.id)).toEqual(['p2-old'])
+  })
+
   it('starts empty, with the latest thread in the list', async () => {
     api.conversationsList.mockResolvedValueOnce([
       { id: 'c9', title: 't', updatedAt: '', messages: 1 }

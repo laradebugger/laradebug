@@ -200,11 +200,11 @@ export function chipId(a: AIAttachment): string {
       return `file:${a.path}`
     // the same file picked and then dropped is one chip
     case 'diskFile':
-      return `diskFile:${a.name}:${a.totalLines}`
+      return a.hash ? `diskFile:${a.hash}` : `diskFile:${a.name}:${a.totalLines}`
     case 'image':
-      return `image:${a.name}:${a.bytes}`
+      return a.hash ? `image:${a.hash}` : `image:${a.name}:${a.bytes}`
     case 'pdf':
-      return `pdf:${a.name}:${a.bytes}`
+      return a.hash ? `pdf:${a.hash}` : `pdf:${a.name}:${a.bytes}`
     case 'log':
       return `log:${a.entry.id}`
     case 'dump':

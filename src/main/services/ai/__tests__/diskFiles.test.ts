@@ -148,4 +148,18 @@ describe('readDiskFiles', () => {
     execFileSync('mkfifo', [fifo])
     expect(await one('pipe')).toMatchObject({ ok: false, reason: 'not a file' })
   })
+
+  it('each file carries a short hash of its bytes: the same file twice matches, a namesake does not', async () => {
+    const other = mkdtempSync(join(tmpdir(), 'laradebug-other-'))
+    writeFileSync(join(other, 'notes.php'), "<?php\necho 'bye';\n")
+    const [a, b, c] = await readDiskFiles([
+      at('notes.php'),
+      at('notes.php'),
+      join(other, 'notes.php')
+    ])
+    const hash = (r: typeof a) => (r.ok && 'hash' in r.attachment ? r.attachment.hash : null)
+    expect(hash(a)).toMatch(/^[0-9a-f]{12}$/)
+    expect(hash(a)).toBe(hash(b))
+    expect(hash(a)).not.toBe(hash(c))
+  })
 })

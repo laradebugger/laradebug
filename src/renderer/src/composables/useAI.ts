@@ -245,7 +245,17 @@ export function useAI() {
 
   /** Files dropped on the composer: the preload resolves them to their paths, main reads them */
   async function attachDroppedFiles(files: File[]): Promise<void> {
-    if (files.length) attachRead(await window.electronAPI.readDroppedFiles(files))
+    if (!files.length) return
+    // a file dragged from a browser or an app has no path on disk: say so instead of losing it
+    const pathless: DiskFileResult[] = files
+      .filter((f) => !window.electronAPI.getPathForFile(f))
+      .map((f) => ({
+        path: '',
+        ok: false,
+        name: f.name,
+        reason: 'not a file on disk: save it first'
+      }))
+    attachRead([...(await window.electronAPI.readDroppedFiles(files)), ...pathless])
   }
 
   /** The + menu's From disk…: the dialog and the read both happen in main */

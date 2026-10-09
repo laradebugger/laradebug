@@ -150,6 +150,35 @@ describe('ConversationService', () => {
     ])
   })
 
+  it('the 2 MB trim cuts files from disk too, as it cuts project files', async () => {
+    const big = (i: number) => ({
+      kind: 'diskFile' as const,
+      name: `log${i}.txt`,
+      content: 'x'.repeat(256 * 1024),
+      lines: 1,
+      totalLines: 1,
+      language: 'text'
+    })
+    await service.save(
+      conv('c8', {
+        messages: [
+          {
+            id: 'u1',
+            role: 'user',
+            content: 'logs',
+            timestamp: '',
+            attachments: Array.from({ length: 10 }, (_, i) => big(i))
+          }
+        ]
+      })
+    )
+    const text = readFileSync(join(root, 'p1', 'c8.json'), 'utf8')
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(2 * 1024 * 1024)
+    const back = await service.load('p1', 'c8')
+    const first = back!.messages[0].attachments![0]
+    expect(first.kind === 'diskFile' && first.content.length).toBe(64 * 1024)
+  })
+
   it('refuses ids that could leave the folder', async () => {
     await expect(service.save(conv('../evil'))).rejects.toThrow(/id/)
     await expect(service.save(conv('c1', { projectId: '../p' }))).rejects.toThrow(/id/)
