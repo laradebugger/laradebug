@@ -62,6 +62,7 @@ const badge = computed(() => {
 
 <template>
   <div
+    data-ring-inset
     class="drag-region flex h-[38px] flex-none items-center gap-2.5 border-b theme-border pr-3 theme-bg-secondary"
     :class="props.fullscreen ? 'pl-3' : 'pl-[76px]'"
   >

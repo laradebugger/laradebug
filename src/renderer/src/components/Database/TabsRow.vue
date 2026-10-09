@@ -79,6 +79,7 @@ function newActivity() {
   <div
     ref="rowRef"
     role="tablist"
+    data-ring-inset
     tabindex="-1"
     class="flex h-[30px] flex-none outline-none items-stretch overflow-x-auto border-b theme-border theme-bg-secondary text-xs [scrollbar-width:none]"
   >

@@ -347,7 +347,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
         class="theme-bg-secondary border-r theme-border flex flex-col overflow-hidden transition-all duration-200 no-drag"
         :class="sidebarCollapsed ? 'w-0 border-r-0' : 'w-60'"
       >
-        <div class="flex h-[34px] flex-none border-b theme-border">
+        <div data-ring-inset class="flex h-[34px] flex-none border-b theme-border">
           <div class="flex flex-1">
             <button
               v-for="tab in TABS"

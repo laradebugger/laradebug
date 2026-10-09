@@ -10,7 +10,9 @@ const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
     :aria-label="label"
     :aria-pressed="modelValue ? 'true' : 'false'"
     :disabled="disabled"
-    class="btn-toggle relative h-[18px] w-[30px] flex-none rounded-full"
+    data-btn-exempt="a switch: its track and knob draw it"
+    class="focus-ring relative h-[18px] w-[30px] flex-none rounded-full transition-colors disabled:opacity-40"
+    :class="modelValue ? 'theme-accent-bg' : 'theme-bg-tertiary'"
     @click="emit('update:modelValue', !props.modelValue)"
   >
     <span

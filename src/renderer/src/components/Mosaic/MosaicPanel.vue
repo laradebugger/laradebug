@@ -54,6 +54,7 @@ function expand() {
   <section class="flex h-full min-h-0 flex-col theme-bg-primary" :data-state="state">
     <header
       data-test="panel-header"
+      data-ring-inset
       class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border px-3 theme-bg-secondary"
     >
       <span

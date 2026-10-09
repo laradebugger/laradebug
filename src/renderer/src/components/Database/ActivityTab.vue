@@ -68,6 +68,7 @@ function relative(timestamp: string): string {
   <div v-if="tab" class="flex min-h-0 flex-1 flex-col">
     <div
       data-test="activity-toolbar"
+      data-ring-inset
       class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border px-3 text-xs theme-bg-primary"
     >
       <span class="font-medium theme-text-primary">Activity</span>

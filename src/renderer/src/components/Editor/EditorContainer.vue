@@ -834,7 +834,7 @@ defineExpose({
         <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${codeWidth}%` }">
           <div class="h-full flex flex-col min-h-0 theme-bg-primary">
             <div
-              class="flex h-[var(--panel-header)] items-center justify-between theme-bg-secondary border-b theme-border flex-shrink-0"
+              data-ring-inset class="flex h-[var(--panel-header)] items-center justify-between theme-bg-secondary border-b theme-border flex-shrink-0"
               :class="isFileEditMode ? '' : 'px-3'"
             >
               <!-- Left: Code/File label -->
@@ -981,14 +981,26 @@ defineExpose({
                   >
                     <Square class="h-2.5 w-2.5" />Cancel
                   </button>
+                  <!-- remote: the warning tone says where it runs -->
+                  <button
+                    v-else-if="isRemote"
+                    data-test="run"
+                    data-tone="warn"
+                    class="btn-secondary flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[11px] font-semibold"
+                    :disabled="!activeSession?.code.trim()"
+                    @click="handleExecute"
+                    :title="`Run on ${activeSshConfig?.label || 'the remote'} ⌘↵`"
+                  >
+                    <Play class="h-2.5 w-2.5" />Run
+                    <span class="font-mono text-[10px] font-normal opacity-70">⌘↵</span>
+                  </button>
                   <button
                     v-else
                     data-test="run"
-                    class="btn-quiet flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[11px] font-semibold"
-                    :class="isRemote ? 'border theme-warn-line theme-warn-soft' : ''"
+                    class="btn-primary flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[11px] font-semibold"
                     :disabled="!activeSession?.code.trim()"
                     @click="handleExecute"
-                    :title="isRemote ? `Run on ${activeSshConfig?.label || 'the remote'} ⌘↵` : 'Run ⌘↵'"
+                    title="Run ⌘↵"
                   >
                     <Play class="h-2.5 w-2.5" />Run
                     <span class="font-mono text-[10px] font-normal opacity-70">⌘↵</span>

@@ -98,11 +98,18 @@ function handleConfirm() {
         Cancel
       </button>
       <button
-        class="btn-quiet px-3 py-1 text-xs rounded font-medium"
-        :class="type === 'delete' ? 'border theme-err-line' : ''"
+        v-if="type === 'delete'"
+        class="btn-danger px-3 py-1 text-xs rounded font-medium"
         @click="handleConfirm"
       >
-        {{ type === 'delete' ? 'Move to Trash' : 'Create' }}
+        Move to Trash
+      </button>
+      <button
+        v-else
+        class="btn-primary px-3 py-1 text-xs rounded font-medium"
+        @click="handleConfirm"
+      >
+        Create
       </button>
     </template>
   </BaseModal>

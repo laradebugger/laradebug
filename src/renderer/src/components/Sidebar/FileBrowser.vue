@@ -154,7 +154,7 @@ async function handleActionConfirm(value?: string) {
     <!-- Header: the project and its branch, then the tools; the path and the switch live in the top bar -->
     <div
       data-test="files-header"
-      class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border pl-3 pr-1.5"
+      data-ring-inset class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border pl-3 pr-1.5"
     >
       <span class="min-w-0 truncate text-[10px] font-medium uppercase tracking-[.1em] theme-text-secondary">
         {{ projectStore.activeProject?.name }}

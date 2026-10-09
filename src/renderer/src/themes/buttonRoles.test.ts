@@ -92,7 +92,30 @@ describe('button roles (spec 2026-10-09)', () => {
   })
 
   it('the old button classes are gone', () => {
-    expect(css).not.toMatch(/\.btn-(?:primary|secondary|ghost)\s*[:{]/)
+    // the old @layer components rules (the roles are @utility blocks now)
+    expect(css).not.toMatch(/\.btn-(?:primary|secondary|ghost)(?::hover:not\(:disabled\))?\s*\{/)
     expect(css).not.toMatch(/\.btn\s*\{/)
+  })
+
+  it('inside a flush strip (data-ring-inset) the focus ring sits inside, so the strip edge does not cut it', () => {
+    // unlayered, so it wins over the role utilities without !important
+    const unlayered = css.replace(/@layer[\s\S]*?\n\}\n/g, '')
+    expect(unlayered).toMatch(
+      /\[data-ring-inset\][^{]*:focus-visible[^{]*\{[^}]*outline-offset:\s*-2px[^}]*box-shadow:\s*none/
+    )
+    // an inset ring on an accent fill would vanish: it takes the accent's text colour
+    expect(unlayered).toMatch(
+      /\[data-ring-inset\] \.btn-primary:focus-visible\s*\{[^}]*outline-color:\s*var\(--accent-text\)/
+    )
+  })
+
+  it('a secondary with data-tone="warn" (Run on a remote) has the warning edge and soft fill; hover underlines', () => {
+    const b = block('btn-secondary')
+    expect(b).toMatch(
+      /&\[data-tone=['"]warn['"]\][^{]*\{[^}]*--warning-color\) 45%[^}]*--warning-color\) 12%/
+    )
+    expect(b).toMatch(
+      /&\[data-tone=['"]warn['"]\]:hover:not\(:disabled\)[^{]*\{[^}]*text-decoration:\s*underline/
+    )
   })
 })

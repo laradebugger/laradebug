@@ -11,7 +11,7 @@ function handleCloseFile(fileId: string) {
 </script>
 
 <template>
-  <div v-if="fileStore.openFiles.length > 0" class="file-tab-bar">
+  <div v-if="fileStore.openFiles.length > 0" data-ring-inset class="file-tab-bar">
     <div class="tabs-container">
       <div
         v-for="file in fileStore.openFiles"

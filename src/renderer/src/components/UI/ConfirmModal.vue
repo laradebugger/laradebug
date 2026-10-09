@@ -32,9 +32,17 @@ const { current, answer } = useConfirm()
         {{ current?.cancelLabel ?? 'Cancel' }}
       </button>
       <button
+        v-if="current?.destructive"
         data-test="confirm"
-        class="btn-quiet px-3 py-1 text-xs rounded font-medium"
-        :class="current?.destructive ? 'border theme-err-line' : ''"
+        class="btn-danger px-3 py-1 text-xs rounded font-medium"
+        @click="answer(true)"
+      >
+        {{ current?.confirmLabel ?? 'OK' }}
+      </button>
+      <button
+        v-else
+        data-test="confirm"
+        class="btn-primary px-3 py-1 text-xs rounded font-medium"
         @click="answer(true)"
       >
         {{ current?.confirmLabel ?? 'OK' }}

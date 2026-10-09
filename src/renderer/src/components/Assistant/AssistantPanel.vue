@@ -126,6 +126,7 @@ function openHistory(): void {
   >
     <!-- Header: the mosaic's chrome -->
     <header
+      data-ring-inset
       class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border px-3 theme-bg-secondary"
     >
       <span class="flex-none text-[10px] font-medium uppercase tracking-[.1em] theme-text-secondary"
