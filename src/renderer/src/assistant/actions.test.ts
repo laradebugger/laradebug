@@ -54,12 +54,12 @@ describe('slashActions', () => {
     expect(byId.fix.description).toBe('Fix the warning on line 5 and run again')
     expect(byId.sql.description).toBe('Explain query 1 (EXPLAIN plan)')
     expect(byId.sql.prompt).toContain('EXPLAIN')
-    expect(byId.new.prompt).toBeNull()
+    expect(byId.clear.prompt).toBeNull()
   })
 
   it('falls back when nothing is focused and drops /sql without a query', () => {
     const ids = slashActions([toChip(code)]).map((a) => a.id)
-    expect(ids).toEqual(['explain', 'fix', 'test', 'new'])
+    expect(ids).toEqual(['explain', 'fix', 'test', 'clear'])
     expect(slashActions([toChip(code)])[0].description).toBe('What this code does')
   })
   it('describes /fix from a focused exception chip', () => {

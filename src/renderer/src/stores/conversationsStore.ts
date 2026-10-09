@@ -5,7 +5,7 @@ import { useAIStore } from './aiStore'
 import { useProjectStore } from './projectStore'
 import { notify } from './noticeStore'
 
-// The assistant's threads per project: saved after each turn and card change, the latest back on
+// The assistant's threads per project: saved after each turn and card change, listed on
 // project open; the History list reads and acts on them. One set of watchers for the whole app.
 export const useConversationsStore = defineStore('conversations', () => {
   const list = ref<ConversationSummary[]>([])
@@ -95,26 +95,24 @@ export const useConversationsStore = defineStore('conversations', () => {
   }
 
   /**
-   * The project's latest thread, taken only if no newer switch started meanwhile; the owner changes
-   * with what is on screen. With none saved: a new conversation when leaving another project's
-   * thread (`fresh`), else the conversation on screen stays
+   * The project's threads, listed (History), on an empty thread: the assistant starts empty on app
+   * start and on a project switch; the latest is one click away. Taken only if no newer switch
+   * started meanwhile. On a switch (`fresh`) a new conversation; on start the one on screen stays
+   * (a chip added meanwhile), with just an id.
    */
-  async function openLatest(
+  async function openFresh(
     projectId: string | null,
     fresh: boolean,
     ticket: number
   ): Promise<void> {
     const rows = projectId ? await listFor(projectId) : []
-    const saved = projectId && rows[0] ? await loadOne(projectId, rows[0].id) : null
     if (ticket !== generation) return
     const ai = useAIStore()
     owner.value = projectId
     list.value = rows
-    if (saved) ai.restore(saved)
-    else if (fresh) ai.newConversation()
-    else ai.ensureConversation() // keep what is on screen (a chip added meanwhile); just an id
-    baseline = saved ? contentSig() : null
-    if (rows[0] && !saved && projectId) list.value = await listFor(projectId)
+    if (fresh) ai.newConversation()
+    else ai.ensureConversation()
+    baseline = null
   }
 
   async function switchTo(projectId: string | null, ticket: number): Promise<void> {
@@ -123,7 +121,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     await flush(true)
     if (ticket !== generation) return
     clearBackend(previous)
-    await openLatest(projectId, true, ticket)
+    await openFresh(projectId, true, ticket)
   }
 
   function ensure(): Promise<void> {
@@ -149,7 +147,7 @@ export const useConversationsStore = defineStore('conversations', () => {
         }
       )
     })
-    pending = openLatest(projectStore.activeProjectId ?? null, false, ++generation)
+    pending = openFresh(projectStore.activeProjectId ?? null, false, ++generation)
     return pending
   }
 

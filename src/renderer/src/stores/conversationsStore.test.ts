@@ -73,7 +73,7 @@ describe('conversationsStore', () => {
     )
   })
 
-  it('saves under the project the conversation belongs to, then loads the other', async () => {
+  it('saves under the project the conversation belongs to, then starts the other empty', async () => {
     api.conversationsList.mockImplementation(async (pid: string) =>
       pid === 'p2' ? [{ id: 'old', title: 'o', updatedAt: '', messages: 1 }] : []
     )
@@ -84,7 +84,13 @@ describe('conversationsStore', () => {
     const first = ai.conversationId
     ai.addUserMessage('hi', [])
     useProjectStore().activeProjectId = 'p2'
-    await vi.waitFor(() => expect(ai.conversationId).toBe('old'))
+    // the other project starts empty; its latest is in the list, one click away
+    await vi.waitFor(() => expect(c.owner).toBe('p2'))
+    expect(ai.conversationId).not.toBe('old')
+    expect(ai.conversationId).not.toBe(first)
+    expect(ai.messages).toEqual([])
+    expect(c.list.map((r) => r.id)).toEqual(['old'])
+    expect(api.conversationsLoad).not.toHaveBeenCalled()
     expect(api.conversationsSave).toHaveBeenCalledWith(
       expect.objectContaining({ id: first, projectId: 'p1' })
     )
@@ -92,13 +98,17 @@ describe('conversationsStore', () => {
     expect(c.owner).toBe('p2')
   })
 
-  it('opens the latest thread on start, and a new one when there is none', async () => {
+  it('starts empty, with the latest thread in the list', async () => {
     api.conversationsList.mockResolvedValueOnce([
       { id: 'c9', title: 't', updatedAt: '', messages: 1 }
     ])
     api.conversationsLoad.mockResolvedValueOnce(saved('c9', 'p1'))
-    await useConversationsStore().ensure()
-    expect(useAIStore().conversationId).toBe('c9')
+    const c = useConversationsStore()
+    await c.ensure()
+    expect(useAIStore().conversationId).not.toBe('c9')
+    expect(useAIStore().messages).toEqual([])
+    expect(c.list.map((r) => r.id)).toEqual(['c9'])
+    expect(api.conversationsLoad).not.toHaveBeenCalled()
   })
 
   it('opens another thread after saving the current one; deletes; deleting the open one starts new', async () => {
@@ -189,30 +199,27 @@ describe('conversationsStore', () => {
     await vi.waitFor(() => expect(useConversationsStore().owner).toBe('p2'))
   })
 
-  it('a fast A→B→A switch ends on A, whatever order the loads finish in', async () => {
-    api.conversationsList.mockImplementation(async (pid: string) => [
-      { id: `${pid}-t`, title: 't', updatedAt: '', messages: 1 }
-    ])
+  it('a fast A→B→A switch ends on A, whatever order the lists arrive in', async () => {
     let resolveB: () => void = () => {}
-    api.conversationsLoad.mockImplementation((pid: string, id: string) =>
+    api.conversationsList.mockImplementation((pid: string) =>
       pid === 'p2'
-        ? new Promise((r) => (resolveB = () => r(saved(id, 'p2'))))
-        : Promise.resolve(saved(id, 'p1'))
+        ? new Promise(
+            (r) => (resolveB = () => r([{ id: 'p2-t', title: 't', updatedAt: '', messages: 1 }]))
+          )
+        : Promise.resolve([{ id: 'p1-t', title: 't', updatedAt: '', messages: 1 }])
     )
     const c = useConversationsStore()
     await c.ensure()
-    const ai = useAIStore()
-    expect(ai.conversationId).toBe('p1-t')
     useProjectStore().activeProjectId = 'p2'
     await nextTick()
     useProjectStore().activeProjectId = 'p1'
-    await vi.waitFor(() => expect(api.conversationsLoad).toHaveBeenCalledTimes(3))
-    await vi.waitFor(() => expect(ai.conversationId).toBe('p1-t'))
+    await vi.waitFor(() => expect(api.conversationsList).toHaveBeenCalledTimes(3))
+    await vi.waitFor(() => expect(c.owner).toBe('p1'))
     resolveB()
     await Promise.resolve()
     await Promise.resolve()
-    expect(ai.conversationId).toBe('p1-t')
     expect(c.owner).toBe('p1')
+    expect(c.list.map((r) => r.id)).toEqual(['p1-t'])
   })
 
   it('does not save a thread that was only opened', async () => {
@@ -231,9 +238,11 @@ describe('conversationsStore', () => {
 
   it('lets a send wait until a switch or the start has settled', async () => {
     let resolveLoad: () => void = () => {}
-    api.conversationsList.mockResolvedValue([{ id: 'c9', title: 't', updatedAt: '', messages: 1 }])
-    api.conversationsLoad.mockImplementation(
-      () => new Promise((r) => (resolveLoad = () => r(saved('c9', 'p1'))))
+    api.conversationsList.mockImplementation(
+      () =>
+        new Promise(
+          (r) => (resolveLoad = () => r([{ id: 'c9', title: 't', updatedAt: '', messages: 1 }]))
+        )
     )
     const c = useConversationsStore()
     const ready = c.ensure()
@@ -246,7 +255,7 @@ describe('conversationsStore', () => {
     await ready
     await c.settled()
     expect(done).toBe(true)
-    expect(useAIStore().conversationId).toBe('c9')
+    expect(c.list.map((r) => r.id)).toEqual(['c9'])
   })
 
   it('deleting the open thread stops its turn first and is not saved back; a failed delete says so', async () => {

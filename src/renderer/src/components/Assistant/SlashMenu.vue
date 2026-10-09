@@ -7,7 +7,9 @@ const props = defineProps<{ query: string; actions: SlashAction[] }>()
 const emit = defineEmits<{ pick: [action: SlashAction] }>()
 
 const filtered = computed(() =>
-  props.actions.filter((a) => a.id.startsWith(props.query.toLowerCase()))
+  props.actions.filter((a) =>
+    [a.id, ...(a.aliases ?? [])].some((name) => name.startsWith(props.query.toLowerCase()))
+  )
 )
 const active = ref(0)
 watch(

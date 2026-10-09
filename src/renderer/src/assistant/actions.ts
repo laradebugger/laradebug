@@ -5,10 +5,11 @@ import type { AIAttachment, AttachmentChip, ExecutionResult } from '@shared/type
  * "Fix the warning on line 5 and run again" rather than "fix". Pure.
  */
 export interface SlashAction {
-  id: 'explain' | 'fix' | 'sql' | 'test' | 'new'
+  id: 'explain' | 'fix' | 'sql' | 'test' | 'clear'
   label: string
   description: string
-  prompt: string | null // null: the action is handled by the app (/new)
+  prompt: string | null // null: the action is handled by the app (/clear)
+  aliases?: string[] // other names it answers to as you type (/clear was /new)
 }
 
 const queries = (n: number) => (n === 1 ? '1 query' : `${n} queries`)
@@ -102,7 +103,13 @@ export function slashActions(chips: AttachmentChip[]): SlashAction[] {
       prompt:
         'Write a PHPUnit or Pest test for the attached code as a code block. Do not write files.'
     },
-    { id: 'new', label: '/new', description: 'New conversation', prompt: null }
+    {
+      id: 'clear',
+      label: '/clear',
+      description: 'Clear the conversation (it stays in History)',
+      prompt: null,
+      aliases: ['new']
+    }
   )
   return actions
 }
