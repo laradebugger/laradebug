@@ -4,7 +4,7 @@ import type { ChatRun } from './events'
 import { createProjectTools, createDatabaseTools, describeToolResult } from './projectTools'
 import { describeAIError } from './errors'
 import { buildSystemPrompt } from './systemPrompt'
-import { binaryParts, renderUserMessage } from './attachments'
+import { binaryParts, renderUserMessage, withinBinaryBudget } from './attachments'
 import { logger } from '../LoggerService'
 
 export const MAX_STEPS = 10
@@ -12,7 +12,7 @@ export const MAX_STEPS = 10
 /** The conversation as the SDK wants it: a system message, then user/assistant text; every user turn carries its context block. */
 export function toModelMessages(messages: AIMessage[], system: string): ModelMessage[] {
   const out: ModelMessage[] = [{ role: 'system', content: system }]
-  for (const m of messages) {
+  for (const m of withinBinaryBudget(messages)) {
     if (m.role === 'user') {
       const files = binaryParts(m)
       if (!files.length) {

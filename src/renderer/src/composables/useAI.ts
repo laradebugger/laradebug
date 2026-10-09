@@ -50,6 +50,8 @@ let describeQueue: Promise<unknown> = Promise.resolve()
 // Write cards being answered (Stage loads the grid first)
 const answering = new Set<string>()
 
+const MESSAGE_BINARY_BYTES = 20 * 1024 * 1024
+
 export function useAI() {
   const aiStore = useAIStore()
   const sessionStore = useSessionStore()
@@ -215,9 +217,22 @@ export function useAI() {
    */
   function attachRead(results: DiskFileResult[]): void {
     const refused: string[] = []
+    // images and PDFs already on the next message: one request carries at most 20 MB of them
+    const binaryBytes = (a: AIAttachment) => (a.kind === 'image' || a.kind === 'pdf' ? a.bytes : 0)
+    let carried = aiStore.focused.reduce((n, c) => n + binaryBytes(c.attachment), 0)
     for (const r of results) {
-      if (r.ok) aiStore.attachFocus(r.attachment)
-      else refused.push(`${r.name} (${r.reason})`)
+      if (!r.ok) {
+        refused.push(`${r.name} (${r.reason})`)
+        continue
+      }
+      const bytes = binaryBytes(r.attachment)
+      if (carried + bytes > MESSAGE_BINARY_BYTES) {
+        const name = 'name' in r.attachment ? r.attachment.name : r.path
+        refused.push(`${name} (over 20 MB in one message)`)
+        continue
+      }
+      carried += bytes
+      aiStore.attachFocus(r.attachment)
     }
     if (refused.length) {
       notify({

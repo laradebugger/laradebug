@@ -213,10 +213,13 @@ function section(a: AIAttachment): string {
       return `## File ${a.name} (from disk, ${size})\n${fence(a.language, a.content)}`
     }
     // the file itself goes as a content part (binaryParts); the context names it
+    // without its bytes (not kept, or past the budget) the model must not think it sees it
     case 'image':
-      return `## Image ${a.name} (attached)`
+      return a.data ? `## Image ${a.name} (attached)` : `## Image ${a.name} (${UNSEEN})`
     case 'pdf':
-      return `## PDF ${a.name} (attached${a.pages ? `, ${plural(a.pages, 'page')}` : ''})`
+      return a.data
+        ? `## PDF ${a.name} (attached${a.pages ? `, ${plural(a.pages, 'page')}` : ''})`
+        : `## PDF ${a.name} (${UNSEEN})`
     case 'file': {
       const size =
         a.lines < a.totalLines ? `${a.lines} of ${a.totalLines} lines` : plural(a.lines, 'line')
@@ -228,6 +231,37 @@ function section(a: AIAttachment): string {
 }
 
 type Binary = Extract<AIAttachment, { kind: 'image' | 'pdf' }>
+
+const UNSEEN = 'not available to you now: you cannot see it'
+
+/** Raw bytes of images and PDFs one request may carry (providers cap a request near 32 MB) */
+export const BINARY_BUDGET = 20 * 1024 * 1024
+
+/**
+ * The thread with images and PDFs kept newest first while they fit the budget; older ones lose
+ * their bytes (the model reads a line that it cannot see them). The thread itself is not changed.
+ */
+export function withinBinaryBudget(messages: AIMessage[], budget = BINARY_BUDGET): AIMessage[] {
+  let left = budget
+  const out = [...messages]
+  for (let i = out.length - 1; i >= 0; i--) {
+    const m = out[i]
+    if (m.role !== 'user' || !binaryParts(m).length) continue
+    out[i] = {
+      ...m,
+      attachments: m.attachments!.map((a) => {
+        if ((a.kind !== 'image' && a.kind !== 'pdf') || !a.data) return a
+        const size = Math.floor((a.data.length * 3) / 4)
+        if (size <= left) {
+          left -= size
+          return a
+        }
+        return { ...a, data: undefined }
+      })
+    }
+  }
+  return out
+}
 
 /** The images and PDFs of a user message that still carry their bytes: they go as content parts */
 export function binaryParts(m: AIMessage): Binary[] {

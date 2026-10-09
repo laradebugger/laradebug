@@ -189,4 +189,25 @@ describe('Composer', () => {
     await vi.waitFor(() => expect(api.aiSendMessage).toHaveBeenCalled())
     w.unmount()
   })
+
+  it('one message carries at most 20 MB of images and PDFs; what does not fit is named', async () => {
+    const { useNoticeStore } = await import('../../stores/noticeStore')
+    const pdf = (name: string) => ({
+      path: name,
+      ok: true,
+      attachment: { kind: 'pdf', name, bytes: 12 * 1024 * 1024, pages: 1, data: 'AAAA' }
+    })
+    Object.assign(api, { readDroppedFiles: vi.fn(async () => [pdf('a.pdf'), pdf('b.pdf')]) })
+    const w = mount(Composer, { attachTo: '#app' })
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { files: [new File(['x'], 'a.pdf'), new File(['x'], 'b.pdf')], types: ['Files'] }
+    })
+    w.get('[data-test="composer-box"]').element.dispatchEvent(drop)
+    await vi.waitFor(() =>
+      expect(useAIStore().focused.map((c) => c.attachment.kind)).toEqual(['pdf'])
+    )
+    expect(useNoticeStore().notices[0].message).toContain('b.pdf (over 20 MB in one message)')
+    w.unmount()
+  })
 })

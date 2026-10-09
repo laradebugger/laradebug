@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { AIMessage } from '../../../../shared/types'
-import { binaryParts } from '../attachments'
+import { binaryParts, withinBinaryBudget, renderUserMessage } from '../attachments'
 import { toModelMessages } from '../vercelChat'
 import { buildPrompt } from '../claudeCodeChat'
 
@@ -83,5 +83,55 @@ describe('images and PDFs to the model', () => {
     })
     // only this message's files: a resumed session has the earlier ones
     expect(m.message.content).toHaveLength(3)
+  })
+
+  it('the model is never told about an image or PDF it cannot see', () => {
+    const kept = user('this?', [
+      { ...image, data: undefined },
+      { ...pdf, data: undefined }
+    ])
+    const text = renderUserMessage(kept)
+    expect(text).toContain('## Image shot.png (not available to you now: you cannot see it)')
+    expect(text).toContain('## PDF spec.pdf (not available to you now: you cannot see it)')
+    expect(renderUserMessage(user('this?', [image]))).toContain('## Image shot.png (attached)')
+  })
+
+  it('files are resent newest first within the budget; older ones become a line', () => {
+    const big = (name: string, mb: number) => ({
+      ...pdf,
+      name,
+      bytes: mb * 1024 * 1024,
+      data: 'A'.repeat(Math.round((mb * 1024 * 1024 * 4) / 3))
+    })
+    const messages = [
+      user('one', [big('a.pdf', 9)], 'u1'),
+      user('two', [big('b.pdf', 9)], 'u2'),
+      user('three', [big('c.pdf', 9)], 'u3')
+    ]
+    const sent = withinBinaryBudget(messages, 20 * 1024 * 1024)
+    expect(sent.map((m) => binaryParts(m).map((f) => f.name))).toEqual([[], ['b.pdf'], ['c.pdf']])
+    // the original thread keeps its bytes
+    expect(binaryParts(messages[0])).toHaveLength(1)
+    const parts = toModelMessages(messages, 'sys')
+      .filter((m) => m.role === 'user')
+      .map((m) => (typeof m.content === 'string' ? 0 : m.content.length - 1))
+    expect(parts).toEqual([0, 1, 1])
+  })
+
+  it('Claude Code without a session: earlier files in the transcript are lines the model cannot see', async () => {
+    const prompt = buildPrompt(
+      [
+        user('first', [{ ...image, name: 'old.png' }], 'u0'),
+        { id: 'a', role: 'assistant', content: 'ok', timestamp: '' },
+        user('now', [pdf])
+      ],
+      null
+    )
+    const messages: unknown[] = []
+    for await (const m of prompt as AsyncIterable<unknown>) messages.push(m)
+    const content = (messages[0] as { message: { content: Array<Record<string, unknown>> } })
+      .message.content
+    expect(content[0].text as string).toContain('## Image old.png (not available to you now')
+    expect(content.slice(1).map((c) => c.type)).toEqual(['document'])
   })
 })

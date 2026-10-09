@@ -168,6 +168,16 @@ async function projectInstructions(projectPath: string): Promise<string> {
  * as a transcript when there is no session yet. Images and PDFs of the last message make it one
  * SDK user message with image and document blocks after the text; otherwise a string, as before.
  */
+function withoutBytes(m: AIMessage): AIMessage {
+  if (!binaryParts(m).length) return m
+  return {
+    ...m,
+    attachments: m.attachments!.map((a) =>
+      a.kind === 'image' || a.kind === 'pdf' ? { ...a, data: undefined } : a
+    )
+  }
+}
+
 export function buildPrompt(
   messages: AIMessage[],
   sessionId: string | null | undefined
@@ -181,7 +191,10 @@ export function buildPrompt(
       ? renderUserMessage(lastUser)
       : history
           .map((m) =>
-            m.role === 'user' ? `User: ${renderUserMessage(m)}` : `Assistant: ${m.content}`
+            m.role === 'user'
+              ? // only the last message's files are sent; earlier ones read as unseen lines
+                `User: ${renderUserMessage(m === lastUser ? m : withoutBytes(m))}`
+              : `Assistant: ${m.content}`
           )
           .join('\n\n')
   const files = binaryParts(lastUser)
