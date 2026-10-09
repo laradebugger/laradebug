@@ -143,4 +143,48 @@ describe('Composer', () => {
     )
     again.unmount()
   })
+
+  it('files dropped on the composer are attached', async () => {
+    const read = vi.fn(async (paths: string[]) =>
+      paths.map((path) => ({
+        path,
+        ok: true,
+        attachment: {
+          kind: 'image' as const,
+          name: 'shot.png',
+          mediaType: 'image/png' as const,
+          bytes: 2048,
+          data: 'iVBORw0KGgo='
+        }
+      }))
+    )
+    Object.assign(api, { readDiskFiles: read, getPathForFile: (f: File) => `/Users/me/${f.name}` })
+    const w = mount(Composer, { attachTo: '#app' })
+    const box = w.get('[data-test="composer-box"]').element
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { files: [new File(['x'], 'shot.png')], types: ['Files'] }
+    })
+    box.dispatchEvent(drop)
+    await vi.waitFor(() => expect(read).toHaveBeenCalledWith(['/Users/me/shot.png']))
+    await vi.waitFor(() => expect(useAIStore().focused).toHaveLength(1))
+    w.unmount()
+  })
+
+  it('a message with only a file attached can be sent', async () => {
+    const w = mount(Composer, { attachTo: '#app' })
+    useAIStore().attachFocus({
+      kind: 'image' as const,
+      name: 'shot.png',
+      mediaType: 'image/png' as const,
+      bytes: 2048,
+      data: 'iVBORw0KGgo='
+    })
+    await w.vm.$nextTick()
+    const sendButton = w.get('[data-test="composer-send"]')
+    expect(sendButton.attributes('disabled')).toBeUndefined()
+    await sendButton.trigger('click')
+    await vi.waitFor(() => expect(api.aiSendMessage).toHaveBeenCalled())
+    w.unmount()
+  })
 })

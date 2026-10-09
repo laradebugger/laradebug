@@ -81,4 +81,19 @@ describe('ContextChips', () => {
     await w.vm.$nextTick()
     expect(w.get('[data-chip-id="runs"]').text()).toContain('all in full')
   })
+
+  it('an image chip shows its thumbnail', async () => {
+    useAIStore().attachFocus({
+      kind: 'image' as const,
+      name: 'shot.png',
+      mediaType: 'image/png' as const,
+      bytes: 2048,
+      data: 'iVBORw0KGgo='
+    })
+    const w = mount(ContextChips, { attachTo: '#app' })
+    await w.vm.$nextTick()
+    const img = w.get('[data-test="chip-thumb"]')
+    expect(img.attributes('src')).toBe('data:image/png;base64,iVBORw0KGgo=')
+    w.unmount()
+  })
 })

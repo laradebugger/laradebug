@@ -24,6 +24,17 @@ const pickerRef = ref<InstanceType<typeof ModelPicker> | null>(null)
 
 const busy = computed(() => store.isWaiting || store.isStreaming)
 const ready = computed(() => ai.isEnabled.value && ai.isConfigured.value)
+// Files from disk count as something to send: an image on its own is a question
+const hasFiles = computed(() =>
+  store.focused.some((c) => ['diskFile', 'image', 'pdf'].includes(c.attachment.kind))
+)
+// Files dragged over the composer: the box shows where they will land
+const dragging = ref(false)
+function onDrop(event: DragEvent) {
+  dragging.value = false
+  const files = [...(event.dataTransfer?.files ?? [])]
+  if (files.length) void ai.attachDroppedFiles(files)
+}
 const slashOpen = computed(() => text.value.startsWith('/') && !text.value.includes(' '))
 const slashQuery = computed(() => text.value.slice(1))
 const actions = computed(() => slashActions(ai.chips.value))
@@ -46,9 +57,9 @@ watch(text, () => nextTick(resize))
 
 function send() {
   const t = text.value.trim()
-  if (!t) return
+  if (!t && !hasFiles.value) return
   text.value = ''
-  ai.sendOrQueue(t)
+  ai.sendOrQueue(t || 'See the attached files.')
 }
 function pick(action: SlashAction) {
   text.value = ''
@@ -136,7 +147,12 @@ defineExpose({ focus, openModelPicker: () => pickerRef.value?.open() })
         </button>
       </div>
       <div
+        data-test="composer-box"
         class="relative rounded-lg border theme-edge theme-bg-primary focus-within:theme-edge-focus"
+        :class="dragging ? 'theme-edge-focus' : ''"
+        @dragover.prevent="dragging = true"
+        @dragleave="dragging = false"
+        @drop.prevent="onDrop"
       >
         <SlashMenu
           v-if="slashOpen"
@@ -175,7 +191,7 @@ defineExpose({ focus, openModelPicker: () => pickerRef.value?.open() })
               data-test="composer-send"
               type="button"
               class="btn-primary grid h-[26px] w-[26px] place-items-center rounded-md"
-              :disabled="!text.trim() || !ready"
+              :disabled="!(text.trim() || hasFiles) || !ready"
               title="Send (Enter)"
               aria-label="Send"
               @click="send"

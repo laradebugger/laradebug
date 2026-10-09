@@ -90,6 +90,13 @@ function chooseRuns(choice: 'all' | 'latest' | 'none') {
       <span v-if="chip.attachment.kind === 'result'" class="font-mono theme-accent"
         >#{{ chip.attachment.index }}</span
       >
+      <img
+        v-else-if="chip.attachment.kind === 'image' && chip.attachment.data"
+        data-test="chip-thumb"
+        :src="`data:${chip.attachment.mediaType};base64,${chip.attachment.data}`"
+        alt=""
+        class="-ml-1 h-4 w-4 flex-none rounded-sm object-cover"
+      />
       <component
         :is="ICONS[chip.attachment.kind]"
         v-else-if="ICONS[chip.attachment.kind]"

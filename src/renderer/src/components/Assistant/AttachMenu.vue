@@ -72,6 +72,15 @@ const short = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n)}…` : s)
       >
         Other file…
       </button>
+      <!-- anywhere on disk: text, images, PDFs (main reads them) -->
+      <button
+        data-test="attach-disk"
+        type="button"
+        class="btn-row block w-full rounded px-2 py-1 text-left"
+        @click="done(ai.attachFromDisk)"
+      >
+        From disk…
+      </button>
 
       <template v-if="requests.length">
         <div class="px-2 py-1 text-[10px] uppercase tracking-[.08em] theme-text-muted">

@@ -208,6 +208,38 @@ export function useAI() {
   const attachRequest = (r: HttpRequest) => aiStore.addSticky(requestAttachment(r))
   const attachLog = (e: PailLogEntry) => aiStore.addSticky(logAttachment(e))
   const attachDump = (e: DebuggerEvent) => aiStore.addSticky(dumpAttachment(e))
+  /**
+   * Files the user picked or dropped, read in main (diskFiles.ts): each one read becomes a chip for
+   * the next message; the refused ones are named in one notice
+   */
+  async function attachDiskFiles(paths: string[]): Promise<void> {
+    if (!paths.length) return
+    const results = await window.electronAPI.readDiskFiles(paths)
+    const refused: string[] = []
+    for (const r of results) {
+      if (r.ok) aiStore.attachFocus(r.attachment)
+      else refused.push(`${r.name} (${r.reason})`)
+    }
+    if (refused.length) {
+      notify({
+        kind: 'warning',
+        scope: 'assistant',
+        message: `Not attached: ${refused.join(', ')}`
+      })
+    }
+  }
+
+  /** Files dropped on the composer: their paths on disk, then read in main */
+  async function attachDroppedFiles(files: File[]): Promise<void> {
+    const paths = files.map((f) => window.electronAPI.getPathForFile(f)).filter((p) => !!p)
+    await attachDiskFiles(paths)
+  }
+
+  /** The + menu's From disk…: the file dialog, then the same path as a drop */
+  async function attachFromDisk(): Promise<void> {
+    await attachDiskFiles(await window.electronAPI.pickAttachments())
+  }
+
   function attachEarlierRuns(): void {
     const inDelta = (session.value?.runLog ?? []).map((r) => r.runId)
     aiStore.attachFocus(
@@ -960,6 +992,9 @@ export function useAI() {
     // Context
     chips,
     attachFile,
+    attachDiskFiles,
+    attachFromDisk,
+    attachDroppedFiles,
     attachRequest,
     attachLog,
     attachDump,
