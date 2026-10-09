@@ -207,6 +207,16 @@ function section(a: AIAttachment): string {
             `- ${r.status} · \`${safe(r.code.replace(/\s+/g, ' ').trim().slice(0, 80))}\` → ${safe(r.summary)}`
         )
         .join('\n')}`
+    case 'diskFile': {
+      const size =
+        a.lines < a.totalLines ? `${a.lines} of ${a.totalLines} lines` : plural(a.lines, 'line')
+      return `## File ${a.name} (from disk, ${size})\n${fence(a.language, a.content)}`
+    }
+    // the file itself goes as a content part (binaryParts); the context names it
+    case 'image':
+      return `## Image ${a.name} (attached)`
+    case 'pdf':
+      return `## PDF ${a.name} (attached${a.pages ? `, ${plural(a.pages, 'page')}` : ''})`
     case 'file': {
       const size =
         a.lines < a.totalLines ? `${a.lines} of ${a.totalLines} lines` : plural(a.lines, 'line')

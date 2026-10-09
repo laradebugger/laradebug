@@ -41,7 +41,10 @@ const ICONS: Record<AIAttachment['kind'], Component | null> = {
   log: ScrollText,
   dump: Bug,
   earlierRuns: History,
-  migrations: FileCode2
+  migrations: FileCode2,
+  diskFile: FileText,
+  image: null, // its thumbnail is its icon
+  pdf: FileText
 }
 
 function remove(id: string, automatic: boolean) {

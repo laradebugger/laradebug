@@ -340,3 +340,33 @@ describe('the migrations note', () => {
     expect(a.runs.map((r) => r.line)).toEqual(['timeout', 'cancelled', 'error · PHP Fatal: x'])
   })
 })
+
+describe('chips for files, images and PDFs from disk', () => {
+  const text = {
+    kind: 'diskFile' as const,
+    name: 'deploy.log',
+    content: 'x',
+    lines: 12,
+    totalLines: 12,
+    language: 'text'
+  }
+  const image = {
+    kind: 'image' as const,
+    name: 'shot.png',
+    mediaType: 'image/png' as const,
+    bytes: 348_160
+  }
+  const pdf = { kind: 'pdf' as const, name: 'spec.pdf', bytes: 2_097_152, pages: 12 }
+  it('labels: lines, size, pages (or size when the pages are unknown)', () => {
+    expect(chipLabel(text)).toBe('deploy.log · 12 lines')
+    expect(chipLabel(image)).toBe('shot.png · 340 KB')
+    expect(chipLabel(pdf)).toBe('spec.pdf · 12 pages')
+    expect(chipLabel({ ...pdf, pages: null })).toBe('spec.pdf · 2.0 MB')
+  })
+  it('one chip for the same file attached twice; not sticky: it goes with the next message', () => {
+    expect(chipId(image)).toBe(chipId({ ...image, data: 'AAAA' }))
+    expect(chipId(text)).not.toBe(chipId({ ...text, name: 'other.log' }))
+    expect(toChip(image).sticky).toBe(false)
+    expect(toChip(text).sticky).toBe(false)
+  })
+})

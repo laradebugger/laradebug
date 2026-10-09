@@ -36,6 +36,8 @@ export function hashCode(code: string): string {
 }
 
 const count = (n: number) => n.toLocaleString('en-US')
+const size = (bytes: number) =>
+  bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 const plural = (n: number, w: string) => `${count(n)} ${w}${n === 1 ? '' : 's'}`
 const queries = (n: number) => (n === 1 ? '1 query' : `${n} queries`)
 const lineCount = (s: string) => (s.trim() ? s.trimEnd().split('\n').length : 0)
@@ -196,6 +198,13 @@ export function chipId(a: AIAttachment): string {
       return `table:${a.table}`
     case 'file':
       return `file:${a.path}`
+    // the same file picked and then dropped is one chip
+    case 'diskFile':
+      return `diskFile:${a.name}:${a.totalLines}`
+    case 'image':
+      return `image:${a.name}:${a.bytes}`
+    case 'pdf':
+      return `pdf:${a.name}:${a.bytes}`
     case 'log':
       return `log:${a.entry.id}`
     case 'dump':
@@ -240,6 +249,12 @@ export function chipLabel(a: AIAttachment): string {
       return a.from === a.to ? `Selection · line ${a.from}` : `Selection · lines ${a.from}–${a.to}`
     case 'table':
       return a.rowCount === null ? a.table : `${a.table} · ${plural(a.rowCount, 'row')}`
+    case 'diskFile':
+      return `${a.name} · ${plural(a.lines, 'line')}`
+    case 'image':
+      return `${a.name} · ${size(a.bytes)}`
+    case 'pdf':
+      return a.pages ? `${a.name} · ${plural(a.pages, 'page')}` : `${a.name} · ${size(a.bytes)}`
     case 'file':
       return a.lines < a.totalLines
         ? `${a.path} · ${count(a.lines)} of ${count(a.totalLines)} lines`

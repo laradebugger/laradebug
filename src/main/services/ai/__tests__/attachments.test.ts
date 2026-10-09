@@ -383,3 +383,39 @@ describe('a snippet run in the context', () => {
     expect(text).toContain('User::latest()->limit(5)->get();')
   })
 })
+
+describe('files, images and PDFs from disk', () => {
+  it('a text file is a section with its name and a fence in its language, never a path', () => {
+    const out = formatAttachments([
+      {
+        kind: 'diskFile',
+        name: 'deploy.log',
+        content: 'ok\nfailed',
+        lines: 2,
+        totalLines: 2,
+        language: 'text'
+      },
+      {
+        kind: 'diskFile',
+        name: 'Big.php',
+        content: '<?php',
+        lines: 2000,
+        totalLines: 3000,
+        language: 'php'
+      }
+    ])
+    expect(out).toContain('## File deploy.log (from disk, 2 lines)\n```text\nok\nfailed\n```')
+    expect(out).toContain('## File Big.php (from disk, 2000 of 3000 lines)\n```php')
+  })
+
+  it('an image or a PDF is one line in the context: the file itself goes as a content part', () => {
+    const out = formatAttachments([
+      { kind: 'image', name: 'shot.png', mediaType: 'image/png', bytes: 2048, data: 'AAAA' },
+      { kind: 'pdf', name: 'spec.pdf', bytes: 4096, pages: 3, data: 'BBBB' }
+    ])
+    expect(out).toContain('## Image shot.png (attached)')
+    expect(out).toContain('## PDF spec.pdf (attached, 3 pages)')
+    expect(out).not.toContain('AAAA')
+    expect(out).not.toContain('BBBB')
+  })
+})

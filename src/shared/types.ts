@@ -908,6 +908,25 @@ export type AIAttachment =
     }
   // what the user did on migration cards after their tool call returned (Migrate, Roll back)
   | { kind: 'migrations'; lines: string[] }
+  // from disk (the + menu's From disk…, or dropped on the composer): the name only, never the path
+  | {
+      kind: 'diskFile'
+      name: string
+      content: string
+      lines: number
+      totalLines: number
+      language: string
+    }
+  // images and PDFs go to the model as content parts; a kept thread drops their `data`
+  | { kind: 'image'; name: string; mediaType: ImageMediaType; bytes: number; data?: string }
+  | { kind: 'pdf'; name: string; bytes: number; pages: number | null; data?: string }
+
+export type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
+
+/** One file the user picked or dropped, read (or refused) in main */
+export type DiskFileResult =
+  | { path: string; ok: true; attachment: AIAttachment }
+  | { path: string; ok: false; name: string; reason: string }
 
 /** What the composer shows for one attachment */
 export interface AttachmentChip {
