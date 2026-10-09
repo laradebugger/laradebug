@@ -140,9 +140,8 @@ function onNameKeydown(e: KeyboardEvent): void {
               data-test="where-project"
               type="button"
               :aria-pressed="where === 'project' ? 'true' : 'false'"
-              class="flex-1 py-1"
-              :class="where === 'project' ? 'theme-accent-bg font-semibold' : 'theme-text-muted'"
-              :style="where === 'project' ? { color: 'var(--accent-text)' } : {}"
+              class="btn-toggle flex-1 py-1"
+              :class="where === 'project' ? 'font-semibold' : ''"
               @click="where = 'project'"
             >
               This project
@@ -151,9 +150,8 @@ function onNameKeydown(e: KeyboardEvent): void {
               data-test="where-global"
               type="button"
               :aria-pressed="where === 'global' ? 'true' : 'false'"
-              class="flex-1 py-1"
-              :class="where === 'global' ? 'theme-accent-bg font-semibold' : 'theme-text-muted'"
-              :style="where === 'global' ? { color: 'var(--accent-text)' } : {}"
+              class="btn-toggle flex-1 py-1"
+              :class="where === 'global' ? 'font-semibold' : ''"
               @click="where = 'global'"
             >
               Everywhere
@@ -199,7 +197,7 @@ function onNameKeydown(e: KeyboardEvent): void {
       </span>
       <button
         type="button"
-        class="h-6 rounded-[5px] px-2.5 text-[11px] theme-text-muted hover:theme-text-primary"
+        class="btn-quiet h-6 rounded-[5px] px-2.5 text-[11px]"
         @click="emit('close')"
       >
         Cancel
@@ -207,8 +205,7 @@ function onNameKeydown(e: KeyboardEvent): void {
       <button
         data-test="snippet-save"
         type="button"
-        class="h-6 rounded-[5px] px-3 text-[11px] font-semibold theme-accent-bg disabled:opacity-40"
-        :style="{ color: 'var(--accent-text)' }"
+        class="btn-primary h-6 rounded-[5px] px-3 text-[11px] font-semibold"
         :disabled="saving"
         @click="save"
       >

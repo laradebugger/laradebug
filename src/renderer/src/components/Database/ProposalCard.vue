@@ -71,7 +71,6 @@ function onKeydown(e: KeyboardEvent): void {
         data-test="proposal-apply-run"
         type="button"
         class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold"
-        :style="{ color: 'var(--accent-text)' }"
         @click="emit('applyRun', proposal.sql!)"
       >
         <Play class="h-3 w-3" /> Apply and run

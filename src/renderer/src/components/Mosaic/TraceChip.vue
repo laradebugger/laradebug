@@ -33,7 +33,7 @@ function follow() {
     v-if="origin"
     data-test="trace-chip"
     type="button"
-    class="trace-chip inline-flex h-[18px] flex-none items-center rounded px-1.5 font-sans text-[10px] theme-accent hover:brightness-125"
+    class="btn-quiet trace-chip inline-flex h-[18px] flex-none items-center rounded px-1.5 font-sans text-[10px]"
     :class="{ 'trace-hit': hit }"
     :title="origin.block !== null ? `Result #${origin.block}` : `Line ${origin.line} of the code`"
     @click.stop="follow"

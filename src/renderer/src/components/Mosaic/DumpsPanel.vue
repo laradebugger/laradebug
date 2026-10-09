@@ -73,7 +73,7 @@ function openDetailModal(event: DebuggerEvent) {
     <template #tools>
       <button
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :disabled="events.length === 0"
         title="Search events"
         aria-label="Search events"
@@ -83,39 +83,31 @@ function openDetailModal(event: DebuggerEvent) {
       </button>
       <button
         type="button"
-        class="flex h-5 items-center gap-1 rounded px-1.5 text-[10px] transition-colors"
-        :class="
-          debuggerStore.filterToCurrentExecution
-            ? 'theme-accent theme-bg-tertiary'
-            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-        "
+        class="btn-toggle flex h-5 items-center gap-1 rounded px-1.5 text-[10px]"
         :title="
           debuggerStore.filterToCurrentExecution
             ? `Showing events from current run (${events.length}/${debuggerStore.totalEventCount} total)`
             : 'Show all events (click to filter to current run)'
         "
         @click="handleToggleFilter"
+        :aria-pressed="debuggerStore.filterToCurrentExecution"
       >
         <Filter class="h-3 w-3" />
         <span>Current run</span>
       </button>
       <button
         type="button"
-        class="flex h-5 items-center gap-1 rounded px-1.5 text-[10px] transition-colors"
-        :class="
-          debuggerStore.clearOnRun
-            ? 'theme-accent theme-bg-tertiary'
-            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-        "
+        class="btn-toggle flex h-5 items-center gap-1 rounded px-1.5 text-[10px]"
         title="Toggle clear events on run"
         @click="handleToggleClearOnRun"
+        :aria-pressed="debuggerStore.clearOnRun"
       >
         <RotateCcw class="h-3 w-3" />
         <span>Auto-clear</span>
       </button>
       <button
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :disabled="events.length === 0"
         title="Clear all events"
         aria-label="Clear all events"
@@ -154,7 +146,7 @@ function openDetailModal(event: DebuggerEvent) {
             <button
               type="button"
               data-test="pause-continue"
-              class="rounded px-2 py-0.5 text-[11px] theme-accent-soft theme-text-primary hover:underline"
+              class="btn-link rounded px-2 py-0.5 text-[11px] theme-accent-soft"
               @click="debuggerStore.releaseLock(event, false)"
             >
               Continue
@@ -162,7 +154,7 @@ function openDetailModal(event: DebuggerEvent) {
             <button
               type="button"
               data-test="pause-stop"
-              class="rounded border theme-err-line px-2 py-0.5 text-[11px] theme-err hover:theme-err-soft"
+              class="btn-danger rounded px-2 py-0.5 text-[11px]"
               @click="debuggerStore.releaseLock(event, true)"
             >
               Stop

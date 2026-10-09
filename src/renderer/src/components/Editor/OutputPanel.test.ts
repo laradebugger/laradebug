@@ -54,8 +54,9 @@ describe('OutputPanel', () => {
     expect(w.get('[data-test="row-2"] [data-test="body"]').text()).toContain('0 => 1')
     await w.get('[data-test="format-json"]').trigger('click')
     expect(w.get('[data-test="row-2"] [data-test="body"]').text()).toContain('[')
-    // The chosen format shows a fill, not only the accent colour (ink reads like text in light)
-    expect(w.get('[data-test="format-json"]').classes()).toContain('theme-bg-tertiary')
+    // The chosen format is on: the toggle role fills it (not only the accent colour, ink reads like text in light)
+    expect(w.get('[data-test="format-json"]').attributes('aria-pressed')).toBe('true')
+    expect(w.get('[data-test="format-json"]').classes()).toContain('btn-toggle')
     expect(w.get('[data-test="row-2"] [data-test="body"]').text()).not.toContain('=>')
   })
 

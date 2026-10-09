@@ -53,7 +53,7 @@ async function copyLaradumpsCommand() {
                   {{ spatieRayCommand }}
                 </code>
                 <button
-                  class="px-3 py-2 flex items-center gap-1.5 rounded theme-bg-tertiary border theme-border theme-text-secondary hover:theme-text-primary hover:theme-bg-hover transition-colors"
+                  class="btn-secondary px-3 py-2 flex items-center gap-1.5 rounded"
                   @click="copySpatieRayCommand"
                   :title="copiedSpatieRay ? 'Copied!' : 'Copy command'"
                 >
@@ -75,7 +75,7 @@ async function copyLaradumpsCommand() {
                   {{ laradumpsCommand }}
                 </code>
                 <button
-                  class="px-3 py-2 flex items-center gap-1.5 rounded theme-bg-tertiary border theme-border theme-text-secondary hover:theme-text-primary hover:theme-bg-hover transition-colors"
+                  class="btn-secondary px-3 py-2 flex items-center gap-1.5 rounded"
                   @click="copyLaradumpsCommand"
                   :title="copiedLaradumps ? 'Copied!' : 'Copy command'"
                 >
@@ -96,8 +96,7 @@ async function copyLaradumpsCommand() {
 
     <template #footer>
       <button
-        class="px-3 py-1 text-xs rounded font-medium theme-accent-bg transition-colors"
-        style="color: var(--accent-text)"
+        class="btn-primary px-3 py-1 text-xs rounded font-medium"
         @click="debuggerStore.closeInstallModal()"
       >
         Got it

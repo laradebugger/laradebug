@@ -393,7 +393,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
     <template #tools>
       <button
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :disabled="requests.length === 0"
         title="Search requests"
         aria-label="Search requests"
@@ -403,7 +403,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
       </button>
       <button
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :disabled="requests.length === 0"
         title="Clear all requests"
         aria-label="Clear all requests"
@@ -429,9 +429,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
             @click="toggleExpand(request.id)"
           >
             <div data-test="request-line" class="flex items-center gap-2">
-              <button
-                class="flex h-3 w-3 flex-shrink-0 items-center justify-center theme-text-muted"
-              >
+              <button class="btn-icon flex h-3 w-3 flex-shrink-0 items-center justify-center">
                 <ChevronDown v-if="isExpanded(request.id)" class="h-3 w-3" />
                 <ChevronRight v-else class="h-3 w-3" />
               </button>
@@ -455,7 +453,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
               }}</span>
               <AskButton :attachment="() => requestAttachment(request)" />
               <button
-                class="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded theme-text-muted transition-colors hover:theme-bg-tertiary hover:theme-text-primary"
+                class="btn-icon flex h-5 w-5 flex-shrink-0 items-center justify-center rounded"
                 @click="openDetailModal(request, $event)"
                 title="Open in modal"
               >
@@ -566,29 +564,21 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
                     style="font-size: 11px"
                   >
                     <button
+                      class="btn-quiet"
                       v-if="bodyIsJson(request)"
                       data-test="body-json"
                       type="button"
                       :aria-pressed="bodyView(request) === 'json'"
-                      :class="
-                        bodyView(request) === 'json'
-                          ? 'theme-text-primary'
-                          : 'hover:theme-text-primary'
-                      "
                       @click.stop="setBodyView(request.id, 'json')"
                     >
                       JSON
                     </button>
                     <button
+                      class="btn-quiet"
                       v-if="request.responseBody"
                       data-test="body-raw"
                       type="button"
                       :aria-pressed="bodyView(request) === 'raw'"
-                      :class="
-                        bodyView(request) === 'raw'
-                          ? 'theme-text-primary'
-                          : 'hover:theme-text-primary'
-                      "
                       @click.stop="setBodyView(request.id, 'raw')"
                     >
                       Raw
@@ -597,7 +587,7 @@ function openDetailModal(request: HttpRequest, e: MouseEvent) {
                       v-if="request.responseBody"
                       data-test="body-copy"
                       type="button"
-                      class="hover:theme-text-primary"
+                      class="btn-quiet"
                       @click.stop="copyBody(request)"
                     >
                       Copy

@@ -841,8 +841,7 @@ defineExpose({
               <template v-if="isFileEditMode">
                 <div class="flex items-center flex-1">
                   <button
-                    class="text-xs font-medium px-4 theme-accent-bg hover:brightness-110 transition-all self-stretch"
-                    style="color: var(--accent-text)"
+                    class="btn-primary text-xs font-medium px-4 self-stretch"
                     @click="handleBackToTinker"
                     title="Back to Tinker"
                   >
@@ -865,7 +864,7 @@ defineExpose({
                 <!-- Capture button (only for Tinker mode) -->
                 <button
                   v-if="!isFileEditMode"
-                  class="flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded transition-colors theme-text-muted hover:theme-text-primary hover:theme-bg-hover"
+                  class="btn-quiet flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded"
                   @click="showCaptureSettings = true"
                   title="Configure what data to capture"
                 >
@@ -881,11 +880,11 @@ defineExpose({
 
                 <!-- Database button -->
                 <button
-                  class="flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded transition-colors"
+                  class="btn-quiet flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded"
                   :class="
                     databaseStore.isOpen
-                      ? 'theme-query-soft theme-query hover:underline'
-                      : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
+                      ? 'theme-query-soft theme-query'
+                      : ''
                   "
                   @click="databaseStore.togglePanel()"
                   title="Toggle database viewer"
@@ -896,11 +895,11 @@ defineExpose({
 
                 <!-- AI Assistant button -->
                 <button
-                  class="flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded transition-colors"
+                  class="btn-quiet flex h-[22px] items-center gap-1.5 px-2 text-[11px] uppercase tracking-wide rounded"
                   :class="
                     showAIAssistant
-                      ? 'theme-info-soft theme-info hover:underline'
-                      : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
+                      ? 'theme-info-soft theme-info'
+                      : ''
                   "
                   data-test="ai-toggle"
                   @click="toggleAIAssistant"
@@ -922,8 +921,7 @@ defineExpose({
                   >
                   <button
                     data-test="save"
-                    class="h-[22px] rounded-[5px] px-2.5 text-[11px] font-semibold theme-accent-bg disabled:opacity-40"
-                    :style="{ color: 'var(--accent-text)' }"
+                    class="btn-primary h-[22px] rounded-[5px] px-2.5 text-[11px] font-semibold"
                     :disabled="!activeOpenFile?.isDirty"
                     @click="handleFileSave"
                     title="Save file ⌘S"
@@ -933,14 +931,13 @@ defineExpose({
                   <template v-if="activeSnippet">
                     <button
                       data-test="snippet-insert"
-                      class="h-[22px] rounded-[5px] px-2 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+                      class="btn-quiet h-[22px] rounded-[5px] px-2 text-[11px]"
                       @click="insertSnippet(activeOpenFile?.content ?? '')"
                     >Insert into Untitled 1</button>
                     <span class="mx-1 h-3.5 w-px theme-border-bg"></span>
                     <button
                       data-test="run"
-                      class="flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[11px] font-semibold theme-accent-bg disabled:opacity-40"
-                      :style="{ color: 'var(--accent-text)' }"
+                      class="btn-primary flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[11px] font-semibold"
                       :disabled="activeSession?.isExecuting || !activeOpenFile?.content.trim()"
                       title="Run with every field at its default"
                       @click="runActiveSnippet"
@@ -954,18 +951,18 @@ defineExpose({
                     v-if="activeSession?.code?.trim()"
                     ref="saveSnippetButton"
                     data-test="save-as-snippet"
-                    class="flex h-[22px] items-center gap-1.5 rounded-[5px] px-2 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+                    class="btn-quiet flex h-[22px] items-center gap-1.5 rounded-[5px] px-2 text-[11px]"
                     :title="uiStore.selection ? 'Save the selection as a snippet' : 'Save the code as a snippet'"
                     @click="saveCodeAsSnippet"
                   >
                     Save as snippet
                   </button>
                   <button
-                    class="w-6 h-6 flex items-center justify-center rounded transition-colors"
+                    class="btn-icon w-6 h-6 flex items-center justify-center rounded"
                     :class="
                       isFormatting
                         ? 'theme-query-soft theme-query'
-                        : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
+                        : ''
                     "
                     :disabled="isFormatting || !activeSession?.code?.trim()"
                     @click="handleFormatCode"
@@ -978,7 +975,7 @@ defineExpose({
                   <button
                     v-if="activeSession?.isExecuting"
                     data-test="cancel"
-                    class="flex h-[22px] items-center gap-1.5 rounded-[5px] border theme-err-line theme-err px-2.5 text-[11px] font-semibold hover:theme-err-soft"
+                    class="btn-danger flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[11px] font-semibold"
                     @click="handleCancel"
                     title="Cancel the run"
                   >
@@ -987,9 +984,8 @@ defineExpose({
                   <button
                     v-else
                     data-test="run"
-                    class="flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[11px] font-semibold disabled:opacity-40"
-                    :class="isRemote ? 'border theme-warn-line theme-warn-soft theme-text-primary' : 'theme-accent-bg'"
-                    :style="isRemote ? {} : { color: 'var(--accent-text)' }"
+                    class="btn-quiet flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[11px] font-semibold"
+                    :class="isRemote ? 'border theme-warn-line theme-warn-soft' : ''"
                     :disabled="!activeSession?.code.trim()"
                     @click="handleExecute"
                     :title="isRemote ? `Run on ${activeSshConfig?.label || 'the remote'} ⌘↵` : 'Run ⌘↵'"
@@ -1008,8 +1004,8 @@ defineExpose({
               >
                 <AlertTriangle class="w-3.5 h-3.5 theme-warn" />
                 <span class="theme-text-primary">Changed on disk</span>
-                <button class="underline theme-text-secondary hover:theme-text-primary" @click="fileStore.reloadFromDisk(activeOpenFile.id)">Reload</button>
-                <button class="underline theme-text-secondary hover:theme-text-primary" @click="fileStore.keepLocalChanges(activeOpenFile.id)">Keep mine</button>
+                <button class="btn-quiet underline" @click="fileStore.reloadFromDisk(activeOpenFile.id)">Reload</button>
+                <button class="btn-quiet underline" @click="fileStore.keepLocalChanges(activeOpenFile.id)">Keep mine</button>
               </div>
               <div class="flex-1 min-h-0">
               <!-- File Editor (when file is active) -->

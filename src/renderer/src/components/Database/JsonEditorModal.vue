@@ -78,7 +78,6 @@ watch(
       </button>
       <button
         class="btn-primary px-3 py-1 text-xs rounded font-medium"
-        style="color: var(--accent-text)"
         @click="handleApply"
       >
         Apply <span class="ml-1 font-mono text-[10px] opacity-60">⌘↵</span>

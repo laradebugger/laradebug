@@ -246,8 +246,7 @@ async function replay(): Promise<void> {
               v-for="v in ['tree', 'raw', 'pretty'] as const"
               :key="v"
               type="button"
-              class="capitalize disabled:opacity-40"
-              :class="bodyView === v ? 'theme-text-primary' : 'hover:theme-text-primary'"
+              class="btn-quiet capitalize"
               :disabled="v !== 'raw' && !parsedBody"
               @click="bodyView = v"
             >
@@ -286,7 +285,7 @@ async function replay(): Promise<void> {
     <div class="flex h-9 flex-none items-center gap-1.5 border-t theme-border px-3 text-[11px]">
       <button
         type="button"
-        class="flex items-center gap-1 rounded border theme-border px-2 py-1 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-secondary flex items-center gap-1 rounded px-2 py-1"
         @click="copy(request.responseBody ?? '')"
       >
         <Copy class="h-3 w-3" />
@@ -295,7 +294,7 @@ async function replay(): Promise<void> {
       <button
         data-test="copy-curl"
         type="button"
-        class="rounded border theme-border px-2 py-1 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary disabled:opacity-40"
+        class="btn-secondary rounded px-2 py-1"
         :disabled="!!requestCut"
         :title="cannotResend"
         @click="copy(buildCurl(request))"
@@ -304,7 +303,7 @@ async function replay(): Promise<void> {
       </button>
       <button
         type="button"
-        class="rounded border theme-border px-2 py-1 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary disabled:opacity-40"
+        class="btn-secondary rounded px-2 py-1"
         :disabled="!!requestCut"
         :title="cannotResend"
         @click="copy(buildReplayCode(request))"
@@ -314,8 +313,7 @@ async function replay(): Promise<void> {
       <button
         data-test="replay"
         type="button"
-        class="ml-auto flex items-center gap-1 rounded theme-accent-bg px-2.5 py-1 font-medium disabled:opacity-40"
-        :style="{ color: 'var(--accent-text)' }"
+        class="btn-primary ml-auto flex items-center gap-1 rounded px-2.5 py-1 font-medium"
         :disabled="!!requestCut"
         :title="cannotResend"
         @click="replay"

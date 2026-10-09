@@ -79,7 +79,7 @@ async function copy(format: 'csv' | 'json'): Promise<void> {
         ref="pickerButton"
         data-test="columns-button"
         type="button"
-        class="flex h-6 items-center gap-1 rounded px-1.5 theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-quiet flex h-6 items-center gap-1 rounded px-1.5"
         :aria-expanded="pickerOpen"
         @click="pickerOpen = true"
       >

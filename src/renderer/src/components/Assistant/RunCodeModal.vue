@@ -64,7 +64,6 @@ async function copy(): Promise<void> {
         data-test="code-insert"
         type="button"
         class="btn-primary flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-semibold"
-        :style="{ color: 'var(--accent-text)' }"
         title="Insert at the cursor in the editor"
         @click="emit('insert', code)"
       >

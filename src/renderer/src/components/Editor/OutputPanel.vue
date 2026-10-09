@@ -230,7 +230,7 @@ defineExpose({ focus })
         <button
           data-test="assistant-code"
           type="button"
-          class="rounded px-1 theme-accent hover:brightness-125"
+          class="btn-quiet rounded px-1"
           title="The code the assistant ran"
           @click="aiStore.showRunCode(assistantRun.code, assistantRun.model)"
         >
@@ -250,7 +250,7 @@ defineExpose({ focus })
         <span class="font-mono text-[11px] theme-text-secondary">Running… {{ elapsed }} s</span>
         <button
           type="button"
-          class="flex h-5 items-center gap-1 rounded border border-[var(--error-color)]/40 px-1.5 text-[11px] text-[var(--error-color)] hover:bg-[var(--error-color)]/10"
+          class="btn-quiet flex h-5 items-center gap-1 rounded border border-[var(--error-color)]/40 px-1.5 text-[11px] text-[var(--error-color)]"
           title="Cancel run"
           @click="emit('cancel')"
         >
@@ -273,13 +273,9 @@ defineExpose({ focus })
           type="button"
           role="radio"
           :aria-checked="format === f"
-          class="h-5 rounded px-1.5 uppercase"
-          :class="
-            format === f
-              ? 'theme-bg-tertiary theme-accent'
-              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-          "
+          class="btn-toggle h-5 rounded px-1.5 uppercase"
           @click="format = f"
+          :aria-pressed="format === f"
         >
           {{ f }}
         </button>
@@ -292,7 +288,7 @@ defineExpose({ focus })
         type="button"
         aria-haspopup="menu"
         :aria-expanded="modeMenuOpen"
-        class="flex h-5 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium uppercase tracking-wider theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-quiet flex h-5 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium uppercase tracking-wider"
         title="Which results to show"
         @click="modeMenuOpen = true"
       >
@@ -316,7 +312,7 @@ defineExpose({ focus })
             type="button"
             role="menuitemradio"
             :aria-checked="resultMode === mode.value"
-            class="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left hover:theme-bg-hover"
+            class="btn-row flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left"
             @click="setResultMode(mode.value)"
           >
             <Check
@@ -339,7 +335,7 @@ defineExpose({ focus })
         v-if="resultCount > 1"
         data-test="toggle-all"
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :title="ledgerRef?.allCollapsed ? 'Expand all' : 'Collapse all'"
         @click="ledgerRef?.toggleAll()"
       >
@@ -351,11 +347,10 @@ defineExpose({ focus })
       <button
         v-if="parsedData"
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
-        :class="{ 'theme-accent-bg': showAsTable }"
-        :style="showAsTable ? { color: 'var(--accent-text)' } : {}"
+        class="btn-toggle grid h-5 w-5 place-items-center rounded"
         title="Toggle view mode"
         @click="viewMode = viewMode === 'raw' ? 'auto' : 'raw'"
+        :aria-pressed="showAsTable"
       >
         <Table v-if="showAsTable" class="h-3 w-3" />
         <AlignLeft v-else class="h-3 w-3" />
@@ -363,7 +358,7 @@ defineExpose({ focus })
 
       <button
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :disabled="!plainText"
         title="Copy output"
         aria-label="Copy output"
@@ -374,7 +369,7 @@ defineExpose({ focus })
       <button
         v-if="singleOutput"
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         title="Open in modal"
         aria-label="Open in modal"
         @click="openDetailModal"
@@ -453,7 +448,7 @@ defineExpose({ focus })
       <p v-if="explicitButEmpty" class="p-3 text-sm theme-text-muted">
         Nothing was printed. Only printed output and <code class="font-mono">return</code> values
         are shown for this run.
-        <button class="underline hover:theme-text-primary" @click="setResultMode('all')">
+        <button class="btn-quiet underline" @click="setResultMode('all')">
           Show every expression
         </button>
       </p>

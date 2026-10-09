@@ -274,7 +274,7 @@ function tokenize(query: string): Token[] {
     <template #tools>
       <button
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :disabled="queries.length === 0"
         title="Search queries"
         aria-label="Search queries"
@@ -284,21 +284,17 @@ function tokenize(query: string): Token[] {
       </button>
       <button
         type="button"
-        class="grid h-5 w-5 place-items-center rounded transition-colors"
-        :class="
-          databaseStore.isOpen
-            ? 'theme-accent theme-bg-tertiary'
-            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-        "
+        class="btn-toggle grid h-5 w-5 place-items-center rounded"
         title="Toggle database viewer"
         aria-label="Toggle database viewer"
         @click="databaseStore.togglePanel()"
+        :aria-pressed="databaseStore.isOpen"
       >
         <Database class="h-3 w-3" />
       </button>
       <button
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :disabled="queries.length === 0"
         title="Copy all queries"
         aria-label="Copy all queries"
@@ -323,7 +319,7 @@ function tokenize(query: string): Token[] {
         />
         <button
           type="button"
-          class="flex w-full items-center gap-2 py-[7px] pl-2.5 text-left hover:theme-bg-hover"
+          class="btn-row flex w-full items-center gap-2 py-[7px] pl-2.5 text-left"
           :class="result ? 'pr-12' : 'pr-3'"
           :aria-expanded="openRows.has(index)"
           @click="toggleRow(index)"
@@ -370,13 +366,11 @@ function tokenize(query: string): Token[] {
               ></span
             >
             <span v-if="query.connection">{{ query.connection }}</span>
-            <button type="button" class="hover:theme-text-primary" @click="copyQuery(query)">
-              Copy
-            </button>
+            <button type="button" class="btn-quiet" @click="copyQuery(query)">Copy</button>
             <button
               data-test="open-in-database"
               type="button"
-              class="hover:theme-text-primary"
+              class="btn-quiet"
               title="This query in a SQL tab of the drawer"
               @click="openInDatabase(query)"
             >
@@ -385,17 +379,13 @@ function tokenize(query: string): Token[] {
             <button
               data-test="explain-query"
               type="button"
-              class="hover:theme-text-primary"
+              class="btn-quiet"
               title="The driver's plan for this query, in the drawer"
               @click="explainQuery(query)"
             >
               Explain
             </button>
-            <button
-              type="button"
-              class="hover:theme-text-primary"
-              @click="openDetailModal(query, index)"
-            >
+            <button type="button" class="btn-quiet" @click="openDetailModal(query, index)">
               Open in modal
             </button>
           </div>

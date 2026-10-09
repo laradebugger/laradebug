@@ -90,7 +90,7 @@ function openInDatabase(): void {
         v-if="node.key && node.exists"
         data-test="open-db"
         type="button"
-        class="ml-auto flex items-center gap-1.5 rounded border theme-border px-2 py-1 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-secondary ml-auto flex items-center gap-1.5 rounded px-2 py-1 text-[11px]"
         @click="openInDatabase"
       >
         <Database class="h-3 w-3" />
@@ -152,7 +152,7 @@ function openInDatabase(): void {
             <button
               :data-test="`load-${r.name}`"
               type="button"
-              class="ml-auto flex items-center gap-1 rounded border theme-border px-2 py-0.5 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary disabled:opacity-50"
+              class="btn-secondary ml-auto flex items-center gap-1 rounded px-2 py-0.5 text-[11px]"
               :disabled="loading !== null || !node.key"
               @click="load(r)"
             >

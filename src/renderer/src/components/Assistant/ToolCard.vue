@@ -260,7 +260,6 @@ defineExpose({ primary })
           data-test="commit"
           type="button"
           class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold"
-          :style="{ color: 'var(--accent-text)' }"
           @click="emit('commit')"
         >
           <Check class="h-3 w-3" /> {{ write.production ? 'Commit on production' : 'Commit' }}
@@ -282,7 +281,6 @@ defineExpose({ primary })
         data-test="run"
         type="button"
         class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold"
-        :style="{ color: 'var(--accent-text)' }"
         @click="emit('run')"
       >
         <Play class="h-3 w-3" /> Run code <kbd class="font-mono text-[10px] opacity-60">⌘↵</kbd>
@@ -292,7 +290,6 @@ defineExpose({ primary })
         data-test="allow"
         type="button"
         class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold"
-        :style="{ color: 'var(--accent-text)' }"
         @click="emit('allow', false)"
       >
         <Check class="h-3 w-3" /> Allow <kbd class="font-mono text-[10px] opacity-60">⌘↵</kbd>

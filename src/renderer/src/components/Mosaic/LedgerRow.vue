@@ -106,7 +106,7 @@ const warningsLabel = computed(() =>
         <button
           data-test="toggle"
           type="button"
-          class="block min-w-0 flex-1 cursor-pointer text-left"
+          class="btn-row block min-w-0 flex-1 text-left"
           :aria-expanded="open"
           :title="open ? 'Close' : 'Open the full dump'"
           @click="emit('toggle')"
@@ -124,15 +124,14 @@ const warningsLabel = computed(() =>
           v-if="open"
           data-test="row-format"
           type="button"
-          class="mt-px grid h-4 w-5 flex-none place-items-center rounded border theme-border theme-text-muted hover:theme-text-primary"
-          :class="{ 'theme-accent-bg !border-transparent': format === 'json' }"
-          :style="format === 'json' ? { color: 'var(--accent-text)' } : {}"
+          class="btn-toggle mt-px grid h-4 w-5 flex-none place-items-center rounded border theme-border"
           :title="
             format === 'json'
               ? 'Showing JSON — click for the PHP dump'
               : 'Showing the PHP dump — click for JSON'
           "
           @click="emit('toggleFormat')"
+          :aria-pressed="format === 'json'"
         >
           <Braces class="h-2.5 w-2.5" />
         </button>
@@ -146,7 +145,7 @@ const warningsLabel = computed(() =>
             v-if="chips.queries"
             data-test="chip-queries"
             type="button"
-            class="rounded px-1.5 leading-4 theme-bg-tertiary theme-text-secondary hover:theme-text-primary"
+            class="btn-quiet rounded px-1.5 leading-4 theme-bg-tertiary"
             @click="emit('follow', 'queries')"
           >
             {{ queriesLabel }} · {{ formatMs(chips.queryMs) }}
@@ -155,7 +154,7 @@ const warningsLabel = computed(() =>
             v-if="chips.requests"
             data-test="chip-requests"
             type="button"
-            class="rounded px-1.5 leading-4 theme-bg-tertiary theme-text-secondary hover:theme-text-primary"
+            class="btn-quiet rounded px-1.5 leading-4 theme-bg-tertiary"
             @click="emit('follow', 'requests')"
           >
             {{ requestsLabel }} · {{ formatMs(chips.requestMs) }}
@@ -170,7 +169,7 @@ const warningsLabel = computed(() =>
             v-if="typeChip"
             data-test="chip-type"
             type="button"
-            class="rounded px-1.5 leading-4 theme-bg-tertiary theme-text-secondary hover:theme-text-primary"
+            class="btn-quiet rounded px-1.5 leading-4 theme-bg-tertiary"
             title="Open in the detail view"
             @click="emit('openDetail')"
           >

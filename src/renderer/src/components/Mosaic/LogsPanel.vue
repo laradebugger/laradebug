@@ -181,7 +181,7 @@ function openDetailModal(log: PailLogEntry) {
     <template #tools>
       <button
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :disabled="logs.length === 0"
         title="Search logs"
         aria-label="Search logs"
@@ -191,21 +191,17 @@ function openDetailModal(log: PailLogEntry) {
       </button>
       <button
         type="button"
-        class="flex h-5 items-center gap-1 rounded px-1.5 text-[10px] transition-colors"
-        :class="
-          pailStore.clearOnRun
-            ? 'theme-accent theme-bg-tertiary'
-            : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-        "
+        class="btn-toggle flex h-5 items-center gap-1 rounded px-1.5 text-[10px]"
         title="Toggle clear logs on run"
         @click="handleToggleClearOnRun"
+        :aria-pressed="pailStore.clearOnRun"
       >
         <RotateCcw class="h-3 w-3" />
         <span>Auto-clear</span>
       </button>
       <button
         type="button"
-        class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :disabled="logs.length === 0"
         title="Clear all logs"
         aria-label="Clear all logs"
@@ -225,11 +221,11 @@ function openDetailModal(log: PailLogEntry) {
         v-for="level in availableLevels"
         :key="level"
         @click="toggleFilter(level)"
-        class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition-all flex-shrink-0"
+        class="btn-quiet flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium flex-shrink-0"
         :class="[
           isFilterActive(level)
-            ? getLevelBgColor(level) + ' ' + getLevelChipText(level)
-            : 'theme-bg-tertiary theme-text-muted opacity-50 hover:opacity-75'
+            ? getLevelBgColor(level) + '' + getLevelChipText(level)
+            : 'hover:opacity-75'
         ]"
       >
         <span class="uppercase">{{ level }}</span>
@@ -238,7 +234,7 @@ function openDetailModal(log: PailLogEntry) {
       <button
         v-if="activeFilters.size > 0"
         @click="clearFilters"
-        class="ml-1 px-1.5 py-0.5 rounded text-[10px] theme-text-muted hover:theme-text-primary hover:theme-bg-hover transition-colors flex-shrink-0"
+        class="btn-quiet ml-1 px-1.5 py-0.5 rounded text-[10px] flex-shrink-0"
       >
         Clear
       </button>
@@ -252,7 +248,7 @@ function openDetailModal(log: PailLogEntry) {
       >
         <div class="text-center">
           <p>No logs match filter</p>
-          <button @click="clearFilters" class="text-xs theme-info hover:underline mt-1">
+          <button @click="clearFilters" class="btn-link text-xs theme-info mt-1">
             Clear filters
           </button>
         </div>

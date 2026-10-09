@@ -82,7 +82,6 @@ const title = computed(() => `Apply to ${props.file}`)
         data-test="apply-write"
         type="button"
         class="btn-primary flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-semibold"
-        :style="{ color: 'var(--accent-text)' }"
         :disabled="!canWrite"
         @click="write"
       >

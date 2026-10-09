@@ -191,7 +191,6 @@ watch(
       <p class="mb-4 text-xs theme-text-muted">Enable AI in settings to get started</p>
       <button
         class="btn-primary flex items-center gap-2 rounded px-3 py-1.5 text-sm"
-        :style="{ color: 'var(--accent-text)' }"
         @click="openSettings"
       >
         <Settings class="h-4 w-4" /> Open Settings
@@ -206,7 +205,6 @@ watch(
       <p class="mb-4 text-xs theme-text-muted">Add your API key in settings to use AI</p>
       <button
         class="btn-primary flex items-center gap-2 rounded px-3 py-1.5 text-sm"
-        :style="{ color: 'var(--accent-text)' }"
         @click="openSettings"
       >
         <Settings class="h-4 w-4" /> Configure API Key

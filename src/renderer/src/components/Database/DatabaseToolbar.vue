@@ -65,7 +65,6 @@ const databaseStore = useDatabaseStore()
           data-test="commit"
           type="button"
           class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 font-semibold"
-          :style="{ color: 'var(--accent-text)' }"
           :disabled="databaseStore.isCommitting"
           @click="databaseStore.commitChanges()"
         >

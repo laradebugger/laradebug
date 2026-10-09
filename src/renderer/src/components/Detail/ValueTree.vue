@@ -51,7 +51,7 @@ function childLabel(c: Child): string {
         v-if="branch"
         data-test="toggle"
         type="button"
-        class="mt-[3px] flex h-4 w-4 flex-none items-center justify-center rounded theme-text-muted hover:theme-text-primary"
+        class="btn-icon mt-[3px] flex h-4 w-4 flex-none items-center justify-center rounded"
         :aria-expanded="isOpen"
         @click="expanded = !isOpen"
       >

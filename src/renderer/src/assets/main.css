@@ -455,7 +455,7 @@
   &:disabled { opacity: .4; cursor: default; }
 }
 @utility btn-secondary {
-  background-color: transparent; color: var(--text-primary); border: 1px solid var(--edge-color);
+  color: var(--text-primary); border: 1px solid var(--edge-color);
   transition: background-color 120ms, color 120ms, border-color 120ms;
   &:hover:not(:disabled) { background-color: var(--bg-hover); }
   &:active:not(:disabled) { background-color: var(--bg-active); }
@@ -463,27 +463,29 @@
   &:disabled { opacity: .4; cursor: default; }
 }
 @utility btn-icon {
-  background-color: transparent; color: var(--text-muted);
+  color: var(--text-muted);
   transition: background-color 120ms, color 120ms, border-color 120ms;
   &:hover:not(:disabled) { background-color: var(--bg-hover); color: var(--text-primary); }
+  &.theme-bg-tertiary:hover:not(:disabled),
   :where(.theme-bg-tertiary) &:hover:not(:disabled) { background-color: var(--bg-active); }
   &:active:not(:disabled) { background-color: var(--bg-active); color: var(--text-primary); }
   &:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus-halo); }
   &:disabled { opacity: .4; cursor: default; }
 }
 @utility btn-quiet {
-  background-color: transparent; color: var(--text-secondary);
+  color: var(--text-secondary);
   /* a tab drawn with an underline: the selected one reads as primary */
   &[aria-selected='true'] { color: var(--text-primary); }
   transition: background-color 120ms, color 120ms, border-color 120ms;
   &:hover:not(:disabled) { background-color: var(--bg-hover); color: var(--text-primary); }
+  &.theme-bg-tertiary:hover:not(:disabled),
   :where(.theme-bg-tertiary) &:hover:not(:disabled) { background-color: var(--bg-active); }
   &:active:not(:disabled) { background-color: var(--bg-active); color: var(--text-primary); }
   &:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus-halo); }
   &:disabled { opacity: .4; cursor: default; }
 }
 @utility btn-toggle {
-  background-color: transparent; color: var(--text-secondary);
+  color: var(--text-secondary);
   transition: background-color 120ms, color 120ms, border-color 120ms;
   &[aria-pressed='true'], &[data-on] { background-color: var(--bg-tertiary); color: var(--text-primary); }
   &:hover:not(:disabled) { background-color: var(--bg-hover); color: var(--text-primary); }
@@ -493,7 +495,7 @@
   &:disabled { opacity: .4; cursor: default; }
 }
 @utility btn-row {
-  background-color: transparent; color: var(--text-primary);
+  color: var(--text-primary);
   transition: background-color 120ms, color 120ms, border-color 120ms;
   &[aria-selected='true'], &[aria-current='true'], &[data-active] { background-color: var(--bg-tertiary); }
   &:hover:not(:disabled) { background-color: var(--bg-hover); }
@@ -503,7 +505,7 @@
   &:disabled { opacity: .4; cursor: default; }
 }
 @utility btn-danger {
-  background-color: transparent; color: var(--error-color);
+  color: var(--error-color);
   border: 1px solid color-mix(in srgb, var(--error-color) 45%, transparent);
   transition: background-color 120ms, color 120ms, border-color 120ms;
   &:hover:not(:disabled) { background-color: color-mix(in srgb, var(--error-color) 12%, transparent); }
@@ -512,7 +514,7 @@
   &:disabled { opacity: .4; cursor: default; }
 }
 @utility btn-link {
-  background-color: transparent; color: var(--text-secondary);
+  color: var(--text-secondary);
   transition: background-color 120ms, color 120ms, border-color 120ms;
   &:hover:not(:disabled) { color: var(--text-primary); text-decoration: underline; }
   &:active:not(:disabled) { color: var(--text-primary); text-decoration: underline; }

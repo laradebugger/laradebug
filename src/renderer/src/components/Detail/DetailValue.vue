@@ -38,9 +38,7 @@ const bound = computed(() =>
         :data-test="`view-${v.id}`"
         type="button"
         :aria-pressed="view === v.id"
-        class="rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-[.06em]"
-        :class="view === v.id ? 'theme-accent-bg' : 'theme-text-muted hover:theme-text-primary'"
-        :style="view === v.id ? { color: 'var(--accent-text)' } : {}"
+        class="btn-toggle rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-[.06em]"
         @click="view = v.id"
       >
         {{ v.label }}
@@ -67,11 +65,7 @@ const bound = computed(() =>
       class="flex h-7 flex-none items-center gap-3 border-t theme-border px-3 text-[11px] theme-text-muted"
     >
       <span>{{ bound }}</span>
-      <button
-        type="button"
-        class="theme-accent hover:underline"
-        @click="settingsStore.openModal('debugger')"
-      >
+      <button type="button" class="btn-link" @click="settingsStore.openModal('debugger')">
         Capture settings…
       </button>
     </div>

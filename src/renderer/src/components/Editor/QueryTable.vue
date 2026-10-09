@@ -83,14 +83,14 @@ function copyToClipboard() {
     <div class="table-actions">
       <span class="row-count">{{ data.length }} row{{ data.length !== 1 ? 's' : '' }}</span>
       <div class="action-buttons">
-        <button class="btn-sm" @click="copyToClipboard" title="Copy to clipboard">
+        <button class="btn-quiet btn-sm" @click="copyToClipboard" title="Copy to clipboard">
           <Copy class="w-3 h-3" />
         </button>
-        <button class="btn-sm" @click="saveAsCSV" title="Save as CSV">
+        <button class="btn-quiet btn-sm" @click="saveAsCSV" title="Save as CSV">
           <Download class="w-3 h-3" />
           CSV
         </button>
-        <button class="btn-sm" @click="saveAsJSON" title="Save as JSON">
+        <button class="btn-quiet btn-sm" @click="saveAsJSON" title="Save as JSON">
           <Download class="w-3 h-3" />
           JSON
         </button>

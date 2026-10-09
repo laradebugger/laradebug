@@ -55,6 +55,15 @@ describe('button roles (spec 2026-10-09)', () => {
     expect(block('btn-quiet')).toMatch(/&\[aria-selected=['"]true['"]\]\s*\{[^}]*color:\s*var\(--text-primary\)/)
   })
 
+  it('a chip (a quiet button with theme-bg-tertiary) keeps its fill and hovers one step up', () => {
+    for (const role of ['secondary', 'icon', 'quiet', 'toggle', 'row', 'danger', 'link']) {
+      // the base button reset is transparent; a role's own rest fill would fight a chip's class
+      expect(block(`btn-${role}`), role).not.toMatch(/\{\s*background-color:\s*transparent/)
+    }
+    for (const role of ['icon', 'quiet'])
+      expect(block(`btn-${role}`)).toMatch(/&\.theme-bg-tertiary:hover:not\(:disabled\)[^{]*\{[^}]*var\(--bg-active\)/)
+  })
+
   it('a focus-ring utility for rows that are not buttons', () => {
     expect(block('focus-ring')).toMatch(/&:focus-visible/)
   })
