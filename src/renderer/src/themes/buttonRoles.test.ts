@@ -1,0 +1,46 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const css = readFileSync(resolve(process.cwd(), 'src/renderer/src/assets/main.css'), 'utf8')
+const ROLES = ['primary', 'secondary', 'icon', 'quiet', 'toggle', 'row', 'danger', 'link']
+const block = (name: string) => {
+  const start = css.indexOf(`@utility ${name} {`)
+  if (start < 0) return ''
+  let depth = 0
+  for (let i = css.indexOf('{', start); i < css.length; i++) {
+    if (css[i] === '{') depth++
+    if (css[i] === '}' && --depth === 0) return css.slice(start, i + 1)
+  }
+  return ''
+}
+
+describe('button roles (spec 2026-10-09)', () => {
+  it.each(ROLES)('btn-%s has every state, and none fires on a disabled button', (role) => {
+    const b = block(`btn-${role}`)
+    expect(b, `@utility btn-${role}`).not.toBe('')
+    expect(b).toMatch(/&:hover:not\(:disabled\)/)
+    expect(b).toMatch(/&:active:not\(:disabled\)/)
+    expect(b).toMatch(/&:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent-color\)[^}]*outline-offset:\s*2px[^}]*var\(--focus-halo\)/)
+    expect(b).toMatch(/&:disabled\s*\{[^}]*opacity:\s*0?\.4/)
+    expect(b).not.toMatch(/transform|scale|translate/)
+    expect(b).not.toMatch(/(?:^|[;{\s])(?:width|height|padding|margin|border-radius):/)
+  })
+
+  it('the primary uses the accent steps', () => {
+    const b = block('btn-primary')
+    expect(b).toMatch(/var\(--accent-hover\)/)
+    expect(b).toMatch(/var\(--accent-pressed\)/)
+  })
+
+  it('quiet fills step to bg-active on something already tinted', () => {
+    for (const role of ['icon', 'quiet']) expect(block(`btn-${role}`)).toMatch(/theme-bg-tertiary[^{]*&:hover:not\(:disabled\)|:where\(\.theme-bg-tertiary\) &:hover:not\(:disabled\)/)
+    expect(block('btn-toggle')).toMatch(/\[aria-pressed=['"]true['"]\][^{]*\{[^}]*var\(--bg-tertiary\)/)
+    expect(block('btn-toggle')).toMatch(/\[aria-pressed=['"]true['"]\]:hover:not\(:disabled\)[^{]*\{[^}]*var\(--bg-active\)/)
+    expect(block('btn-row')).toMatch(/\[aria-selected=['"]true['"]\]:hover:not\(:disabled\)[^{]*\{[^}]*var\(--bg-active\)/)
+  })
+
+  it('a focus-ring utility for rows that are not buttons', () => {
+    expect(block('focus-ring')).toMatch(/&:focus-visible/)
+  })
+})
