@@ -35,7 +35,7 @@ const emit = defineEmits<{
             <div class="space-y-2">
               <button
                 @click="emit('openSettings')"
-                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg theme-bg-primary hover:theme-bg-hover border theme-border transition-colors text-left"
+                class="btn-row w-full flex items-center gap-3 px-4 py-3 rounded-lg border theme-border text-left"
               >
                 <Settings class="w-5 h-5 theme-info" />
                 <div>
@@ -46,7 +46,7 @@ const emit = defineEmits<{
 
               <button
                 @click="emit('retry')"
-                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg theme-bg-primary hover:theme-bg-hover border theme-border transition-colors text-left"
+                class="btn-row w-full flex items-center gap-3 px-4 py-3 rounded-lg border theme-border text-left"
               >
                 <RefreshCw class="w-5 h-5 theme-ok" />
                 <div>
@@ -59,7 +59,7 @@ const emit = defineEmits<{
 
               <button
                 @click="emit('disableAutoStart')"
-                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg theme-bg-primary hover:theme-bg-hover border theme-border transition-colors text-left"
+                class="btn-row w-full flex items-center gap-3 px-4 py-3 rounded-lg border theme-border text-left"
               >
                 <PowerOff class="w-5 h-5 theme-text-muted" />
                 <div>

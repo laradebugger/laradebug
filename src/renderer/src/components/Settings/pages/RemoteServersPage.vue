@@ -214,7 +214,7 @@ const label = 'mb-1 block text-[11px] theme-text-muted'
         <button
           type="button"
           data-test="remote-add"
-          class="flex h-[26px] items-center gap-1 rounded-[5px] border theme-border px-2.5 text-xs theme-text-primary hover:theme-bg-hover"
+          class="btn-secondary flex h-[26px] items-center gap-1 rounded-[5px] px-2.5 text-xs"
           @click="startAdd"
         >
           <Plus class="h-3.5 w-3.5" /> Add server
@@ -250,7 +250,7 @@ const label = 'mb-1 block text-[11px] theme-text-muted'
           type="button"
           data-test="remote-edit"
           :aria-label="`Edit ${c.label || c.host}`"
-          class="rounded p-1.5 theme-text-muted opacity-0 group-hover:opacity-100 focus:opacity-100 hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-quiet rounded p-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           @click="startEdit(c)"
         >
           <Pencil class="h-3.5 w-3.5" />
@@ -259,7 +259,7 @@ const label = 'mb-1 block text-[11px] theme-text-muted'
           type="button"
           data-test="remote-delete"
           :aria-label="`Delete ${c.label || c.host}`"
-          class="rounded p-1.5 text-error opacity-0 group-hover:opacity-100 focus:opacity-100 hover:theme-err-soft"
+          class="btn-danger rounded p-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           @click="remove(c)"
         >
           <Trash2 class="h-3.5 w-3.5" />
@@ -270,7 +270,7 @@ const label = 'mb-1 block text-[11px] theme-text-muted'
     <template v-else>
       <button
         type="button"
-        class="mb-2 flex items-center gap-1 text-[11px] theme-text-muted hover:theme-text-primary"
+        class="btn-quiet mb-2 flex items-center gap-1 text-[11px]"
         @click="backToList"
       >
         <ArrowLeft class="h-3.5 w-3.5" /> {{ editingId ? 'Edit server' : 'Add server' }}
@@ -353,7 +353,7 @@ const label = 'mb-1 block text-[11px] theme-text-muted'
             />
             <button
               type="button"
-              class="h-[26px] flex-none rounded-[5px] border theme-border px-2.5 text-xs theme-text-primary hover:theme-bg-hover"
+              class="btn-secondary h-[26px] flex-none rounded-[5px] px-2.5 text-xs"
               @click="browseKey"
             >
               Browse
@@ -408,7 +408,7 @@ const label = 'mb-1 block text-[11px] theme-text-muted'
           <button
             type="button"
             data-test="remote-test"
-            class="flex h-[26px] items-center gap-1.5 rounded-[5px] border theme-border px-2.5 text-xs theme-text-primary hover:theme-bg-hover disabled:opacity-50"
+            class="btn-secondary flex h-[26px] items-center gap-1.5 rounded-[5px] px-2.5 text-xs"
             :disabled="testing || !canSave"
             @click="test"
           >
@@ -418,7 +418,7 @@ const label = 'mb-1 block text-[11px] theme-text-muted'
           <div class="flex gap-2">
             <button
               type="button"
-              class="h-[26px] rounded-[5px] px-3 text-xs theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+              class="btn-quiet h-[26px] rounded-[5px] px-3 text-xs"
               @click="backToList"
             >
               Cancel
@@ -426,8 +426,7 @@ const label = 'mb-1 block text-[11px] theme-text-muted'
             <button
               type="button"
               data-test="remote-save"
-              class="h-[26px] rounded-[5px] px-3 text-xs font-medium theme-accent-bg disabled:opacity-50"
-              style="color: var(--accent-text)"
+              class="btn-primary h-[26px] rounded-[5px] px-3 text-xs font-medium"
               :disabled="saving || !canSave"
               @click="save"
             >

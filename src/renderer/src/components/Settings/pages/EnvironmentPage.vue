@@ -172,12 +172,8 @@ defineExpose({ reset })
         type="button"
         :data-test="`mode-${m.id}`"
         :aria-pressed="mode === m.id"
-        class="flex flex-col gap-1 rounded-md border p-2.5 text-left transition-colors"
-        :class="
-          mode === m.id
-            ? 'border-[var(--accent-color)] theme-bg-tertiary'
-            : 'theme-border hover:theme-bg-hover'
-        "
+        class="btn-quiet flex flex-col gap-1 rounded-md border p-2.5 text-left"
+        :class="mode === m.id ? 'border-[var(--accent-color)]' : 'theme-border'"
         @click="pickMode(m.id)"
       >
         <span class="flex items-center gap-1.5 text-[12.5px] theme-text-primary">
@@ -304,7 +300,7 @@ defineExpose({ reset })
       </template>
       <button
         type="button"
-        class="ml-1 underline hover:theme-text-primary"
+        class="btn-quiet ml-1 underline"
         @click="settingsStore.page = 'database'"
       >
         Edit on Database
@@ -319,7 +315,7 @@ defineExpose({ reset })
       <button
         type="button"
         data-test="env-test"
-        class="flex h-[26px] items-center gap-1.5 rounded-[5px] border theme-border px-2.5 text-xs theme-text-primary hover:theme-bg-hover disabled:opacity-50"
+        class="btn-secondary flex h-[26px] items-center gap-1.5 rounded-[5px] px-2.5 text-xs"
         :disabled="testing"
         @click="testConnection"
       >

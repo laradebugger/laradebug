@@ -77,8 +77,8 @@ onMounted(() => {
         :data-value="c.value"
         type="button"
         :aria-pressed="chosen === c.value"
-        class="flex flex-col gap-1 rounded-[7px] border p-3 text-left theme-bg-primary"
-        :class="chosen === c.value ? 'theme-edge-focus' : 'theme-border hover:theme-edge'"
+        class="btn-quiet flex flex-col gap-1 rounded-[7px] border p-3 text-left"
+        :class="chosen === c.value ? 'theme-edge-focus' : 'theme-border'"
         @click="choose(c.value)"
       >
         <span class="flex items-center gap-2 text-xs font-medium theme-text-primary">
@@ -121,7 +121,7 @@ onMounted(() => {
           Sign in once with your Claude account.
           <button
             type="button"
-            class="h-7 rounded-[5px] border theme-edge px-3 text-xs theme-text-primary hover:theme-bg-hover"
+            class="btn-secondary h-7 rounded-[5px] px-3 text-xs"
             @click="a.login().then(() => a.checkClaude())"
           >
             Sign in
@@ -216,7 +216,7 @@ onMounted(() => {
           <button
             data-test="assistant-test"
             type="button"
-            class="inline-flex h-7 items-center gap-1.5 rounded-[5px] border theme-edge px-3 text-xs theme-text-primary hover:theme-bg-hover"
+            class="btn-secondary inline-flex h-7 items-center gap-1.5 rounded-[5px] px-3 text-xs"
             :disabled="a.testing.value"
             @click="a.testConnection"
           >

@@ -531,7 +531,8 @@ watch(
           data-test="menu-delete"
           type="button"
           role="menuitem"
-          class="btn-row h-7 rounded px-2.5 text-left text-error"
+          data-danger
+          class="btn-row h-7 rounded px-2.5 text-left"
           @click="remove(menuFor)"
         >
           Delete…
@@ -567,7 +568,8 @@ watch(
           data-test="menu-folder-delete"
           type="button"
           role="menuitem"
-          class="btn-row h-7 rounded px-2.5 text-left text-error"
+          data-danger
+          class="btn-row h-7 rounded px-2.5 text-left"
           @click="removeFolder"
         >
           Delete…

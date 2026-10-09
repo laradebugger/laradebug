@@ -26,20 +26,15 @@ const { current, answer } = useConfirm()
     <template #footer>
       <button
         data-test="cancel"
-        class="px-3 py-1 text-xs rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover transition-colors"
+        class="btn-quiet px-3 py-1 text-xs rounded theme-bg-tertiary"
         @click="answer(false)"
       >
         {{ current?.cancelLabel ?? 'Cancel' }}
       </button>
       <button
         data-test="confirm"
-        class="px-3 py-1 text-xs rounded font-medium transition-colors"
-        :class="
-          current?.destructive
-            ? 'border theme-err-line theme-err hover:theme-err-soft'
-            : 'theme-accent-bg'
-        "
-        :style="current?.destructive ? {} : { color: 'var(--accent-text)' }"
+        class="btn-quiet px-3 py-1 text-xs rounded font-medium"
+        :class="current?.destructive ? 'border theme-err-line' : ''"
         @click="answer(true)"
       >
         {{ current?.confirmLabel ?? 'OK' }}

@@ -475,7 +475,7 @@
 @utility btn-quiet {
   color: var(--text-secondary);
   /* a tab drawn with an underline: the selected one reads as primary */
-  &[aria-selected='true'] { color: var(--text-primary); }
+  &[aria-selected='true'], &[aria-current]:not([aria-current='false']) { color: var(--text-primary); }
   transition: background-color 120ms, color 120ms, border-color 120ms;
   &:hover:not(:disabled) { background-color: var(--bg-hover); color: var(--text-primary); }
   &.theme-bg-tertiary:hover:not(:disabled),
@@ -500,6 +500,9 @@
   &[aria-selected='true'], &[aria-current='true'], &[aria-checked='true'], &[data-active] { background-color: var(--bg-tertiary); }
   &:hover:not(:disabled) { background-color: var(--bg-hover); }
   &[aria-selected='true']:hover:not(:disabled), &[aria-current='true']:hover:not(:disabled), &[aria-checked='true']:hover:not(:disabled), &[data-active]:hover:not(:disabled) { background-color: var(--bg-active); }
+  /* a destructive item in a menu: Delete, Remove from list */
+  &[data-danger] { color: var(--error-color); }
+  &[data-danger]:hover:not(:disabled) { background-color: color-mix(in srgb, var(--error-color) 12%, transparent); }
   &:active:not(:disabled) { background-color: var(--bg-active); }
   &:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus-halo); }
   &:disabled { opacity: .4; cursor: default; }

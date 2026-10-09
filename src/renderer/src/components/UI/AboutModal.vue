@@ -114,7 +114,7 @@ onUnmounted(() => {
               <button
                 v-if="updateStatus.state === 'checking'"
                 disabled
-                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs theme-text-muted rounded-full theme-bg-primary"
+                class="btn-quiet inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-full"
               >
                 <Loader2 class="w-3 h-3 animate-spin" />
                 Checking...
@@ -123,7 +123,7 @@ onUnmounted(() => {
               <button
                 v-else-if="updateStatus.state === 'available'"
                 @click="downloadUpdate"
-                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium theme-accent rounded-full theme-accent-soft hover:underline transition-colors"
+                class="btn-link inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full theme-accent-soft"
               >
                 <Download class="w-3 h-3" />
                 Update to v{{ updateStatus.info?.version }}
@@ -132,7 +132,7 @@ onUnmounted(() => {
               <button
                 v-else-if="updateStatus.state === 'downloading'"
                 disabled
-                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs theme-text-muted rounded-full theme-bg-primary"
+                class="btn-quiet inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-full"
               >
                 <Loader2 class="w-3 h-3 animate-spin theme-accent" />
                 Downloading... {{ updateStatus.progress ? Math.round(updateStatus.progress.percent) + '%' : '' }}
@@ -141,7 +141,7 @@ onUnmounted(() => {
               <button
                 v-else-if="updateStatus.state === 'downloaded'"
                 @click="installUpdate"
-                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium theme-text-primary rounded-full theme-ok-soft hover:underline transition-colors"
+                class="btn-link inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full theme-ok-soft"
               >
                 <RotateCcw class="w-3 h-3" />
                 Restart & Update
@@ -158,7 +158,7 @@ onUnmounted(() => {
               <button
                 v-else
                 @click="checkForUpdates"
-                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs theme-text-muted hover:theme-text-primary rounded-full theme-bg-primary hover:theme-bg-hover transition-colors"
+                class="btn-quiet inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-full"
               >
                 Check for Updates
               </button>
@@ -189,14 +189,14 @@ onUnmounted(() => {
             <!-- Links -->
             <div class="flex justify-center gap-4">
               <button
-                class="flex items-center gap-1.5 text-xs theme-text-muted hover:theme-text-primary transition-colors"
+                class="btn-quiet flex items-center gap-1.5 text-xs"
                 @click="openLink('https://github.com')"
               >
                 <ExternalLink class="w-3 h-3" />
                 GitHub
               </button>
               <button
-                class="flex items-center gap-1.5 text-xs theme-text-muted hover:theme-text-primary transition-colors"
+                class="btn-quiet flex items-center gap-1.5 text-xs"
                 @click="openLink('https://laravel.com/docs')"
               >
                 <ExternalLink class="w-3 h-3" />

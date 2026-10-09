@@ -43,15 +43,12 @@ const emit = defineEmits<{
     <template #footer>
       <button
         data-test="cancel"
-        class="px-3 py-1 text-xs rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover transition-colors"
+        class="btn-quiet px-3 py-1 text-xs rounded theme-bg-tertiary"
         @click="emit('close')"
       >
         Cancel
       </button>
-      <button
-        class="px-3 py-1 text-xs rounded font-medium border theme-err-line theme-err hover:theme-err-soft transition-colors"
-        @click="emit('confirm')"
-      >
+      <button class="btn-danger px-3 py-1 text-xs rounded font-medium" @click="emit('confirm')">
         Delete
       </button>
     </template>

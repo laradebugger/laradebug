@@ -48,6 +48,7 @@ const stepper =
     </PrefRow>
     <PrefRow title="Font size" description="In pixels, 10–24" pref-key="editorFontSize">
       <button
+        class="btn-quiet"
         type="button"
         aria-label="Smaller font"
         :class="stepper"
@@ -60,6 +61,7 @@ const stepper =
         s.editorFontSize
       }}</span>
       <button
+        class="btn-quiet"
         type="button"
         aria-label="Larger font"
         :class="stepper"
@@ -71,6 +73,7 @@ const stepper =
     </PrefRow>
     <PrefRow title="Line height" description="In pixels, 16–40" pref-key="editorLineHeight">
       <button
+        class="btn-quiet"
         type="button"
         aria-label="Shorter lines"
         :class="stepper"
@@ -83,6 +86,7 @@ const stepper =
         s.editorLineHeight
       }}</span>
       <button
+        class="btn-quiet"
         type="button"
         aria-label="Taller lines"
         :class="stepper"

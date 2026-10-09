@@ -70,12 +70,7 @@ function next(): void {
           data-test="step-pill"
           :data-state="stateOf(i)"
           type="button"
-          class="inline-flex items-center gap-1.5"
-          :class="{
-            'theme-text-primary': stateOf(i) === 'current',
-            'theme-text-secondary': stateOf(i) === 'done',
-            'theme-text-muted cursor-default': stateOf(i) === 'ahead'
-          }"
+          class="btn-quiet inline-flex items-center gap-1.5"
           :aria-current="stateOf(i) === 'current' ? 'step' : undefined"
           :disabled="stateOf(i) === 'ahead'"
           @click="goTo(i)"
@@ -107,7 +102,7 @@ function next(): void {
       <button
         data-test="wizard-skip"
         type="button"
-        class="mr-auto h-7 rounded-[5px] px-3 text-xs theme-text-secondary hover:theme-text-primary"
+        class="btn-quiet mr-auto h-7 rounded-[5px] px-3 text-xs"
         @click="done"
       >
         Skip setup
@@ -116,7 +111,7 @@ function next(): void {
         v-if="index > 0"
         data-test="wizard-back"
         type="button"
-        class="h-7 rounded-[5px] border theme-edge px-3 text-xs theme-text-primary hover:theme-bg-hover"
+        class="btn-secondary h-7 rounded-[5px] px-3 text-xs"
         @click="index--"
       >
         Back
@@ -124,7 +119,7 @@ function next(): void {
       <button
         data-test="wizard-next"
         type="button"
-        class="inline-flex h-7 items-center gap-1.5 rounded-[5px] px-3 text-xs font-semibold theme-accent-bg theme-accent-text"
+        class="btn-primary inline-flex h-7 items-center gap-1.5 rounded-[5px] px-3 text-xs font-semibold"
         @click="next"
       >
         {{ last ? 'Finish' : 'Continue' }}

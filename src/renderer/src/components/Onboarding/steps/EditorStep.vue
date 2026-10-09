@@ -27,8 +27,8 @@ function saveCustom(): void {
         :data-value="e.value"
         type="button"
         :aria-pressed="current === e.value"
-        class="flex items-center gap-2 rounded-[7px] border px-3 py-2.5 text-left text-xs font-medium theme-bg-primary theme-text-primary"
-        :class="current === e.value ? 'theme-edge-focus' : 'theme-border hover:theme-edge'"
+        class="btn-quiet flex items-center gap-2 rounded-[7px] border px-3 py-2.5 text-left text-xs font-medium"
+        :class="current === e.value ? 'theme-edge-focus' : 'theme-border'"
         @click="save('externalEditor', e.value)"
       >
         {{ e.label }}

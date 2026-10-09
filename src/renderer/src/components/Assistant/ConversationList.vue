@@ -86,7 +86,8 @@ async function removeAll(): Promise<void> {
         v-if="store.list.length"
         data-test="conv-delete-all"
         type="button"
-        class="btn-row w-full rounded px-2.5 py-1.5 text-left text-error"
+        data-danger
+        class="btn-row w-full rounded px-2.5 py-1.5 text-left"
         @click="removeAll"
       >
         Delete all for this project

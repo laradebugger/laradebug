@@ -100,7 +100,7 @@ async function act(): Promise<void> {
       v-if="hasDetails"
       data-test="notice-details"
       type="button"
-      class="flex-none px-1.5 py-0.5 text-[11px] font-medium theme-text-secondary hover:theme-text-primary hover:underline"
+      class="btn-link flex-none px-1.5 py-0.5 text-[11px] font-medium"
       @click="openDetails"
     >
       Details
@@ -109,7 +109,7 @@ async function act(): Promise<void> {
       v-if="notice.action"
       data-test="action"
       type="button"
-      class="flex-none px-1.5 py-0.5 text-[11px] font-medium theme-accent hover:underline"
+      class="btn-link flex-none px-1.5 py-0.5 text-[11px] font-medium"
       @click="act"
     >
       {{ notice.action.label }}
@@ -117,7 +117,7 @@ async function act(): Promise<void> {
     <button
       type="button"
       aria-label="Dismiss"
-      class="flex h-5 w-5 flex-none items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+      class="btn-icon flex h-5 w-5 flex-none items-center justify-center rounded"
       @click="store.dismiss(notice.id)"
     >
       <X class="h-3 w-3" />
@@ -132,14 +132,14 @@ async function act(): Promise<void> {
         <button
           data-test="notice-copy"
           type="button"
-          class="h-7 rounded-[5px] border theme-border px-3 text-xs theme-text-primary hover:theme-bg-hover"
+          class="btn-secondary h-7 rounded-[5px] px-3 text-xs"
           @click="copy"
         >
           Copy
         </button>
         <button
           type="button"
-          class="h-7 rounded-[5px] px-3 text-xs font-medium theme-accent-bg theme-accent-text"
+          class="btn-primary h-7 rounded-[5px] px-3 text-xs font-medium"
           @click="closeDetails"
         >
           Close

@@ -4,11 +4,7 @@ import { join, relative, resolve } from 'node:path'
 
 const ROOT = resolve(process.cwd(), 'src/renderer/src/components')
 // Folders not yet moved to the roles; each migration task removes its own
-const PENDING = new Set([
-  'UI',
-  'Settings',
-  'Onboarding'
-])
+const PENDING = new Set<string>([])
 const ROLE = /(?<![\w-])btn-(?:primary|secondary|icon|quiet|toggle|row|danger|link)(?![\w-])/g
 // a button hidden until hover still shows on keyboard focus: focus(-visible):opacity-* is a reveal
 const STATE = /(?<![\w-])(?:hover|active|focus|focus-visible|focus-within|disabled):(?!opacity-)/
@@ -27,7 +23,11 @@ function templateOf(source: string): { text: string; offset: number } {
   if (!start) return { text: source, offset: 0 }
   const ends = [...source.matchAll(/^<\/template>/gm)]
   const end = ends.length ? ends[ends.length - 1].index! : source.length
-  return { text: source.slice(start.index, end), offset: start.index }
+  // an HTML comment that names a <button> is not one; keep its newlines so lines still count
+  const text = source
+    .slice(start.index, end)
+    .replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '))
+  return { text, offset: start.index }
 }
 
 export function buttonProblems(file: string, whole: string): string[] {
@@ -88,6 +88,7 @@ describe('buttons (spec 2026-10-09)', () => {
       p('<button class="h-6" :class="x ? \'btn-primary\' : \'btn-quiet\'">a</button>')
     ).toContain('x.vue:1 sets a role in :class')
     expect(p('<button class="h-6" data-btn-exempt="drawn by the tab">a</button>')).toEqual([])
+    expect(p('<template>\n<!-- a <button> in a comment -->\n<button class="btn-quiet">a</button>\n</template>')).toEqual([])
     // an arrow function in an attribute is not the end of the tag
     expect(p('<button @click="() => go()" class="btn-quiet h-6">a</button>')).toEqual([])
   })

@@ -92,19 +92,14 @@ function handleConfirm() {
     <template #footer>
       <button
         data-test="cancel"
-        class="px-3 py-1 text-xs rounded theme-bg-tertiary theme-text-secondary hover:theme-bg-hover transition-colors"
+        class="btn-quiet px-3 py-1 text-xs rounded theme-bg-tertiary"
         @click="emit('close')"
       >
         Cancel
       </button>
       <button
-        class="px-3 py-1 text-xs rounded font-medium transition-colors"
-        :class="
-          type === 'delete'
-            ? 'border theme-err-line theme-err hover:theme-err-soft'
-            : 'theme-accent-bg'
-        "
-        :style="type === 'delete' ? {} : { color: 'var(--accent-text)' }"
+        class="btn-quiet px-3 py-1 text-xs rounded font-medium"
+        :class="type === 'delete' ? 'border theme-err-line' : ''"
         @click="handleConfirm"
       >
         {{ type === 'delete' ? 'Move to Trash' : 'Create' }}

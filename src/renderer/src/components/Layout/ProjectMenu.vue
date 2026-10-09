@@ -324,7 +324,7 @@ function openFinder(): void {
               data-test="break-glass-end"
               data-row
               type="button"
-              class="btn-danger ml-auto h-[22px] rounded-[5px] px-2 text-[11px] text-error"
+              class="btn-danger ml-auto h-[22px] rounded-[5px] px-2 text-[11px]"
               @click="endGlass"
             >
               End
@@ -336,7 +336,7 @@ function openFinder(): void {
               data-test="break-glass"
               data-row
               type="button"
-              class="btn-danger inline-flex h-[22px] items-center gap-1 rounded-[5px] px-2 text-[11px] text-error"
+              class="btn-danger inline-flex h-[22px] items-center gap-1 rounded-[5px] px-2 text-[11px]"
               @click="breakGlass"
             >
               <Zap class="h-3 w-3" /> Break glass…

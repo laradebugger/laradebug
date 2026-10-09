@@ -80,12 +80,8 @@ onUnmounted(() => {
         <div v-if="item.separator" class="my-1 border-t theme-border" />
         <button
           v-else
-          class="w-full px-3 py-1.5 text-left text-[12px] flex items-center gap-2 transition-colors"
-          :class="[
-            item.danger
-              ? 'theme-err hover:theme-err-soft'
-              : 'theme-text-primary hover:theme-bg-hover'
-          ]"
+          class="btn-row w-full px-3 py-1.5 text-left text-[12px] flex items-center gap-2"
+          :data-danger="item.danger || undefined"
           @click="handleClick(item)"
         >
           <component v-if="item.icon" :is="item.icon" class="w-3.5 h-3.5" />

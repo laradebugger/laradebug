@@ -153,12 +153,8 @@ onUnmounted(() => cleanup?.())
             role="option"
             :tabindex="r.version === selected?.version ? 0 : -1"
             :aria-selected="r.version === selected?.version"
-            class="flex h-7 flex-none items-center gap-2 rounded px-2.5 text-left font-mono text-xs outline-none hover:theme-bg-hover"
-            :class="
-              r.version === selected?.version
-                ? 'theme-bg-tertiary theme-text-primary'
-                : 'theme-text-secondary'
-            "
+            class="btn-row flex h-7 flex-none items-center gap-2 rounded px-2.5 text-left font-mono text-xs"
+            :class="r.version === selected?.version ? '' : ''"
             @click="selectedVersion = r.version"
           >
             <span class="min-w-0 truncate" :class="{ 'theme-accent': i === 0 }"
@@ -180,12 +176,8 @@ onUnmounted(() => cleanup?.())
           <button
             data-test="tab-highlights"
             type="button"
-            class="h-[30px] px-3 text-xs"
-            :class="
-              tab === 'highlights'
-                ? 'tab-on theme-text-primary'
-                : 'theme-text-muted hover:theme-text-primary'
-            "
+            class="btn-quiet h-[30px] px-3 text-xs"
+            :class="tab === 'highlights' ? 'tab-on' : ''"
             @click="tab = 'highlights'"
           >
             Highlights
@@ -193,12 +185,8 @@ onUnmounted(() => cleanup?.())
           <button
             data-test="tab-changes"
             type="button"
-            class="flex h-[30px] items-center gap-1.5 px-3 text-xs"
-            :class="
-              tab === 'changes'
-                ? 'tab-on theme-text-primary'
-                : 'theme-text-muted hover:theme-text-primary'
-            "
+            class="btn-quiet flex h-[30px] items-center gap-1.5 px-3 text-xs"
+            :class="tab === 'changes' ? 'tab-on' : ''"
             @click="tab = 'changes'"
           >
             All changes
@@ -283,7 +271,7 @@ onUnmounted(() => cleanup?.())
     <template #footer>
       <button
         type="button"
-        class="h-6 rounded-[5px] px-2.5 text-[11px] theme-text-muted hover:theme-text-primary"
+        class="btn-quiet h-6 rounded-[5px] px-2.5 text-[11px]"
         @click="show = false"
       >
         Later
@@ -305,8 +293,7 @@ onUnmounted(() => cleanup?.())
         v-if="!isDownloading && !isDownloaded"
         data-test="update-download"
         type="button"
-        class="inline-flex h-6 items-center gap-1.5 rounded-[5px] px-3 text-[11px] font-semibold theme-accent-bg"
-        :style="{ color: 'var(--accent-text)' }"
+        class="btn-primary inline-flex h-6 items-center gap-1.5 rounded-[5px] px-3 text-[11px] font-semibold"
         @click="downloadUpdate"
       >
         <Download class="h-3.5 w-3.5" /> Download
@@ -315,8 +302,7 @@ onUnmounted(() => cleanup?.())
         v-if="isDownloaded"
         data-test="update-install"
         type="button"
-        class="inline-flex h-6 items-center gap-1.5 rounded-[5px] px-3 text-[11px] font-semibold theme-accent-bg"
-        :style="{ color: 'var(--accent-text)' }"
+        class="btn-primary inline-flex h-6 items-center gap-1.5 rounded-[5px] px-3 text-[11px] font-semibold"
         @click="installUpdate"
       >
         <RotateCcw class="h-3.5 w-3.5" /> Restart and update

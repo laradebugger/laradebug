@@ -29,8 +29,8 @@ const CARDS = [
         :data-value="c.value"
         type="button"
         :aria-pressed="current === c.value"
-        class="flex flex-col items-stretch gap-2.5 rounded-[7px] border p-2.5 text-left theme-bg-primary"
-        :class="current === c.value ? 'theme-edge-focus' : 'theme-border hover:theme-edge'"
+        class="btn-quiet flex flex-col items-stretch gap-2.5 rounded-[7px] border p-2.5 text-left"
+        :class="current === c.value ? 'theme-edge-focus' : 'theme-border'"
         @click="save('theme', c.value)"
       >
         <!-- items-stretch above: Chromium gives a <button> align-items: flex-start -->

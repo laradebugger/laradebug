@@ -736,7 +736,7 @@ onMounted(() => {
             <!-- Previous Match -->
             <button
               v-if="debouncedSearchQuery && matchCount > 0"
-              class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+              class="btn-icon w-6 h-6 flex items-center justify-center rounded"
               @click="goToPreviousMatch"
               title="Previous match (Shift+Enter)"
             >
@@ -745,7 +745,7 @@ onMounted(() => {
             <!-- Next Match -->
             <button
               v-if="debouncedSearchQuery && matchCount > 0"
-              class="w-6 h-6 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+              class="btn-icon w-6 h-6 flex items-center justify-center rounded"
               @click="goToNextMatch"
               title="Next match (Enter)"
             >
@@ -755,8 +755,8 @@ onMounted(() => {
 
           <!-- Copy Button -->
           <button
-            class="w-7 h-7 flex items-center justify-center rounded hover:theme-bg-hover hover:theme-text-primary transition-colors"
-            :class="copied ? 'theme-ok' : 'theme-text-secondary'"
+            class="btn-icon w-7 h-7 flex items-center justify-center rounded"
+            :class="copied ? 'theme-ok' : ''"
             @click="handleCopy"
             :title="copied ? 'Copied!' : 'Copy content'"
           >
@@ -765,7 +765,7 @@ onMounted(() => {
 
           <!-- Download Button -->
           <button
-            class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+            class="btn-icon w-7 h-7 flex items-center justify-center rounded"
             @click="handleDownload"
             title="Download content"
           >

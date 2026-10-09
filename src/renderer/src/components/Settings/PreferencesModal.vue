@@ -259,12 +259,8 @@ watch(
           :data-test="`pref-nav-${p.id}`"
           type="button"
           :aria-current="navOn(p.id) ? 'page' : undefined"
-          class="flex h-[26px] items-center gap-2 px-3 text-left text-xs"
-          :class="
-            navOn(p.id)
-              ? 'pref-nav-on theme-bg-tertiary theme-text-primary'
-              : 'theme-text-secondary hover:theme-text-primary'
-          "
+          class="btn-quiet flex h-[26px] items-center gap-2 px-3 text-left text-xs"
+          :class="navOn(p.id) ? 'pref-nav-on' : ''"
           @click="showPage(p.id)"
         >
           <component :is="ICONS[p.id]" class="h-3.5 w-3.5 flex-none" />{{ p.label }}
@@ -283,12 +279,8 @@ watch(
             :data-test="`pref-nav-${p.id}`"
             type="button"
             :aria-current="navOn(p.id) ? 'page' : undefined"
-            class="flex h-[26px] items-center gap-2 px-3 text-left text-xs"
-            :class="
-              navOn(p.id)
-                ? 'pref-nav-on theme-bg-tertiary theme-text-primary'
-                : 'theme-text-secondary hover:theme-text-primary'
-            "
+            class="btn-quiet flex h-[26px] items-center gap-2 px-3 text-left text-xs"
+            :class="navOn(p.id) ? 'pref-nav-on' : ''"
             @click="showPage(p.id)"
           >
             <component :is="ICONS[p.id]" class="h-3.5 w-3.5 flex-none" />{{ p.label }}
@@ -319,7 +311,7 @@ watch(
           >
           <button
             type="button"
-            class="ml-auto flex flex-none items-center gap-1 theme-text-secondary hover:theme-text-primary disabled:opacity-50"
+            class="btn-quiet ml-auto flex flex-none items-center gap-1"
             :disabled="update.state === 'checking' || update.state === 'downloading'"
             @click="updateAction"
           >
@@ -351,7 +343,7 @@ watch(
               :key="e.title"
               data-test="pref-result"
               type="button"
-              class="block w-full rounded-[5px] px-2 py-1.5 text-left hover:theme-bg-hover"
+              class="btn-row block w-full rounded-[5px] px-2 py-1.5 text-left"
               @click="openResult(e)"
             >
               <span class="block text-[12.5px] theme-text-primary">{{ e.title }}</span>
@@ -367,7 +359,7 @@ watch(
         v-if="current.resettable"
         data-test="pref-reset"
         type="button"
-        class="mr-auto h-6 rounded-[5px] px-2.5 text-[11px] theme-text-muted hover:theme-text-primary"
+        class="btn-quiet mr-auto h-6 rounded-[5px] px-2.5 text-[11px]"
         @click="reset"
       >
         Reset {{ current.label }} to defaults
@@ -375,8 +367,7 @@ watch(
       <button
         data-test="pref-done"
         type="button"
-        class="h-6 rounded-[5px] px-3 text-[11px] font-semibold theme-accent-bg"
-        :style="{ color: 'var(--accent-text)' }"
+        class="btn-primary h-6 rounded-[5px] px-3 text-[11px] font-semibold"
         @click="close"
       >
         Done

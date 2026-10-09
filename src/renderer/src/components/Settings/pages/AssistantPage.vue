@@ -123,11 +123,11 @@ const iconBtn =
         :data-test="`provider-${p.id}`"
         type="button"
         :aria-pressed="ai.provider === p.id ? 'true' : 'false'"
-        class="min-w-0 flex-1 rounded-md border px-2.5 py-2 text-left text-xs theme-bg-primary"
+        class="btn-quiet min-w-0 flex-1 rounded-md border px-2.5 py-2 text-left text-xs"
         :class="
           ai.provider === p.id
-            ? 'border-[var(--accent-color)] theme-text-primary shadow-[inset_0_0_0_1px_var(--accent-color)]'
-            : 'theme-border theme-text-secondary hover:theme-text-primary'
+            ? 'border-[var(--accent-color)] shadow-[inset_0_0_0_1px_var(--accent-color)]'
+            : 'theme-border'
         "
         @click="pickProvider(p.id)"
       >
@@ -179,12 +179,18 @@ const iconBtn =
       <button
         v-if="claude?.installed && !claude.authenticated"
         type="button"
-        class="h-6 rounded-[5px] border theme-border px-2.5 text-[11px] theme-text-secondary hover:theme-text-primary"
+        class="btn-secondary h-6 rounded-[5px] px-2.5 text-[11px]"
         @click="login"
       >
         Log in
       </button>
-      <button type="button" :class="iconBtn" aria-label="Check again" @click="fetchModels(true)">
+      <button
+        class="btn-quiet"
+        type="button"
+        :class="iconBtn"
+        aria-label="Check again"
+        @click="fetchModels(true)"
+      >
         <RefreshCw class="h-3 w-3" />
       </button>
     </PrefRow>
@@ -209,6 +215,7 @@ const iconBtn =
         </option>
       </select>
       <button
+        class="btn-quiet"
         type="button"
         :class="iconBtn"
         aria-label="Refresh models"
@@ -228,7 +235,7 @@ const iconBtn =
         data-test="test-connection"
         type="button"
         :disabled="testing || !ai.enabled"
-        class="flex h-6 items-center gap-1.5 rounded-[5px] border theme-border px-2.5 text-[11px] theme-text-secondary hover:theme-text-primary disabled:opacity-40"
+        class="btn-secondary flex h-6 items-center gap-1.5 rounded-[5px] px-2.5 text-[11px]"
         @click="testConnection"
       >
         <Loader2 v-if="testing" class="h-3 w-3 animate-spin" /><Sparkles v-else class="h-3 w-3" />
@@ -341,7 +348,7 @@ const iconBtn =
         <button
           data-test="prompt-reset"
           type="button"
-          class="h-6 flex-none rounded-[5px] px-2 text-[11px] theme-text-muted hover:theme-text-primary"
+          class="btn-quiet h-6 flex-none rounded-[5px] px-2 text-[11px]"
           @click="resetPrompt"
         >
           Reset to default

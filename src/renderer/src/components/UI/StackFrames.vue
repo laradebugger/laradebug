@@ -42,7 +42,7 @@ function shortPath(file: string): string {
 
     <button
       v-if="vendorCount > 0"
-      class="mt-2 flex items-center gap-1 text-[11px] theme-text-muted hover:theme-text-primary transition-colors"
+      class="btn-quiet mt-2 flex items-center gap-1 text-[11px]"
       @click="showVendor = !showVendor"
     >
       <ChevronRight class="w-3 h-3 transition-transform" :class="{ 'rotate-90': showVendor }" />

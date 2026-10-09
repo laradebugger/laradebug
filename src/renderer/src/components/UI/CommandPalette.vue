@@ -117,8 +117,7 @@ const footerHint = computed(() =>
         v-if="pinned"
         data-test="chip"
         type="button"
-        class="flex h-5 flex-none items-center gap-1 rounded px-1.5 text-[10px] font-medium uppercase tracking-[.06em] theme-accent-bg"
-        :style="{ color: 'var(--accent-text)' }"
+        class="btn-primary flex h-5 flex-none items-center gap-1 rounded px-1.5 text-[10px] font-medium uppercase tracking-[.06em]"
         title="Show every group (Backspace)"
         @click="palette.pin(null)"
       >
