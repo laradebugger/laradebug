@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { readFile } from 'fs/promises'
 import { join, relative } from 'path'
 import { randomUUID } from 'crypto'
-import type { ToolRequest } from '../../../shared/types'
+import type { AIMessage, ToolRequest } from '../../../shared/types'
 import type { ChatRun } from './events'
 import { claudeCodeError, CLAUDE_CODE_MAX_TURNS } from './errors'
 import {
@@ -13,7 +13,7 @@ import {
   EXECUTE_TINKER_DESCRIPTION
 } from './projectTools'
 import { buildSystemPrompt } from './systemPrompt'
-import { renderUserMessage } from './attachments'
+import { binaryParts, renderUserMessage } from './attachments'
 import { CANCELLED_TEXT, isDeclinedText, STAGED_TEXT } from './runSummary'
 import { logger } from '../LoggerService'
 
@@ -22,6 +22,7 @@ export type AgentSdk = Pick<Sdk, 'query' | 'createSdkMcpServer' | 'tool'>
 type HookCallback = import('@anthropic-ai/claude-agent-sdk').HookCallback
 type CanUseTool = import('@anthropic-ai/claude-agent-sdk').CanUseTool
 type Options = import('@anthropic-ai/claude-agent-sdk').Options
+type SDKUserMessage = import('@anthropic-ai/claude-agent-sdk').SDKUserMessage
 
 let sdkPromise: Promise<AgentSdk> | null = null
 /** ESM-only package, so it is loaded on first use. */
@@ -162,6 +163,59 @@ async function projectInstructions(projectPath: string): Promise<string> {
 }
 
 /** One assistant turn through the Claude Agent SDK, as a full agent in the project. */
+/**
+ * What Claude Code is sent: the last user message (a resumed session has the rest), or the thread
+ * as a transcript when there is no session yet. Images and PDFs of the last message make it one
+ * SDK user message with image and document blocks after the text; otherwise a string, as before.
+ */
+export function buildPrompt(
+  messages: AIMessage[],
+  sessionId: string | null | undefined
+): string | AsyncIterable<SDKUserMessage> | null {
+  const lastUser = [...messages].reverse().find((m) => m.role === 'user')
+  if (!lastUser) return null
+  const history = messages.filter((m) => m.role !== 'system')
+  // Each user turn carries its context block, so a resumed session's model remembers earlier runs
+  const text =
+    sessionId || history.length <= 1
+      ? renderUserMessage(lastUser)
+      : history
+          .map((m) =>
+            m.role === 'user' ? `User: ${renderUserMessage(m)}` : `Assistant: ${m.content}`
+          )
+          .join('\n\n')
+  const files = binaryParts(lastUser)
+  if (!files.length) return text
+  const message: SDKUserMessage = {
+    type: 'user',
+    parent_tool_use_id: null,
+    message: {
+      role: 'user',
+      content: [
+        { type: 'text', text },
+        ...files.map((f) =>
+          f.kind === 'image'
+            ? {
+                type: 'image' as const,
+                source: { type: 'base64' as const, media_type: f.mediaType, data: f.data! }
+              }
+            : {
+                type: 'document' as const,
+                source: {
+                  type: 'base64' as const,
+                  media_type: 'application/pdf' as const,
+                  data: f.data!
+                }
+              }
+        )
+      ]
+    }
+  }
+  return (async function* () {
+    yield message
+  })()
+}
+
 export async function streamClaudeCode(
   run: ChatRun,
   opts: {
@@ -184,18 +238,8 @@ export async function streamClaudeCode(
   const blocked = new Set<string>()
   let usage: { tokens: number } | undefined
 
-  const lastUser = [...run.messages].reverse().find((m) => m.role === 'user')
-  if (!lastUser) return
-  const history = run.messages.filter((m) => m.role !== 'system')
-  // Each user turn carries its context block, so a resumed session's model remembers earlier runs
-  const prompt =
-    sessionId || history.length <= 1
-      ? renderUserMessage(lastUser)
-      : history
-          .map((m) =>
-            m.role === 'user' ? `User: ${renderUserMessage(m)}` : `Assistant: ${m.content}`
-          )
-          .join('\n\n')
+  const prompt = buildPrompt(run.messages, sessionId)
+  if (prompt === null) return
 
   const abortController = new AbortController()
   run.signal.addEventListener('abort', () => abortController.abort(), { once: true })

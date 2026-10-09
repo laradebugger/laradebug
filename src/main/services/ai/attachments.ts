@@ -227,6 +227,15 @@ function section(a: AIAttachment): string {
   }
 }
 
+type Binary = Extract<AIAttachment, { kind: 'image' | 'pdf' }>
+
+/** The images and PDFs of a user message that still carry their bytes: they go as content parts */
+export function binaryParts(m: AIMessage): Binary[] {
+  return (m.attachments ?? []).filter(
+    (a): a is Binary => (a.kind === 'image' || a.kind === 'pdf') && !!a.data
+  )
+}
+
 export function formatAttachments(attachments: AIAttachment[]): string {
   if (attachments.length === 0) return ''
   return `<context>\n${attachments.map(section).filter(Boolean).join('\n\n')}\n</context>`

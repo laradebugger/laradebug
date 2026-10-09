@@ -4,7 +4,7 @@ import type { ChatRun } from './events'
 import { createProjectTools, createDatabaseTools, describeToolResult } from './projectTools'
 import { describeAIError } from './errors'
 import { buildSystemPrompt } from './systemPrompt'
-import { renderUserMessage } from './attachments'
+import { binaryParts, renderUserMessage } from './attachments'
 import { logger } from '../LoggerService'
 
 export const MAX_STEPS = 10
@@ -13,8 +13,34 @@ export const MAX_STEPS = 10
 export function toModelMessages(messages: AIMessage[], system: string): ModelMessage[] {
   const out: ModelMessage[] = [{ role: 'system', content: system }]
   for (const m of messages) {
-    if (m.role === 'user') out.push({ role: 'user', content: renderUserMessage(m) })
-    else if (m.role === 'assistant' && m.content)
+    if (m.role === 'user') {
+      const files = binaryParts(m)
+      if (!files.length) {
+        out.push({ role: 'user', content: renderUserMessage(m) })
+        continue
+      }
+      // images and PDFs as real input, after the text
+      out.push({
+        role: 'user',
+        content: [
+          { type: 'text', text: renderUserMessage(m) },
+          ...files.map((f) =>
+            f.kind === 'image'
+              ? {
+                  type: 'image' as const,
+                  image: Buffer.from(f.data!, 'base64'),
+                  mediaType: f.mediaType
+                }
+              : {
+                  type: 'file' as const,
+                  data: Buffer.from(f.data!, 'base64'),
+                  mediaType: 'application/pdf',
+                  filename: f.name
+                }
+          )
+        ]
+      })
+    } else if (m.role === 'assistant' && m.content)
       out.push({ role: 'assistant', content: m.content })
   }
   return out
