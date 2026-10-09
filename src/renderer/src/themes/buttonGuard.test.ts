@@ -5,7 +5,6 @@ import { join, relative, resolve } from 'node:path'
 const ROOT = resolve(process.cwd(), 'src/renderer/src/components')
 // Folders not yet moved to the roles; each migration task removes its own
 const PENDING = new Set([
-  'Assistant',
   'Database',
   'Mosaic',
   'Editor',
@@ -18,7 +17,8 @@ const PENDING = new Set([
   'Onboarding'
 ])
 const ROLE = /(?<![\w-])btn-(?:primary|secondary|icon|quiet|toggle|row|danger|link)(?![\w-])/g
-const STATE = /(?<![\w-])(?:hover|active|focus|focus-visible|focus-within|disabled):/
+// a button hidden until hover still shows on keyboard focus: focus(-visible):opacity-* is a reveal
+const STATE = /(?<![\w-])(?:hover|active|focus|focus-visible|focus-within|disabled):(?!opacity-)/
 const OUTLINE_OFF = /(?<![\w-])outline-(?:none|0)(?![\w-])/
 
 function vueFiles(dir: string): string[] {
@@ -28,11 +28,21 @@ function vueFiles(dir: string): string[] {
   })
 }
 
-export function buttonProblems(file: string, source: string): string[] {
+/** The SFC's top-level template: a <button> in a script comment is not a button */
+function templateOf(source: string): { text: string; offset: number } {
+  const start = /^<template[^>]*>/m.exec(source)
+  if (!start) return { text: source, offset: 0 }
+  const ends = [...source.matchAll(/^<\/template>/gm)]
+  const end = ends.length ? ends[ends.length - 1].index! : source.length
+  return { text: source.slice(start.index, end), offset: start.index }
+}
+
+export function buttonProblems(file: string, whole: string): string[] {
   const out: string[] = []
-  for (const m of source.matchAll(/<button\b([\s\S]*?)>/g)) {
+  const { text: source, offset } = templateOf(whole)
+  for (const m of source.matchAll(/<button\b((?:[^>"']|"[^"]*"|'[^']*')*)>/g)) {
     const attrs = m[1]
-    const line = source.slice(0, m.index).split('\n').length
+    const line = whole.slice(0, offset + m.index!).split('\n').length
     const at = `${file}:${line}`
     if (/\bdata-btn-exempt="[^"]+"/.test(attrs)) continue
     const stat = [...attrs.matchAll(/(?<![:\w-])class="([^"]*)"/g)].map((x) => x[1]).join(' ')
@@ -56,6 +66,9 @@ describe('buttons (spec 2026-10-09)', () => {
   it('the checker catches each problem', () => {
     const p = (s: string) => buttonProblems('x.vue', s)
     expect(p('<button class="btn-quiet h-6">a</button>')).toEqual([])
+    expect(
+      p('<script>\n// a <button> in a comment\n</script>\n<template>\n<button class="btn-quiet">a</button>\n</template>')
+    ).toEqual([])
     expect(p('<button class="h-6">a</button>')).toEqual(['x.vue:1 has 0 role classes'])
     expect(p('<button class="btn-quiet btn-icon">a</button>')).toEqual([
       'x.vue:1 has 2 role classes'
@@ -64,6 +77,7 @@ describe('buttons (spec 2026-10-09)', () => {
       'x.vue:1 has its own state class'
     ])
     expect(p('<button class="btn-quiet group-hover:opacity-100">a</button>')).toEqual([])
+    expect(p('<button class="btn-icon opacity-0 focus-visible:opacity-100">a</button>')).toEqual([])
     expect(p('<button class="btn-row outline-none">a</button>')).toEqual([
       'x.vue:1 turns its outline off'
     ])
@@ -75,6 +89,8 @@ describe('buttons (spec 2026-10-09)', () => {
       p('<button class="h-6" :class="x ? \'btn-primary\' : \'btn-quiet\'">a</button>')
     ).toContain('x.vue:1 sets a role in :class')
     expect(p('<button class="h-6" data-btn-exempt="drawn by the tab">a</button>')).toEqual([])
+    // an arrow function in an attribute is not the end of the tag
+    expect(p('<button @click="() => go()" class="btn-quiet h-6">a</button>')).toEqual([])
   })
 
   it('every migrated button has one role and no state classes of its own', () => {

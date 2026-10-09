@@ -128,7 +128,7 @@ defineExpose({ focus, openModelPicker: () => pickerRef.value?.open() })
         <span class="ml-auto flex-none text-[10px] uppercase tracking-[.08em]">queued</span>
         <button
           type="button"
-          class="grid h-4 w-4 flex-none place-items-center rounded-full hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-quiet grid h-4 w-4 flex-none place-items-center rounded-full"
           aria-label="Drop the queued message"
           @click="store.setQueued(null)"
         >
@@ -162,7 +162,7 @@ defineExpose({ focus, openModelPicker: () => pickerRef.value?.open() })
           <button
             data-test="slash-button"
             type="button"
-            class="flex h-6 items-center gap-1 rounded px-1.5 hover:theme-bg-hover hover:theme-text-primary"
+            class="btn-quiet flex h-6 items-center gap-1 rounded px-1.5"
             title="Actions (type / in the box)"
             @click="openSlash"
           >
@@ -174,11 +174,7 @@ defineExpose({ focus, openModelPicker: () => pickerRef.value?.open() })
             <button
               data-test="composer-send"
               type="button"
-              class="grid h-[26px] w-[26px] place-items-center rounded-md transition-colors disabled:cursor-default"
-              :class="
-                text.trim() && ready ? 'theme-accent-bg' : 'theme-bg-tertiary theme-text-muted'
-              "
-              :style="text.trim() && ready ? { color: 'var(--accent-text)' } : {}"
+              class="btn-primary grid h-[26px] w-[26px] place-items-center rounded-md"
               :disabled="!text.trim() || !ready"
               title="Send (Enter)"
               aria-label="Send"

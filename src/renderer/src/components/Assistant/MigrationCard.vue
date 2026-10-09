@@ -224,24 +224,30 @@ const ICONS = {
       v-if="actions.length"
       class="flex flex-wrap items-center gap-1.5 border-t theme-border px-3 py-1.5"
     >
-      <button
-        v-for="a in actions"
-        :key="a.id"
-        :data-test="`mig-${a.id}`"
-        type="button"
-        :disabled="card.busy"
-        class="flex h-6 items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-[11px] disabled:opacity-50"
-        :class="
-          a.primary
-            ? 'font-semibold theme-accent-bg'
-            : 'border theme-border theme-text-secondary hover:theme-text-primary'
-        "
-        :style="a.primary ? { color: 'var(--accent-text)' } : undefined"
-        @click="emit('action', a.id)"
-      >
-        <component :is="ICONS[a.id]" class="h-3 w-3" /> {{ a.label }}
-        <kbd v-if="a.primary" class="font-mono text-[10px] opacity-60">⌘↵</kbd>
-      </button>
+      <!-- one action is the primary (⌘↵); the rest are secondary -->
+      <template v-for="a in actions" :key="a.id">
+        <button
+          v-if="a.primary"
+          :data-test="`mig-${a.id}`"
+          type="button"
+          :disabled="card.busy"
+          class="btn-primary flex h-6 items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-[11px] font-semibold"
+          @click="emit('action', a.id)"
+        >
+          <component :is="ICONS[a.id]" class="h-3 w-3" /> {{ a.label }}
+          <kbd class="font-mono text-[10px] opacity-60">⌘↵</kbd>
+        </button>
+        <button
+          v-else
+          :data-test="`mig-${a.id}`"
+          type="button"
+          :disabled="card.busy"
+          class="btn-secondary flex h-6 items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-[11px]"
+          @click="emit('action', a.id)"
+        >
+          <component :is="ICONS[a.id]" class="h-3 w-3" /> {{ a.label }}
+        </button>
+      </template>
     </div>
   </div>
 </template>

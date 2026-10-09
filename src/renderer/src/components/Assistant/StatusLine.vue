@@ -74,7 +74,7 @@ const text = computed(() => {
     <button
       data-test="status-stop"
       type="button"
-      class="ml-auto flex h-6 flex-none items-center gap-1.5 rounded-md border theme-border px-2.5 theme-text-primary hover:theme-bg-hover"
+      class="btn-secondary ml-auto flex h-6 flex-none items-center gap-1.5 rounded-md px-2.5"
       title="Stop (Escape)"
       @click="ai.cancelStream()"
     >

@@ -145,7 +145,7 @@ function openHistory(): void {
         <button
           v-if="docked"
           data-test="undock-assistant"
-          class="flex h-5 items-center gap-1 rounded px-1.5 text-[11px] theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-quiet flex h-5 items-center gap-1 rounded px-1.5 text-[11px]"
           title="Dock beside the code"
           @click="undock"
         >
@@ -154,7 +154,7 @@ function openHistory(): void {
         <button
           ref="historyButton"
           data-test="conv-history"
-          class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-icon grid h-5 w-5 place-items-center rounded"
           title="Conversations"
           aria-label="Conversations"
           @click="openHistory"
@@ -163,7 +163,7 @@ function openHistory(): void {
         </button>
         <button
           v-if="aiStore.hasMessages"
-          class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-icon grid h-5 w-5 place-items-center rounded"
           title="New conversation (this one stays in History)"
           aria-label="New conversation"
           @click="ai.newConversation()"
@@ -171,7 +171,7 @@ function openHistory(): void {
           <SquarePen class="h-3 w-3" />
         </button>
         <button
-          class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-icon grid h-5 w-5 place-items-center rounded"
           title="AI Settings"
           aria-label="AI Settings"
           @click="openSettings"
@@ -179,7 +179,7 @@ function openHistory(): void {
           <Settings class="h-3 w-3" />
         </button>
         <button
-          class="grid h-5 w-5 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-icon grid h-5 w-5 place-items-center rounded"
           title="Close"
           aria-label="Close the assistant"
           @click="emit('close')"

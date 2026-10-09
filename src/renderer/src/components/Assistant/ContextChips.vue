@@ -95,7 +95,7 @@ function chooseRuns(choice: 'all' | 'latest' | 'none') {
       <button
         v-if="chip.id === 'runs'"
         type="button"
-        class="hover:theme-text-primary"
+        class="btn-quiet"
         title="Which runs go with this message"
         @click="showRuns = true"
       >
@@ -105,7 +105,7 @@ function chooseRuns(choice: 'all' | 'latest' | 'none') {
       <button
         data-test="chip-remove"
         type="button"
-        class="-mr-0.5 grid h-4 w-4 place-items-center rounded-full theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-quiet -mr-0.5 grid h-4 w-4 place-items-center rounded-full"
         :aria-label="`Remove ${chip.label}`"
         @click="remove(chip.id, chip.automatic)"
       >
@@ -115,7 +115,7 @@ function chooseRuns(choice: 'all' | 'latest' | 'none') {
     <button
       data-test="attach"
       type="button"
-      class="inline-flex h-[22px] items-center gap-1 rounded-full border border-dashed theme-border px-2 theme-text-muted hover:theme-text-primary"
+      class="btn-secondary inline-flex h-[22px] items-center gap-1 rounded-full border-dashed px-2"
       title="Attach a file, request, log, dump or earlier runs"
       @click="showAttach = true"
     >
@@ -139,7 +139,7 @@ function chooseRuns(choice: 'all' | 'latest' | 'none') {
           type="button"
           role="menuitemradio"
           :aria-checked="store.runsChoice === c.id"
-          class="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left hover:theme-bg-hover"
+          class="btn-row flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left"
           @click="chooseRuns(c.id)"
         >
           <Check

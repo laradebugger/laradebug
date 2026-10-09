@@ -41,8 +41,7 @@ defineExpose({ move, pickActive })
       type="button"
       role="option"
       :aria-selected="i === active"
-      class="flex w-full items-baseline gap-2 rounded px-2 py-1 text-left"
-      :class="i === active ? 'theme-bg-hover theme-text-primary' : 'theme-text-secondary'"
+      class="btn-row flex w-full items-baseline gap-2 rounded px-2 py-1 text-left"
       @mouseenter="active = i"
       @click="emit('pick', a)"
     >

@@ -259,7 +259,7 @@ defineExpose({ primary })
           v-if="!write.error"
           data-test="commit"
           type="button"
-          class="flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold theme-accent-bg"
+          class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold"
           :style="{ color: 'var(--accent-text)' }"
           @click="emit('commit')"
         >
@@ -270,7 +270,7 @@ defineExpose({ primary })
           v-if="!write.error && write.stageable"
           data-test="stage"
           type="button"
-          class="flex h-6 items-center gap-1.5 rounded border theme-border px-2.5 text-[11px] theme-text-secondary hover:theme-text-primary"
+          class="btn-secondary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px]"
           title="Put the change in the grid as pending edits; commit or discard it there"
           @click="emit('stage')"
         >
@@ -281,7 +281,7 @@ defineExpose({ primary })
         v-else-if="isRun"
         data-test="run"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold theme-accent-bg"
+        class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold"
         :style="{ color: 'var(--accent-text)' }"
         @click="emit('run')"
       >
@@ -291,7 +291,7 @@ defineExpose({ primary })
         v-else
         data-test="allow"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold theme-accent-bg"
+        class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold"
         :style="{ color: 'var(--accent-text)' }"
         @click="emit('allow', false)"
       >
@@ -301,7 +301,7 @@ defineExpose({ primary })
         v-if="isRun && !write"
         data-test="edit-first"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded border theme-border px-2.5 text-[11px] theme-text-secondary hover:theme-text-primary"
+        class="btn-secondary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px]"
         title="Put the code in the editor and run it yourself"
         @click="emit('editFirst')"
       >
@@ -311,7 +311,7 @@ defineExpose({ primary })
         v-if="!isRun && !write && request.canAlwaysAllow"
         data-test="always"
         type="button"
-        class="flex h-6 items-center rounded border theme-border px-2.5 text-[11px] theme-text-secondary hover:theme-text-primary"
+        class="btn-secondary flex h-6 items-center rounded px-2.5 text-[11px]"
         @click="emit('allow', true)"
       >
         {{ alwaysLabel }}
@@ -319,7 +319,7 @@ defineExpose({ primary })
       <button
         data-test="deny"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded border theme-border px-2.5 text-[11px] theme-text-muted hover:text-error"
+        class="btn-secondary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px]"
         @click="emit('deny')"
       >
         <X class="h-3 w-3" /> Deny <kbd class="font-mono text-[10px] opacity-60">⎋</kbd>

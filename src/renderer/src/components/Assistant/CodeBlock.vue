@@ -68,7 +68,7 @@ async function copy(): Promise<void> {
         <button
           data-test="block-copy"
           type="button"
-          class="flex h-5 items-center gap-1 rounded px-1.5 theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-quiet flex h-5 items-center gap-1 rounded px-1.5"
           @click="copy"
         >
           <Check v-if="copied" class="h-3 w-3 text-success" />
@@ -78,7 +78,7 @@ async function copy(): Promise<void> {
         <button
           data-test="block-insert"
           type="button"
-          class="flex h-5 items-center gap-1 rounded px-1.5 theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-quiet flex h-5 items-center gap-1 rounded px-1.5"
           title="Insert at the cursor in the editor"
           @click="emit('insert', code)"
         >
@@ -88,7 +88,7 @@ async function copy(): Promise<void> {
           v-if="canRun"
           data-test="block-replace"
           type="button"
-          class="flex h-5 items-center gap-1 rounded px-1.5 theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-quiet flex h-5 items-center gap-1 rounded px-1.5"
           title="Replace the code in the editor with this block (⌘Z brings the old code back)"
           @click="emit('replace', code)"
         >
@@ -98,7 +98,7 @@ async function copy(): Promise<void> {
           v-if="file"
           data-test="block-apply"
           type="button"
-          class="flex h-5 items-center gap-1 rounded px-1.5 theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-quiet flex h-5 items-center gap-1 rounded px-1.5"
           :title="`Write this block to ${file}`"
           @click="emit('apply', file!, code)"
         >
@@ -108,7 +108,7 @@ async function copy(): Promise<void> {
           v-if="canRun"
           data-test="block-run"
           type="button"
-          class="flex h-5 items-center gap-1 rounded px-1.5 font-semibold theme-accent hover:theme-bg-hover disabled:opacity-50"
+          class="btn-quiet flex h-5 items-center gap-1 rounded px-1.5 font-semibold"
           :disabled="busy"
           title="Run in Tinker as the assistant's run"
           @click="emit('run', code)"
@@ -131,7 +131,7 @@ async function copy(): Promise<void> {
         v-if="ranIndex !== null"
         data-test="ran-follow"
         type="button"
-        class="flex h-4 items-center rounded px-1 theme-accent hover:brightness-125"
+        class="btn-quiet flex h-4 items-center rounded px-1"
         title="Show the result in the ledger"
         @click="mosaic.follow({ kind: 'block', index: ranIndex })"
       >

@@ -190,7 +190,7 @@ watch(
       <p class="mb-1 text-sm theme-text-primary">AI Assistant is disabled</p>
       <p class="mb-4 text-xs theme-text-muted">Enable AI in settings to get started</p>
       <button
-        class="flex items-center gap-2 rounded px-3 py-1.5 text-sm theme-accent-bg"
+        class="btn-primary flex items-center gap-2 rounded px-3 py-1.5 text-sm"
         :style="{ color: 'var(--accent-text)' }"
         @click="openSettings"
       >
@@ -205,7 +205,7 @@ watch(
       <p class="mb-1 text-sm theme-text-primary">API key required</p>
       <p class="mb-4 text-xs theme-text-muted">Add your API key in settings to use AI</p>
       <button
-        class="flex items-center gap-2 rounded px-3 py-1.5 text-sm theme-accent-bg"
+        class="btn-primary flex items-center gap-2 rounded px-3 py-1.5 text-sm"
         :style="{ color: 'var(--accent-text)' }"
         @click="openSettings"
       >

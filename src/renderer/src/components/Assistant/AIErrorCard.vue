@@ -46,11 +46,7 @@ function copyCommand(): void {
       <code class="px-1.5 py-0.5 rounded theme-bg-primary font-mono theme-text-primary">{{
         loginCommand
       }}</code>
-      <button
-        class="p-1 rounded theme-text-muted hover:theme-text-primary"
-        title="Copy"
-        @click="copyCommand"
-      >
+      <button class="btn-quiet p-1 rounded" title="Copy" @click="copyCommand">
         <Check v-if="copied" class="w-3 h-3 theme-ok" />
         <Copy v-else class="w-3 h-3" />
       </button>
@@ -58,14 +54,14 @@ function copyCommand(): void {
     <div class="flex flex-wrap items-center gap-2">
       <button
         v-if="showLogin"
-        class="px-3 py-1.5 text-xs font-medium rounded theme-accent-bg text-accent-text"
+        class="btn-primary px-3 py-1.5 text-xs font-medium rounded"
         @click="emit('login')"
       >
         Log in
       </button>
       <button
         v-if="showSettings"
-        class="px-3 py-1.5 text-xs font-medium rounded theme-accent-bg text-accent-text"
+        class="btn-primary px-3 py-1.5 text-xs font-medium rounded"
         @click="emit('openSettings')"
       >
         Open AI settings
@@ -81,7 +77,7 @@ function copyCommand(): void {
       <button
         v-if="showSmallerModel"
         data-test="error-smaller-model"
-        class="px-3 py-1.5 text-xs font-medium rounded theme-bg-tertiary border theme-border theme-text-primary hover:theme-bg-hover"
+        class="btn-secondary px-3 py-1.5 text-xs font-medium rounded"
         @click="emit('switchModel')"
       >
         Switch to a smaller model
@@ -89,7 +85,7 @@ function copyCommand(): void {
       <button
         v-if="showRetry"
         data-test="error-retry"
-        class="px-3 py-1.5 text-xs font-medium rounded theme-bg-tertiary border theme-border theme-text-primary hover:theme-bg-hover"
+        class="btn-secondary px-3 py-1.5 text-xs font-medium rounded"
         @click="emit('retry')"
       >
         Try again

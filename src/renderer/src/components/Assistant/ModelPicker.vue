@@ -64,7 +64,7 @@ defineExpose({ open: show })
   <button
     data-test="model-trigger"
     type="button"
-    class="flex h-6 max-w-[180px] items-center gap-1 rounded px-1.5 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+    class="btn-quiet flex h-6 max-w-[180px] items-center gap-1 rounded px-1.5 text-[11px]"
     title="Model for the next message"
     @click="show"
   >
@@ -91,7 +91,7 @@ defineExpose({ open: show })
         type="button"
         role="menuitemradio"
         :aria-checked="m.id === configured"
-        class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:theme-bg-hover"
+        class="btn-row flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left"
         @click="choose(m.id)"
       >
         <Check
@@ -125,7 +125,7 @@ defineExpose({ open: show })
       <button
         data-test="model-refresh"
         type="button"
-        class="mt-1 flex w-full items-center gap-2 border-t theme-border px-2.5 py-2 text-left text-xs theme-text-muted hover:theme-text-primary disabled:opacity-40"
+        class="btn-row mt-1 flex w-full items-center gap-2 border-t theme-border px-2.5 py-2 text-left text-xs"
         :disabled="loading"
         @click="fetch(true)"
       >

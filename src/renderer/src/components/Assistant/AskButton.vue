@@ -18,7 +18,7 @@ function ask(): void {
   <button
     data-test="ask"
     type="button"
-    class="ask-button inline-flex h-5 flex-none items-center rounded px-1.5 font-sans text-[10px] font-medium theme-accent opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100"
+    class="btn-quiet ask-button inline-flex h-5 flex-none items-center rounded px-1.5 font-sans text-[10px] font-medium opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
     aria-label="Ask the assistant about this"
     title="Ask the assistant about this"
     @click.stop="ask"

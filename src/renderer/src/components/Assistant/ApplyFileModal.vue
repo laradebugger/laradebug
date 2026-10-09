@@ -73,7 +73,7 @@ const title = computed(() => `Apply to ${props.file}`)
       <button
         data-test="apply-cancel"
         type="button"
-        class="flex h-7 items-center rounded border theme-border px-2.5 text-xs theme-text-secondary hover:theme-text-primary"
+        class="btn-secondary flex h-7 items-center rounded px-2.5 text-xs"
         @click="emit('close')"
       >
         Cancel
@@ -81,7 +81,7 @@ const title = computed(() => `Apply to ${props.file}`)
       <button
         data-test="apply-write"
         type="button"
-        class="flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-semibold theme-accent-bg disabled:opacity-50"
+        class="btn-primary flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-semibold"
         :style="{ color: 'var(--accent-text)' }"
         :disabled="!canWrite"
         @click="write"

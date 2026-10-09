@@ -61,8 +61,7 @@ async function removeAll(): Promise<void> {
           data-test="conv-row"
           type="button"
           :aria-current="c.id === aiStore.conversationId ? 'true' : undefined"
-          class="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-2.5 py-1.5 text-left"
-          :class="c.id === aiStore.conversationId ? 'theme-text-primary' : 'theme-text-secondary'"
+          class="btn-row flex min-w-0 flex-1 flex-col items-start gap-0.5 px-2.5 py-1.5 text-left"
           @click="openOne(c.id)"
         >
           <span class="w-full truncate">{{ c.title }}</span>
@@ -75,7 +74,7 @@ async function removeAll(): Promise<void> {
         <button
           :data-test="`conv-delete-${c.id}`"
           type="button"
-          class="mr-1 grid h-5 w-5 flex-none place-items-center rounded theme-text-muted opacity-0 hover:theme-text-primary group-hover:opacity-100 focus:opacity-100"
+          class="btn-icon mr-1 grid h-5 w-5 flex-none place-items-center rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           :aria-label="`Delete ${c.title}`"
           @click.stop="removeOne(c.id, c.title)"
         >
@@ -87,7 +86,7 @@ async function removeAll(): Promise<void> {
         v-if="store.list.length"
         data-test="conv-delete-all"
         type="button"
-        class="w-full rounded px-2.5 py-1.5 text-left text-error hover:theme-bg-hover"
+        class="btn-row w-full rounded px-2.5 py-1.5 text-left text-error"
         @click="removeAll"
       >
         Delete all for this project

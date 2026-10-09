@@ -80,7 +80,7 @@ function openTarget(view: RowView): void {
     <button
       data-test="group-toggle"
       type="button"
-      class="flex h-6 w-full items-center gap-1.5 rounded px-1 text-left theme-text-muted hover:theme-text-secondary"
+      class="btn-row flex h-6 w-full items-center gap-1.5 rounded px-1 text-left"
       :aria-expanded="open"
       @click="emit('toggle')"
     >
@@ -111,7 +111,7 @@ function openTarget(view: RowView): void {
           v-if="view.open"
           data-test="row-open"
           type="button"
-          class="flex h-4 flex-none items-center gap-0.5 rounded px-1 theme-accent hover:brightness-125"
+          class="btn-quiet flex h-4 flex-none items-center gap-0.5 rounded px-1"
           :title="view.open.kind === 'file' ? 'Open the file' : 'Show the result in the ledger'"
           @click="openTarget(view)"
         >

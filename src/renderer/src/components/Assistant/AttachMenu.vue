@@ -59,7 +59,7 @@ const short = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n)}…` : s)
         :key="f.path"
         :data-test="`attach-file-${f.path}`"
         type="button"
-        class="block w-full truncate rounded px-2 py-1 text-left font-mono hover:theme-bg-hover"
+        class="btn-row block w-full truncate rounded px-2 py-1 text-left font-mono"
         @click="done(() => ai.attachFile(f.path))"
       >
         {{ f.name }}
@@ -67,7 +67,7 @@ const short = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n)}…` : s)
       <button
         data-test="attach-other-file"
         type="button"
-        class="block w-full rounded px-2 py-1 text-left theme-text-secondary hover:theme-bg-hover"
+        class="btn-row block w-full rounded px-2 py-1 text-left"
         @click="otherFile"
       >
         Other file…
@@ -82,7 +82,7 @@ const short = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n)}…` : s)
           :key="r.id"
           :data-test="`attach-request-${r.id}`"
           type="button"
-          class="block w-full truncate rounded px-2 py-1 text-left font-mono hover:theme-bg-hover"
+          class="btn-row block w-full truncate rounded px-2 py-1 text-left font-mono"
           @click="done(() => ai.attachRequest(r))"
         >
           {{ r.method }} {{ short(r.url.replace(/^https?:\/\//, '')) }}
@@ -96,7 +96,7 @@ const short = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n)}…` : s)
           :key="l.id"
           :data-test="`attach-log-${l.id}`"
           type="button"
-          class="block w-full truncate rounded px-2 py-1 text-left font-mono hover:theme-bg-hover"
+          class="btn-row block w-full truncate rounded px-2 py-1 text-left font-mono"
           @click="done(() => ai.attachLog(l))"
         >
           {{ l.level.toUpperCase() }} {{ short(l.message) }}
@@ -110,7 +110,7 @@ const short = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n)}…` : s)
           :key="d.id"
           :data-test="`attach-dump-${d.id}`"
           type="button"
-          class="block w-full truncate rounded px-2 py-1 text-left font-mono hover:theme-bg-hover"
+          class="btn-row block w-full truncate rounded px-2 py-1 text-left font-mono"
           @click="done(() => ai.attachDump(d))"
         >
           {{ short(d.label || d.type) }}
@@ -137,7 +137,7 @@ const short = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n)}…` : s)
           :key="name"
           :data-test="`attach-table-${name}`"
           type="button"
-          class="block w-full truncate rounded px-2 py-1 text-left font-mono hover:theme-bg-hover"
+          class="btn-row block w-full truncate rounded px-2 py-1 text-left font-mono"
           @click="done(() => ai.attachTable(name))"
         >
           {{ name }}
@@ -148,7 +148,7 @@ const short = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n)}…` : s)
         <button
           data-test="attach-earlier-runs"
           type="button"
-          class="block w-full rounded px-2 py-1 text-left theme-text-secondary hover:theme-bg-hover disabled:opacity-40"
+          class="btn-row block w-full rounded px-2 py-1 text-left"
           :disabled="historyStore.entries.length === 0"
           @click="done(() => ai.attachEarlierRuns())"
         >

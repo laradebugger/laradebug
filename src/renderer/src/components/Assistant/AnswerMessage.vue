@@ -145,7 +145,7 @@ async function copyAnswer(): Promise<void> {
       <button
         data-test="answer-copy"
         type="button"
-        class="flex h-5 items-center gap-1 rounded px-1.5 hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-quiet flex h-5 items-center gap-1 rounded px-1.5"
         title="Copy the answer as markdown"
         @click="copyAnswer"
       >
@@ -157,7 +157,7 @@ async function copyAnswer(): Promise<void> {
         v-if="canRetry"
         data-test="answer-retry"
         type="button"
-        class="flex h-5 items-center gap-1 rounded px-1.5 hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-quiet flex h-5 items-center gap-1 rounded px-1.5"
         title="Ask the same question again"
         @click="emit('retry')"
       >

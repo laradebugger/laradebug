@@ -53,7 +53,7 @@ async function copy(): Promise<void> {
       <button
         data-test="code-copy"
         type="button"
-        class="flex h-7 items-center gap-1.5 rounded border theme-border px-2.5 text-xs theme-text-secondary hover:theme-text-primary"
+        class="btn-secondary flex h-7 items-center gap-1.5 rounded px-2.5 text-xs"
         @click="copy"
       >
         <Check v-if="copied" class="h-3 w-3 text-success" />
@@ -63,7 +63,7 @@ async function copy(): Promise<void> {
       <button
         data-test="code-insert"
         type="button"
-        class="flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-semibold theme-accent-bg"
+        class="btn-primary flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-semibold"
         :style="{ color: 'var(--accent-text)' }"
         title="Insert at the cursor in the editor"
         @click="emit('insert', code)"
