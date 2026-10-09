@@ -158,7 +158,7 @@ describe('Composer', () => {
         }
       }))
     )
-    Object.assign(api, { readDiskFiles: read, getPathForFile: (f: File) => `/Users/me/${f.name}` })
+    Object.assign(api, { readDroppedFiles: read })
     const w = mount(Composer, { attachTo: '#app' })
     const box = w.get('[data-test="composer-box"]').element
     const drop = new Event('drop', { bubbles: true, cancelable: true })
@@ -166,7 +166,9 @@ describe('Composer', () => {
       value: { files: [new File(['x'], 'shot.png')], types: ['Files'] }
     })
     box.dispatchEvent(drop)
-    await vi.waitFor(() => expect(read).toHaveBeenCalledWith(['/Users/me/shot.png']))
+    await vi.waitFor(() =>
+      expect(read).toHaveBeenCalledWith([expect.objectContaining({ name: 'shot.png' })])
+    )
     await vi.waitFor(() => expect(useAIStore().focused).toHaveLength(1))
     w.unmount()
   })

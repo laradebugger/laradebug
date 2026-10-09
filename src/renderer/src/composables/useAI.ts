@@ -14,6 +14,7 @@ import { parseStageable } from '@shared/sqlStage'
 import { useClaudeCodePermissionsModal } from './useClaudeCodePermissionsModal'
 import { useConfirm } from './useConfirm'
 import {
+  type DiskFileResult,
   EDIT_FIRST_MESSAGE,
   type AIAttachment,
   type DbToolContext,
@@ -212,9 +213,7 @@ export function useAI() {
    * Files the user picked or dropped, read in main (diskFiles.ts): each one read becomes a chip for
    * the next message; the refused ones are named in one notice
    */
-  async function attachDiskFiles(paths: string[]): Promise<void> {
-    if (!paths.length) return
-    const results = await window.electronAPI.readDiskFiles(paths)
+  function attachRead(results: DiskFileResult[]): void {
     const refused: string[] = []
     for (const r of results) {
       if (r.ok) aiStore.attachFocus(r.attachment)
@@ -229,15 +228,14 @@ export function useAI() {
     }
   }
 
-  /** Files dropped on the composer: their paths on disk, then read in main */
+  /** Files dropped on the composer: the preload resolves them to their paths, main reads them */
   async function attachDroppedFiles(files: File[]): Promise<void> {
-    const paths = files.map((f) => window.electronAPI.getPathForFile(f)).filter((p) => !!p)
-    await attachDiskFiles(paths)
+    if (files.length) attachRead(await window.electronAPI.readDroppedFiles(files))
   }
 
-  /** The + menu's From disk…: the file dialog, then the same path as a drop */
+  /** The + menu's From disk…: the dialog and the read both happen in main */
   async function attachFromDisk(): Promise<void> {
-    await attachDiskFiles(await window.electronAPI.pickAttachments())
+    attachRead(await window.electronAPI.pickAndReadAttachments())
   }
 
   function attachEarlierRuns(): void {
@@ -992,7 +990,6 @@ export function useAI() {
     // Context
     chips,
     attachFile,
-    attachDiskFiles,
     attachFromDisk,
     attachDroppedFiles,
     attachRequest,

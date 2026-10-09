@@ -164,6 +164,8 @@ const rateLimiter = new Map<string, RateLimitEntry>()
 // Rate limit configurations for specific channels
 const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   'tinker:execute': { limit: 30, windowMs: 60000 }, // 30 per minute
+  'ai:pickAndReadAttachments': { limit: 20, windowMs: 60000 },
+  'ai:readDroppedFiles': { limit: 20, windowMs: 60000 },
   'tinker:loadRelation': { limit: 60, windowMs: 60000 },
   'tinker:projectInfo': { limit: 20, windowMs: 60000 },
   'autocomplete:classes': { limit: 60, windowMs: 60000 }, // 60 per minute
@@ -390,18 +392,24 @@ ipcMain.handle('app:getInfo', () => {
 })
 
 // Dialog
-// Files for the assistant, anywhere on disk: the user picks them; main reads them (ai:readDiskFiles)
-ipcMain.handle('dialog:pickAttachments', async (): Promise<string[]> => {
+// Files for the assistant, anywhere on disk. No path from the page reaches the reader: a pick is
+// the dialog and the read in one handler; a drop's paths come from the preload, which resolves real
+// File objects (webUtils.getPathForFile is '' for a File made in JS). diskFiles.ts refuses secrets.
+ipcMain.handle('ai:pickAndReadAttachments', async (): Promise<DiskFileResult[]> => {
+  checkRateLimit('ai:pickAndReadAttachments')
   const result = await dialog.showOpenDialog({
     properties: ['openFile', 'multiSelections'],
     title: 'Attach to the assistant'
   })
-  return result.canceled ? [] : result.filePaths
+  return result.canceled ? [] : readDiskFiles(result.filePaths)
 })
 
-// What the user picked or dropped: any path, but only regular files, never secrets (diskFiles.ts)
-ipcMain.handle('ai:readDiskFiles', async (_event, paths: unknown): Promise<DiskFileResult[]> => {
-  if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string' && isAbsolute(p) && !p.includes('\0')))
+ipcMain.handle('ai:readDroppedFiles', async (_event, paths: unknown): Promise<DiskFileResult[]> => {
+  checkRateLimit('ai:readDroppedFiles')
+  if (
+    !Array.isArray(paths) ||
+    !paths.every((p) => typeof p === 'string' && isAbsolute(p) && !p.includes('\0'))
+  )
     return []
   return readDiskFiles(paths)
 })

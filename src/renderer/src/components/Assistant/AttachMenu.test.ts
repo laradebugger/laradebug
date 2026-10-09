@@ -59,7 +59,6 @@ describe('AttachMenu', () => {
   it('From disk… attaches what main read, and names what it refused', async () => {
     const { useAIStore } = await import('../../stores/aiStore')
     const { useNoticeStore } = await import('../../stores/noticeStore')
-    const pick = vi.fn(async () => ['/Users/me/shot.png', '/Users/me/.env'])
     const read = vi.fn(async () => [
       {
         path: '/Users/me/shot.png',
@@ -74,12 +73,10 @@ describe('AttachMenu', () => {
       },
       { path: '/Users/me/.env', ok: false, name: '.env', reason: 'looks like a secret' }
     ])
-    Object.assign(api, { pickAttachments: pick, readDiskFiles: read })
+    Object.assign(api, { pickAndReadAttachments: read })
     const w = mount(AttachMenu, { props: { open: true }, attachTo: '#app' })
     ;(document.querySelector('[data-test="attach-disk"]') as HTMLElement).click()
-    await vi.waitFor(() =>
-      expect(read).toHaveBeenCalledWith(['/Users/me/shot.png', '/Users/me/.env'])
-    )
+    await vi.waitFor(() => expect(read).toHaveBeenCalled())
     await vi.waitFor(() =>
       expect(useAIStore().focused.map((c) => c.label)).toEqual(['shot.png · 2 KB'])
     )

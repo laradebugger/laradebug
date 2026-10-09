@@ -171,8 +171,9 @@ export interface ElectronAPI {
 
   // Dialog
   selectDirectory: () => Promise<string | null>
-  pickAttachments: () => Promise<string[]>
-  readDiskFiles: (paths: string[]) => Promise<DiskFileResult[]>
+  // files for the assistant: picked (read in main) or dropped (resolved here, never a path from the page)
+  pickAndReadAttachments: () => Promise<DiskFileResult[]>
+  readDroppedFiles: (files: File[]) => Promise<DiskFileResult[]>
   selectFile: (options?: { title?: string; showHiddenFiles?: boolean }) => Promise<string | null>
   saveFile: (
     options: SaveFileOptions
@@ -586,8 +587,12 @@ const electronAPI: ElectronAPI = {
 
   // Dialog
   selectDirectory: () => ipcRenderer.invoke('dialog:selectDirectory'),
-  pickAttachments: () => ipcRenderer.invoke('dialog:pickAttachments'),
-  readDiskFiles: (paths) => ipcRenderer.invoke('ai:readDiskFiles', paths),
+  pickAndReadAttachments: () => ipcRenderer.invoke('ai:pickAndReadAttachments'),
+  readDroppedFiles: (files) =>
+    ipcRenderer.invoke(
+      'ai:readDroppedFiles',
+      files.map((f) => webUtils.getPathForFile(f)).filter((p) => p !== '')
+    ),
   selectFile: (options) => ipcRenderer.invoke('dialog:selectFile', options),
   saveFile: (options) => ipcRenderer.invoke('dialog:saveFile', options),
 
