@@ -39,6 +39,8 @@ function failures(mode: ThemeMode): string[] {
     for (const [k, v] of Object.entries(syntax)) need(`syntax.${k} on ${s}`, v, t[s], 4.5)
   }
   need('accentText on accent', t.accentText, t.accent, 4.5)
+  need('accentText on accentHover', t.accentText, t.accentHover, 4.5)
+  need('accentText on accentPressed', t.accentText, t.accentPressed, 4.5)
   const soft = (c: string) => over(c, t.bgSecondary, 0.12)
   for (const k of ['success', 'error', 'warning', 'info', 'accent', 'query'] as const)
     need(`textPrimary on ${k} soft`, t.textPrimary, soft(t[k]), 4.5)
@@ -68,6 +70,21 @@ describe('contrast (WCAG AA)', () => {
 })
 
 describe('the values from the spec', () => {
+  it('buttons: the primary moves toward more colour, the focus halo is the accent', () => {
+    expect(appThemes.dark).toMatchObject({
+      accent: '#fbbf24',
+      accentHover: '#ffd000',
+      accentPressed: '#ffd84f',
+      focusHalo: 'rgba(251,191,36,.28)'
+    })
+    expect(appThemes.light).toMatchObject({
+      accent: '#18181b',
+      accentHover: '#09090b',
+      accentPressed: '#000000',
+      focusHalo: 'rgba(24,24,27,.16)'
+    })
+  })
+
   it('dark keeps its colours except muted, error and the edge', () => {
     expect(appThemes.dark).toMatchObject({
       bgPrimary: '#09090b',
@@ -82,7 +99,7 @@ describe('the values from the spec', () => {
       borderHover: '#3f3f46',
       edge: '#64646c',
       accent: '#fbbf24',
-      accentHover: '#fcd34d',
+      accentHover: '#ffd000',
       accentText: '#18181b',
       success: '#22c55e',
       error: '#f87171',
@@ -117,7 +134,7 @@ describe('the values from the spec', () => {
       borderHover: '#d4d4d8',
       edge: '#8a8a93',
       accent: '#18181b',
-      accentHover: '#3f3f46',
+      accentHover: '#09090b',
       accentText: '#ffffff',
       logo: '#FF4A12',
       success: '#15803d',

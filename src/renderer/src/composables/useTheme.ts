@@ -38,6 +38,8 @@ export function useTheme() {
     // Apply accent CSS variables
     root.style.setProperty('--accent-color', theme.accent)
     root.style.setProperty('--accent-hover', theme.accentHover)
+    root.style.setProperty('--accent-pressed', theme.accentPressed)
+    root.style.setProperty('--focus-halo', theme.focusHalo)
     root.style.setProperty('--accent-text', theme.accentText)
     root.style.setProperty('--logo-color', theme.logo)
     root.style.setProperty('--panel-header', `${PANEL_HEADER_PX}px`)

@@ -24,7 +24,9 @@ export const darkTheme: AppThemeColors = {
 
   // Accent
   accent: amber[400],
-  accentHover: amber[300],
+  accentHover: '#ffd000', // the primary button moves toward more colour
+  accentPressed: '#ffd84f',
+  focusHalo: 'rgba(251,191,36,.28)',
   accentText: zinc[900],
   logo: zinc[50],
 

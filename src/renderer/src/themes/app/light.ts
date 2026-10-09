@@ -24,7 +24,9 @@ export const lightTheme: AppThemeColors = {
 
   // Accent
   accent: zinc[900], // ink: amber appears in light only as a warning
-  accentHover: zinc[700],
+  accentHover: '#09090b', // the inverse of dark: ink toward black
+  accentPressed: '#000000',
+  focusHalo: 'rgba(24,24,27,.16)',
   accentText: '#ffffff',
   logo: '#FF4A12',
 

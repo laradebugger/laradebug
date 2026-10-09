@@ -60,7 +60,9 @@
 
   --accent-color: #fbbf24;
   --panel-header: 34px; /* useTheme sets it from utils/panelHeader.ts; this is the value before JS runs */
-  --accent-hover: #fcd34d;
+  --accent-hover: #ffd000;
+  --accent-pressed: #ffd84f;
+  --focus-halo: rgba(251, 191, 36, 0.28);
   --accent-text: #18181b;
 
   --success-color: #22c55e;

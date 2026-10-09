@@ -38,6 +38,8 @@ export interface AppThemeColors {
   // Accent
   accent: string
   accentHover: string
+  accentPressed: string // the primary button pressed: one step past its hover
+  focusHalo: string // the soft ring around the keyboard focus outline
   accentText: string
   logo: string // the LD mark: white in dark, the brand red in light
 
