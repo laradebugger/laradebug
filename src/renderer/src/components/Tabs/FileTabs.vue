@@ -29,7 +29,11 @@ function handleCloseFile(fileId: string) {
         <span v-if="file.isDirty" class="dirty-indicator" title="Unsaved changes">●</span>
 
         <!-- Close Button -->
-        <button class="tab-close" @click.stop="handleCloseFile(file.id)" title="Close file">
+        <button
+          class="btn-quiet tab-close"
+          @click.stop="handleCloseFile(file.id)"
+          title="Close file"
+        >
           <X class="w-3 h-3" />
         </button>
       </div>
@@ -38,7 +42,7 @@ function handleCloseFile(fileId: string) {
     <!-- Close All Button (optional) -->
     <button
       v-if="fileStore.openFiles.length > 1"
-      class="close-all-btn"
+      class="btn-quiet close-all-btn"
       @click="fileStore.closeAllFiles"
       title="Close all files"
     >

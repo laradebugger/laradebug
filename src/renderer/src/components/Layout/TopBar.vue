@@ -69,7 +69,7 @@ const badge = computed(() => {
       v-if="sidebarCollapsed"
       data-test="expand-sidebar"
       type="button"
-      class="no-drag grid h-[26px] w-[26px] place-items-center rounded-md theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+      class="btn-icon no-drag grid h-[26px] w-[26px] place-items-center rounded-md"
       title="Expand sidebar ⌘B"
       @click="uiStore.toggleSidebar()"
     >
@@ -82,7 +82,7 @@ const badge = computed(() => {
       type="button"
       aria-haspopup="menu"
       :aria-expanded="menuOpen"
-      class="no-drag flex h-[26px] items-center gap-2 rounded-md border theme-border pl-2.5 pr-2 text-xs font-medium theme-bg-primary theme-text-primary hover:theme-bg-hover"
+      class="btn-secondary no-drag flex h-[26px] items-center gap-2 rounded-md pl-2.5 pr-2 text-xs font-medium"
       @click="menuOpen = true"
     >
       <template v-if="project">
@@ -109,7 +109,7 @@ const badge = computed(() => {
       v-if="project"
       data-test="auto-layout"
       type="button"
-      class="no-drag mx-auto flex h-[26px] items-center gap-1.5 rounded-md px-2.5 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+      class="btn-quiet no-drag mx-auto flex h-[26px] items-center gap-1.5 rounded-md px-2.5 text-[11px]"
       title="Auto Layout ⌘⇧A — the code takes 45 %, the mosaic goes back to its defaults"
       @click="emit('autoLayout')"
     >
@@ -125,7 +125,7 @@ const badge = computed(() => {
     <button
       data-test="preferences"
       type="button"
-      class="no-drag grid h-[26px] w-[26px] place-items-center rounded-md theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+      class="btn-icon no-drag grid h-[26px] w-[26px] place-items-center rounded-md"
       title="Preferences ⌘,"
       @click="emit('preferences')"
     >

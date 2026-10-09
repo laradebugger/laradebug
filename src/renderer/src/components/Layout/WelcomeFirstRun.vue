@@ -23,8 +23,7 @@ const emit = defineEmits<{ choose: [] }>()
       <button
         data-test="first-run-choose"
         type="button"
-        class="inline-flex h-[26px] items-center gap-1.5 rounded-[5px] px-3 text-xs font-semibold theme-accent-bg"
-        :style="{ color: 'var(--accent-text)' }"
+        class="btn-primary inline-flex h-[26px] items-center gap-1.5 rounded-[5px] px-3 text-xs font-semibold"
         @click="emit('choose')"
       >
         <FolderOpen class="h-3.5 w-3.5" /> Choose folder…

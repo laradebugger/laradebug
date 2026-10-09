@@ -289,7 +289,7 @@ watch(
         data-test="snippet-new"
         type="button"
         aria-label="New snippet or folder"
-        class="flex h-[26px] w-[26px] flex-none items-center justify-center rounded-[5px] border theme-border theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-icon flex h-[26px] w-[26px] flex-none items-center justify-center rounded-[5px] border theme-border"
         @click="newMenu = true"
       >
         <Plus class="h-3.5 w-3.5" />
@@ -341,7 +341,7 @@ watch(
             <button
               data-test="snippet-folder"
               type="button"
-              class="flex h-6 w-full items-center gap-1.5 px-2.5 text-left text-[12.5px] theme-text-secondary hover:theme-bg-hover"
+              class="btn-row flex h-6 w-full items-center gap-1.5 px-2.5 text-left text-[12.5px]"
               @click="toggle(f.key)"
               @dragover.prevent
               @drop="onDrop($event, s.scope, f.slug)"
@@ -357,7 +357,7 @@ watch(
               data-test="folder-more"
               type="button"
               :aria-label="`More for the ${f.name} folder`"
-              class="absolute right-1.5 top-0.5 hidden h-5 w-5 items-center justify-center rounded theme-text-muted hover:theme-bg-tertiary hover:theme-text-primary group-hover/folder:flex focus:flex"
+              class="btn-icon absolute right-1.5 top-0.5 hidden h-5 w-5 items-center justify-center rounded group-hover/folder:flex"
               @click.stop="openFolderMenu(s.scope, f, $event)"
             >
               <MoreHorizontal class="h-3 w-3" />
@@ -394,7 +394,7 @@ watch(
                 <button
                   data-test="snippet-insert"
                   type="button"
-                  class="h-[22px] rounded-[5px] border theme-border px-2 text-[11px] theme-bg-secondary theme-text-secondary hover:theme-text-primary"
+                  class="btn-secondary h-[22px] rounded-[5px] px-2 text-[11px]"
                   @click.stop="insert(e)"
                 >
                   Insert <kbd class="font-mono text-[10px] theme-text-muted">↵</kbd>
@@ -403,7 +403,7 @@ watch(
                   data-test="snippet-run"
                   type="button"
                   :aria-label="`Run ${e.name}`"
-                  class="flex h-[22px] w-[22px] items-center justify-center rounded-[5px] border theme-border theme-bg-secondary theme-text-secondary hover:theme-text-primary"
+                  class="btn-icon flex h-[22px] w-[22px] items-center justify-center rounded-[5px] border theme-border"
                   @click.stop="emit('run', refOf(e))"
                 >
                   <Play class="h-2.5 w-2.5" />
@@ -412,7 +412,7 @@ watch(
                   data-test="snippet-more"
                   type="button"
                   :aria-label="`More for ${e.name}`"
-                  class="flex h-[22px] w-[22px] items-center justify-center rounded-[5px] border theme-border theme-bg-secondary theme-text-secondary hover:theme-text-primary"
+                  class="btn-icon flex h-[22px] w-[22px] items-center justify-center rounded-[5px] border theme-border"
                   @click.stop="openMenu(e, $event)"
                 >
                   <MoreHorizontal class="h-3 w-3" />
@@ -452,7 +452,7 @@ watch(
             <button
               data-test="snippet-insert"
               type="button"
-              class="h-[22px] rounded-[5px] border theme-border px-2 text-[11px] theme-bg-secondary theme-text-secondary hover:theme-text-primary"
+              class="btn-secondary h-[22px] rounded-[5px] px-2 text-[11px]"
               @click.stop="insert(e)"
             >
               Insert <kbd class="font-mono text-[10px] theme-text-muted">↵</kbd>
@@ -461,7 +461,7 @@ watch(
               data-test="snippet-run"
               type="button"
               :aria-label="`Run ${e.name}`"
-              class="flex h-[22px] w-[22px] items-center justify-center rounded-[5px] border theme-border theme-bg-secondary theme-text-secondary hover:theme-text-primary"
+              class="btn-icon flex h-[22px] w-[22px] items-center justify-center rounded-[5px] border theme-border"
               @click.stop="emit('run', refOf(e))"
             >
               <Play class="h-2.5 w-2.5" />
@@ -470,7 +470,7 @@ watch(
               data-test="snippet-more"
               type="button"
               :aria-label="`More for ${e.name}`"
-              class="flex h-[22px] w-[22px] items-center justify-center rounded-[5px] border theme-border theme-bg-secondary theme-text-secondary hover:theme-text-primary"
+              class="btn-icon flex h-[22px] w-[22px] items-center justify-center rounded-[5px] border theme-border"
               @click.stop="openMenu(e, $event)"
             >
               <MoreHorizontal class="h-3 w-3" />
@@ -503,7 +503,7 @@ watch(
           data-test="menu-rename"
           type="button"
           role="menuitem"
-          class="h-7 rounded px-2.5 text-left theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-row h-7 rounded px-2.5 text-left"
           @click="startNaming({ kind: 'rename', entry: menuFor })"
         >
           Rename…
@@ -513,7 +513,7 @@ watch(
           data-test="menu-copy"
           type="button"
           role="menuitem"
-          class="h-7 rounded px-2.5 text-left theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-row h-7 rounded px-2.5 text-left"
           @click="copyToOther(menuFor)"
         >
           Copy to {{ menuFor.scope === 'project' ? 'Everywhere' : 'This project' }}
@@ -522,7 +522,7 @@ watch(
           data-test="menu-reveal"
           type="button"
           role="menuitem"
-          class="h-7 rounded px-2.5 text-left theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-row h-7 rounded px-2.5 text-left"
           @click="reveal(menuFor)"
         >
           Reveal in Finder
@@ -531,7 +531,7 @@ watch(
           data-test="menu-delete"
           type="button"
           role="menuitem"
-          class="h-7 rounded px-2.5 text-left text-error hover:theme-bg-hover"
+          class="btn-row h-7 rounded px-2.5 text-left text-error"
           @click="remove(menuFor)"
         >
           Delete…
@@ -551,7 +551,7 @@ watch(
           data-test="menu-folder-rename"
           type="button"
           role="menuitem"
-          class="h-7 rounded px-2.5 text-left theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-row h-7 rounded px-2.5 text-left"
           @click="
             startNaming({
               kind: 'renameFolder',
@@ -567,7 +567,7 @@ watch(
           data-test="menu-folder-delete"
           type="button"
           role="menuitem"
-          class="h-7 rounded px-2.5 text-left text-error hover:theme-bg-hover"
+          class="btn-row h-7 rounded px-2.5 text-left text-error"
           @click="removeFolder"
         >
           Delete…
@@ -588,7 +588,7 @@ watch(
             :data-test="opt.id"
             type="button"
             role="menuitem"
-            class="h-7 rounded px-2.5 text-left theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+            class="btn-row h-7 rounded px-2.5 text-left"
             @click="startNaming({ kind: opt.kind, scope: opt.scope })"
           >
             {{ opt.label }}

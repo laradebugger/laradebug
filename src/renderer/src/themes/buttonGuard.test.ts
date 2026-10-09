@@ -5,9 +5,6 @@ import { join, relative, resolve } from 'node:path'
 const ROOT = resolve(process.cwd(), 'src/renderer/src/components')
 // Folders not yet moved to the roles; each migration task removes its own
 const PENDING = new Set([
-  'Layout',
-  'Sidebar',
-  'Tabs',
   'UI',
   'Settings',
   'Onboarding'

@@ -64,6 +64,11 @@ describe('button roles (spec 2026-10-09)', () => {
       expect(block(`btn-${role}`)).toMatch(/&\.theme-bg-tertiary:hover:not\(:disabled\)[^{]*\{[^}]*var\(--bg-active\)/)
   })
 
+  it('a radio row or toggle (aria-checked) shows its on state like aria-selected / aria-pressed', () => {
+    expect(block('btn-row')).toMatch(/\[aria-checked=['"]true['"]\][^{]*\{[^}]*var\(--bg-tertiary\)/)
+    expect(block('btn-toggle')).toMatch(/\[aria-checked=['"]true['"]\][^{]*\{[^}]*var\(--bg-tertiary\)/)
+  })
+
   it('a focus-ring utility for rows that are not buttons', () => {
     expect(block('focus-ring')).toMatch(/&:focus-visible/)
   })

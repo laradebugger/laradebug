@@ -30,7 +30,7 @@ const logOpen = ref(false)
       <button
         data-test="bg-extend"
         type="button"
-        class="rounded px-2 py-0.5 hover:underline"
+        class="btn-link rounded px-2 py-0.5"
         @click="store.extend(project.path)"
       >
         +15 min
@@ -38,7 +38,7 @@ const logOpen = ref(false)
       <button
         data-test="bg-log"
         type="button"
-        class="rounded px-2 py-0.5 hover:underline"
+        class="btn-link rounded px-2 py-0.5"
         @click="logOpen = true"
       >
         Log
@@ -46,7 +46,7 @@ const logOpen = ref(false)
       <button
         data-test="bg-end"
         type="button"
-        class="rounded border theme-err-line px-2 py-0.5 hover:underline"
+        class="btn-link rounded border theme-err-line px-2 py-0.5"
         @click="store.end(project.path)"
       >
         End now

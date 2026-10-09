@@ -155,7 +155,7 @@ function handleRefresh() {
 
     <!-- Refresh Button -->
     <button
-      class="w-5 h-5 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors"
+      class="btn-icon w-5 h-5 flex items-center justify-center rounded"
       :class="{ 'animate-spin': statusStore.isChecking }"
       :disabled="statusStore.isChecking"
       @click="handleRefresh"

@@ -64,7 +64,7 @@ function onKeydown(e: KeyboardEvent, code: string): void {
       <button
         data-test="clear-history"
         type="button"
-        class="grid h-6 w-6 flex-none place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-icon grid h-6 w-6 flex-none place-items-center rounded"
         title="Clear history…"
         :disabled="store.entries.length === 0"
         @click="emit('clear')"
@@ -87,7 +87,7 @@ function onKeydown(e: KeyboardEvent, code: string): void {
           <button
             data-test="run"
             type="button"
-            class="group mx-1 block w-[calc(100%-8px)] rounded px-2 py-1.5 text-left hover:theme-bg-tertiary focus:theme-bg-tertiary focus:outline-none"
+            class="btn-quiet group mx-1 block w-[calc(100%-8px)] rounded px-2 py-1.5 text-left"
             :title="e.code"
             @click="emit('load', e.code)"
             @keydown="onKeydown($event, e.code)"
@@ -125,7 +125,7 @@ function onKeydown(e: KeyboardEvent, code: string): void {
           <button
             data-test="run-snippet"
             type="button"
-            class="absolute right-[70px] top-1.5 hidden h-[18px] items-center rounded px-1.5 text-[10px] theme-bg-hover theme-accent group-hover/row:flex group-focus-within/row:flex"
+            class="btn-quiet absolute right-[70px] top-1.5 hidden h-[18px] items-center rounded px-1.5 text-[10px] group-hover/row:flex group-focus-within/row:flex"
             title="Save this run as a snippet"
             @click.stop="emit('snippet', e.code)"
           >

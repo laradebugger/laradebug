@@ -43,8 +43,7 @@ const MODE_LABEL: Record<string, string> = {
 }
 const machine = computed(() => MODE_LABEL[project.value?.docker?.executionMode ?? 'local'])
 
-const ROW =
-  'flex h-7 w-full items-center gap-2 rounded px-2.5 text-left hover:theme-bg-hover hover:theme-text-primary'
+const ROW = 'flex h-7 w-full items-center gap-2 rounded px-2.5 text-left'
 
 // ↑↓ walk this column's rows; ↵ is the button's own click
 function onKeydown(e: KeyboardEvent): void {
@@ -224,17 +223,13 @@ function openFinder(): void {
         </div>
         <div class="px-1.5">
           <button
+            class="btn-row"
             data-test="target"
             data-row
             type="button"
             role="menuitemradio"
             :aria-checked="targets.target.value === 'local'"
-            :class="[
-              ROW,
-              targets.target.value === 'local'
-                ? 'theme-bg-tertiary theme-text-primary'
-                : 'theme-text-secondary'
-            ]"
+            :class="[ROW]"
             @click="choose('local')"
           >
             <Check
@@ -246,6 +241,7 @@ function openFinder(): void {
             <span class="ml-auto h-1.5 w-1.5 rounded-full theme-ok-bg"></span>
           </button>
           <button
+            class="btn-row"
             v-for="r in remotes"
             :key="r.id"
             data-test="target"
@@ -253,12 +249,7 @@ function openFinder(): void {
             type="button"
             role="menuitemradio"
             :aria-checked="targets.target.value === r.id"
-            :class="[
-              ROW,
-              targets.target.value === r.id
-                ? 'theme-bg-tertiary theme-text-primary'
-                : 'theme-text-secondary'
-            ]"
+            :class="[ROW]"
             @click="choose(r.id)"
           >
             <Check
@@ -278,11 +269,12 @@ function openFinder(): void {
             </span>
           </button>
           <button
+            class="btn-row"
             data-test="manage-remotes"
             data-row
             type="button"
             role="menuitem"
-            :class="[ROW, 'theme-text-muted']"
+            :class="[ROW]"
             @click="openPreferences('remotes')"
           >
             <span class="w-3 flex-none"></span>
@@ -332,7 +324,7 @@ function openFinder(): void {
               data-test="break-glass-end"
               data-row
               type="button"
-              class="ml-auto h-[22px] rounded-[5px] border theme-err-line px-2 text-[11px] text-error hover:theme-err-soft"
+              class="btn-danger ml-auto h-[22px] rounded-[5px] px-2 text-[11px] text-error"
               @click="endGlass"
             >
               End
@@ -344,7 +336,7 @@ function openFinder(): void {
               data-test="break-glass"
               data-row
               type="button"
-              class="inline-flex h-[22px] items-center gap-1 rounded-[5px] border theme-err-line px-2 text-[11px] text-error hover:theme-err-soft"
+              class="btn-danger inline-flex h-[22px] items-center gap-1 rounded-[5px] px-2 text-[11px] text-error"
               @click="breakGlass"
             >
               <Zap class="h-3 w-3" /> Break glass…
@@ -353,7 +345,7 @@ function openFinder(): void {
               data-test="break-glass-log"
               data-row
               type="button"
-              class="h-[22px] rounded-[5px] px-2 text-[11px] theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+              class="btn-row h-[22px] rounded-[5px] px-2 text-[11px]"
               @click="openGlassLog"
             >
               Log
@@ -367,7 +359,7 @@ function openFinder(): void {
             data-test="open-finder"
             data-row
             type="button"
-            class="inline-flex h-[22px] items-center gap-1.5 rounded-[5px] border theme-border px-2 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+            class="btn-row inline-flex h-[22px] items-center gap-1.5 rounded-[5px] border theme-border px-2 text-[11px]"
             @click="openFinder"
           >
             <FolderOpen class="h-3 w-3" /> Open in Finder
@@ -376,7 +368,7 @@ function openFinder(): void {
             data-test="project-settings"
             data-row
             type="button"
-            class="inline-flex h-[22px] items-center gap-1.5 rounded-[5px] border theme-border px-2 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+            class="btn-row inline-flex h-[22px] items-center gap-1.5 rounded-[5px] border theme-border px-2 text-[11px]"
             @click="openPreferences('environment')"
           >
             <Settings2 class="h-3 w-3" /> Project settings
@@ -413,7 +405,7 @@ function openFinder(): void {
       <button
         data-test="cancel-remote"
         type="button"
-        class="rounded px-3 py-1 text-xs theme-bg-tertiary theme-text-secondary transition-colors hover:theme-bg-hover"
+        class="btn-quiet rounded px-3 py-1 text-xs theme-bg-tertiary"
         @click="targets.cancelPending()"
       >
         Cancel
@@ -421,7 +413,7 @@ function openFinder(): void {
       <button
         data-test="confirm-remote"
         type="button"
-        class="rounded theme-accent-bg theme-accent-text px-3 py-1 text-xs font-medium transition-colors"
+        class="btn-primary rounded px-3 py-1 text-xs font-medium"
         @click="confirm"
       >
         Continue

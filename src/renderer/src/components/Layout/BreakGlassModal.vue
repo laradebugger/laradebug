@@ -78,7 +78,7 @@ async function confirm(): Promise<void> {
     <template #footer>
       <button
         type="button"
-        class="rounded px-3 py-1 text-xs theme-bg-tertiary theme-text-secondary hover:theme-bg-hover"
+        class="btn-quiet rounded px-3 py-1 text-xs theme-bg-tertiary"
         @click="emit('close')"
       >
         Cancel
@@ -87,7 +87,7 @@ async function confirm(): Promise<void> {
         data-test="bg-confirm"
         type="button"
         :disabled="typed !== projectName || busy"
-        class="rounded border theme-err-line theme-err hover:theme-err-soft px-3 py-1 text-xs font-semibold disabled:opacity-40"
+        class="btn-danger rounded px-3 py-1 text-xs font-semibold"
         @click="confirm"
       >
         Break glass

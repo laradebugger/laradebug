@@ -96,15 +96,13 @@ defineExpose({ rows, open })
         data-row
         type="button"
         role="menuitem"
-        class="flex w-full flex-col rounded px-2.5 py-1.5 text-left text-xs hover:theme-bg-hover"
-        :class="[
-          p.id === active ? 'theme-bg-tertiary theme-text-primary' : 'theme-text-secondary',
-          missing.has(p.id) && 'cursor-default opacity-60'
-        ]"
+        class="btn-row flex w-full flex-col rounded px-2.5 py-1.5 text-left text-xs"
+        :class="[missing.has(p.id) && 'opacity-60']"
         :aria-disabled="missing.has(p.id) ? 'true' : undefined"
         @click="open(p)"
         @mouseenter="emit('preview', p.id)"
         @focus="emit('preview', p.id)"
+        :aria-selected="p.id === active"
       >
         <span class="flex w-full items-center gap-2">
           <span data-test="switcher-name" class="min-w-0 truncate">{{ p.name }}</span>
@@ -129,7 +127,7 @@ defineExpose({ rows, open })
       data-row
       type="button"
       role="menuitem"
-      class="mx-1.5 mb-1.5 flex h-7 items-center gap-2 rounded px-2.5 text-left text-xs theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+      class="btn-row mx-1.5 mb-1.5 flex h-7 items-center gap-2 rounded px-2.5 text-left text-xs"
       @click="openFolder"
     >
       <Plus class="h-3 w-3 flex-none" />

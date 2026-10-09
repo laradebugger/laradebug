@@ -173,21 +173,16 @@ async function handleActionConfirm(value?: string) {
         <!-- Toggle hidden file visibility -->
         <button
           type="button"
-          class="w-6 h-6 flex items-center justify-center rounded transition-colors"
-          :class="
-            fileStore.showHidden
-              ? 'theme-accent-bg'
-              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-          "
-          :style="fileStore.showHidden ? { color: 'var(--accent-text)' } : {}"
+          class="btn-toggle w-6 h-6 flex items-center justify-center rounded"
           @click.stop="handleToggleHidden"
           :title="fileStore.showHidden ? 'Hide hidden files' : 'Show hidden files'"
-        >
+        :aria-pressed="fileStore.showHidden"
+      >
           <component :is="fileStore.showHidden ? Eye : EyeOff" class="w-3.5 h-3.5" />
         </button>
         <!-- Refresh button -->
         <button
-          class="w-6 h-6 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors"
+          class="btn-icon w-6 h-6 flex items-center justify-center rounded"
           @click="refreshTree"
           title="Refresh file tree"
           :disabled="fileStore.isLoading"
@@ -196,26 +191,21 @@ async function handleActionConfirm(value?: string) {
         </button>
         <!-- Execution environment (Docker, Sail) -->
         <button
-          class="flex items-center justify-center gap-1 h-6 px-1 text-[10px] rounded transition-colors"
-          :class="
-            dockerModeLabel
-              ? 'theme-accent-bg'
-              : 'theme-text-muted hover:theme-bg-hover hover:theme-text-primary'
-          "
-          :style="dockerModeLabel ? { color: 'var(--accent-text)' } : {}"
+          class="btn-toggle flex items-center justify-center gap-1 h-6 px-1 text-[10px] rounded"
           :title="
             dockerModeLabel ? `Running with ${dockerModeLabel}` : 'Configure execution environment'
           "
           data-test="open-environment"
           @click="settingsStore.openModal('environment')"
-        >
+        :aria-pressed="!!dockerModeLabel"
+      >
           <SlidersHorizontal class="w-3.5 h-3.5" />
           <span v-if="dockerModeLabel">{{ dockerModeLabel }}</span>
         </button>
         <!-- All projects: the list where projects are added and removed -->
         <button
           type="button"
-          class="w-6 h-6 flex items-center justify-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary transition-colors"
+          class="btn-icon w-6 h-6 flex items-center justify-center rounded"
           @click.stop="handleBack"
           title="All projects"
         >

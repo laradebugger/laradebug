@@ -353,13 +353,9 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
               v-for="tab in TABS"
               :key="tab.id"
               :data-test="`tab-${tab.id}`"
-              class="relative flex flex-1 cursor-pointer items-center justify-center gap-1.5 text-xs font-medium transition-colors"
-              :class="
-                activeTab === tab.id
-                  ? 'theme-accent'
-                  : 'theme-text-muted hover:theme-text-primary hover:theme-bg-hover'
-              "
+              class="btn-quiet relative flex flex-1 items-center justify-center gap-1.5 text-xs font-medium"
               @click="activeTab = tab.id"
+              :aria-selected="activeTab === tab.id"
             >
               {{ tab.label }}
               <span
@@ -375,7 +371,7 @@ async function handlePortConflictDisableAutoStart(): Promise<void> {
             </button>
           </div>
           <button
-            class="flex w-[34px] flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent theme-text-muted transition-all duration-150 hover:theme-bg-hover hover:theme-text-primary"
+            class="btn-icon flex w-[34px] flex-shrink-0 items-center justify-center border-none bg-transparent"
             @click="toggleSidebar"
             title="Collapse sidebar (⌘B)"
           >

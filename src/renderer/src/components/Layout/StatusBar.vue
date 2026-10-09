@@ -76,7 +76,7 @@ const state = computed<{ text: string; cls: string }>(() => {
     <button
       data-test="status-commands"
       type="button"
-      class="ml-auto flex flex-none items-center gap-1.5 hover:theme-text-primary"
+      class="btn-quiet ml-auto flex flex-none items-center gap-1.5"
       title="Command palette ⌘K"
       @click="palette.open({})"
     >

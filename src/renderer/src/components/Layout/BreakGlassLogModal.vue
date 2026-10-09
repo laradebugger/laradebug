@@ -44,7 +44,7 @@ async function copy(): Promise<void> {
         <button
           data-test="bg-copy"
           type="button"
-          class="ml-auto flex h-6 items-center gap-1.5 rounded border theme-border px-2.5 theme-text-secondary hover:theme-text-primary"
+          class="btn-secondary ml-auto flex h-6 items-center gap-1.5 rounded px-2.5"
           @click="copy"
         >
           <Copy class="h-3 w-3" /> Copy as Markdown

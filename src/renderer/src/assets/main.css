@@ -487,9 +487,9 @@
 @utility btn-toggle {
   color: var(--text-secondary);
   transition: background-color 120ms, color 120ms, border-color 120ms;
-  &[aria-pressed='true'], &[data-on] { background-color: var(--bg-tertiary); color: var(--text-primary); }
+  &[aria-pressed='true'], &[aria-checked='true'], &[data-on] { background-color: var(--bg-tertiary); color: var(--text-primary); }
   &:hover:not(:disabled) { background-color: var(--bg-hover); color: var(--text-primary); }
-  &[aria-pressed='true']:hover:not(:disabled), &[data-on]:hover:not(:disabled) { background-color: var(--bg-active); }
+  &[aria-pressed='true']:hover:not(:disabled), &[aria-checked='true']:hover:not(:disabled), &[data-on]:hover:not(:disabled) { background-color: var(--bg-active); }
   &:active:not(:disabled) { background-color: var(--bg-active); color: var(--text-primary); }
   &:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus-halo); }
   &:disabled { opacity: .4; cursor: default; }
@@ -497,9 +497,9 @@
 @utility btn-row {
   color: var(--text-primary);
   transition: background-color 120ms, color 120ms, border-color 120ms;
-  &[aria-selected='true'], &[aria-current='true'], &[data-active] { background-color: var(--bg-tertiary); }
+  &[aria-selected='true'], &[aria-current='true'], &[aria-checked='true'], &[data-active] { background-color: var(--bg-tertiary); }
   &:hover:not(:disabled) { background-color: var(--bg-hover); }
-  &[aria-selected='true']:hover:not(:disabled), &[aria-current='true']:hover:not(:disabled), &[data-active]:hover:not(:disabled) { background-color: var(--bg-active); }
+  &[aria-selected='true']:hover:not(:disabled), &[aria-current='true']:hover:not(:disabled), &[aria-checked='true']:hover:not(:disabled), &[data-active]:hover:not(:disabled) { background-color: var(--bg-active); }
   &:active:not(:disabled) { background-color: var(--bg-active); }
   &:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus-halo); }
   &:disabled { opacity: .4; cursor: default; }

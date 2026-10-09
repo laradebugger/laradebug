@@ -196,7 +196,7 @@ onMounted(async () => {
         <div class="flex flex-col gap-1.5 border-t theme-border p-3">
           <button
             type="button"
-            class="inline-flex h-[26px] items-center justify-center gap-1.5 rounded-[5px] border theme-border text-xs theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+            class="btn-secondary inline-flex h-[26px] items-center justify-center gap-1.5 rounded-[5px] text-xs"
             @click="projectStore.selectProject()"
           >
             <FolderOpen class="h-3.5 w-3.5" /> Open folder…
@@ -217,8 +217,7 @@ onMounted(async () => {
           <button
             data-test="welcome-open"
             type="button"
-            class="inline-flex h-[28px] items-center gap-1.5 rounded-[5px] px-3.5 text-xs font-semibold theme-accent-bg disabled:opacity-40"
-            :style="{ color: 'var(--accent-text)' }"
+            class="btn-primary inline-flex h-[28px] items-center gap-1.5 rounded-[5px] px-3.5 text-xs font-semibold"
             :disabled="!detail.exists"
             @click="open"
           >
@@ -229,7 +228,7 @@ onMounted(async () => {
           <div class="mt-auto flex gap-2">
             <button
               type="button"
-              class="inline-flex h-[22px] items-center gap-1.5 rounded-[5px] border theme-border px-2 text-[11px] theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+              class="btn-secondary inline-flex h-[22px] items-center gap-1.5 rounded-[5px] px-2 text-[11px]"
               @click="showInFinder"
             >
               <FolderOpen class="h-3 w-3" /> Show in Finder
@@ -237,7 +236,7 @@ onMounted(async () => {
             <button
               data-test="welcome-remove"
               type="button"
-              class="h-[22px] rounded-[5px] px-2 text-[11px] theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+              class="btn-quiet h-[22px] rounded-[5px] px-2 text-[11px]"
               @click="remove"
             >
               Remove from list
