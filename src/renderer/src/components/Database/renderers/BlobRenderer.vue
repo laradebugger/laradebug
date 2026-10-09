@@ -49,7 +49,7 @@ async function copyAsHex() {
       {{ sizeLabel }} binary
     </span>
     <button
-      class="p-1 rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors"
+      class="btn-quiet p-1 rounded"
       title="Copy as hex"
       @click="copyAsHex"
     >

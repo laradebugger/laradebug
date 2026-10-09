@@ -128,10 +128,8 @@ defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
       <button
         data-test="open-activity"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded px-2 text-xs theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
-        :class="{
-          'theme-bg-tertiary theme-accent': databaseStore.activeTab?.kind === 'activity'
-        }"
+        class="btn-toggle flex h-6 items-center gap-1.5 rounded px-2 text-xs"
+        :aria-pressed="databaseStore.activeTab?.kind === 'activity'"
         title="What changed across the database in a range"
         @click="databaseStore.openActivity()"
       >
@@ -141,7 +139,7 @@ defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
         v-if="!(databaseStore.assistantDock === 'drawer' && aiStore.showPanel)"
         data-test="dock-assistant"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded px-2 text-xs theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-quiet flex h-6 items-center gap-1.5 rounded px-2 text-xs"
         title="Dock the assistant in the drawer"
         @click="dockAssistant"
       >
@@ -150,7 +148,7 @@ defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
       <span class="ml-auto flex items-center gap-0.5">
         <button
           type="button"
-          class="grid h-6 w-6 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary disabled:opacity-40"
+          class="btn-icon grid h-6 w-6 place-items-center rounded"
           title="Refresh"
           :disabled="databaseStore.isLoadingData || databaseStore.isLoadingTables"
           @click="databaseStore.refresh()"
@@ -166,7 +164,7 @@ defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
         <button
           data-test="collapse"
           type="button"
-          class="grid h-6 w-6 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-icon grid h-6 w-6 place-items-center rounded"
           :title="databaseStore.view === 'collapsed' ? 'Show' : 'Collapse'"
           @click="databaseStore.toggleCollapsed()"
         >
@@ -178,7 +176,7 @@ defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
         <button
           data-test="expand"
           type="button"
-          class="grid h-6 w-6 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-icon grid h-6 w-6 place-items-center rounded"
           :title="databaseStore.view === 'expanded' ? 'Restore' : 'Expand'"
           @click="databaseStore.toggleExpanded()"
         >
@@ -188,7 +186,7 @@ defineExpose({ focusFilter: () => tablesColumn.value?.focusFilter() })
         <button
           data-test="close"
           type="button"
-          class="grid h-6 w-6 place-items-center rounded theme-text-muted hover:theme-bg-hover hover:theme-text-primary"
+          class="btn-icon grid h-6 w-6 place-items-center rounded"
           title="Close"
           @click="handleClose"
         >

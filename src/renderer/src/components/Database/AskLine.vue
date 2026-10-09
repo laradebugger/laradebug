@@ -92,7 +92,7 @@ function onKeydown(e: KeyboardEvent): void {
         }}<button
           v-if="!named.includes(t)"
           type="button"
-          class="theme-text-muted hover:theme-text-primary"
+          class="btn-quiet"
           :aria-label="`Remove ${t}`"
           @click="removeTable(t)"
         >
@@ -105,7 +105,7 @@ function onKeydown(e: KeyboardEvent): void {
       ref="addButton"
       data-test="ask-add"
       type="button"
-      class="flex h-5 flex-none items-center gap-0.5 rounded px-1.5 theme-text-muted hover:theme-text-primary"
+      class="btn-quiet flex h-5 flex-none items-center gap-0.5 rounded px-1.5"
       title="Add a table to the ask"
       @click="addOpen = true"
     >
@@ -116,7 +116,7 @@ function onKeydown(e: KeyboardEvent): void {
       ref="earlierButton"
       data-test="ask-earlier"
       type="button"
-      class="flex h-5 flex-none items-center gap-1 rounded px-1.5 theme-text-muted hover:theme-text-primary"
+      class="btn-quiet flex h-5 flex-none items-center gap-1 rounded px-1.5"
       title="Earlier asks on this query"
       @click="earlierOpen = true"
     >
@@ -138,7 +138,7 @@ function onKeydown(e: KeyboardEvent): void {
           :data-test="`ask-add-${t}`"
           type="button"
           role="menuitem"
-          class="block w-full truncate rounded-md px-2.5 py-1.5 text-left font-mono text-xs hover:theme-bg-hover"
+          class="btn-row block w-full truncate rounded-md px-2.5 py-1.5 text-left font-mono text-xs"
           @click="addTable(t)"
         >
           {{ t }}
@@ -161,7 +161,7 @@ function onKeydown(e: KeyboardEvent): void {
           type="button"
           role="menuitemradio"
           :aria-checked="tab.shown === i"
-          class="flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:theme-bg-hover"
+          class="btn-row flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left text-xs"
           @click="showEarlier(i)"
         >
           <Check

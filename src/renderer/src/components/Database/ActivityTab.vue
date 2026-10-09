@@ -85,7 +85,7 @@ function relative(timestamp: string): string {
           ref="unitButton"
           data-test="range-unit"
           type="button"
-          class="flex h-6 items-center gap-1 rounded border theme-border px-2 theme-bg-primary theme-text-secondary hover:theme-text-primary disabled:opacity-50"
+          class="btn-secondary flex h-6 items-center gap-1 rounded px-2"
           :disabled="loading"
           :aria-expanded="unitOpen"
           @click="unitOpen = true"
@@ -97,7 +97,7 @@ function relative(timestamp: string): string {
         v-if="loading"
         data-test="cancel-activity"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded border theme-border px-2.5 theme-text-secondary hover:theme-text-primary"
+        class="btn-secondary flex h-6 items-center gap-1.5 rounded px-2.5"
         @click="cancelActivity(tab)"
       >
         <Square class="h-3 w-3" /> Cancel
@@ -106,7 +106,7 @@ function relative(timestamp: string): string {
         v-else
         data-test="load-activity"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded px-2.5 font-semibold theme-accent-bg disabled:opacity-60"
+        class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 font-semibold"
         :style="{ color: 'var(--accent-text)' }"
         :disabled="!databaseStore.connectionContext"
         @click="load()"
@@ -133,12 +133,7 @@ function relative(timestamp: string): string {
             errored.map((e) => `${e.table}: ${e.message}`).join('; ')
           }}</span></template
         >
-        <button
-          data-test="retry-skipped"
-          type="button"
-          class="theme-accent hover:underline"
-          @click="retrySkipped"
-        >
+        <button data-test="retry-skipped" type="button" class="btn-link" @click="retrySkipped">
           retry
         </button>
       </span>
@@ -233,7 +228,7 @@ function relative(timestamp: string): string {
           type="button"
           role="menuitemradio"
           :aria-checked="u === tab.unit"
-          class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:theme-bg-hover"
+          class="btn-row flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs"
           @click="pickUnit(u)"
         >
           <Check class="h-3.5 w-3.5" :class="u === tab.unit ? 'theme-accent' : 'opacity-0'" />

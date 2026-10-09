@@ -104,19 +104,19 @@ async function copyValue() {
       <div class="field-actions">
         <button
           v-if="isForeignKey && !isNull"
-          class="action-btn"
+          class="btn-quiet action-btn"
           title="Jump to referenced record"
           @click="emit('fkJump')"
         >
           <ArrowUpRight class="w-3.5 h-3.5 theme-hl-link" />
         </button>
-        <button class="action-btn" title="Copy value" @click="copyValue">
+        <button class="btn-quiet action-btn" title="Copy value" @click="copyValue">
           <Check v-if="copied" class="w-3.5 h-3.5 theme-ok" />
           <Copy v-else class="w-3.5 h-3.5" />
         </button>
         <button
           v-if="isLarge && !focused"
-          class="action-btn"
+          class="btn-quiet action-btn"
           title="Expand to focus view"
           @click="emit('expand')"
         >

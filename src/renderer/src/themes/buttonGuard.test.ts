@@ -5,7 +5,6 @@ import { join, relative, resolve } from 'node:path'
 const ROOT = resolve(process.cwd(), 'src/renderer/src/components')
 // Folders not yet moved to the roles; each migration task removes its own
 const PENDING = new Set([
-  'Database',
   'Mosaic',
   'Editor',
   'Detail',
@@ -51,7 +50,9 @@ export function buttonProblems(file: string, whole: string): string[] {
     if (roles.length !== 1) out.push(`${at} has ${roles.length} role classes`)
     if (ROLE.test(bound)) out.push(`${at} sets a role in :class`)
     ROLE.lastIndex = 0
-    if (STATE.test(stat) || STATE.test(bound)) out.push(`${at} has its own state class`)
+    // in :class only the class names count, not object keys like { active: on }
+    const boundNames = [...bound.matchAll(/'([^']*)'|`([^`]*)`/g)].map((x) => x[1] ?? x[2]).join(' ')
+    if (STATE.test(stat) || STATE.test(boundNames)) out.push(`${at} has its own state class`)
     if (OUTLINE_OFF.test(stat) || OUTLINE_OFF.test(bound)) out.push(`${at} turns its outline off`)
     if (
       roles[0] === 'btn-toggle' &&
@@ -74,6 +75,10 @@ describe('buttons (spec 2026-10-09)', () => {
       'x.vue:1 has 2 role classes'
     ])
     expect(p('<button class="btn-quiet hover:underline">a</button>')).toEqual([
+      'x.vue:1 has its own state class'
+    ])
+    expect(p('<button class="btn-quiet" :class="{ active: on }">a</button>')).toEqual([])
+    expect(p(`<button class="btn-quiet" :class="on ? 'hover:underline' : ''">a</button>`)).toEqual([
       'x.vue:1 has its own state class'
     ])
     expect(p('<button class="btn-quiet group-hover:opacity-100">a</button>')).toEqual([])

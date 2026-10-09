@@ -25,7 +25,7 @@ const databaseStore = useDatabaseStore()
       <button
         data-test="insert"
         type="button"
-        class="tb-btn"
+        class="btn-quiet tb-btn"
         title="Insert a row"
         @click="databaseStore.insertNewRow()"
       >
@@ -34,7 +34,7 @@ const databaseStore = useDatabaseStore()
       <button
         data-test="duplicate"
         type="button"
-        class="tb-btn"
+        class="btn-quiet tb-btn"
         :disabled="databaseStore.selectedRowKeys.length !== 1"
         title="Duplicate the selected row"
         @click="databaseStore.duplicateRow(databaseStore.selectedRowKeys[0])"
@@ -44,7 +44,7 @@ const databaseStore = useDatabaseStore()
       <button
         data-test="delete"
         type="button"
-        class="tb-btn"
+        class="btn-quiet tb-btn"
         :disabled="databaseStore.selectedRowKeys.length === 0"
         title="Mark the selected rows for deletion"
         @click="databaseStore.markForDeletion()"
@@ -56,7 +56,7 @@ const databaseStore = useDatabaseStore()
         <button
           data-test="discard"
           type="button"
-          class="tb-btn"
+          class="btn-quiet tb-btn"
           @click="databaseStore.discardAllChanges()"
         >
           Discard <kbd>⌘Z</kbd>
@@ -64,7 +64,7 @@ const databaseStore = useDatabaseStore()
         <button
           data-test="commit"
           type="button"
-          class="flex h-6 items-center gap-1.5 rounded px-2.5 font-semibold theme-accent-bg disabled:opacity-60"
+          class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 font-semibold"
           :style="{ color: 'var(--accent-text)' }"
           :disabled="databaseStore.isCommitting"
           @click="databaseStore.commitChanges()"
@@ -83,7 +83,7 @@ const databaseStore = useDatabaseStore()
     <button
       data-test="filters"
       type="button"
-      class="tb-btn"
+      class="btn-quiet tb-btn"
       :class="{ 'tb-on': databaseStore.showFilters || databaseStore.filters.length }"
       @click="databaseStore.toggleFilters()"
     >
@@ -95,7 +95,7 @@ const databaseStore = useDatabaseStore()
     <button
       data-test="open-sql"
       type="button"
-      class="tb-btn"
+      class="btn-quiet tb-btn"
       title="This query in a SQL tab"
       @click="databaseStore.openSql(databaseStore.lastSql)"
     >

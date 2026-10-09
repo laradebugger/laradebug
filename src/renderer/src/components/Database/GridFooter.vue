@@ -51,7 +51,7 @@ function goToTypedPage() {
       <button
         data-test="prev-page"
         type="button"
-        class="grid h-5 w-5 place-items-center rounded hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :disabled="!databaseStore.hasPrevPage"
         @click="databaseStore.prevPage()"
       >
@@ -72,7 +72,7 @@ function goToTypedPage() {
       <button
         data-test="next-page"
         type="button"
-        class="grid h-5 w-5 place-items-center rounded hover:theme-bg-hover hover:theme-text-primary disabled:opacity-30"
+        class="btn-icon grid h-5 w-5 place-items-center rounded"
         :disabled="!databaseStore.hasNextPage"
         @click="databaseStore.nextPage()"
       >
@@ -84,7 +84,7 @@ function goToTypedPage() {
         ref="sizeButton"
         data-test="per-page"
         type="button"
-        class="flex items-center gap-1 rounded px-1.5 hover:theme-bg-hover hover:theme-text-primary"
+        class="btn-quiet flex items-center gap-1 rounded px-1.5"
         :aria-expanded="sizeOpen"
         @click="sizeOpen = true"
       >
@@ -93,7 +93,7 @@ function goToTypedPage() {
       <button
         data-test="export-csv"
         type="button"
-        class="flex h-5 items-center gap-1 rounded px-1.5 hover:theme-bg-hover hover:theme-text-primary disabled:opacity-50"
+        class="btn-quiet flex h-5 items-center gap-1 rounded px-1.5"
         :disabled="databaseStore.exporting || databaseStore.totalRows === 0"
         title="Every matching row, up to 10,000, to a CSV file"
         @click="databaseStore.exportCsv()"
@@ -119,7 +119,7 @@ function goToTypedPage() {
           type="button"
           role="menuitemradio"
           :aria-checked="s === databaseStore.perPage"
-          class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:theme-bg-hover"
+          class="btn-row flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs"
           @click="pick(s)"
         >
           <Check

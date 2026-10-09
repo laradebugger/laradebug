@@ -63,7 +63,7 @@ async function remove(index: number) {
       <button
         data-test="remove-filter"
         type="button"
-        class="theme-text-muted hover:theme-text-primary"
+        class="btn-quiet"
         :aria-label="`Remove filter on ${f.column}`"
         @click="remove(i)"
       >
@@ -97,19 +97,13 @@ async function remove(index: number) {
         class="input-bare h-5 w-32 rounded border theme-edge px-1.5 font-sans theme-bg-primary theme-text-primary placeholder:theme-text-muted focus:theme-edge-focus"
         @keydown.enter.prevent="add"
       />
-      <button
-        type="button"
-        class="h-5 rounded px-1.5 font-sans theme-text-secondary hover:theme-bg-hover hover:theme-text-primary"
-        @click="add"
-      >
-        Add
-      </button>
+      <button type="button" class="btn-quiet h-5 rounded px-1.5 font-sans" @click="add">Add</button>
     </span>
     <button
       v-if="databaseStore.filters.length"
       data-test="clear-filters"
       type="button"
-      class="ml-auto flex-none font-sans theme-text-muted hover:theme-text-primary"
+      class="btn-quiet ml-auto flex-none font-sans"
       @click="databaseStore.clearFilters()"
     >
       Clear all

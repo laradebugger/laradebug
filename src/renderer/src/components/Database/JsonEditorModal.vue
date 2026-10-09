@@ -71,13 +71,13 @@ watch(
     </div>
     <template #footer>
       <button
-        class="px-3 py-1 text-xs rounded theme-text-secondary hover:theme-bg-hover transition-colors"
+        class="btn-quiet px-3 py-1 text-xs rounded"
         @click="emit('close')"
       >
         Cancel
       </button>
       <button
-        class="px-3 py-1 text-xs rounded font-medium theme-accent-bg transition-colors"
+        class="btn-primary px-3 py-1 text-xs rounded font-medium"
         style="color: var(--accent-text)"
         @click="handleApply"
       >

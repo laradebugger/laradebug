@@ -53,8 +53,7 @@ function pick(conn: AvailableConnection) {
     ref="button"
     data-test="connection-chip"
     type="button"
-    class="flex h-[22px] items-center gap-1.5 rounded border theme-border px-2 font-mono text-[11px] theme-bg-primary theme-text-secondary"
-    :class="canSwitch ? 'hover:theme-text-primary' : 'cursor-default'"
+    class="btn-secondary flex h-[22px] items-center gap-1.5 rounded px-2 font-mono text-[11px]"
     :disabled="!canSwitch"
     :aria-expanded="open"
     :title="databaseStore.connectionInfo?.database"
@@ -81,7 +80,7 @@ function pick(conn: AvailableConnection) {
         type="button"
         role="menuitemradio"
         :aria-checked="c.name === currentName"
-        class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:theme-bg-hover"
+        class="btn-row flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs"
         @click="pick(c)"
       >
         <Check
@@ -103,7 +102,7 @@ function pick(conn: AvailableConnection) {
           type="button"
           role="menuitemradio"
           :aria-checked="c.name === currentName"
-          class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:theme-bg-hover"
+          class="btn-row flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs"
           @click="pick(c)"
         >
           <Check

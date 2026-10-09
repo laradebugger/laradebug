@@ -199,7 +199,7 @@ function handleFkJump(colName: string) {
         <div class="flex items-center gap-2 min-w-0">
           <button
             v-if="focusedColumn"
-            class="h-5 px-1.5 flex items-center gap-1 rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors text-[11px]"
+            class="btn-quiet h-5 px-1.5 flex items-center gap-1 rounded text-[11px]"
             @click="focusedColumn = null"
           >
             <ArrowLeft class="w-3 h-3" />
@@ -213,7 +213,7 @@ function handleFkJump(colName: string) {
         <div class="flex items-center gap-1 flex-shrink-0">
               <!-- Row navigation -->
               <button
-                class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                class="btn-icon w-7 h-7 flex items-center justify-center rounded"
                 :disabled="!canPrev"
                 title="Previous row (←)"
                 @click="stepPrev"
@@ -224,7 +224,7 @@ function handleFkJump(colName: string) {
                 Row {{ currentIdx + 1 }} of {{ totalOnPage }}
               </span>
               <button
-                class="w-7 h-7 flex items-center justify-center rounded theme-text-secondary hover:theme-bg-hover hover:theme-text-primary transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                class="btn-icon w-7 h-7 flex items-center justify-center rounded"
                 :disabled="!canNext"
                 title="Next row (→)"
                 @click="stepNext"

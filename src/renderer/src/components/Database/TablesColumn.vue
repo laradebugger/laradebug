@@ -124,14 +124,15 @@ defineExpose({ focusFilter })
           data-test="table-row"
           :data-table="t.name"
           type="button"
-          class="flex h-[26px] w-full items-center gap-2 px-3 text-left"
+          class="btn-row flex h-[26px] w-full items-center gap-2 px-3 text-left"
           :class="
             databaseStore.selectedTable === t.name
-              ? 'theme-bg-tertiary theme-text-primary shadow-[inset_2px_0_0_var(--accent-color)]'
-              : 'theme-text-secondary hover:theme-bg-hover hover:theme-text-primary'
+              ? 'shadow-[inset_2px_0_0_var(--accent-color)]'
+              : ''
           "
           @click="databaseStore.openTable(t.name)"
           @contextmenu="openMenu($event, t.name)"
+          :aria-selected="databaseStore.selectedTable === t.name"
         >
           <span class="truncate" data-test="table-name"
             ><template v-for="(part, k) in splitMatches(t.name, query.trim())" :key="k"

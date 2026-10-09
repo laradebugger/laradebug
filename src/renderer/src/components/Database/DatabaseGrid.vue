@@ -350,7 +350,7 @@ function handleKeydown(event: KeyboardEvent) {
             <button
               v-else
               type="button"
-              class="theme-text-muted opacity-0 group-hover/row:opacity-100 hover:theme-text-primary"
+              class="btn-quiet opacity-0 group-hover/row:opacity-100"
               title="Inspect row (Enter)"
               @click="handleInspectClick($event, getRowKey(row))"
             >
@@ -387,7 +387,7 @@ function handleKeydown(event: KeyboardEvent) {
             >
               <button
                 type="button"
-                class="truncate theme-accent hover:underline"
+                class="btn-link truncate"
                 :title="`Go to ${databaseStore.foreignKeys.get(col.name)?.referencedTable}`"
                 @click="handleFkClick($event, getRowKey(row), col.name)"
                 @dblclick.stop

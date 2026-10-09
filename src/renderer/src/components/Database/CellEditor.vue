@@ -153,8 +153,8 @@ onMounted(async () => {
       />
       <button
         v-if="showNullToggle"
-        class="null-toggle"
-        :class="{ active: isNull }"
+        class="btn-toggle null-toggle"
+        :aria-pressed="isNull"
         title="Set to NULL"
         @mousedown.prevent="emit('set-null')"
       >
@@ -176,8 +176,8 @@ onMounted(async () => {
       />
       <button
         v-if="showNullToggle"
-        class="null-toggle"
-        :class="{ active: isNull }"
+        class="btn-toggle null-toggle"
+        :aria-pressed="isNull"
         title="Set to NULL"
         @mousedown.prevent="emit('set-null')"
       >
@@ -199,8 +199,8 @@ onMounted(async () => {
       />
       <button
         v-if="showNullToggle"
-        class="null-toggle"
-        :class="{ active: isNull }"
+        class="btn-toggle null-toggle"
+        :aria-pressed="isNull"
         title="Set to NULL"
         @mousedown.prevent="emit('set-null')"
       >
@@ -223,8 +223,8 @@ onMounted(async () => {
       />
       <button
         v-if="showNullToggle"
-        class="null-toggle"
-        :class="{ active: isNull }"
+        class="btn-toggle null-toggle"
+        :aria-pressed="isNull"
         title="Set to NULL"
         @mousedown.prevent="emit('set-null')"
       >
@@ -247,8 +247,8 @@ onMounted(async () => {
       />
       <button
         v-if="showNullToggle"
-        class="null-toggle"
-        :class="{ active: isNull }"
+        class="btn-toggle null-toggle"
+        :aria-pressed="isNull"
         title="Set to NULL"
         @mousedown.prevent="emit('set-null')"
       >
@@ -268,7 +268,7 @@ onMounted(async () => {
         @blur="handleBlur"
       />
       <button
-        class="json-expand-btn"
+        class="btn-secondary json-expand-btn"
         title="Open JSON editor"
         @mousedown.prevent="emit('open-json-modal')"
       >
@@ -276,8 +276,8 @@ onMounted(async () => {
       </button>
       <button
         v-if="showNullToggle"
-        class="null-toggle"
-        :class="{ active: isNull }"
+        class="btn-toggle null-toggle"
+        :aria-pressed="isNull"
         title="Set to NULL"
         @mousedown.prevent="emit('set-null')"
       >
@@ -299,8 +299,8 @@ onMounted(async () => {
       />
       <button
         v-if="showNullToggle"
-        class="null-toggle"
-        :class="{ active: isNull }"
+        class="btn-toggle null-toggle"
+        :aria-pressed="isNull"
         title="Set to NULL"
         @mousedown.prevent="emit('set-null')"
       >
@@ -323,8 +323,8 @@ onMounted(async () => {
         <span v-if="charCount" class="char-counter">{{ charCount }}</span>
         <button
           v-if="showNullToggle"
-          class="null-toggle"
-          :class="{ active: isNull }"
+          class="btn-toggle null-toggle"
+          :aria-pressed="isNull"
           title="Set to NULL"
           @mousedown.prevent="emit('set-null')"
         >
@@ -348,8 +348,8 @@ onMounted(async () => {
       <span v-if="charCount" class="char-counter">{{ charCount }}</span>
       <button
         v-if="showNullToggle"
-        class="null-toggle"
-        :class="{ active: isNull }"
+        class="btn-toggle null-toggle"
+        :aria-pressed="isNull"
         title="Set to NULL"
         @mousedown.prevent="emit('set-null')"
       >
@@ -439,22 +439,7 @@ onMounted(async () => {
   font-size: 9px;
   font-weight: 700;
   border-radius: 3px;
-  color: rgba(255, 255, 255, 0.4);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  cursor: pointer;
-  transition: all 0.1s;
-}
-
-.null-toggle:hover {
-  color: rgba(255, 255, 255, 0.7);
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.null-toggle.active {
-  color: var(--accent-color);
-  background: color-mix(in srgb, var(--accent-color) var(--accent-soft-pct), transparent);
-  border-color: color-mix(in srgb, var(--accent-color) 45%, transparent);
+  border: 1px solid var(--border-color);
 }
 
 .json-expand-btn {
@@ -465,17 +450,6 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   border-radius: 3px;
-  color: rgba(255, 255, 255, 0.4);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  cursor: pointer;
-  transition: all 0.1s;
-}
-
-.json-expand-btn:hover {
-  color: var(--info-color);
-  background: color-mix(in srgb, var(--info-color) 12%, transparent);
-  border-color: color-mix(in srgb, var(--info-color) 45%, transparent);
 }
 
 /* Remove spinner arrows from number inputs */

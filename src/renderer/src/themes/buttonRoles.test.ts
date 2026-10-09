@@ -51,6 +51,10 @@ describe('button roles (spec 2026-10-09)', () => {
     )
   })
 
+  it('a selected quiet button (an underline tab) has primary text', () => {
+    expect(block('btn-quiet')).toMatch(/&\[aria-selected=['"]true['"]\]\s*\{[^}]*color:\s*var\(--text-primary\)/)
+  })
+
   it('a focus-ring utility for rows that are not buttons', () => {
     expect(block('focus-ring')).toMatch(/&:focus-visible/)
   })

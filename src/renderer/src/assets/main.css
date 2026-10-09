@@ -473,6 +473,8 @@
 }
 @utility btn-quiet {
   background-color: transparent; color: var(--text-secondary);
+  /* a tab drawn with an underline: the selected one reads as primary */
+  &[aria-selected='true'] { color: var(--text-primary); }
   transition: background-color 120ms, color 120ms, border-color 120ms;
   &:hover:not(:disabled) { background-color: var(--bg-hover); color: var(--text-primary); }
   :where(.theme-bg-tertiary) &:hover:not(:disabled) { background-color: var(--bg-active); }

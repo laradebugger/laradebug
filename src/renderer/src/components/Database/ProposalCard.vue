@@ -70,7 +70,7 @@ function onKeydown(e: KeyboardEvent): void {
         v-if="canRun"
         data-test="proposal-apply-run"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold theme-accent-bg"
+        class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px] font-semibold"
         :style="{ color: 'var(--accent-text)' }"
         @click="emit('applyRun', proposal.sql!)"
       >
@@ -81,7 +81,7 @@ function onKeydown(e: KeyboardEvent): void {
         v-if="proposal.sql !== null"
         data-test="proposal-apply"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded border theme-border px-2.5 text-[11px] theme-text-secondary hover:theme-text-primary"
+        class="btn-secondary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px]"
         @click="emit('apply', proposal.sql!)"
       >
         <Check class="h-3 w-3" /> Apply
@@ -89,7 +89,7 @@ function onKeydown(e: KeyboardEvent): void {
       <button
         data-test="proposal-dismiss"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded border theme-border px-2.5 text-[11px] theme-text-muted hover:theme-text-primary"
+        class="btn-secondary flex h-6 items-center gap-1.5 rounded px-2.5 text-[11px]"
         @click="emit('dismiss')"
       >
         <X class="h-3 w-3" /> Dismiss <kbd class="font-mono text-[10px] opacity-60">⎋</kbd>

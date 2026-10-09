@@ -123,7 +123,7 @@ defineExpose({ focus })
         v-if="databaseStore.sqlTab?.explain"
         data-test="back-to-result"
         type="button"
-        class="theme-accent hover:underline"
+        class="btn-link"
         @click="databaseStore.clearExplain()"
       >
         Back to result
@@ -139,7 +139,7 @@ defineExpose({ focus })
       <button
         data-test="explain"
         type="button"
-        class="flex h-6 items-center rounded px-2 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary disabled:opacity-40"
+        class="btn-quiet flex h-6 items-center rounded px-2"
         :disabled="kind !== 'read' || databaseStore.isExecutingQuery"
         title="The driver's plan for this query"
         @click="databaseStore.explainActive()"
@@ -149,7 +149,7 @@ defineExpose({ focus })
       <button
         data-test="format"
         type="button"
-        class="flex h-6 items-center rounded px-2 theme-text-secondary hover:theme-bg-hover hover:theme-text-primary disabled:opacity-40"
+        class="btn-quiet flex h-6 items-center rounded px-2"
         :disabled="kind === 'empty'"
         @click="formatSql"
       >
@@ -158,7 +158,7 @@ defineExpose({ focus })
       <button
         data-test="run"
         type="button"
-        class="flex h-6 items-center gap-1.5 rounded px-2.5 font-semibold theme-accent-bg disabled:opacity-60"
+        class="btn-primary flex h-6 items-center gap-1.5 rounded px-2.5 font-semibold"
         :style="{ color: 'var(--accent-text)' }"
         :disabled="kind === 'empty' || databaseStore.isExecutingQuery"
         @click="databaseStore.executeRawSql()"
@@ -204,7 +204,7 @@ defineExpose({ focus })
         v-if="databaseStore.sqlTab?.result"
         data-test="export-csv"
         type="button"
-        class="ml-auto flex h-5 items-center gap-1 rounded px-1.5 hover:theme-bg-hover hover:theme-text-primary disabled:opacity-50"
+        class="btn-quiet ml-auto flex h-5 items-center gap-1 rounded px-1.5"
         :disabled="databaseStore.exporting"
         title="The query's rows, up to 10,000, to a CSV file"
         @click="databaseStore.exportCsv()"

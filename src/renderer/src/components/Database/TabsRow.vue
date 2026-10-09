@@ -89,11 +89,9 @@ function newActivity() {
       type="button"
       role="tab"
       :aria-selected="tab.id === databaseStore.activeTabId"
-      class="group flex flex-none items-center gap-2 border-b-2 px-3.5"
+      class="btn-quiet group flex flex-none items-center gap-2 border-b-2 px-3.5"
       :class="
-        tab.id === databaseStore.activeTabId
-          ? 'border-[var(--accent-color)] theme-text-primary'
-          : 'border-transparent theme-text-secondary hover:theme-text-primary'
+        tab.id === databaseStore.activeTabId ? 'border-[var(--accent-color)]' : 'border-transparent'
       "
       @click="databaseStore.activateTab(tab.id)"
       @mousedown="onMiddleClick($event, tab.id)"
@@ -130,7 +128,7 @@ function newActivity() {
       ref="plusButton"
       data-test="new-tab"
       type="button"
-      class="grid w-8 flex-none place-items-center theme-text-muted hover:theme-text-primary"
+      class="btn-icon grid w-8 flex-none place-items-center"
       title="New tab"
       :aria-expanded="plusOpen"
       @click="plusOpen = true"
@@ -150,7 +148,7 @@ function newActivity() {
           data-test="new-sql"
           type="button"
           role="menuitem"
-          class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:theme-bg-hover"
+          class="btn-row flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs"
           @click="newSql"
         >
           <Code2 class="h-3.5 w-3.5 theme-text-muted" /> SQL query
@@ -159,7 +157,7 @@ function newActivity() {
           data-test="new-activity"
           type="button"
           role="menuitem"
-          class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:theme-bg-hover disabled:opacity-40"
+          class="btn-row flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs"
           :disabled="hasActivity"
           :title="hasActivity ? 'The Activity tab is open' : undefined"
           @click="newActivity"
