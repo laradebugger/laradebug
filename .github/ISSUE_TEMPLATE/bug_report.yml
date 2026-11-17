@@ -1,0 +1,59 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code or steps
+      description: The PHP you ran or the steps to get there. Leave out secrets and real customer data.
+      render: php
+  - type: input
+    id: version
+    attributes:
+      label: Laradebug version
+      description: Preferences → the version at the bottom of the sidebar.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: '15.1'
+    validations:
+      required: true
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Mac
+      options:
+        - Apple silicon
+        - Intel
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Where the code runs
+      options:
+        - Local PHP
+        - Sail
+        - Docker Compose
+        - Docker container
+        - SSH
+    validations:
+      required: true
+  - type: input
+    id: stack
+    attributes:
+      label: PHP and Laravel versions
+      description: The status bar shows them.
+      placeholder: PHP 8.4 · Laravel 12
