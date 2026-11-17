@@ -56,6 +56,7 @@ describe('scratchEditorCommands', () => {
       KeyS: 49,
       KeyE: 35,
       KeyT: 50,
+      KeyO: 45,
       KeyI: 39,
       KeyK: 41,
       KeyL: 42,
@@ -99,6 +100,13 @@ describe('scratchEditorCommands', () => {
     handlerFor(KeyMod.CtrlCmd | KeyMod.Alt | KeyCode.KeyF)!()
     expect(actions.makeField).toHaveBeenCalled()
     expect(handlerFor(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyD)).toBeUndefined()
+  })
+
+  it('⌘⇧O focuses the output and ⌘T is left to the menu’s Find table, as in the menu', () => {
+    const { KeyMod, KeyCode } = keys
+    handlerFor(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyO)!()
+    expect(actions.focusOutput).toHaveBeenCalledTimes(1)
+    expect(handlerFor(KeyMod.CtrlCmd | KeyCode.KeyT)).toBeUndefined()
   })
 
   it('keeps the other bindings', () => {

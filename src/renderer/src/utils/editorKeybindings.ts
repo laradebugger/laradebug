@@ -59,7 +59,8 @@ export function scratchEditorCommands(
     [KeyMod.CtrlCmd | KeyCode.KeyS, a.save],
     // Monaco's "Find with Selection" — restore the previous file instead
     [KeyMod.CtrlCmd | KeyCode.KeyE, a.focusEditor],
-    [KeyMod.CtrlCmd | KeyCode.KeyT, a.focusOutput],
+    // ⌘⇧O as in the menu; ⌘T is the menu's Find table, so the editor leaves it alone
+    [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyO, a.focusOutput],
     [KeyMod.CtrlCmd | KeyCode.KeyI, a.showShortcuts],
     [KeyMod.CtrlCmd | KeyCode.KeyK, a.commandPalette],
     [KeyMod.WinCtrl | KeyCode.KeyL, a.clearOutput],
