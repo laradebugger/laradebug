@@ -5,8 +5,11 @@ import {
   escapeForPhpString,
   sanitizeClassName,
   validatePhpClassName,
+  validateProjectPath,
+  isValidProjectPath,
   ValidationError
 } from '../validation'
+import { existsSync } from 'fs'
 
 // Mock fs module for path validation tests
 vi.mock('fs', () => ({
@@ -174,6 +177,41 @@ describe('validation', () => {
     it('should be instanceof Error', () => {
       const error = new ValidationError('Test', 'field', null)
       expect(error).toBeInstanceOf(Error)
+    })
+  })
+
+  describe('project paths', () => {
+    // Processes get the path as their working directory, never through a shell or in source,
+    // so any folder name the Mac allows works
+    const unusual = [
+      '/Users/dev/Sites/shop $(beta)',
+      '/Users/dev/Sites/{client}; shop',
+      '/Users/dev/Sites/`quoted`',
+      "/Users/dev/Sites/O'Brien",
+      '/Users/dev/Sites/a..b',
+      '/Users/dev/Sites/shop\\backslash'
+    ]
+
+    it('accepts folder names with shell or quote characters', () => {
+      vi.mocked(existsSync).mockReturnValue(true)
+      for (const path of unusual) {
+        expect(() => validateProjectPath(path), path).not.toThrow()
+        expect(isValidProjectPath(path), path).toBe(true)
+      }
+    })
+
+    it('refuses a relative path, a .. step, a NUL or a line break', () => {
+      vi.mocked(existsSync).mockReturnValue(true)
+      for (const path of [
+        'Sites/shop',
+        '/Users/dev/Sites/../etc',
+        '/Users/dev/Sites/shop/..',
+        '/Users/dev/Sites/sh\0op',
+        '/Users/dev/Sites/sh\nop'
+      ]) {
+        expect(() => validateProjectPath(path), JSON.stringify(path)).toThrow(ValidationError)
+        expect(isValidProjectPath(path), JSON.stringify(path)).toBe(false)
+      }
     })
   })
 })

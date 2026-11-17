@@ -20,9 +20,13 @@ const PHP_CLASS_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_\\]*$/
 const PHP_IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 
 /**
- * Dangerous characters that should not appear in paths
+ * Characters no project path may hold. Shell and quote characters are fine: every process gets the
+ * path as its working directory (never through a shell), and no PHP is generated with it.
  */
-const DANGEROUS_PATH_CHARS = /[`$(){};\n\r]/
+const CONTROL_CHARS = /[\0\n\r]/
+
+/** A `..` step anywhere in the path (a folder called `a..b` is fine) */
+const hasParentStep = (path: string): boolean => path.split(/[\\/]/).includes('..')
 
 /**
  * Validates that a path is a legitimate Laravel project path
@@ -35,13 +39,11 @@ export function isValidProjectPath(projectPath: string): boolean {
     return false
   }
 
-  // Must not contain dangerous characters
-  if (DANGEROUS_PATH_CHARS.test(projectPath)) {
+  if (CONTROL_CHARS.test(projectPath)) {
     return false
   }
 
-  // Must not contain path traversal attempts
-  if (projectPath.includes('..')) {
+  if (hasParentStep(projectPath)) {
     return false
   }
 
@@ -125,20 +127,6 @@ export function escapeForPhpString(str: string): string {
 }
 
 /**
- * Sanitizes a project path for use in PHP scripts
- * Throws an error if the path is invalid
- * @param projectPath - The path to sanitize
- * @returns The sanitized path
- * @throws Error if path is invalid
- */
-export function sanitizeProjectPath(projectPath: string): string {
-  if (!isValidProjectPath(projectPath)) {
-    throw new Error(`Invalid project path: ${projectPath}`)
-  }
-  return escapeForPhpString(projectPath)
-}
-
-/**
  * Sanitizes a class name for use in PHP scripts
  * Throws an error if the class name is invalid
  * @param className - The class name to sanitize
@@ -180,7 +168,7 @@ export function validateProjectPath(projectPath: string): void {
     throw new ValidationError('Project path must be absolute', 'projectPath', projectPath)
   }
 
-  if (DANGEROUS_PATH_CHARS.test(projectPath)) {
+  if (CONTROL_CHARS.test(projectPath)) {
     throw new ValidationError(
       'Project path contains invalid characters',
       'projectPath',
@@ -188,7 +176,7 @@ export function validateProjectPath(projectPath: string): void {
     )
   }
 
-  if (projectPath.includes('..')) {
+  if (hasParentStep(projectPath)) {
     throw new ValidationError(
       'Project path cannot contain path traversal',
       'projectPath',

@@ -4,7 +4,6 @@ import { join } from 'path'
 import {
   validateProjectPath,
   validatePhpClassName,
-  sanitizeProjectPath,
   sanitizeClassName
 } from '../../shared/validation'
 import type {
@@ -73,18 +72,17 @@ export class AutocompleteService {
     }
 
     // Sanitize paths for use in PHP strings
-    const sanitizedPath = sanitizeProjectPath(projectPath)
 
     // Use chr(92) for backslash to avoid escaping issues
     // Note: No <?php tag when using php -r
     const phpScript = `
-      $classmap = @include '${sanitizedPath}/vendor/composer/autoload_classmap.php';
+      $classmap = @include getcwd() . '/vendor/composer/autoload_classmap.php';
       if (!is_array($classmap)) {
         echo json_encode([]);
         exit;
       }
 
-      $vendorPath = realpath('${sanitizedPath}/vendor');
+      $vendorPath = realpath(getcwd() . '/vendor');
       $result = [];
       $backslash = chr(92);
 
@@ -106,7 +104,7 @@ export class AutocompleteService {
 
       // The project's own PSR-4 folders (App\\ => app/): the classmap only has a class once
       // composer dump-autoload ran after it was created. Vendor folders stay classmap-only.
-      $psr4 = @include '${sanitizedPath}/vendor/composer/autoload_psr4.php';
+      $psr4 = @include getcwd() . '/vendor/composer/autoload_psr4.php';
       $seen = array_flip(array_keys($classmap));
       $added = 0;
       if (is_array($psr4)) {
@@ -184,14 +182,12 @@ export class AutocompleteService {
     if (this.isCacheValid(cached, FRESH_TTL_MS)) {
       return cached.data
     }
-
-    const sanitizedPath = sanitizeProjectPath(projectPath)
     const sanitizedClass = sanitizeClassName(className)
 
     // Note: No <?php tag when using php -r. Regexes use # and [ \t] so no backslash has to
     // survive this template string.
     const phpScript = `
-      require_once '${sanitizedPath}/vendor/autoload.php';
+      require_once getcwd() . '/vendor/autoload.php';
 
       $out = ['methods' => [], 'scopes' => [], 'docs' => [], 'properties' => [], 'constants' => [], 'ancestors' => []];
       try {
@@ -437,15 +433,14 @@ export class AutocompleteService {
     }
 
     // Sanitize for use in PHP strings
-    const sanitizedPath = sanitizeProjectPath(projectPath)
 
     // This PHP script boots Laravel and gets all defined functions
     // including user-defined helpers from app/helpers.php or similar
     const phpScript = `
-      require_once '${sanitizedPath}/vendor/autoload.php';
+      require_once getcwd() . '/vendor/autoload.php';
 
       // Boot Laravel to load all helpers
-      $app = require_once '${sanitizedPath}/bootstrap/app.php';
+      $app = require_once getcwd() . '/bootstrap/app.php';
       $kernel = $app->make(Illuminate\\Contracts\\Console\\Kernel::class);
       $kernel->bootstrap();
 
@@ -530,14 +525,13 @@ export class AutocompleteService {
     }
 
     // Sanitize for use in PHP strings
-    const sanitizedPath = sanitizeProjectPath(projectPath)
 
     // This PHP script finds all Facade classes in the project
     const phpScript = `
-      require_once '${sanitizedPath}/vendor/autoload.php';
+      require_once getcwd() . '/vendor/autoload.php';
 
       // Boot Laravel
-      $app = require_once '${sanitizedPath}/bootstrap/app.php';
+      $app = require_once getcwd() . '/bootstrap/app.php';
       $kernel = $app->make(Illuminate\\Contracts\\Console\\Kernel::class);
       $kernel->bootstrap();
 
@@ -716,15 +710,14 @@ export class AutocompleteService {
     }
 
     // Sanitize for use in PHP strings
-    const sanitizedPath = sanitizeProjectPath(projectPath)
     const sanitizedClass = sanitizeClassName(modelClass)
 
     // Get model attributes from $fillable, $casts, database columns, and relationships
     const phpScript = `
-      require_once '${sanitizedPath}/vendor/autoload.php';
+      require_once getcwd() . '/vendor/autoload.php';
 
       // Boot Laravel
-      $app = require_once '${sanitizedPath}/bootstrap/app.php';
+      $app = require_once getcwd() . '/bootstrap/app.php';
       $kernel = $app->make(Illuminate\\Contracts\\Console\\Kernel::class);
       $kernel->bootstrap();
 
@@ -1008,13 +1001,11 @@ export class AutocompleteService {
       this.keysCache.set(cacheKey, { data: names, timestamp: Date.now() })
       return names
     }
-
-    const sanitizedPath = sanitizeProjectPath(projectPath)
     const phpScript = `
-      require_once '${sanitizedPath}/vendor/autoload.php';
+      require_once getcwd() . '/vendor/autoload.php';
       $out = [];
       try {
-        $app = require_once '${sanitizedPath}/bootstrap/app.php';
+        $app = require_once getcwd() . '/bootstrap/app.php';
         $app->make(implode(chr(92), ['Illuminate', 'Contracts', 'Console', 'Kernel']))->bootstrap();
         $kind = '${kind}';
         if ($kind === 'config') {
