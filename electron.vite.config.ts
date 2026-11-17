@@ -12,7 +12,7 @@ export default defineConfig({
     build: {
       externalizeDeps: {
         // Don't externalize ESM packages - they need to be bundled
-        exclude: ['electron-store', 'prettier', '@prettier/plugin-php']
+        exclude: ['electron-store', 'chokidar', 'prettier', '@prettier/plugin-php']
       }
     }
   },

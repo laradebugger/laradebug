@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events'
-import simpleGit, { SimpleGit, StatusResult } from 'simple-git'
+import { simpleGit, type SimpleGit, type StatusResult } from 'simple-git'
 import * as path from 'path'
 import * as fs from 'fs/promises'
 import ignore, { Ignore } from 'ignore'

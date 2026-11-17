@@ -1,20 +1,10 @@
 import { EventEmitter } from 'events'
 import * as chokidar from 'chokidar'
+import { isIgnoredByWatcher } from '../utils/watchIgnore'
 import { logger } from './LoggerService'
 import type { FileWatchEvent, FileWatchEventType } from '../../shared/types'
 
 // Directories to always ignore (performance)
-const IGNORED_PATTERNS = [
-  '**/node_modules/**',
-  '**/vendor/**',
-  '**/.git/**',
-  '**/.idea/**',
-  '**/.vscode/**',
-  '**/storage/framework/**',
-  '**/storage/logs/**',
-  '**/bootstrap/cache/**',
-  '**/*.log'
-]
 
 export class FileWatcherService extends EventEmitter {
   private watchers: Map<string, chokidar.FSWatcher> = new Map()
@@ -33,7 +23,8 @@ export class FileWatcherService extends EventEmitter {
     return new Promise((resolve) => {
       try {
         const watcher = chokidar.watch(projectPath, {
-          ignored: IGNORED_PATTERNS,
+          // chokidar 4+ reads no globs: a function on the path (utils/watchIgnore.ts)
+          ignored: (path: string) => isIgnoredByWatcher(projectPath, path),
           persistent: true,
           ignoreInitial: true, // Don't emit events for existing files
           awaitWriteFinish: {
@@ -50,7 +41,7 @@ export class FileWatcherService extends EventEmitter {
 
         watcher.on('error', (err) => {
           logger.error('FileWatcher error:', err)
-          this.emit('error', projectPath, err.message)
+          this.emit('error', projectPath, err instanceof Error ? err.message : String(err))
         })
 
         // Handle file events with debouncing

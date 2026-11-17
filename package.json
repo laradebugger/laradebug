@@ -37,13 +37,13 @@
     "@anthropic-ai/claude-agent-sdk": "^0.2.94",
     "@electron-toolkit/utils": "^3.0.0",
     "ai": "^5.0.113",
-    "chokidar": "^3.6.0",
+    "chokidar": "5.0.0",
     "electron-store": "^10.0.0",
     "electron-updater": "^6.6.2",
     "ignore": "^7.0.5",
-    "simple-git": "^3.30.0",
+    "simple-git": "4.0.2",
     "yaml": "^2.8.2",
-    "zod": "^4.2.1"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@electron-toolkit/tsconfig": "^1.0.1",

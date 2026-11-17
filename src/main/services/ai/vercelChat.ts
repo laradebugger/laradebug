@@ -67,6 +67,8 @@ export async function streamVercel(
       : undefined
   let failed = false
   let usage: { tokens: number } | undefined
+  // Tool calls that have not reported back yet: a failed stream settles them as not run
+  const open = new Map<string, string>()
 
   const result = streamText({
     model,
@@ -86,6 +88,7 @@ export async function streamVercel(
         emit.streamChunk({ conversationId, messageId, delta: part.text, done: false })
         break
       case 'tool-call':
+        open.set(part.toolCallId, part.toolName)
         emit.toolActivity({
           conversationId,
           messageId,
@@ -96,6 +99,7 @@ export async function streamVercel(
         })
         break
       case 'tool-result':
+        open.delete(part.toolCallId)
         emit.toolActivity({
           conversationId,
           messageId,
@@ -111,6 +115,7 @@ export async function streamVercel(
         })
         break
       case 'tool-error':
+        open.delete(part.toolCallId)
         emit.toolActivity({
           conversationId,
           messageId,
@@ -144,6 +149,18 @@ export async function streamVercel(
   if (failed) {
     // A tool may still be waiting on the user; the model will never read its answer now
     run.requests.rejectAll(conversationId, 'the request failed')
+    // A call the SDK never ran would keep its row spinning
+    for (const [toolCallId, toolName] of open) {
+      emit.toolActivity({
+        conversationId,
+        messageId,
+        toolCallId,
+        toolName,
+        phase: 'error',
+        summary: 'Not run: the request failed',
+        outcome: 'error'
+      })
+    }
     return
   }
   // Stopped: the renderer has already moved on, and a late done would end its next turn

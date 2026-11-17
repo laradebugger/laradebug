@@ -244,7 +244,7 @@ describe('streamVercel', () => {
     expect(h.chunks.at(-1)).toMatchObject({ done: true, usage: { tokens: 4 } })
   })
 
-  it('withdraws a pending run request when the stream fails', async () => {
+  it('leaves no card or spinner behind when the stream fails after a tool call', async () => {
     const h = harness([
       {
         stream: simulateReadableStream({
@@ -261,13 +261,20 @@ describe('streamVercel', () => {
         })
       }
     ])
-    const withdrawn = vi.fn()
-    h.requests.on('withdrawn', withdrawn)
+    const opened: string[] = []
+    const withdrawn: string[] = []
+    h.requests.on('request', (r: { id: string }) => opened.push(r.id))
+    h.requests.on('withdrawn', (r: { id: string }) => withdrawn.push(r.id))
 
     await streamVercel(h.run, h.model, 'anthropic', project())
 
     expect(h.errors[0].error.kind).toBe('network')
-    expect(withdrawn).toHaveBeenCalledWith(expect.objectContaining({ id: 'run-9' }))
+    // Whether or not the SDK started the tool, no card is left waiting for an answer…
+    expect(withdrawn.sort()).toEqual(opened.sort())
+    // …and the call's row ends as not run, so its spinner stops
+    const rows = h.activity.filter((a) => a.toolCallId === 'run-9')
+    expect(rows.at(-1)).toMatchObject({ phase: 'error', outcome: 'error' })
+    expect(rows.at(-1)?.summary).toMatch(/not run/i)
   })
 
   it('emits neither done nor an error once the user stopped the turn', async () => {
