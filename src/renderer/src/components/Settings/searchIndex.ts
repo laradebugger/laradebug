@@ -172,7 +172,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     page: 'capture',
     key: 'rayPort',
     title: 'Server port',
-    description: 'Where ray() and LaraDumps send to',
+    description: 'Where ray() sends to. LaraDumps always uses 9191',
     keywords: 'debugger'
   },
   {

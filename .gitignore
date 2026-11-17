@@ -49,3 +49,6 @@ coverage/
 
 # Copied from release-notes/<tag>.md by the release workflow
 resources/release-notes.md
+
+# Local agent working files
+.superpowers/

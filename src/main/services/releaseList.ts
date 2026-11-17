@@ -1,8 +1,8 @@
 import { compareVersions, notesText, parseReleaseNotes } from '../../shared/releaseNotes'
 import type { ReleaseNotes } from '../../shared/types'
 
-/** The only place the updater's token is sent: a constant, never built from release data */
-export const RELEASES_URL = 'https://api.github.com/repos/ParadoxNL/laratinker/releases?per_page=30'
+/** The public release list: a constant, never built from release data */
+export const RELEASES_URL = 'https://api.github.com/repos/Laradebugger/laradebug/releases?per_page=30'
 
 interface Offered {
   version: string
@@ -23,16 +23,15 @@ const isEmpty = (r: ReleaseNotes): boolean =>
 
 /**
  * The notes of every release the update brings: after the running version, up to the offered
- * one, newest first. Read from the GitHub API with the updater's read-only token; anything that
- * goes wrong falls back to the notes the updater itself reported. Never rejects.
+ * one, newest first. Read from the public GitHub API without credentials; anything that goes
+ * wrong falls back to the notes the updater itself reported. Never rejects.
  */
 export async function loadReleaseNotes(opts: {
   current: string
   offered: Offered
-  token?: string
   fetchFn?: typeof fetch
 }): Promise<ReleaseNotes[]> {
-  const { current, offered, token, fetchFn = fetch } = opts
+  const { current, offered, fetchFn = fetch } = opts
   const fallback = [
     parseReleaseNotes(offered.version, offered.releaseDate ?? null, notesText(offered.releaseNotes))
   ]
@@ -40,8 +39,7 @@ export async function loadReleaseNotes(opts: {
     const res = await fetchFn(RELEASES_URL, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
+        'X-GitHub-Api-Version': '2022-11-28'
       },
       signal: AbortSignal.timeout(5000)
     })

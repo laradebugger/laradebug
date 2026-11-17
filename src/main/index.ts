@@ -50,6 +50,7 @@ import { isAppUrl, isSafeExternalUrl } from './utils/navigation'
 import { readBranch } from './utils/gitBranch'
 import { createDialogFolders } from './utils/dialogFolders'
 import { secureWebPreferences } from './utils/windowSecurity'
+import { claimSingleInstance } from './utils/singleInstance'
 import type {
   AppSettings,
   AIMessage,
@@ -847,10 +848,12 @@ ipcMain.handle('snippets:reveal', async (_e, ref: SnippetRef) => {
 
 // Debugger Server
 ipcMain.handle('ray:start', async (_event, port?: number) => {
-  const result = await debuggerService.startServer(port)
+  // The Capture switch and Try again pass no port: the setting decides, as at launch
+  const resolved = port || settingsService.getAll().rayPort
+  const result = await debuggerService.startServer(resolved)
   // Notify renderer if port is in use - it will show a styled modal
   if (!result.success && result.error?.includes('already in use')) {
-    mainWindow?.webContents.send('ray:portConflict', { port: port || 23517 })
+    mainWindow?.webContents.send('ray:portConflict', { port: resolved })
   }
   return result
 })
@@ -1635,7 +1638,11 @@ ipcMain.handle('update:getStatus', () => {
 
 // ============ App Lifecycle ============
 
+// A second launch quits here and brings this one's window forward
+const isPrimaryInstance = claimSingleInstance(app, () => mainWindow)
+
 app.whenReady().then(() => {
+  if (!isPrimaryInstance) return
   electronApp.setAppUserModelId('com.laradebug')
 
   // Async PHP path resolution (non-blocking, replaces execSync)

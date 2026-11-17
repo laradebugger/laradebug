@@ -5,9 +5,8 @@ directories:
   output: dist
 publish:
   provider: github
-  owner: ParadoxNL
-  repo: laratinker
-  private: true
+  owner: Laradebugger
+  repo: laradebug
   releaseType: release
 # Only the build and package.json; electron-builder adds the production node_modules itself.
 # A list of exclusions let docs/, scripts/, configs and any local dist/ into every DMG.
@@ -48,7 +47,8 @@ mac:
         - arm64
         - x64
 dmg:
-  artifactName: ${name}-${version}-${arch}.${ext}
+  # No version in the name, so releases/latest/download/Laradebug-<arch>.dmg always works
+  artifactName: Laradebug-${arch}.${ext}
   title: Laradebug
   contents:
     - x: 130

@@ -8,6 +8,7 @@ import { useProjectStore } from '../stores/projectStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import type { SshSettings, RunSource } from '@shared/types'
 import { summaryOf } from '../utils/history'
+import { debuggerTunnelPorts } from '../utils/debuggerPorts'
 
 // The pail stop scheduled after a run, per project; a run that starts in the meantime cancels it
 const pendingPailStops = new Map<string, ReturnType<typeof setTimeout>>()
@@ -87,7 +88,10 @@ export function useTinker() {
     let tunnelOpened = false
     if (sshSettings && debuggerStore.isListening) {
       try {
-        const tunnelResult = await window.electronAPI.sshTunnelOpen(sshSettings, [23517, 9191])
+        const tunnelResult = await window.electronAPI.sshTunnelOpen(
+          sshSettings,
+          debuggerTunnelPorts(debuggerStore.ports, settingsStore.rayPort)
+        )
         tunnelOpened = tunnelResult.success
         if (!tunnelResult.success) {
           console.warn('SSH tunnel failed (debugger events will not work):', tunnelResult.error)

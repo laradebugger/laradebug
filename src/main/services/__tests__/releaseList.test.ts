@@ -26,7 +26,6 @@ describe('loadReleaseNotes', () => {
     const list = await loadReleaseNotes({
       current: '0.0.24',
       offered: { version: '0.0.27' },
-      token: 't',
       fetchFn
     })
     expect(list.map((r) => r.version)).toEqual(['0.0.27', '0.0.26', '0.0.25'])
@@ -34,21 +33,20 @@ describe('loadReleaseNotes', () => {
     expect(list[0].date).toBe('2026-10-05T20:28:47Z')
   })
 
-  it('asks only the fixed API URL, with the token', async () => {
+  it('asks only the fixed public API URL, without credentials', async () => {
     const fetchFn = ok([])
     await loadReleaseNotes({
       current: '0.0.26',
       offered: { version: '0.0.27' },
-      token: 'secret',
       fetchFn
     })
     expect(fetchFn).toHaveBeenCalledTimes(1)
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe(RELEASES_URL)
     expect(RELEASES_URL).toBe(
-      'https://api.github.com/repos/ParadoxNL/laratinker/releases?per_page=30'
+      'https://api.github.com/repos/Laradebugger/laradebug/releases?per_page=30'
     )
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer secret')
+    expect(init.headers as Record<string, string>).not.toHaveProperty('Authorization')
     expect(init.signal).toBeDefined()
   })
 
@@ -70,8 +68,7 @@ describe('loadReleaseNotes', () => {
       const list = await loadReleaseNotes({
         current: '0.0.26',
         offered,
-        token: 't',
-        fetchFn: fetchFn as never
+          fetchFn: fetchFn as never
       })
       expect(list).toEqual([expect.objectContaining({ version: '0.0.27', highlights: ['B'] })])
     }

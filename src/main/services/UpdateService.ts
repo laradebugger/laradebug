@@ -21,10 +21,8 @@ class UpdateService {
     autoUpdater.autoDownload = false
     autoUpdater.autoInstallOnAppQuit = true
 
-    // GitHub token for private repo access (read-only, scoped to this repo only)
-    // Generate at: https://github.com/settings/tokens?type=beta
-    // Required permissions: Contents: Read-only
-    process.env.GH_TOKEN = process.env.GH_TOKEN || 'github_pat_REMOVED'
+    // Releases are public: the updater reads them without a token. It never sets GH_TOKEN, which
+    // every child process (PHP, Claude Code) would inherit.
 
     autoUpdater.on('checking-for-update', () => {
       this.setStatus({ state: 'checking', info: undefined, progress: undefined, error: undefined })
@@ -42,8 +40,7 @@ class UpdateService {
       // The notes of every version in between come a moment later; the update never waits on them
       void loadReleaseNotes({
         current: app.getVersion(),
-        offered: info,
-        token: process.env.GH_TOKEN
+        offered: info
       }).then((releases) => {
         // Only for the offer that asked: a newer offer or a new check makes this answer stale
         const live = ['available', 'downloading', 'downloaded'].includes(this.status.state)
