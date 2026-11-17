@@ -14,7 +14,7 @@ import { isAbsolute, join, normalize, relative } from 'path'
 import { assertWithinProject, assertProjectRoot } from './utils/projectPaths'
 import { editorCommand } from './utils/editorCommand'
 import { pathToFileURL } from 'url'
-import { existsSync } from 'fs'
+import { existsSync, statSync } from 'fs'
 import { readFile } from 'fs/promises'
 import { electronApp, is } from '@electron-toolkit/utils'
 import { projectService } from './services/ProjectService'
@@ -48,6 +48,8 @@ import { createMenu } from './menu'
 import { initPhpPath } from './utils/phpResolver'
 import { isAppUrl, isSafeExternalUrl } from './utils/navigation'
 import { readBranch } from './utils/gitBranch'
+import { createDialogFolders } from './utils/dialogFolders'
+import { secureWebPreferences } from './utils/windowSecurity'
 import type {
   AppSettings,
   AIMessage,
@@ -305,17 +307,7 @@ function createWindow(): void {
     trafficLightPosition: { x: 15, y: 10 },
     backgroundColor: '#000000',
     icon: iconPath,
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      // Sandbox mode evaluation:
-      // - The preload script only uses contextBridge and ipcRenderer (sandbox-compatible)
-      // - All Node.js operations happen in main process via IPC
-      // - Currently disabled because electron-store may have issues in some sandbox configurations
-      // - Can be enabled (sandbox: true) for additional security if needed
-      sandbox: false,
-      contextIsolation: true,
-      nodeIntegration: false
-    }
+    webPreferences: secureWebPreferences(join(__dirname, '../preload/index.js'))
   })
 
   mainWindow.on('ready-to-show', () => {
@@ -380,6 +372,25 @@ function createWindow(): void {
 
 // ============ IPC Handlers ============
 
+// Where each file dialog opens (Electron 43+ opens every dialog without a folder in Downloads)
+const dialogFolders = createDialogFolders({
+  home: app.getPath('home'),
+  downloads: app.getPath('downloads'),
+  isDirectory: (path) => {
+    try {
+      return statSync(path).isDirectory()
+    } catch {
+      return false
+    }
+  },
+  recentProjectPath: () => {
+    const latest = [...projectService.getRecentProjects()].sort((a, b) =>
+      String(b.lastOpened ?? '').localeCompare(String(a.lastOpened ?? ''))
+    )[0]
+    return latest?.path ?? null
+  }
+})
+
 // App Info
 ipcMain.handle('app:getInfo', () => {
   return {
@@ -399,9 +410,12 @@ ipcMain.handle('ai:pickAndReadAttachments', async (): Promise<DiskFileResult[]> 
   checkRateLimit('ai:pickAndReadAttachments')
   const result = await dialog.showOpenDialog({
     properties: ['openFile', 'multiSelections'],
-    title: 'Attach to the assistant'
+    title: 'Attach to the assistant',
+    defaultPath: dialogFolders.defaultPath('attach')
   })
-  return result.canceled ? [] : readDiskFiles(result.filePaths)
+  if (result.canceled) return []
+  dialogFolders.remember('attach', result.filePaths[0])
+  return readDiskFiles(result.filePaths)
 })
 
 ipcMain.handle('ai:readDroppedFiles', async (_event, paths: unknown): Promise<DiskFileResult[]> => {
@@ -417,27 +431,32 @@ ipcMain.handle('ai:readDroppedFiles', async (_event, paths: unknown): Promise<Di
 ipcMain.handle('dialog:selectDirectory', async () => {
   const result = await dialog.showOpenDialog({
     properties: ['openDirectory'],
-    title: 'Select Laravel Project'
+    title: 'Select Laravel Project',
+    defaultPath: dialogFolders.defaultPath('project')
   })
 
   if (result.canceled) {
     return null
   }
 
+  dialogFolders.remember('project', result.filePaths[0])
   return result.filePaths[0]
 })
 
 ipcMain.handle('dialog:selectFile', async (_event, options?: { title?: string; showHiddenFiles?: boolean; filters?: Electron.FileFilter[] }) => {
+  // Its one caller picks an SSH key, so it opens in ~/.ssh
   const result = await dialog.showOpenDialog({
     properties: ['openFile', ...(options?.showHiddenFiles ? ['showHiddenFiles' as const] : [])],
     title: options?.title || 'Select File',
-    filters: options?.filters
+    filters: options?.filters,
+    defaultPath: dialogFolders.defaultPath('sshKey')
   })
 
   if (result.canceled) {
     return null
   }
 
+  dialogFolders.remember('sshKey', result.filePaths[0])
   return result.filePaths[0]
 })
 
@@ -456,13 +475,14 @@ ipcMain.handle(
 
     const result = await dialog.showSaveDialog({
       title: options.title,
-      defaultPath: options.defaultPath,
+      defaultPath: dialogFolders.defaultPath('save', options.defaultPath),
       filters: options.filters
     })
 
     if (result.canceled || !result.filePath) {
       return { success: false }
     }
+    dialogFolders.remember('save', result.filePath)
 
     try {
       await writeFile(result.filePath, options.content, 'utf-8')
@@ -1315,15 +1335,15 @@ ipcMain.handle('database:activityBatch', async (_event, projectPath: string, req
 ipcMain.handle('database:exportCsv', async (_event, projectPath: string, request: ExportRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<ExportResult> => {
   requireProjectRoot(projectPath)
   const { writeFile } = await import('fs/promises')
-  const { join } = await import('path')
   const { toCsv } = await import('./utils/csv')
   const name = 'rows' in request ? 'query.csv' : `${request.table.replace(/[^a-zA-Z0-9_]/g, '')}.csv`
   const picked = await dialog.showSaveDialog({
     title: 'Export CSV',
-    defaultPath: join(app.getPath('downloads'), name),
+    defaultPath: dialogFolders.defaultPath('save', name),
     filters: [{ name: 'CSV', extensions: ['csv'] }]
   })
   if (picked.canceled || !picked.filePath) return { path: null, rows: 0, capped: false }
+  dialogFolders.remember('save', picked.filePath)
   const { columns, rows, capped } = await databaseService.exportRows(projectPath, request, sshSettings, connectionName, databaseOverride)
   await writeFile(picked.filePath, toCsv(columns, rows), 'utf-8')
   return { path: picked.filePath, rows: rows.length, capped }
@@ -1633,7 +1653,7 @@ app.whenReady().then(() => {
       : join(process.resourcesPath, 'icon.png')
     if (existsSync(dockIconPath)) {
       try {
-        app.dock.setIcon(dockIconPath)
+        app.dock?.setIcon(dockIconPath)
       } catch (err) {
         logger.warn('Failed to set dock icon:', err)
       }
@@ -1667,7 +1687,7 @@ app.whenReady().then(() => {
     }
     // Also show in dock on macOS if hidden
     if (process.platform === 'darwin') {
-      app.dock.show()
+      app.dock?.show()
     }
   })
 

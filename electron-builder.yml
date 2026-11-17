@@ -9,12 +9,11 @@ publish:
   repo: laratinker
   private: true
   releaseType: release
+# Only the build and package.json; electron-builder adds the production node_modules itself.
+# A list of exclusions let docs/, scripts/, configs and any local dist/ into every DMG.
 files:
-  - '!**/.vscode/*'
-  - '!src/*'
-  - '!electron.vite.config.*'
-  - '!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - out/**/*
+  - package.json
 asarUnpack:
   - resources/**
   - '**/*.node'

@@ -1,27 +1,27 @@
 import { resolve } from 'path'
-import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
+import { defineConfig } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
 import monacoEditorPlugin from 'vite-plugin-monaco-editor'
 
 // Cast the plugin to avoid TypeScript issues with the default export
-const monacoPlugin = (monacoEditorPlugin as unknown as { default: typeof monacoEditorPlugin }).default
+const monacoPlugin = (monacoEditorPlugin as unknown as { default: typeof monacoEditorPlugin })
+  .default
 
 export default defineConfig({
   main: {
-    plugins: [
-      externalizeDepsPlugin({
+    build: {
+      externalizeDeps: {
         // Don't externalize ESM packages - they need to be bundled
         exclude: ['electron-store', 'prettier', '@prettier/plugin-php']
-      })
-    ],
-    build: {
-      rollupOptions: {
-        external: ['better-sqlite3']
       }
     }
   },
   preload: {
-    plugins: [externalizeDepsPlugin()]
+    build: {
+      // The window is sandboxed: its preload can only require('electron'), so everything else
+      // it imports has to be bundled in
+      externalizeDeps: false
+    }
   },
   renderer: {
     publicDir: resolve('src/renderer/public'),
