@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
-import { claimSingleInstance, type SingleInstanceApp, type FocusableWindow } from '../singleInstance'
+import {
+  claimSingleInstance,
+  type SingleInstanceApp,
+  type FocusableWindow
+} from '../singleInstance'
 
 function fakeApp(gotLock: boolean) {
   const handlers: Record<string, () => void> = {}

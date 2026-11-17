@@ -49,7 +49,11 @@ defineExpose({ reset })
         @update:model-value="(v) => save('rayAutoStart', v)"
       />
     </PrefRow>
-    <PrefRow title="Server port" description="Where ray() sends to. LaraDumps always uses 9191" pref-key="rayPort">
+    <PrefRow
+      title="Server port"
+      description="Where ray() sends to. LaraDumps always uses 9191"
+      pref-key="rayPort"
+    >
       <PrefNumber
         :model-value="s.rayPort"
         :min="1024"

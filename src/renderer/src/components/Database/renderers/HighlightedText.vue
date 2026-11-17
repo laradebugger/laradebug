@@ -31,10 +31,12 @@ const segments = computed<Segment[]>(() => {
 </script>
 
 <template>
-  <span><template v-for="(seg, idx) in segments" :key="idx"
-    ><mark v-if="seg.match" class="match-hl">{{ seg.text }}</mark
-    ><template v-else>{{ seg.text }}</template></template
-  ></span>
+  <span
+    ><template v-for="(seg, idx) in segments" :key="idx"
+      ><mark v-if="seg.match" class="match-hl">{{ seg.text }}</mark
+      ><template v-else>{{ seg.text }}</template></template
+    ></span
+  >
 </template>
 
 <style scoped>

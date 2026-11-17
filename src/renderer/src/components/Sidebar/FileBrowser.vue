@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { watch, computed, ref } from 'vue'
-import { ArrowLeft, RefreshCw, GitBranch, Eye, EyeOff, FilePlus, FolderPlus, SlidersHorizontal } from 'lucide-vue-next'
+import {
+  ArrowLeft,
+  RefreshCw,
+  GitBranch,
+  Eye,
+  EyeOff,
+  FilePlus,
+  FolderPlus,
+  SlidersHorizontal
+} from 'lucide-vue-next'
 
 import { useFileStore } from '../../stores/fileStore'
 import { notify } from '../../stores/noticeStore'
@@ -139,7 +148,11 @@ async function handleActionConfirm(value?: string) {
       // Watcher will add it to tree
       setTimeout(() => fileStore.openFile(filePath), 100)
     } else {
-      notify({ kind: 'error', scope: 'sidebar', message: `Could not create the file: ${result.error ?? 'unknown error'}` })
+      notify({
+        kind: 'error',
+        scope: 'sidebar',
+        message: `Could not create the file: ${result.error ?? 'unknown error'}`
+      })
     }
   } else if (actionModalType.value === 'newFolder') {
     const folderPath = `${basePath}/${value}`
@@ -154,9 +167,12 @@ async function handleActionConfirm(value?: string) {
     <!-- Header: the project and its branch, then the tools; the path and the switch live in the top bar -->
     <div
       data-test="files-header"
-      data-ring-inset class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border pl-3 pr-1.5"
+      data-ring-inset
+      class="flex h-[var(--panel-header)] flex-none items-center gap-2 border-b theme-border pl-3 pr-1.5"
     >
-      <span class="min-w-0 truncate text-[10px] font-medium uppercase tracking-[.1em] theme-text-secondary">
+      <span
+        class="min-w-0 truncate text-[10px] font-medium uppercase tracking-[.1em] theme-text-secondary"
+      >
         {{ projectStore.activeProject?.name }}
       </span>
       <!-- Git branch indicator -->
@@ -176,8 +192,8 @@ async function handleActionConfirm(value?: string) {
           class="btn-toggle w-6 h-6 flex items-center justify-center rounded"
           @click.stop="handleToggleHidden"
           :title="fileStore.showHidden ? 'Hide hidden files' : 'Show hidden files'"
-        :aria-pressed="fileStore.showHidden"
-      >
+          :aria-pressed="fileStore.showHidden"
+        >
           <component :is="fileStore.showHidden ? Eye : EyeOff" class="w-3.5 h-3.5" />
         </button>
         <!-- Refresh button -->
@@ -197,8 +213,8 @@ async function handleActionConfirm(value?: string) {
           "
           data-test="open-environment"
           @click="settingsStore.openModal('environment')"
-        :aria-pressed="!!dockerModeLabel"
-      >
+          :aria-pressed="!!dockerModeLabel"
+        >
           <SlidersHorizontal class="w-3.5 h-3.5" />
           <span v-if="dockerModeLabel">{{ dockerModeLabel }}</span>
         </button>
@@ -267,6 +283,5 @@ async function handleActionConfirm(value?: string) {
       @close="showActionModal = false"
       @confirm="handleActionConfirm"
     />
-
   </div>
 </template>

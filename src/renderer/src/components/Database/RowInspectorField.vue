@@ -154,12 +154,7 @@ async function copyValue() {
       <span v-else-if="parsedType.category === 'enum'" class="enum-pill">
         <HighlightedText :text="String(value)" :query="query" />
       </span>
-      <JsonRenderer
-        v-else-if="looksLikeJson"
-        :value="value"
-        :focused="focused"
-        :query="query"
-      />
+      <JsonRenderer v-else-if="looksLikeJson" :value="value" :focused="focused" :query="query" />
       <StringRenderer
         v-else
         :value="value"
@@ -245,7 +240,6 @@ async function copyValue() {
   justify-content: center;
   border-radius: 4px;
 }
-
 
 .field-value {
   font-size: 12px;

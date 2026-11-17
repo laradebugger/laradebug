@@ -56,7 +56,11 @@ async function load(relation: RelationInfo): Promise<void> {
     // Electron wraps a rejected handler as "Error invoking remote method '…': Error: <message>"
     const raw = error instanceof Error ? error.message : String(error)
     const message = raw.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '')
-    notify({ kind: 'error', scope: 'output', message: `Could not load ${relation.name}: ${message}` })
+    notify({
+      kind: 'error',
+      scope: 'output',
+      message: `Could not load ${relation.name}: ${message}`
+    })
   } finally {
     loading.value = null
   }
@@ -116,7 +120,9 @@ function openInDatabase(): void {
               >{{ a.n }}
             </td>
             <td class="py-1 pr-3 break-all theme-text-primary"><ValueTree :node="a.v" /></td>
-            <td class="w-32 py-1 text-right align-top theme-text-muted">{{ node.casts[a.n] ?? '' }}</td>
+            <td class="w-32 py-1 text-right align-top theme-text-muted">
+              {{ node.casts[a.n] ?? '' }}
+            </td>
           </tr>
         </tbody>
       </table>
@@ -133,7 +139,9 @@ function openInDatabase(): void {
         <span class="w-48 theme-text-secondary">{{ d.name }}</span>
         <span class="theme-text-muted line-through">{{ summary(d.original) }}</span>
         <span class="theme-text-muted">→</span>
-        <span class="theme-text-primary">{{ current(d.name) ? summary(current(d.name)!) : '' }}</span>
+        <span class="theme-text-primary">{{
+          current(d.name) ? summary(current(d.name)!) : ''
+        }}</span>
       </div>
     </section>
 

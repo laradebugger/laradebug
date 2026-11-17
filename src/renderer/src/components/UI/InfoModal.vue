@@ -84,7 +84,6 @@ onMounted(async () => {
     console.error('[InfoModal] Failed to load app version:', e)
   }
 })
-
 </script>
 
 <template>
@@ -92,37 +91,37 @@ onMounted(async () => {
     <template #header>
       <span class="text-[11px] theme-text-muted">Laradebug {{ appVersion }}</span>
     </template>
-          <!-- Content -->
-          <div class="px-5 pt-4 pb-6 max-h-[60vh] overflow-auto">
-            <!-- Keyboard Shortcuts - 2 columns -->
-            <h3 class="text-sm font-semibold theme-text-primary mb-3">Keyboard Shortcuts</h3>
+    <!-- Content -->
+    <div class="px-5 pt-4 pb-6 max-h-[60vh] overflow-auto">
+      <!-- Keyboard Shortcuts - 2 columns -->
+      <h3 class="text-sm font-semibold theme-text-primary mb-3">Keyboard Shortcuts</h3>
 
-            <div class="grid grid-cols-2 gap-4">
-              <div v-for="group in shortcutGroups" :key="group.title">
-                <h4 class="text-xs font-medium theme-text-muted uppercase tracking-wider mb-2">
-                  {{ group.title }}
-                </h4>
-                <div class="space-y-1.5">
-                  <div
-                    v-for="shortcut in group.shortcuts"
-                    :key="shortcut.description"
-                    class="flex items-center justify-between py-1.5 px-2 rounded theme-bg-primary"
-                  >
-                    <span class="text-sm theme-text-secondary">{{ shortcut.description }}</span>
-                    <div class="flex items-center gap-1">
-                      <kbd
-                        v-for="(key, index) in shortcut.keys"
-                        :key="index"
-                        class="min-w-[24px] h-6 px-1.5 flex items-center justify-center text-xs font-medium theme-bg-tertiary theme-text-primary border theme-border rounded"
-                      >
-                        {{ key }}
-                      </kbd>
-                    </div>
-                  </div>
-                </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div v-for="group in shortcutGroups" :key="group.title">
+          <h4 class="text-xs font-medium theme-text-muted uppercase tracking-wider mb-2">
+            {{ group.title }}
+          </h4>
+          <div class="space-y-1.5">
+            <div
+              v-for="shortcut in group.shortcuts"
+              :key="shortcut.description"
+              class="flex items-center justify-between py-1.5 px-2 rounded theme-bg-primary"
+            >
+              <span class="text-sm theme-text-secondary">{{ shortcut.description }}</span>
+              <div class="flex items-center gap-1">
+                <kbd
+                  v-for="(key, index) in shortcut.keys"
+                  :key="index"
+                  class="min-w-[24px] h-6 px-1.5 flex items-center justify-center text-xs font-medium theme-bg-tertiary theme-text-primary border theme-border rounded"
+                >
+                  {{ key }}
+                </kbd>
               </div>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
 
     <template #footer>
       <p class="flex-1 text-xs theme-text-muted text-center">

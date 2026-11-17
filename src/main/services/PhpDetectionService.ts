@@ -39,7 +39,10 @@ function safeReaddir(dir: string): string[] {
   }
 }
 
-function collectHerdCandidates(home: string): { candidates: Candidate[]; defaultRealPath: string | null } {
+function collectHerdCandidates(home: string): {
+  candidates: Candidate[]
+  defaultRealPath: string | null
+} {
   const herdBin = join(home, 'Library', 'Application Support', 'Herd', 'bin')
   if (!safeExists(herdBin)) return { candidates: [], defaultRealPath: null }
 
@@ -65,10 +68,7 @@ function collectHerdCandidates(home: string): { candidates: Candidate[]; default
 
 function collectHomebrewCandidates(): Candidate[] {
   const candidates: Candidate[] = []
-  const fixed = [
-    '/opt/homebrew/bin/php',
-    '/usr/local/bin/php'
-  ]
+  const fixed = ['/opt/homebrew/bin/php', '/usr/local/bin/php']
   for (const p of fixed) {
     if (safeExists(p)) candidates.push({ path: p, source: 'homebrew' })
   }
@@ -238,8 +238,7 @@ export async function discoverPhpVersions(): Promise<DetectedPhp[]> {
         if (!version) return null
         const real = safeRealpath(cand.path)
         const isDefault =
-          (cand.source === 'herd' && herdDefault === real) ||
-          getCachedPhpPath() === cand.path
+          (cand.source === 'herd' && herdDefault === real) || getCachedPhpPath() === cand.path
         const detected: DetectedPhp = {
           path: cand.path,
           version,

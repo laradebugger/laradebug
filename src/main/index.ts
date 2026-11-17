@@ -74,7 +74,13 @@ import type {
   AIProvider,
   ProtectedFolder
 } from '../shared/types'
-import type { DebuggerStatus, RunHistoryEntry, FkLabelRequest, ExportRequest, ExportResult } from '../shared/types'
+import type {
+  DebuggerStatus,
+  RunHistoryEntry,
+  FkLabelRequest,
+  ExportRequest,
+  ExportResult
+} from '../shared/types'
 import { isMosaicLayout, isDatabaseLayout } from '../shared/types'
 
 // Initialize services
@@ -444,22 +450,28 @@ ipcMain.handle('dialog:selectDirectory', async () => {
   return result.filePaths[0]
 })
 
-ipcMain.handle('dialog:selectFile', async (_event, options?: { title?: string; showHiddenFiles?: boolean; filters?: Electron.FileFilter[] }) => {
-  // Its one caller picks an SSH key, so it opens in ~/.ssh
-  const result = await dialog.showOpenDialog({
-    properties: ['openFile', ...(options?.showHiddenFiles ? ['showHiddenFiles' as const] : [])],
-    title: options?.title || 'Select File',
-    filters: options?.filters,
-    defaultPath: dialogFolders.defaultPath('sshKey')
-  })
+ipcMain.handle(
+  'dialog:selectFile',
+  async (
+    _event,
+    options?: { title?: string; showHiddenFiles?: boolean; filters?: Electron.FileFilter[] }
+  ) => {
+    // Its one caller picks an SSH key, so it opens in ~/.ssh
+    const result = await dialog.showOpenDialog({
+      properties: ['openFile', ...(options?.showHiddenFiles ? ['showHiddenFiles' as const] : [])],
+      title: options?.title || 'Select File',
+      filters: options?.filters,
+      defaultPath: dialogFolders.defaultPath('sshKey')
+    })
 
-  if (result.canceled) {
-    return null
+    if (result.canceled) {
+      return null
+    }
+
+    dialogFolders.remember('sshKey', result.filePaths[0])
+    return result.filePaths[0]
   }
-
-  dialogFolders.remember('sshKey', result.filePaths[0])
-  return result.filePaths[0]
-})
+)
 
 ipcMain.handle(
   'dialog:saveFile',
@@ -730,12 +742,7 @@ ipcMain.handle('tinker:start', async (_event, projectPath: string) => {
 
 ipcMain.handle(
   'tinker:execute',
-  async (
-    _event,
-    sessionId: string,
-    code: string,
-    options?: ExecuteOptions
-  ) => {
+  async (_event, sessionId: string, code: string, options?: ExecuteOptions) => {
     checkRateLimit('tinker:execute')
     return await tinkerService.execute(sessionId, code, options)
   }
@@ -776,7 +783,6 @@ ipcMain.handle('autocomplete:classes', async (_event, projectPath: string) => {
   return await autocompleteService.getProjectClasses(projectPath)
 })
 
-
 ipcMain.handle('autocomplete:members', async (_event, className: string, projectPath: string) => {
   requireProjectRoot(projectPath)
   checkRateLimit('autocomplete:members')
@@ -800,7 +806,6 @@ ipcMain.handle('autocomplete:facades', async (_event, projectPath: string) => {
   checkRateLimit('autocomplete:facades')
   return await autocompleteService.getProjectFacades(projectPath)
 })
-
 
 ipcMain.handle(
   'autocomplete:modelProperties',
@@ -830,8 +835,10 @@ ipcMain.handle(
   (_e, ref: SnippetRef, toScope: SnippetScope, projectId?: string, folder?: string | null) =>
     snippetFiles.copy(ref, toScope, projectId, folder)
 )
-ipcMain.handle('snippets:createFolder', (_e, scope: SnippetScope, slug: string, projectId?: string) =>
-  snippetFiles.createFolder(scope, slug, projectId)
+ipcMain.handle(
+  'snippets:createFolder',
+  (_e, scope: SnippetScope, slug: string, projectId?: string) =>
+    snippetFiles.createFolder(scope, slug, projectId)
 )
 ipcMain.handle(
   'snippets:renameFolder',
@@ -844,7 +851,6 @@ ipcMain.handle('snippets:trash', (_e, target: SnippetRef | SnippetFolderRef) =>
 ipcMain.handle('snippets:reveal', async (_e, ref: SnippetRef) => {
   shell.showItemInFolder(await snippetFiles.pathOf(ref))
 })
-
 
 // Debugger Server
 ipcMain.handle('ray:start', async (_event, port?: number) => {
@@ -923,10 +929,13 @@ ipcMain.handle('project:getEnv', async (_event, projectPath: string) => {
 })
 
 // Service Status Checks
-ipcMain.handle('status:checkAll', async (_event, projectPath: string, sshSettings?: SshSettings) => {
-  requireProjectRoot(projectPath)
-  return await statusCheckService.checkAllStatuses(projectPath, sshSettings)
-})
+ipcMain.handle(
+  'status:checkAll',
+  async (_event, projectPath: string, sshSettings?: SshSettings) => {
+    requireProjectRoot(projectPath)
+    return await statusCheckService.checkAllStatuses(projectPath, sshSettings)
+  }
+)
 
 // Forward Debugger events to renderer
 debuggerService.on('rayEvent', (event) => {
@@ -1016,11 +1025,7 @@ ipcMain.handle('editor:getHistory', (_event, projectId: string) => {
 
 ipcMain.handle(
   'editor:addHistory',
-  (
-    _event,
-    projectId: string,
-    entry: Omit<RunHistoryEntry, 'id' | 'timestamp'>
-  ) => {
+  (_event, projectId: string, entry: Omit<RunHistoryEntry, 'id' | 'timestamp'>) => {
     return editorStateService.addRunHistoryEntry(projectId, entry)
   }
 )
@@ -1250,107 +1255,266 @@ ipcMain.handle('git:cleanup', (_event, projectPath: string) => {
 
 // ============ Database IPC Handlers ============
 
-ipcMain.handle('database:getAvailableConnections', async (_event, projectPath: string, sshSettings?: SshSettings) => {
-  requireProjectRoot(projectPath)
-  try {
-    return await databaseService.getAvailableConnections(projectPath, sshSettings)
-  } catch (err) {
-    throw new Error(err instanceof Error ? err.message : String(err))
-  }
-})
-
-ipcMain.handle('database:getConnectionInfo', async (_event, projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
-  requireProjectRoot(projectPath)
-  try {
-    return await databaseService.getConnectionInfo(projectPath, sshSettings, connectionName, databaseOverride)
-  } catch (err) {
-    throw new Error(err instanceof Error ? err.message : String(err))
-  }
-})
-
-ipcMain.handle('database:getTables', async (_event, projectPath: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
-  requireProjectRoot(projectPath)
-  try {
-    return await databaseService.getTables(projectPath, sshSettings, connectionName, databaseOverride)
-  } catch (err) {
-    throw new Error(err instanceof Error ? err.message : String(err))
-  }
-})
-
-ipcMain.handle('database:getColumns', async (_event, projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
-  requireProjectRoot(projectPath)
-  try {
-    return await databaseService.getTableColumns(projectPath, table, sshSettings, connectionName, databaseOverride)
-  } catch (err) {
-    throw new Error(err instanceof Error ? err.message : String(err))
-  }
-})
-
-ipcMain.handle('database:getForeignKeys', async (_event, projectPath: string, table: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
-  requireProjectRoot(projectPath)
-  try {
-    return await databaseService.getForeignKeys(projectPath, table, sshSettings, connectionName, databaseOverride)
-  } catch (err) {
-    console.error('Failed to load foreign keys:', err)
-    return []
-  }
-})
-
-ipcMain.handle('database:getFkLabels', async (_event, projectPath: string, requests: FkLabelRequest[], sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
-  requireProjectRoot(projectPath)
-  checkRateLimit('database:getFkLabels')
-  return await databaseService.getFkLabels(projectPath, Array.isArray(requests) ? requests : [], sshSettings, connectionName, databaseOverride)
-})
-
-ipcMain.handle('database:explain', async (_event, projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
-  requireProjectRoot(projectPath)
-  return await databaseService.explain(projectPath, sql, sshSettings, connectionName, databaseOverride)
-})
-
 ipcMain.handle(
-  'database:getData',
-  async (_event, projectPath: string, table: string, options: QueryOptions, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  'database:getAvailableConnections',
+  async (_event, projectPath: string, sshSettings?: SshSettings) => {
     requireProjectRoot(projectPath)
-    checkRateLimit('database:getData')
     try {
-      return await databaseService.getTableData(projectPath, table, options, sshSettings, connectionName, databaseOverride)
+      return await databaseService.getAvailableConnections(projectPath, sshSettings)
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : String(err))
     }
   }
 )
 
-ipcMain.handle('database:executeRaw', async (_event, projectPath: string, sql: string, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
-  requireProjectRoot(projectPath)
-  try {
-    return await databaseService.executeRawSql(projectPath, sql, sshSettings, connectionName, databaseOverride)
-  } catch (err) {
-    throw new Error(err instanceof Error ? err.message : String(err))
+ipcMain.handle(
+  'database:getConnectionInfo',
+  async (
+    _event,
+    projectPath: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => {
+    requireProjectRoot(projectPath)
+    try {
+      return await databaseService.getConnectionInfo(
+        projectPath,
+        sshSettings,
+        connectionName,
+        databaseOverride
+      )
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : String(err))
+    }
   }
-})
+)
 
-ipcMain.handle('database:activityBatch', async (_event, projectPath: string, request: ActivityBatchRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
-  requireProjectRoot(projectPath)
-  return await databaseService.activityBatch(projectPath, request, sshSettings, connectionName, databaseOverride)
-})
+ipcMain.handle(
+  'database:getTables',
+  async (
+    _event,
+    projectPath: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => {
+    requireProjectRoot(projectPath)
+    try {
+      return await databaseService.getTables(
+        projectPath,
+        sshSettings,
+        connectionName,
+        databaseOverride
+      )
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : String(err))
+    }
+  }
+)
+
+ipcMain.handle(
+  'database:getColumns',
+  async (
+    _event,
+    projectPath: string,
+    table: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => {
+    requireProjectRoot(projectPath)
+    try {
+      return await databaseService.getTableColumns(
+        projectPath,
+        table,
+        sshSettings,
+        connectionName,
+        databaseOverride
+      )
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : String(err))
+    }
+  }
+)
+
+ipcMain.handle(
+  'database:getForeignKeys',
+  async (
+    _event,
+    projectPath: string,
+    table: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => {
+    requireProjectRoot(projectPath)
+    try {
+      return await databaseService.getForeignKeys(
+        projectPath,
+        table,
+        sshSettings,
+        connectionName,
+        databaseOverride
+      )
+    } catch (err) {
+      console.error('Failed to load foreign keys:', err)
+      return []
+    }
+  }
+)
+
+ipcMain.handle(
+  'database:getFkLabels',
+  async (
+    _event,
+    projectPath: string,
+    requests: FkLabelRequest[],
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => {
+    requireProjectRoot(projectPath)
+    checkRateLimit('database:getFkLabels')
+    return await databaseService.getFkLabels(
+      projectPath,
+      Array.isArray(requests) ? requests : [],
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
+  }
+)
+
+ipcMain.handle(
+  'database:explain',
+  async (
+    _event,
+    projectPath: string,
+    sql: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => {
+    requireProjectRoot(projectPath)
+    return await databaseService.explain(
+      projectPath,
+      sql,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
+  }
+)
+
+ipcMain.handle(
+  'database:getData',
+  async (
+    _event,
+    projectPath: string,
+    table: string,
+    options: QueryOptions,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => {
+    requireProjectRoot(projectPath)
+    checkRateLimit('database:getData')
+    try {
+      return await databaseService.getTableData(
+        projectPath,
+        table,
+        options,
+        sshSettings,
+        connectionName,
+        databaseOverride
+      )
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : String(err))
+    }
+  }
+)
+
+ipcMain.handle(
+  'database:executeRaw',
+  async (
+    _event,
+    projectPath: string,
+    sql: string,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => {
+    requireProjectRoot(projectPath)
+    try {
+      return await databaseService.executeRawSql(
+        projectPath,
+        sql,
+        sshSettings,
+        connectionName,
+        databaseOverride
+      )
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message : String(err))
+    }
+  }
+)
+
+ipcMain.handle(
+  'database:activityBatch',
+  async (
+    _event,
+    projectPath: string,
+    request: ActivityBatchRequest,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => {
+    requireProjectRoot(projectPath)
+    return await databaseService.activityBatch(
+      projectPath,
+      request,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
+  }
+)
 
 // Export CSV: the save dialog, then the rows, then the file — the rows never cross IPC
-ipcMain.handle('database:exportCsv', async (_event, projectPath: string, request: ExportRequest, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string): Promise<ExportResult> => {
-  requireProjectRoot(projectPath)
-  const { writeFile } = await import('fs/promises')
-  const { toCsv } = await import('./utils/csv')
-  const name = 'rows' in request ? 'query.csv' : `${request.table.replace(/[^a-zA-Z0-9_]/g, '')}.csv`
-  const picked = await dialog.showSaveDialog({
-    title: 'Export CSV',
-    defaultPath: dialogFolders.defaultPath('save', name),
-    filters: [{ name: 'CSV', extensions: ['csv'] }]
-  })
-  if (picked.canceled || !picked.filePath) return { path: null, rows: 0, capped: false }
-  dialogFolders.remember('save', picked.filePath)
-  const { columns, rows, capped } = await databaseService.exportRows(projectPath, request, sshSettings, connectionName, databaseOverride)
-  await writeFile(picked.filePath, toCsv(columns, rows), 'utf-8')
-  return { path: picked.filePath, rows: rows.length, capped }
-})
+ipcMain.handle(
+  'database:exportCsv',
+  async (
+    _event,
+    projectPath: string,
+    request: ExportRequest,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ): Promise<ExportResult> => {
+    requireProjectRoot(projectPath)
+    const { writeFile } = await import('fs/promises')
+    const { toCsv } = await import('./utils/csv')
+    const name =
+      'rows' in request ? 'query.csv' : `${request.table.replace(/[^a-zA-Z0-9_]/g, '')}.csv`
+    const picked = await dialog.showSaveDialog({
+      title: 'Export CSV',
+      defaultPath: dialogFolders.defaultPath('save', name),
+      filters: [{ name: 'CSV', extensions: ['csv'] }]
+    })
+    if (picked.canceled || !picked.filePath) return { path: null, rows: 0, capped: false }
+    dialogFolders.remember('save', picked.filePath)
+    const { columns, rows, capped } = await databaseService.exportRows(
+      projectPath,
+      request,
+      sshSettings,
+      connectionName,
+      databaseOverride
+    )
+    await writeFile(picked.filePath, toCsv(columns, rows), 'utf-8')
+    return { path: picked.filePath, rows: rows.length, capped }
+  }
+)
 
 // Stops one of the drawer's runs (an activity batch) where it runs; only the drawer's own ids
 ipcMain.handle('database:cancel', (_event, runId: string) => {
@@ -1360,10 +1524,23 @@ ipcMain.handle('database:cancel', (_event, runId: string) => {
 
 ipcMain.handle(
   'database:commitChanges',
-  async (_event, projectPath: string, payload: DatabaseCommitPayload, sshSettings?: SshSettings, connectionName?: string, databaseOverride?: string) => {
+  async (
+    _event,
+    projectPath: string,
+    payload: DatabaseCommitPayload,
+    sshSettings?: SshSettings,
+    connectionName?: string,
+    databaseOverride?: string
+  ) => {
     requireProjectRoot(projectPath)
     try {
-      return await databaseService.commitChanges(projectPath, payload, sshSettings, connectionName, databaseOverride)
+      return await databaseService.commitChanges(
+        projectPath,
+        payload,
+        sshSettings,
+        connectionName,
+        databaseOverride
+      )
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : String(err))
     }

@@ -2,7 +2,8 @@ import { compareVersions, notesText, parseReleaseNotes } from '../../shared/rele
 import type { ReleaseNotes } from '../../shared/types'
 
 /** The public release list: a constant, never built from release data */
-export const RELEASES_URL = 'https://api.github.com/repos/Laradebugger/laradebug/releases?per_page=30'
+export const RELEASES_URL =
+  'https://api.github.com/repos/Laradebugger/laradebug/releases?per_page=30'
 
 interface Offered {
   version: string

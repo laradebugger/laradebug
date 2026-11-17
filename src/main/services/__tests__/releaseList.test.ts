@@ -68,7 +68,7 @@ describe('loadReleaseNotes', () => {
       const list = await loadReleaseNotes({
         current: '0.0.26',
         offered,
-          fetchFn: fetchFn as never
+        fetchFn: fetchFn as never
       })
       expect(list).toEqual([expect.objectContaining({ version: '0.0.27', highlights: ['B'] })])
     }

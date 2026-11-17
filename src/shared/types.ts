@@ -497,10 +497,6 @@ export interface ModelPropertyInfo {
 
 // ============ Snippet Types ============
 
-
-
-
-
 // ============ Release notes ============
 
 export interface ReleaseChange {

@@ -97,113 +97,114 @@ onUnmounted(() => {
 
 <template>
   <BaseModal :open="show" title="About" size="sm" @close="emit('close')">
-          <!-- App Info -->
-          <div class="px-6 pb-6 pt-8 text-center">
-            <!-- The mark, as on the welcome step: no tile behind it -->
-            <div class="mb-4 flex justify-center">
-              <LogoMark :size="56" />
-            </div>
+    <!-- App Info -->
+    <div class="px-6 pb-6 pt-8 text-center">
+      <!-- The mark, as on the welcome step: no tile behind it -->
+      <div class="mb-4 flex justify-center">
+        <LogoMark :size="56" />
+      </div>
 
-            <!-- App Name & Version -->
-            <h1 class="text-xl font-bold theme-text-primary mb-1">Laradebug</h1>
-            <p class="text-sm theme-text-muted mb-2">Version {{ appVersion }}</p>
+      <!-- App Name & Version -->
+      <h1 class="text-xl font-bold theme-text-primary mb-1">Laradebug</h1>
+      <p class="text-sm theme-text-muted mb-2">Version {{ appVersion }}</p>
 
-            <!-- Update button -->
-            <div class="mb-4">
-              <!-- Checking -->
-              <button
-                v-if="updateStatus.state === 'checking'"
-                disabled
-                class="btn-quiet inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-full"
-              >
-                <Loader2 class="w-3 h-3 animate-spin" />
-                Checking...
-              </button>
-              <!-- Available -->
-              <button
-                v-else-if="updateStatus.state === 'available'"
-                @click="downloadUpdate"
-                class="btn-link inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full theme-accent-soft"
-              >
-                <Download class="w-3 h-3" />
-                Update to v{{ updateStatus.info?.version }}
-              </button>
-              <!-- Downloading -->
-              <button
-                v-else-if="updateStatus.state === 'downloading'"
-                disabled
-                class="btn-quiet inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-full"
-              >
-                <Loader2 class="w-3 h-3 animate-spin theme-accent" />
-                Downloading... {{ updateStatus.progress ? Math.round(updateStatus.progress.percent) + '%' : '' }}
-              </button>
-              <!-- Downloaded -->
-              <button
-                v-else-if="updateStatus.state === 'downloaded'"
-                @click="installUpdate"
-                class="btn-link inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full theme-ok-soft"
-              >
-                <RotateCcw class="w-3 h-3" />
-                Restart & Update
-              </button>
-              <!-- Up to date message -->
-              <span
-                v-else-if="showUpToDate"
-                class="inline-flex items-center gap-1.5 px-3 py-1 text-xs theme-text-primary rounded-full theme-ok-soft"
-              >
-                <Check class="w-3 h-3" />
-                You're on the latest version
-              </span>
-              <!-- Idle / error -->
-              <button
-                v-else
-                @click="checkForUpdates"
-                class="btn-quiet inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-full"
-              >
-                Check for Updates
-              </button>
-            </div>
+      <!-- Update button -->
+      <div class="mb-4">
+        <!-- Checking -->
+        <button
+          v-if="updateStatus.state === 'checking'"
+          disabled
+          class="btn-quiet inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-full"
+        >
+          <Loader2 class="w-3 h-3 animate-spin" />
+          Checking...
+        </button>
+        <!-- Available -->
+        <button
+          v-else-if="updateStatus.state === 'available'"
+          @click="downloadUpdate"
+          class="btn-link inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full theme-accent-soft"
+        >
+          <Download class="w-3 h-3" />
+          Update to v{{ updateStatus.info?.version }}
+        </button>
+        <!-- Downloading -->
+        <button
+          v-else-if="updateStatus.state === 'downloading'"
+          disabled
+          class="btn-quiet inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-full"
+        >
+          <Loader2 class="w-3 h-3 animate-spin theme-accent" />
+          Downloading...
+          {{ updateStatus.progress ? Math.round(updateStatus.progress.percent) + '%' : '' }}
+        </button>
+        <!-- Downloaded -->
+        <button
+          v-else-if="updateStatus.state === 'downloaded'"
+          @click="installUpdate"
+          class="btn-link inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full theme-ok-soft"
+        >
+          <RotateCcw class="w-3 h-3" />
+          Restart & Update
+        </button>
+        <!-- Up to date message -->
+        <span
+          v-else-if="showUpToDate"
+          class="inline-flex items-center gap-1.5 px-3 py-1 text-xs theme-text-primary rounded-full theme-ok-soft"
+        >
+          <Check class="w-3 h-3" />
+          You're on the latest version
+        </span>
+        <!-- Idle / error -->
+        <button
+          v-else
+          @click="checkForUpdates"
+          class="btn-quiet inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-full"
+        >
+          Check for Updates
+        </button>
+      </div>
 
-            <!-- Description -->
-            <p class="text-xs theme-text-secondary mb-6 leading-relaxed">
-              A powerful desktop application for Laravel developers to run Tinker commands with
-              enhanced debugging features.
-            </p>
+      <!-- Description -->
+      <p class="text-xs theme-text-secondary mb-6 leading-relaxed">
+        A powerful desktop application for Laravel developers to run Tinker commands with enhanced
+        debugging features.
+      </p>
 
-            <!-- Tech Info -->
-            <div class="grid grid-cols-3 gap-2 mb-6">
-              <div class="theme-bg-primary rounded-lg px-2 py-2">
-                <p class="text-[10px] theme-text-muted uppercase tracking-wide mb-0.5">Electron</p>
-                <p class="text-xs font-medium theme-text-primary">{{ electronVersion }}</p>
-              </div>
-              <div class="theme-bg-primary rounded-lg px-2 py-2">
-                <p class="text-[10px] theme-text-muted uppercase tracking-wide mb-0.5">Chrome</p>
-                <p class="text-xs font-medium theme-text-primary">{{ chromeVersion }}</p>
-              </div>
-              <div class="theme-bg-primary rounded-lg px-2 py-2">
-                <p class="text-[10px] theme-text-muted uppercase tracking-wide mb-0.5">Node</p>
-                <p class="text-xs font-medium theme-text-primary">{{ nodeVersion }}</p>
-              </div>
-            </div>
+      <!-- Tech Info -->
+      <div class="grid grid-cols-3 gap-2 mb-6">
+        <div class="theme-bg-primary rounded-lg px-2 py-2">
+          <p class="text-[10px] theme-text-muted uppercase tracking-wide mb-0.5">Electron</p>
+          <p class="text-xs font-medium theme-text-primary">{{ electronVersion }}</p>
+        </div>
+        <div class="theme-bg-primary rounded-lg px-2 py-2">
+          <p class="text-[10px] theme-text-muted uppercase tracking-wide mb-0.5">Chrome</p>
+          <p class="text-xs font-medium theme-text-primary">{{ chromeVersion }}</p>
+        </div>
+        <div class="theme-bg-primary rounded-lg px-2 py-2">
+          <p class="text-[10px] theme-text-muted uppercase tracking-wide mb-0.5">Node</p>
+          <p class="text-xs font-medium theme-text-primary">{{ nodeVersion }}</p>
+        </div>
+      </div>
 
-            <!-- Links -->
-            <div class="flex justify-center gap-4">
-              <button
-                class="btn-quiet flex items-center gap-1.5 text-xs"
-                @click="openLink('https://github.com')"
-              >
-                <ExternalLink class="w-3 h-3" />
-                GitHub
-              </button>
-              <button
-                class="btn-quiet flex items-center gap-1.5 text-xs"
-                @click="openLink('https://laravel.com/docs')"
-              >
-                <ExternalLink class="w-3 h-3" />
-                Laravel Docs
-              </button>
-            </div>
-          </div>
+      <!-- Links -->
+      <div class="flex justify-center gap-4">
+        <button
+          class="btn-quiet flex items-center gap-1.5 text-xs"
+          @click="openLink('https://github.com')"
+        >
+          <ExternalLink class="w-3 h-3" />
+          GitHub
+        </button>
+        <button
+          class="btn-quiet flex items-center gap-1.5 text-xs"
+          @click="openLink('https://laravel.com/docs')"
+        >
+          <ExternalLink class="w-3 h-3" />
+          Laravel Docs
+        </button>
+      </div>
+    </div>
 
     <template #footer>
       <p class="flex-1 text-[10px] theme-text-muted text-center">

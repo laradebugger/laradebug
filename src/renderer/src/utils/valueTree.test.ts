@@ -128,7 +128,9 @@ describe('valueTree', () => {
 
   it('offers JSON by default only for arrays and collections, never for objects or models', () => {
     expect(autoJson(list([int(1)]))).toBe(true)
-    expect(autoJson({ t: 'collection', class: 'C', id: 1, items: [], count: 0, model: null })).toBe(true)
+    expect(autoJson({ t: 'collection', class: 'C', id: 1, items: [], count: 0, model: null })).toBe(
+      true
+    )
     expect(autoJson(model(1, 'a'))).toBe(false)
     expect(autoJson({ t: 'object', class: 'Foo', id: 9, count: 0, props: [] })).toBe(false)
     expect(autoJson(str('x'))).toBe(false)
@@ -143,7 +145,11 @@ describe('valueTree', () => {
   })
 
   it('an object rebuilt from text (no PHP object id, 0) is named by its class alone', () => {
-    expect(summary({ t: 'object', class: 'App\\Models\\Invoice', id: 0, props: [], count: 0 })).toBe('Invoice')
-    expect(summary({ t: 'object', class: 'App\\Models\\Invoice', id: 7, props: [], count: 0 })).toBe('Invoice #7')
+    expect(
+      summary({ t: 'object', class: 'App\\Models\\Invoice', id: 0, props: [], count: 0 })
+    ).toBe('Invoice')
+    expect(
+      summary({ t: 'object', class: 'App\\Models\\Invoice', id: 7, props: [], count: 0 })
+    ).toBe('Invoice #7')
   })
 })

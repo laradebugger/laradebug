@@ -13,7 +13,6 @@ const emit = defineEmits<{
   retry: []
   disableAutoStart: []
 }>()
-
 </script>
 
 <template>
@@ -24,53 +23,52 @@ const emit = defineEmits<{
         Ray / LaraDumps server
       </span>
     </template>
-          <!-- Content -->
-          <div class="px-5 py-4">
-            <p class="text-sm theme-text-secondary mb-4">
-              Port <span class="font-mono font-semibold theme-warn">{{ port }}</span> is
-              already in use by another application. Ray/Laradump debugging is currently
-              unavailable.
-            </p>
+    <!-- Content -->
+    <div class="px-5 py-4">
+      <p class="text-sm theme-text-secondary mb-4">
+        Port <span class="font-mono font-semibold theme-warn">{{ port }}</span> is already in use by
+        another application. Ray/Laradump debugging is currently unavailable.
+      </p>
 
-            <div class="space-y-2">
-              <button
-                @click="emit('openSettings')"
-                class="btn-row w-full flex items-center gap-3 px-4 py-3 rounded-lg border theme-border text-left"
-              >
-                <Settings class="w-5 h-5 theme-info" />
-                <div>
-                  <div class="text-sm font-medium theme-text-primary">Change Port</div>
-                  <div class="text-xs theme-text-muted">Configure a different port in settings</div>
-                </div>
-              </button>
+      <div class="space-y-2">
+        <button
+          @click="emit('openSettings')"
+          class="btn-row w-full flex items-center gap-3 px-4 py-3 rounded-lg border theme-border text-left"
+        >
+          <Settings class="w-5 h-5 theme-info" />
+          <div>
+            <div class="text-sm font-medium theme-text-primary">Change Port</div>
+            <div class="text-xs theme-text-muted">Configure a different port in settings</div>
+          </div>
+        </button>
 
-              <button
-                @click="emit('retry')"
-                class="btn-row w-full flex items-center gap-3 px-4 py-3 rounded-lg border theme-border text-left"
-              >
-                <RefreshCw class="w-5 h-5 theme-ok" />
-                <div>
-                  <div class="text-sm font-medium theme-text-primary">Try Again</div>
-                  <div class="text-xs theme-text-muted">
-                    Retry starting the server (if you closed the other app)
-                  </div>
-                </div>
-              </button>
-
-              <button
-                @click="emit('disableAutoStart')"
-                class="btn-row w-full flex items-center gap-3 px-4 py-3 rounded-lg border theme-border text-left"
-              >
-                <PowerOff class="w-5 h-5 theme-text-muted" />
-                <div>
-                  <div class="text-sm font-medium theme-text-primary">Disable Auto-Start</div>
-                  <div class="text-xs theme-text-muted">
-                    Don't automatically start the server on launch
-                  </div>
-                </div>
-              </button>
+        <button
+          @click="emit('retry')"
+          class="btn-row w-full flex items-center gap-3 px-4 py-3 rounded-lg border theme-border text-left"
+        >
+          <RefreshCw class="w-5 h-5 theme-ok" />
+          <div>
+            <div class="text-sm font-medium theme-text-primary">Try Again</div>
+            <div class="text-xs theme-text-muted">
+              Retry starting the server (if you closed the other app)
             </div>
           </div>
+        </button>
+
+        <button
+          @click="emit('disableAutoStart')"
+          class="btn-row w-full flex items-center gap-3 px-4 py-3 rounded-lg border theme-border text-left"
+        >
+          <PowerOff class="w-5 h-5 theme-text-muted" />
+          <div>
+            <div class="text-sm font-medium theme-text-primary">Disable Auto-Start</div>
+            <div class="text-xs theme-text-muted">
+              Don't automatically start the server on launch
+            </div>
+          </div>
+        </button>
+      </div>
+    </div>
 
     <template #footer>
       <p class="flex-1 text-xs theme-text-muted text-center">

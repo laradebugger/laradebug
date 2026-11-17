@@ -15,7 +15,10 @@ export class StatusCheckService {
    * Uses execFile to bypass the local shell — SSH receives the command as a single
    * argument and passes it to the remote shell for interpretation.
    */
-  private async execRemote(command: string, ssh: SshSettings): Promise<{ stdout: string; stderr: string }> {
+  private async execRemote(
+    command: string,
+    ssh: SshSettings
+  ): Promise<{ stdout: string; stderr: string }> {
     const args = buildSshArgs(ssh)
     args.push(command)
     return execFileAsync('ssh', args, { timeout: 15000 })
@@ -119,7 +122,11 @@ export class StatusCheckService {
   /**
    * Check if a port is open on a remote server via SSH
    */
-  private async checkRemotePort(host: string, port: number, ssh: SshSettings): Promise<ServiceStatus> {
+  private async checkRemotePort(
+    host: string,
+    port: number,
+    ssh: SshSettings
+  ): Promise<ServiceStatus> {
     try {
       // Use bash to check TCP connectivity on the remote server
       // bash -c with /dev/tcp is widely available on Linux servers
@@ -248,7 +255,11 @@ export class StatusCheckService {
   /**
    * Check cache driver status
    */
-  async checkCache(config: EnvConfig, projectPath: string, ssh?: SshSettings): Promise<ServiceStatus> {
+  async checkCache(
+    config: EnvConfig,
+    projectPath: string,
+    ssh?: SshSettings
+  ): Promise<ServiceStatus> {
     if (!config.cacheDriver) return 'unknown'
 
     switch (config.cacheDriver) {

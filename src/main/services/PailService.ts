@@ -147,7 +147,10 @@ export class PailService extends EventEmitter {
           // Strip ANSI escape codes and carriage returns (from PTY -tt)
           const text = this.stripAnsi(raw).replace(/\r/g, '')
 
-          logger.debug(`[PailService] stdout (${raw.length} bytes):`, JSON.stringify(raw.substring(0, 300)))
+          logger.debug(
+            `[PailService] stdout (${raw.length} bytes):`,
+            JSON.stringify(raw.substring(0, 300))
+          )
 
           // With -tt, the remote command's stderr merges into stdout — classify
           // fatal errors (pail not installed, permission denied on storage/pail, ...)
@@ -236,12 +239,15 @@ export class PailService extends EventEmitter {
         // Local: resolve quickly since the process starts instantly.
         // SSH: wait for actual stdout to confirm pail is connected and tailing,
         // with a safety timeout so we don't hang if SSH is slow.
-        setTimeout(() => {
-          if (!started) {
-            started = true
-            resolve({ success: true })
-          }
-        }, sshSettings ? 15000 : 200)
+        setTimeout(
+          () => {
+            if (!started) {
+              started = true
+              resolve({ success: true })
+            }
+          },
+          sshSettings ? 15000 : 200
+        )
       } catch (err) {
         resolve({ success: false, error: err instanceof Error ? err.message : String(err) })
       }

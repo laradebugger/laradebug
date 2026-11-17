@@ -35,64 +35,64 @@ async function copyLaradumpsCommand() {
     size="md"
     @close="debuggerStore.closeInstallModal()"
   >
-          <!-- Content -->
-          <div class="p-4 space-y-4">
-            <p class="text-sm theme-text-secondary">
-              To use debugging features in this project, install one of the following packages:
-            </p>
+    <!-- Content -->
+    <div class="p-4 space-y-4">
+      <p class="text-sm theme-text-secondary">
+        To use debugging features in this project, install one of the following packages:
+      </p>
 
-            <!-- Spatie Ray Install Command -->
-            <div class="space-y-2">
-              <label class="text-xs font-medium theme-text-muted uppercase tracking-wider">
-                Option 1: Spatie Ray
-              </label>
-              <div class="flex items-center gap-2">
-                <code
-                  class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm theme-text-primary border theme-border"
-                >
-                  {{ spatieRayCommand }}
-                </code>
-                <button
-                  class="btn-secondary px-3 py-2 flex items-center gap-1.5 rounded"
-                  @click="copySpatieRayCommand"
-                  :title="copiedSpatieRay ? 'Copied!' : 'Copy command'"
-                >
-                  <Check v-if="copiedSpatieRay" class="w-4 h-4 theme-ok" />
-                  <Copy v-else class="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+      <!-- Spatie Ray Install Command -->
+      <div class="space-y-2">
+        <label class="text-xs font-medium theme-text-muted uppercase tracking-wider">
+          Option 1: Spatie Ray
+        </label>
+        <div class="flex items-center gap-2">
+          <code
+            class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm theme-text-primary border theme-border"
+          >
+            {{ spatieRayCommand }}
+          </code>
+          <button
+            class="btn-secondary px-3 py-2 flex items-center gap-1.5 rounded"
+            @click="copySpatieRayCommand"
+            :title="copiedSpatieRay ? 'Copied!' : 'Copy command'"
+          >
+            <Check v-if="copiedSpatieRay" class="w-4 h-4 theme-ok" />
+            <Copy v-else class="w-4 h-4" />
+          </button>
+        </div>
+      </div>
 
-            <!-- Laradumps Install Command -->
-            <div class="space-y-2">
-              <label class="text-xs font-medium theme-text-muted uppercase tracking-wider">
-                Option 2: LaraDumps (Free)
-              </label>
-              <div class="flex items-center gap-2">
-                <code
-                  class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm theme-text-primary border theme-border"
-                >
-                  {{ laradumpsCommand }}
-                </code>
-                <button
-                  class="btn-secondary px-3 py-2 flex items-center gap-1.5 rounded"
-                  @click="copyLaradumpsCommand"
-                  :title="copiedLaradumps ? 'Copied!' : 'Copy command'"
-                >
-                  <Check v-if="copiedLaradumps" class="w-4 h-4 theme-ok" />
-                  <Copy v-else class="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+      <!-- Laradumps Install Command -->
+      <div class="space-y-2">
+        <label class="text-xs font-medium theme-text-muted uppercase tracking-wider">
+          Option 2: LaraDumps (Free)
+        </label>
+        <div class="flex items-center gap-2">
+          <code
+            class="flex-1 px-3 py-2 theme-bg-tertiary rounded font-mono text-sm theme-text-primary border theme-border"
+          >
+            {{ laradumpsCommand }}
+          </code>
+          <button
+            class="btn-secondary px-3 py-2 flex items-center gap-1.5 rounded"
+            @click="copyLaradumpsCommand"
+            :title="copiedLaradumps ? 'Copied!' : 'Copy command'"
+          >
+            <Check v-if="copiedLaradumps" class="w-4 h-4 theme-ok" />
+            <Copy v-else class="w-4 h-4" />
+          </button>
+        </div>
+      </div>
 
-            <div class="pt-2 border-t theme-border">
-              <p class="text-xs theme-text-muted">
-                After installation, calls like <code class="theme-hl-key">ray($data)</code> or
-                <code class="theme-hl-key">ds($data)</code> will automatically appear in the
-                Debugger panel.
-              </p>
-            </div>
-          </div>
+      <div class="pt-2 border-t theme-border">
+        <p class="text-xs theme-text-muted">
+          After installation, calls like <code class="theme-hl-key">ray($data)</code> or
+          <code class="theme-hl-key">ds($data)</code> will automatically appear in the Debugger
+          panel.
+        </p>
+      </div>
+    </div>
 
     <template #footer>
       <button

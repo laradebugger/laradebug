@@ -117,104 +117,104 @@ async function close(): Promise<void> {
 
 <template>
   <BaseModal :open="show" title="Claude Code permissions" size="md" @close="close()">
-          <div class="p-8">
-            <div class="flex items-start gap-3 mb-4">
-              <div
-                class="w-10 h-10 rounded-lg theme-accent-bg flex items-center justify-center flex-shrink-0"
+    <div class="p-8">
+      <div class="flex items-start gap-3 mb-4">
+        <div
+          class="w-10 h-10 rounded-lg theme-accent-bg flex items-center justify-center flex-shrink-0"
+        >
+          <ShieldAlert class="w-5 h-5 theme-accent-text" />
+        </div>
+        <div>
+          <h2 class="text-lg font-bold theme-text-primary">
+            Grant Claude Code access to your files
+          </h2>
+          <p class="text-sm theme-text-secondary mt-1">
+            Claude Code runs as a subprocess that may read files in your home folders. macOS
+            requires your consent for each protected folder. Denial is fine — the agent still works
+            for everything else.
+          </p>
+        </div>
+      </div>
+
+      <div class="space-y-2 my-6">
+        <div
+          v-for="row in ROWS"
+          :key="row.key"
+          class="flex items-start gap-3 p-3 rounded-lg border theme-border theme-bg-secondary"
+        >
+          <component :is="row.icon" class="w-5 h-5 theme-text-secondary mt-0.5 flex-shrink-0" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-medium theme-text-primary">{{ row.name }}</span>
+              <span
+                v-if="status[row.key] === 'granted'"
+                class="text-xs px-1.5 py-0.5 rounded theme-ok-soft theme-text-primary"
               >
-                <ShieldAlert class="w-5 h-5 theme-accent-text" />
-              </div>
-              <div>
-                <h2 class="text-lg font-bold theme-text-primary">
-                  Grant Claude Code access to your files
-                </h2>
-                <p class="text-sm theme-text-secondary mt-1">
-                  Claude Code runs as a subprocess that may read files in your home folders. macOS
-                  requires your consent for each protected folder. Denial is fine — the agent still
-                  works for everything else.
-                </p>
-              </div>
-            </div>
-
-            <div class="space-y-2 my-6">
-              <div
-                v-for="row in ROWS"
-                :key="row.key"
-                class="flex items-start gap-3 p-3 rounded-lg border theme-border theme-bg-secondary"
+                Granted
+              </span>
+              <span
+                v-else-if="status[row.key] === 'denied'"
+                class="text-xs px-1.5 py-0.5 rounded theme-err-soft theme-err"
               >
-                <component :is="row.icon" class="w-5 h-5 theme-text-secondary mt-0.5 flex-shrink-0" />
-                <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span class="font-medium theme-text-primary">{{ row.name }}</span>
-                    <span
-                      v-if="status[row.key] === 'granted'"
-                      class="text-xs px-1.5 py-0.5 rounded theme-ok-soft theme-text-primary"
-                    >
-                      Granted
-                    </span>
-                    <span
-                      v-else-if="status[row.key] === 'denied'"
-                      class="text-xs px-1.5 py-0.5 rounded theme-err-soft theme-err"
-                    >
-                      Denied
-                    </span>
-                    <span
-                      v-else
-                      class="text-xs px-1.5 py-0.5 rounded theme-bg-tertiary theme-text-muted"
-                    >
-                      Not requested
-                    </span>
-                  </div>
-                  <p class="text-xs theme-text-secondary mt-0.5">{{ row.rationale }}</p>
-                  <p v-if="paths[row.key]" class="text-[11px] theme-text-muted mt-0.5 font-mono">
-                    {{ paths[row.key] }}
-                  </p>
-                </div>
-                <div class="flex-shrink-0">
-                  <button
-                    v-if="status[row.key] === 'granted'"
-                    class="btn-secondary text-xs px-2 py-1 rounded-md font-medium inline-flex items-center gap-1 opacity-60"
-                    disabled
-                  >
-                    <Check class="w-3.5 h-3.5" />
-                    Granted
-                  </button>
-                  <button
-                    v-else-if="status[row.key] === 'denied'"
-                    class="btn-secondary text-xs px-2 py-1 rounded-md font-medium inline-flex items-center gap-1"
-                    @click="openSystemSettings"
-                  >
-                    <ExternalLink class="w-3.5 h-3.5" />
-                    Open Settings
-                  </button>
-                  <button
-                    v-else
-                    class="btn-primary text-xs px-2 py-1 rounded-md font-medium inline-flex items-center gap-1"
-                    :disabled="pending !== null"
-                    @click="grant(row.key)"
-                  >
-                    <Loader2 v-if="pending === row.key" class="w-3.5 h-3.5 animate-spin" />
-                    Grant access
-                  </button>
-                </div>
-              </div>
+                Denied
+              </span>
+              <span v-else class="text-xs px-1.5 py-0.5 rounded theme-bg-tertiary theme-text-muted">
+                Not requested
+              </span>
             </div>
-
-            <div class="text-xs theme-text-muted mb-2">
-              Tip: when you click <strong>Grant access</strong>, macOS will show its own permission
-              dialog. Click <em>OK</em> to allow.
-            </div>
-            <div class="text-xs theme-text-muted mb-4">
-              macOS may also ask separately about <strong>network volumes</strong> and
-              <strong>removable drives</strong> if your project lives on one. Those prompts fire
-              automatically the first time Claude Code touches such a location — there's no way to
-              pre-flight them.
-            </div>
-
+            <p class="text-xs theme-text-secondary mt-0.5">{{ row.rationale }}</p>
+            <p v-if="paths[row.key]" class="text-[11px] theme-text-muted mt-0.5 font-mono">
+              {{ paths[row.key] }}
+            </p>
           </div>
+          <div class="flex-shrink-0">
+            <button
+              v-if="status[row.key] === 'granted'"
+              class="btn-secondary text-xs px-2 py-1 rounded-md font-medium inline-flex items-center gap-1 opacity-60"
+              disabled
+            >
+              <Check class="w-3.5 h-3.5" />
+              Granted
+            </button>
+            <button
+              v-else-if="status[row.key] === 'denied'"
+              class="btn-secondary text-xs px-2 py-1 rounded-md font-medium inline-flex items-center gap-1"
+              @click="openSystemSettings"
+            >
+              <ExternalLink class="w-3.5 h-3.5" />
+              Open Settings
+            </button>
+            <button
+              v-else
+              class="btn-primary text-xs px-2 py-1 rounded-md font-medium inline-flex items-center gap-1"
+              :disabled="pending !== null"
+              @click="grant(row.key)"
+            >
+              <Loader2 v-if="pending === row.key" class="w-3.5 h-3.5 animate-spin" />
+              Grant access
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="text-xs theme-text-muted mb-2">
+        Tip: when you click <strong>Grant access</strong>, macOS will show its own permission
+        dialog. Click <em>OK</em> to allow.
+      </div>
+      <div class="text-xs theme-text-muted mb-4">
+        macOS may also ask separately about <strong>network volumes</strong> and
+        <strong>removable drives</strong> if your project lives on one. Those prompts fire
+        automatically the first time Claude Code touches such a location — there's no way to
+        pre-flight them.
+      </div>
+    </div>
     <template #footer>
-      <button class="btn-secondary h-7 rounded-[5px] px-3 text-xs" @click="close">Skip for now</button>
-      <button class="btn-primary h-7 rounded-[5px] px-3 text-xs font-semibold" @click="close">Done</button>
+      <button class="btn-secondary h-7 rounded-[5px] px-3 text-xs" @click="close">
+        Skip for now
+      </button>
+      <button class="btn-primary h-7 rounded-[5px] px-3 text-xs font-semibold" @click="close">
+        Done
+      </button>
     </template>
   </BaseModal>
 </template>

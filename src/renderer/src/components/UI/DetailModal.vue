@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
-import {
-  Copy,
-  Download,
-  Search,
-  ChevronUp,
-  ChevronDown
-} from 'lucide-vue-next'
+import { Copy, Download, Search, ChevronUp, ChevronDown } from 'lucide-vue-next'
 import { useModalStack } from '../../composables/useModalStack'
 import type {
   ModalInstance,
@@ -75,7 +69,6 @@ watch(searchQuery, (newValue) => {
   }, 250)
 })
 
-
 // prettier-ignore
 const sqlKeywords = new Set([
   'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER', 'ON',
@@ -93,13 +86,16 @@ const settingsStore = useSettingsStore()
 
 // A log message that is data (an exported array, JSON) is shown as a value: table, tree, json, php
 const loggedValue = computed(() =>
-  props.modal.panelType === 'pail' ? parseLogValue((props.modal.data as PailLogEntry).message) : null
+  props.modal.panelType === 'pail'
+    ? parseLogValue((props.modal.data as PailLogEntry).message)
+    : null
 )
 const maxItems = (): number =>
   (settingsStore.settings.valueCapture ?? DEFAULT_VALUE_CAPTURE).maxItems
 const valueNode = computed(() => {
   if (props.modal.panelType === 'output') return (props.modal.data as OutputData).value ?? null
-  if (props.modal.panelType === 'debugger') return dumpValue(props.modal.data as DebuggerEvent, maxItems())
+  if (props.modal.panelType === 'debugger')
+    return dumpValue(props.modal.data as DebuggerEvent, maxItems())
   return loggedValue.value !== null ? fromJson(loggedValue.value, maxItems()) : null
 })
 // The value's text: the log message itself; its context is shown under the value instead
@@ -274,10 +270,7 @@ function highlightSearchMatches(text: string): string {
   const escaped = escapeHtml(text)
   const searchEscaped = escapeHtml(debouncedSearchQuery.value)
   const regex = new RegExp(`(${escapeRegex(searchEscaped)})`, 'gi')
-  return escaped.replace(
-    regex,
-    '<mark class="rounded px-0.5">$1</mark>'
-  )
+  return escaped.replace(regex, '<mark class="rounded px-0.5">$1</mark>')
 }
 
 // Format SQL with syntax highlighting and search highlights
@@ -636,8 +629,6 @@ function getStatusColor(status: number | null): string {
   return 'theme-text-secondary'
 }
 
-
-
 onMounted(() => {
   nextTick(() => {
     searchInputRef.value?.focus()
@@ -771,7 +762,6 @@ onMounted(() => {
           >
             <Download class="w-4 h-4" />
           </button>
-
         </div>
       </div>
     </template>
@@ -799,7 +789,11 @@ onMounted(() => {
           :level="(modal.data as any)?.level ?? null"
         />
         <StackFrames v-else-if="stack" class="font-mono text-xs" :frames="stack" />
-        <div v-else-if="measure" data-test="dump-measure" class="flex items-baseline gap-3 font-mono">
+        <div
+          v-else-if="measure"
+          data-test="dump-measure"
+          class="flex items-baseline gap-3 font-mono"
+        >
           <span class="text-2xl font-medium theme-hl-number">{{ measure.time }}</span>
           <span v-if="measure.memory" class="text-sm theme-text-primary">{{ measure.memory }}</span>
           <span v-if="measure.memory" class="text-xs theme-text-muted">peak memory</span>
@@ -826,8 +820,6 @@ onMounted(() => {
           {{ typeof binding === 'string' ? `"${binding}"` : binding }}
         </span>
       </div>
-
-
     </div>
   </BaseModal>
 </template>

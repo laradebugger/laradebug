@@ -33,7 +33,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="notice" class="flex h-7 flex-none items-center border-b theme-border theme-bg-secondary">
+  <div
+    v-if="notice"
+    class="flex h-7 flex-none items-center border-b theme-border theme-bg-secondary"
+  >
     <NoticeBody :notice="notice" />
   </div>
 </template>

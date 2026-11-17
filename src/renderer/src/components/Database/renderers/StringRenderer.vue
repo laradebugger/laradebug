@@ -45,14 +45,18 @@ function openUrl(e: Event) {
     v-else-if="isLong && !focused"
     class="string-card rounded border theme-border theme-bg-secondary overflow-auto max-h-[240px] p-2"
   >
-    <pre class="text-[11px] leading-relaxed whitespace-pre-wrap break-words font-mono"><HighlightedText :text="str" :query="query" /></pre>
+    <pre
+      class="text-[11px] leading-relaxed whitespace-pre-wrap break-words font-mono"
+    ><HighlightedText :text="str" :query="query" /></pre>
   </div>
 
   <div
     v-else-if="isLong && focused"
     class="string-card rounded border theme-border theme-bg-secondary overflow-auto p-2 flex-1 min-h-0"
   >
-    <pre class="text-[11px] leading-relaxed whitespace-pre-wrap break-words font-mono h-full"><HighlightedText :text="str" :query="query" /></pre>
+    <pre
+      class="text-[11px] leading-relaxed whitespace-pre-wrap break-words font-mono h-full"
+    ><HighlightedText :text="str" :query="query" /></pre>
   </div>
 
   <span v-else :class="[useMono ? 'font-mono' : '', 'break-words whitespace-pre-wrap']">

@@ -243,7 +243,11 @@ async function handleRenameSubmit() {
   if (result.success) {
     fileStore.refresh()
   } else {
-    notify({ kind: 'error', scope: 'sidebar', message: `Could not rename: ${result.error ?? 'unknown error'}` })
+    notify({
+      kind: 'error',
+      scope: 'sidebar',
+      message: `Could not rename: ${result.error ?? 'unknown error'}`
+    })
   }
   isRenaming.value = false
 }
@@ -279,7 +283,11 @@ async function handleActionConfirm(value?: string) {
     if (result.success) {
       fileStore.refresh()
     } else {
-      notify({ kind: 'error', scope: 'sidebar', message: `Could not move to Trash: ${result.error ?? 'unknown error'}` })
+      notify({
+        kind: 'error',
+        scope: 'sidebar',
+        message: `Could not move to Trash: ${result.error ?? 'unknown error'}`
+      })
     }
   } else if (actionModalType.value === 'newFile' && value) {
     const filePath = `${props.entry.path}/${value}`
@@ -291,7 +299,11 @@ async function handleActionConfirm(value?: string) {
       }
       setTimeout(() => fileStore.openFile(filePath), 100)
     } else {
-      notify({ kind: 'error', scope: 'sidebar', message: `Could not create the file: ${result.error ?? 'unknown error'}` })
+      notify({
+        kind: 'error',
+        scope: 'sidebar',
+        message: `Could not create the file: ${result.error ?? 'unknown error'}`
+      })
     }
   } else if (actionModalType.value === 'newFolder' && value) {
     const folderPath = `${props.entry.path}/${value}`

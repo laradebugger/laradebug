@@ -49,37 +49,28 @@ watch(
 <template>
   <BaseModal :open="show" title="Edit JSON" size="lg" @close="emit('close')" @confirm="handleApply">
     <div class="flex h-full flex-col">
-          <!-- Editor -->
-          <div class="flex-1 min-h-0">
-            <VueMonacoEditor
-              v-model:value="editorValue"
-              language="json"
-              :options="{
-                minimap: { enabled: false },
-                fontSize: 13,
-                lineNumbers: 'on',
-                scrollBeyondLastLine: false,
-                automaticLayout: true,
-                tabSize: 2,
-                wordWrap: 'on',
-                formatOnPaste: true
-              }"
-              theme="vs-dark"
-            />
-          </div>
-
+      <!-- Editor -->
+      <div class="flex-1 min-h-0">
+        <VueMonacoEditor
+          v-model:value="editorValue"
+          language="json"
+          :options="{
+            minimap: { enabled: false },
+            fontSize: 13,
+            lineNumbers: 'on',
+            scrollBeyondLastLine: false,
+            automaticLayout: true,
+            tabSize: 2,
+            wordWrap: 'on',
+            formatOnPaste: true
+          }"
+          theme="vs-dark"
+        />
+      </div>
     </div>
     <template #footer>
-      <button
-        class="btn-quiet px-3 py-1 text-xs rounded"
-        @click="emit('close')"
-      >
-        Cancel
-      </button>
-      <button
-        class="btn-primary px-3 py-1 text-xs rounded font-medium"
-        @click="handleApply"
-      >
+      <button class="btn-quiet px-3 py-1 text-xs rounded" @click="emit('close')">Cancel</button>
+      <button class="btn-primary px-3 py-1 text-xs rounded font-medium" @click="handleApply">
         Apply <span class="ml-1 font-mono text-[10px] opacity-60">⌘↵</span>
       </button>
     </template>

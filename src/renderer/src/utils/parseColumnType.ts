@@ -13,19 +13,12 @@ export function parseColumnType(
   // 1. enum — enum('a','b','c')
   const enumMatch = lower.match(/^enum\s*\((.+)\)$/)
   if (enumMatch) {
-    const values = enumMatch[1]
-      .split(',')
-      .map((v) => v.trim().replace(/^'|'$/g, ''))
+    const values = enumMatch[1].split(',').map((v) => v.trim().replace(/^'|'$/g, ''))
     return { category: 'enum', enumValues: values, raw }
   }
 
   // 2. boolean — boolean, bool, tinyint(1), bit(1)
-  if (
-    lower === 'boolean' ||
-    lower === 'bool' ||
-    lower === 'tinyint(1)' ||
-    lower === 'bit(1)'
-  ) {
+  if (lower === 'boolean' || lower === 'bool' || lower === 'tinyint(1)' || lower === 'bit(1)') {
     return { category: 'boolean', raw }
   }
 
@@ -87,7 +80,11 @@ export function parseColumnType(
   }
 
   // 11. text — varchar, char, text, longtext, etc.
-  if (/^(varchar|char|text|tinytext|mediumtext|longtext|character varying|character|nvarchar|nchar|ntext|citext)/.test(lower)) {
+  if (
+    /^(varchar|char|text|tinytext|mediumtext|longtext|character varying|character|nvarchar|nchar|ntext|citext)/.test(
+      lower
+    )
+  ) {
     const lengthMatch = lower.match(/\((\d+)\)/)
     const result: ParsedColumnType = { category: 'text', raw }
     if (lengthMatch) {
@@ -102,5 +99,5 @@ export function parseColumnType(
 
 export function getStepForScale(scale?: number): string {
   if (!scale || scale <= 0) return '1'
-  return (Math.pow(10, -scale)).toFixed(scale)
+  return Math.pow(10, -scale).toFixed(scale)
 }

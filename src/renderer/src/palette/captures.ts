@@ -30,7 +30,12 @@ function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-US', { hour12: false })
 }
 
-function put(panel: PanelType, item: Item, index: number, fields: Omit<PaletteItem, 'id'>): PaletteItem {
+function put(
+  panel: PanelType,
+  item: Item,
+  index: number,
+  fields: Omit<PaletteItem, 'id'>
+): PaletteItem {
   const id = `${panel}:${index}`
   registry.set(id, { panel, item, index })
   return { id, ...fields }
@@ -109,7 +114,9 @@ export const capturesProvider: PaletteProvider = {
     ]
     const q = query.trim().toLowerCase()
     return q
-      ? all.filter((i) => `${i.title} ${i.subtitle ?? ''} ${i.hint ?? ''}`.toLowerCase().includes(q))
+      ? all.filter((i) =>
+          `${i.title} ${i.subtitle ?? ''} ${i.hint ?? ''}`.toLowerCase().includes(q)
+        )
       : all
   },
   select(item) {

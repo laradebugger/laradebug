@@ -154,8 +154,8 @@ onBeforeUnmount(() => {
               : size === 'update'
                 ? 'h-[min(640px,85vh)]'
                 : size === 'lg' || size === 'xl'
-                ? 'h-[85vh]'
-                : 'max-h-[85vh]'
+                  ? 'h-[85vh]'
+                  : 'max-h-[85vh]'
           "
           :style="dialogStyle"
           @keydown="onKeydown"

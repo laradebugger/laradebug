@@ -5,7 +5,14 @@ import { loadReleaseNotes } from './releaseList'
 import type { ReleaseNotes } from '../../shared/types'
 
 export interface UpdateStatus {
-  state: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
+  state:
+    | 'idle'
+    | 'checking'
+    | 'available'
+    | 'not-available'
+    | 'downloading'
+    | 'downloaded'
+    | 'error'
   info?: UpdateInfo
   progress?: ProgressInfo
   error?: string

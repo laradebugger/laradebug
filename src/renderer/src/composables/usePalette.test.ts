@@ -105,7 +105,14 @@ describe('usePalette', () => {
     const search = vi.fn().mockReturnValue([])
     const p = usePalette()
     offs.push(
-      p.register({ id: 'captures', label: 'c', placeholder: '', emptyText: '', search, select: vi.fn() })
+      p.register({
+        id: 'captures',
+        label: 'c',
+        placeholder: '',
+        emptyText: '',
+        search,
+        select: vi.fn()
+      })
     )
     p.open({ group: 'captures', filter: 'sql' })
     vi.advanceTimersByTime(60)

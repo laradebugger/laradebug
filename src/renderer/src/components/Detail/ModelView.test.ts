@@ -86,18 +86,27 @@ describe('ModelView', () => {
 
   it('reports a failed load without the IPC wrapper text', async () => {
     api.loadRelation.mockRejectedValue(
-      new Error("Error invoking remote method 'tinker:loadRelation': Error: SQLSTATE[HY000] no such table")
+      new Error(
+        "Error invoking remote method 'tinker:loadRelation': Error: SQLSTATE[HY000] no such table"
+      )
     )
     const w = mount(ModelView, { props: { node } })
     await w.get('[data-test="load-posts"]').trigger('click')
     await flushPromises()
-    expect(useNoticeStore().notices[0].message).toBe('Could not load posts: SQLSTATE[HY000] no such table')
+    expect(useNoticeStore().notices[0].message).toBe(
+      'Could not load posts: SQLSTATE[HY000] no such table'
+    )
   })
 
   it('opens the drawer on the row and closes the detail', async () => {
     const db = useDatabaseStore()
     db.navigateToRecord = vi.fn()
-    useModalStack().pushDetailModal('output', { content: '', format: 'php-dump', value: node }, 'Output #1', 1)
+    useModalStack().pushDetailModal(
+      'output',
+      { content: '', format: 'php-dump', value: node },
+      'Output #1',
+      1
+    )
     const w = mount(ModelView, { props: { node } })
     await w.get('[data-test="open-db"]').trigger('click')
     expect(db.isOpen).toBe(true)

@@ -24,7 +24,11 @@ export interface PaletteProvider {
   label: string
   placeholder: string
   emptyText: string
-  search(query: string, signal: AbortSignal, filter?: string): PaletteItem[] | Promise<PaletteItem[]>
+  search(
+    query: string,
+    signal: AbortSignal,
+    filter?: string
+  ): PaletteItem[] | Promise<PaletteItem[]>
   select(item: PaletteItem, mods: { alt: boolean; meta: boolean }): void
 }
 
@@ -77,7 +81,11 @@ async function run(): Promise<void> {
     active.map(async (p) => {
       try {
         const items = await p.search(state.value.query, signal, state.value.filter)
-        return { group: p.id, items: items.slice(0, limit), more: Math.max(0, items.length - limit) }
+        return {
+          group: p.id,
+          items: items.slice(0, limit),
+          more: Math.max(0, items.length - limit)
+        }
       } catch {
         return { group: p.id, items: [], more: 0 }
       }

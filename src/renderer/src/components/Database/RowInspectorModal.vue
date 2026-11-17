@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import {
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  ArrowLeft
-} from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Search, ArrowLeft } from 'lucide-vue-next'
 import type { ColumnInfo, ParsedColumnType } from '@shared/types'
 import { useDatabaseStore } from '../../stores/databaseStore'
 import { parseColumnType } from '../../utils/parseColumnType'
@@ -40,7 +35,6 @@ watch(
     focusedColumn.value = null
   }
 )
-
 
 const currentRow = computed<Record<string, unknown> | null>(() => {
   const key = databaseStore.inspectorRowKey
@@ -211,98 +205,99 @@ function handleFkJump(colName: string) {
         </div>
 
         <div class="flex items-center gap-1 flex-shrink-0">
-              <!-- Row navigation -->
-              <button
-                class="btn-icon w-7 h-7 flex items-center justify-center rounded"
-                :disabled="!canPrev"
-                title="Previous row (←)"
-                @click="stepPrev"
-              >
-                <ChevronLeft class="w-4 h-4" />
-              </button>
-              <span v-if="totalOnPage > 0" class="text-[10px] theme-text-muted font-mono px-1 tabular-nums min-w-[56px] text-center">
-                Row {{ currentIdx + 1 }} of {{ totalOnPage }}
-              </span>
-              <button
-                class="btn-icon w-7 h-7 flex items-center justify-center rounded"
-                :disabled="!canNext"
-                title="Next row (→)"
-                @click="stepNext"
-              >
-                <ChevronRight class="w-4 h-4" />
-              </button>
-
+          <!-- Row navigation -->
+          <button
+            class="btn-icon w-7 h-7 flex items-center justify-center rounded"
+            :disabled="!canPrev"
+            title="Previous row (←)"
+            @click="stepPrev"
+          >
+            <ChevronLeft class="w-4 h-4" />
+          </button>
+          <span
+            v-if="totalOnPage > 0"
+            class="text-[10px] theme-text-muted font-mono px-1 tabular-nums min-w-[56px] text-center"
+          >
+            Row {{ currentIdx + 1 }} of {{ totalOnPage }}
+          </span>
+          <button
+            class="btn-icon w-7 h-7 flex items-center justify-center rounded"
+            :disabled="!canNext"
+            title="Next row (→)"
+            @click="stepNext"
+          >
+            <ChevronRight class="w-4 h-4" />
+          </button>
         </div>
       </div>
     </template>
 
     <div class="flex h-full flex-col">
-          <!-- Toolbar (hidden in focus mode) -->
-          <div
-            v-if="!focusedColumn"
-            class="flex items-center gap-3 px-4 py-2 border-b theme-border flex-shrink-0"
-          >
-            <div class="relative flex-1 min-w-0">
-              <Search class="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 theme-text-muted" />
-              <input
-                v-model="filter"
-                type="text"
-                placeholder="Filter fields by name or value…"
-                class="w-full pl-7 pr-2 py-1 text-xs rounded theme-bg-primary border theme-edge theme-text-primary placeholder:theme-text-muted focus:outline-none focus:theme-edge-focus"
-              />
-            </div>
-            <label class="flex items-center gap-1.5 text-[11px] theme-text-secondary cursor-pointer select-none">
-              <input v-model="hideNull" type="checkbox" class="w-3 h-3" />
-              Hide null
-            </label>
-            <label class="flex items-center gap-1.5 text-[11px] theme-text-secondary cursor-pointer select-none">
-              <input v-model="hideSystem" type="checkbox" class="w-3 h-3" />
-              Hide system
-            </label>
+      <!-- Toolbar (hidden in focus mode) -->
+      <div
+        v-if="!focusedColumn"
+        class="flex items-center gap-3 px-4 py-2 border-b theme-border flex-shrink-0"
+      >
+        <div class="relative flex-1 min-w-0">
+          <Search class="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 theme-text-muted" />
+          <input
+            v-model="filter"
+            type="text"
+            placeholder="Filter fields by name or value…"
+            class="w-full pl-7 pr-2 py-1 text-xs rounded theme-bg-primary border theme-edge theme-text-primary placeholder:theme-text-muted focus:outline-none focus:theme-edge-focus"
+          />
+        </div>
+        <label
+          class="flex items-center gap-1.5 text-[11px] theme-text-secondary cursor-pointer select-none"
+        >
+          <input v-model="hideNull" type="checkbox" class="w-3 h-3" />
+          Hide null
+        </label>
+        <label
+          class="flex items-center gap-1.5 text-[11px] theme-text-secondary cursor-pointer select-none"
+        >
+          <input v-model="hideSystem" type="checkbox" class="w-3 h-3" />
+          Hide system
+        </label>
+      </div>
+
+      <!-- Body -->
+      <div class="flex-1 min-h-0 overflow-auto">
+        <!-- Focus mode: single field -->
+        <div v-if="focusedColumn && focusedColumnInfo" class="h-full flex flex-col p-4">
+          <RowInspectorField
+            :column="focusedColumnInfo"
+            :parsed-type="getParsedType(focusedColumnInfo.name)"
+            :value="getValue(focusedColumnInfo.name)"
+            :edited="isEdited(focusedColumnInfo.name)"
+            :is-foreign-key="isForeignKey(focusedColumnInfo.name)"
+            :query="filter"
+            focused
+            @fk-jump="handleFkJump(focusedColumnInfo!.name)"
+          />
+        </div>
+
+        <!-- List mode -->
+        <div v-else-if="currentRow">
+          <div v-if="visibleColumns.length === 0" class="p-6 text-center text-xs theme-text-muted">
+            No matching fields
           </div>
+          <RowInspectorField
+            v-for="col in visibleColumns"
+            :key="col.name"
+            :column="col"
+            :parsed-type="getParsedType(col.name)"
+            :value="getValue(col.name)"
+            :edited="isEdited(col.name)"
+            :is-foreign-key="isForeignKey(col.name)"
+            :query="filter"
+            @expand="handleExpand(col.name)"
+            @fk-jump="handleFkJump(col.name)"
+          />
+        </div>
 
-          <!-- Body -->
-          <div class="flex-1 min-h-0 overflow-auto">
-            <!-- Focus mode: single field -->
-            <div
-              v-if="focusedColumn && focusedColumnInfo"
-              class="h-full flex flex-col p-4"
-            >
-              <RowInspectorField
-                :column="focusedColumnInfo"
-                :parsed-type="getParsedType(focusedColumnInfo.name)"
-                :value="getValue(focusedColumnInfo.name)"
-                :edited="isEdited(focusedColumnInfo.name)"
-                :is-foreign-key="isForeignKey(focusedColumnInfo.name)"
-                :query="filter"
-                focused
-                @fk-jump="handleFkJump(focusedColumnInfo!.name)"
-              />
-            </div>
-
-            <!-- List mode -->
-            <div v-else-if="currentRow">
-              <div v-if="visibleColumns.length === 0" class="p-6 text-center text-xs theme-text-muted">
-                No matching fields
-              </div>
-              <RowInspectorField
-                v-for="col in visibleColumns"
-                :key="col.name"
-                :column="col"
-                :parsed-type="getParsedType(col.name)"
-                :value="getValue(col.name)"
-                :edited="isEdited(col.name)"
-                :is-foreign-key="isForeignKey(col.name)"
-                :query="filter"
-                @expand="handleExpand(col.name)"
-                @fk-jump="handleFkJump(col.name)"
-              />
-            </div>
-
-            <div v-else class="p-6 text-center text-xs theme-text-muted">
-              Row no longer available
-            </div>
-          </div>
+        <div v-else class="p-6 text-center text-xs theme-text-muted">Row no longer available</div>
+      </div>
     </div>
   </BaseModal>
 </template>

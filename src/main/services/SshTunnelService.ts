@@ -87,7 +87,10 @@ export class SshTunnelService {
             logger.info(`[SshTunnelService] Tunnel ready for ${key}`)
             resolve({ success: true })
           } else {
-            resolve({ success: false, error: stderrBuf.trim() || 'Tunnel process exited unexpectedly' })
+            resolve({
+              success: false,
+              error: stderrBuf.trim() || 'Tunnel process exited unexpectedly'
+            })
           }
         }
       }, 3000)

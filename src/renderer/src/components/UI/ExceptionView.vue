@@ -10,9 +10,7 @@ const props = defineProps<{
 
 const origin = computed(() => firstAppFrame(props.exception))
 
-const accent = computed(() =>
-  props.level === 'warning' ? 'theme-warn' : 'theme-err'
-)
+const accent = computed(() => (props.level === 'warning' ? 'theme-warn' : 'theme-err'))
 
 function shortPath(file: string): string {
   return file.split('/').slice(-2).join('/')

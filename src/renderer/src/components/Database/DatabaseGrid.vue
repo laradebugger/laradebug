@@ -82,7 +82,9 @@ function hasCellEdit(rowKey: string, column: string): boolean {
 }
 
 function isEditingCell(rowKey: string, column: string): boolean {
-  return databaseStore.editingCell?.rowKey === rowKey && databaseStore.editingCell?.column === column
+  return (
+    databaseStore.editingCell?.rowKey === rowKey && databaseStore.editingCell?.column === column
+  )
 }
 
 function handleRowClick(rowKey: string, event: MouseEvent) {
@@ -135,8 +137,10 @@ function cellClass(rowKey: string, column: string): string {
   const category = getParsedType(column).category
   if (category === 'integer' || category === 'decimal') return 'pv-num'
   // Timestamps are grey on the board, not string-green
-  if (category === 'date' || category === 'datetime' || category === 'time') return 'theme-text-secondary'
-  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?/.test(v)) return 'theme-text-secondary'
+  if (category === 'date' || category === 'datetime' || category === 'time')
+    return 'theme-text-secondary'
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?/.test(v))
+    return 'theme-text-secondary'
   if (typeof v === 'string' && !/^-?\d+(\.\d+)?$/.test(v)) return 'pv-str'
   return 'theme-text-primary'
 }
@@ -269,7 +273,6 @@ function handleKeydown(event: KeyboardEvent) {
     return
   }
 }
-
 </script>
 
 <template>
@@ -333,8 +336,14 @@ function handleKeydown(event: KeyboardEvent) {
             'row-deleted': isRowDeleted(getRowKey(row)),
             'row-edited': isRowEdited(getRowKey(row)) && !isRowDeleted(getRowKey(row)),
             'row-jumped-to': isJumpedTo(getRowKey(row)),
-            'row-selected': isRowSelected(getRowKey(row)) && !isRowDeleted(getRowKey(row)) && !isJumpedTo(getRowKey(row)),
-            'hover:theme-bg-hover': !isRowSelected(getRowKey(row)) && !isRowDeleted(getRowKey(row)) && !isJumpedTo(getRowKey(row))
+            'row-selected':
+              isRowSelected(getRowKey(row)) &&
+              !isRowDeleted(getRowKey(row)) &&
+              !isJumpedTo(getRowKey(row)),
+            'hover:theme-bg-hover':
+              !isRowSelected(getRowKey(row)) &&
+              !isRowDeleted(getRowKey(row)) &&
+              !isJumpedTo(getRowKey(row))
           }"
           @click="handleRowClick(getRowKey(row), $event)"
         >
@@ -523,9 +532,15 @@ table {
 }
 
 @keyframes jump-fade {
-  0% { background: color-mix(in srgb, var(--info-color) 25%, transparent); }
-  70% { background: color-mix(in srgb, var(--info-color) 18%, transparent); }
-  100% { background: transparent; border-left-color: transparent; }
+  0% {
+    background: color-mix(in srgb, var(--info-color) 25%, transparent);
+  }
+  70% {
+    background: color-mix(in srgb, var(--info-color) 18%, transparent);
+  }
+  100% {
+    background: transparent;
+    border-left-color: transparent;
+  }
 }
-
 </style>

@@ -3,12 +3,9 @@ import { envNames } from '../envNames'
 
 describe('envNames', () => {
   it('the names of a plain .env, with export, comments and empty values', () => {
-    expect(envNames('APP_NAME=Laravel\n# a comment\nexport APP_ENV=local\n\nEMPTY=\n  INDENTED = x\n')).toEqual([
-      'APP_NAME',
-      'APP_ENV',
-      'EMPTY',
-      'INDENTED'
-    ])
+    expect(
+      envNames('APP_NAME=Laravel\n# a comment\nexport APP_ENV=local\n\nEMPTY=\n  INDENTED = x\n')
+    ).toEqual(['APP_NAME', 'APP_ENV', 'EMPTY', 'INDENTED'])
   })
 
   it('never a line inside a multi-line quoted value, even one shaped like NAME=', () => {
@@ -28,7 +25,12 @@ describe('envNames', () => {
   })
 
   it('a quoted value closed on its own line, an escaped quote, and a trailing comment', () => {
-    expect(envNames('A="one" # note\nB="say \\"hi\\""\nC=\'x\'\nD=done')).toEqual(['A', 'B', 'C', 'D'])
+    expect(envNames('A="one" # note\nB="say \\"hi\\""\nC=\'x\'\nD=done')).toEqual([
+      'A',
+      'B',
+      'C',
+      'D'
+    ])
     expect(envNames('A="open \\" still\nB=inside"\nC=after')).toEqual(['A', 'C'])
   })
 })

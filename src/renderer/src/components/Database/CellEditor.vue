@@ -130,11 +130,7 @@ onMounted(async () => {
         @blur="handleBlur"
       >
         <option v-if="nullable" value="NULL">NULL</option>
-        <option
-          v-for="val in parsedType.enumValues"
-          :key="val"
-          :value="val"
-        >
+        <option v-for="val in parsedType.enumValues" :key="val" :value="val">
           {{ val }}
         </option>
       </select>

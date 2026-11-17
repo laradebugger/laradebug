@@ -164,7 +164,9 @@ const footerHint = computed(() =>
           role="option"
           :aria-selected="i === state.selected"
           class="flex h-[30px] cursor-pointer items-center gap-2 px-3 text-[12.5px]"
-          :class="i === state.selected ? 'theme-bg-tertiary theme-text-primary' : 'theme-text-secondary'"
+          :class="
+            i === state.selected ? 'theme-bg-tertiary theme-text-primary' : 'theme-text-secondary'
+          "
           :style="i === state.selected ? { boxShadow: 'inset 2px 0 0 var(--accent-color)' } : {}"
           @mousemove="state.selected = i"
           @click="palette.activate({ alt: $event.altKey, meta: $event.metaKey || $event.ctrlKey })"

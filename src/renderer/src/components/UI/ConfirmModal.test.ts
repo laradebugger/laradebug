@@ -18,7 +18,12 @@ describe('ConfirmModal', () => {
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     )
     await expect(first).resolves.toBe(false)
-    const second = ask({ title: 'Delete?', message: 'Gone', confirmLabel: 'Delete', destructive: true })
+    const second = ask({
+      title: 'Delete?',
+      message: 'Gone',
+      confirmLabel: 'Delete',
+      destructive: true
+    })
     await nextTick()
     ;(document.querySelector('#overlays [data-test="confirm"]') as HTMLElement).click()
     await expect(second).resolves.toBe(true)

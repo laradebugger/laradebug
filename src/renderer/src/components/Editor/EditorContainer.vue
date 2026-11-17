@@ -406,7 +406,11 @@ async function handleFormatCode() {
     if (result.success) {
       sessionStore.updateCode(projectStore.activeProject.id, result.code)
     } else {
-      notify({ kind: 'error', scope: 'editor', message: `Could not format: ${result.error || 'Format failed'}` })
+      notify({
+        kind: 'error',
+        scope: 'editor',
+        message: `Could not format: ${result.error || 'Format failed'}`
+      })
     }
   } catch (err) {
     notify({ kind: 'error', scope: 'editor', message: 'Could not format: unexpected error' })
@@ -459,7 +463,6 @@ async function handleToggleDebugger() {
 async function handleTogglePail() {
   await togglePail()
 }
-
 
 function insertCode(code: string) {
   if (projectStore.activeProject && activeSession.value) {
@@ -537,6 +540,13 @@ async function handleFileSave() {
 // Switch back to Tinker mode (deselect file)
 function handleBackToTinker() {
   fileStore.clearActiveFile()
+}
+
+// ⌘⇧O from a file tab: remember the file, go back to the Tinker code, focus the output
+function focusOutputFromFile() {
+  previousFileId.value = fileStore.activeFileId
+  handleBackToTinker()
+  mosaicRef.value?.focusOutput()
 }
 
 // Listen for menu execute command (Cmd+R)
@@ -814,8 +824,7 @@ defineExpose({
       ref="containerRef"
       class="flex-1 flex flex-col overflow-hidden relative"
       :class="{
-        'select-none':
-          isResizing || isResizingAI || isResizingDatabase
+        'select-none': isResizing || isResizingAI || isResizingDatabase
       }"
     >
       <!-- Horizontal Panels (Editor + Output + Data + Events) -->
@@ -834,7 +843,8 @@ defineExpose({
         <div class="h-full overflow-hidden flex-shrink-0" :style="{ width: `${codeWidth}%` }">
           <div class="h-full flex flex-col min-h-0 theme-bg-primary">
             <div
-              data-ring-inset class="flex h-[var(--panel-header)] items-center justify-between theme-bg-secondary border-b theme-border flex-shrink-0"
+              data-ring-inset
+              class="flex h-[var(--panel-header)] items-center justify-between theme-bg-secondary border-b theme-border flex-shrink-0"
               :class="isFileEditMode ? '' : 'px-3'"
             >
               <!-- Left: Code/File label -->
@@ -855,7 +865,9 @@ defineExpose({
                   </div>
                 </div>
               </template>
-              <span v-else class="text-[10px] font-medium theme-text-secondary uppercase tracking-[.1em]"
+              <span
+                v-else
+                class="text-[10px] font-medium theme-text-secondary uppercase tracking-[.1em]"
                 >Code</span
               >
 
@@ -925,7 +937,9 @@ defineExpose({
                       data-test="snippet-insert"
                       class="btn-quiet h-[22px] rounded-[5px] px-2 text-[11px]"
                       @click="insertSnippet(activeOpenFile?.content ?? '')"
-                    >Insert into Untitled 1</button>
+                    >
+                      Insert into Untitled 1
+                    </button>
                     <span class="mx-1 h-3.5 w-px theme-border-bg"></span>
                     <button
                       data-test="run"
@@ -944,18 +958,18 @@ defineExpose({
                     ref="saveSnippetButton"
                     data-test="save-as-snippet"
                     class="btn-quiet flex h-[22px] items-center gap-1.5 rounded-[5px] px-2 text-[11px]"
-                    :title="uiStore.selection ? 'Save the selection as a snippet' : 'Save the code as a snippet'"
+                    :title="
+                      uiStore.selection
+                        ? 'Save the selection as a snippet'
+                        : 'Save the code as a snippet'
+                    "
                     @click="saveCodeAsSnippet"
                   >
                     Save as snippet
                   </button>
                   <button
                     class="btn-icon w-6 h-6 flex items-center justify-center rounded"
-                    :class="
-                      isFormatting
-                        ? 'theme-query-soft theme-query'
-                        : ''
-                    "
+                    :class="isFormatting ? 'theme-query-soft theme-query' : ''"
                     :disabled="isFormatting || !activeSession?.code?.trim()"
                     @click="handleFormatCode"
                     title="Format/beautify code"
@@ -1008,49 +1022,59 @@ defineExpose({
               >
                 <AlertTriangle class="w-3.5 h-3.5 theme-warn" />
                 <span class="theme-text-primary">Changed on disk</span>
-                <button class="btn-quiet underline" @click="fileStore.reloadFromDisk(activeOpenFile.id)">Reload</button>
-                <button class="btn-quiet underline" @click="fileStore.keepLocalChanges(activeOpenFile.id)">Keep mine</button>
+                <button
+                  class="btn-quiet underline"
+                  @click="fileStore.reloadFromDisk(activeOpenFile.id)"
+                >
+                  Reload
+                </button>
+                <button
+                  class="btn-quiet underline"
+                  @click="fileStore.keepLocalChanges(activeOpenFile.id)"
+                >
+                  Keep mine
+                </button>
               </div>
               <div class="flex-1 min-h-0">
-              <!-- File Editor (when file is active) -->
-              <CodeEditor
-                v-if="isFileEditMode && activeOpenFile"
-                key="file-editor"
-                :model-value="activeOpenFile.content"
-                :language="activeOpenFile.language"
-                :fields="!!activeSnippet"
-                :disabled="activeOpenFile.readOnly"
-                @update:model-value="handleFileContentChange"
-                @save="saveShortcut"
-                @open-file-search="emit('openFileSearch')"
-                @focus-output="previousFileId = fileStore.activeFileId; handleBackToTinker(); mosaicRef?.focusOutput()"
-                @show-shortcuts="showInfo = true"
-                @command-palette="emit('openCommandPalette')"
-                @clear-output="handleClearOutput"
-                @clear-all-panels="handleClearAllPanels"
-                @auto-layout="autoLayout"
-              />
-              <!-- Tinker Editor (default) -->
-              <CodeEditor
-                v-else-if="activeSession"
-                ref="codeEditorRef"
-                key="tinker-editor"
-                :publish-selection="true"
-                :fields="true"
-                :model-value="activeSession.code"
-                :origin-lines="hoverOriginLines"
-                @update:model-value="handleCodeChange"
-                @execute="handleExecute"
-                @save="saveShortcut"
-                @open-file-search="emit('openFileSearch')"
-                @focus-output="mosaicRef?.focusOutput()"
-                @focus-editor="previousFileId && fileStore.setActiveFile(previousFileId)"
-                @show-shortcuts="showInfo = true"
-                @command-palette="emit('openCommandPalette')"
-                @clear-output="handleClearOutput"
-                @clear-all-panels="handleClearAllPanels"
-                @auto-layout="autoLayout"
-              />
+                <!-- File Editor (when file is active) -->
+                <CodeEditor
+                  v-if="isFileEditMode && activeOpenFile"
+                  key="file-editor"
+                  :model-value="activeOpenFile.content"
+                  :language="activeOpenFile.language"
+                  :fields="!!activeSnippet"
+                  :disabled="activeOpenFile.readOnly"
+                  @update:model-value="handleFileContentChange"
+                  @save="saveShortcut"
+                  @open-file-search="emit('openFileSearch')"
+                  @focus-output="focusOutputFromFile"
+                  @show-shortcuts="showInfo = true"
+                  @command-palette="emit('openCommandPalette')"
+                  @clear-output="handleClearOutput"
+                  @clear-all-panels="handleClearAllPanels"
+                  @auto-layout="autoLayout"
+                />
+                <!-- Tinker Editor (default) -->
+                <CodeEditor
+                  v-else-if="activeSession"
+                  ref="codeEditorRef"
+                  key="tinker-editor"
+                  :publish-selection="true"
+                  :fields="true"
+                  :model-value="activeSession.code"
+                  :origin-lines="hoverOriginLines"
+                  @update:model-value="handleCodeChange"
+                  @execute="handleExecute"
+                  @save="saveShortcut"
+                  @open-file-search="emit('openFileSearch')"
+                  @focus-output="mosaicRef?.focusOutput()"
+                  @focus-editor="previousFileId && fileStore.setActiveFile(previousFileId)"
+                  @show-shortcuts="showInfo = true"
+                  @command-palette="emit('openCommandPalette')"
+                  @clear-output="handleClearOutput"
+                  @clear-all-panels="handleClearAllPanels"
+                  @auto-layout="autoLayout"
+                />
               </div>
             </div>
           </div>
@@ -1108,8 +1132,7 @@ defineExpose({
           v-if="databaseStore.isOpen"
           class="overflow-hidden flex-shrink-0"
           :style="{
-            height:
-              databaseStore.view === 'collapsed' ? 'var(--panel-header)' : `${drawerHeight}%`
+            height: databaseStore.view === 'collapsed' ? 'var(--panel-header)' : `${drawerHeight}%`
           }"
         >
           <DatabasePanel ref="databasePanelRef" @close="databaseStore.closePanel()" />
@@ -1154,8 +1177,6 @@ defineExpose({
         }
       "
     />
-
-
   </div>
 </template>
 
