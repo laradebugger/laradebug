@@ -1,3 +1,5 @@
+![Laradebug: Artisan Tinker on steroids. SQL queries, live logs, a database explorer and an AI agent that can run code for you.](.github/assets/banner.png)
+
 # Laradebug
 
 Laravel Tinker as a macOS desktop app. Write PHP, run it against your project, and see the output, SQL queries, outgoing HTTP requests and logs side by side. With a database explorer, a file editor and an AI agent in the same window.
