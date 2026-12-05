@@ -1,20 +1,46 @@
 name: Release
 
+# Builds the draft release and publishes it. Started by hand (Actions → Release → Run workflow,
+# or `gh workflow run Release`) once the draft's Highlights are written. The draft gives the
+# version and the notes; the build signs and notarizes both chips, uploads them to the draft and
+# only then publishes it, which creates the tag. So "latest" never points at a release without
+# its downloads.
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   build:
+    if: github.ref == 'refs/heads/master'
     runs-on: macos-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Find the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[] | select(.draft)] | first' > "$RUNNER_TEMP/draft.json"
+          ID=$(jq -r '.id // empty' "$RUNNER_TEMP/draft.json")
+          TAG=$(jq -r '.tag_name // empty' "$RUNNER_TEMP/draft.json")
+          if [ -z "$ID" ]; then echo "::error::No draft release. Merge a PR first; the Release draft workflow makes one."; exit 1; fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then echo "::error::The draft's tag '$TAG' is not vX.Y.Z"; exit 1; fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then echo "::error::Tag $TAG already exists"; exit 1; fi
+          jq -r '.body // ""' "$RUNNER_TEMP/draft.json" > resources/release-notes.md
+          if grep -qF '(write 3–6 highlights)' resources/release-notes.md; then echo "::error::Write the Highlights in the draft first"; exit 1; fi
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "Releasing $TAG from $GITHUB_SHA"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -24,6 +50,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # The version comes from the draft; package.json in the repo is not bumped
+      - name: Set the version
+        env:
+          VERSION: ${{ steps.draft.outputs.version }}
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
 
       - name: Typecheck
         run: npm run typecheck
@@ -56,38 +88,42 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
           security list-keychain -d user -s $KEYCHAIN_PATH
 
-      # release-notes/<tag>.md (written by /release): electron-builder puts resources/release-notes.md
-      # into latest-mac.yml (the updater's own notes); the step after the builds writes it into the
-      # GitHub release body. Without the file it publishes as before.
-      - name: Release notes
-        run: |
-          NOTES="release-notes/${GITHUB_REF_NAME}.md"
-          if [ -f "$NOTES" ]; then
-            cp "$NOTES" resources/release-notes.md
-            echo "Using $NOTES"
-          else
-            echo "No $NOTES; publishing without notes"
-          fi
-
-      # One run: electron-builder.yml builds both chips (dmg + zip, arm64 + x64) and uploads them to
-      # one release. Two runs each built both chips and could create two releases for the same tag.
-      - name: Build and publish
+      # electron-builder only builds: it writes latest-mac.yml (with resources/release-notes.md as
+      # the updater's notes) but uploads nothing. Its own publishing uploaded a DMG and its
+      # blockmap at once and each created a release for the same tag.
+      - name: Build, sign and notarize
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: H8PN68KXVH
-        run: npx electron-builder --mac --publish always
+        run: npx electron-builder --mac --publish never
 
-      # electron-builder creates the release without a body; the app reads the notes from it
-      - name: Release notes on GitHub
+      - name: Upload to the draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ID: ${{ steps.draft.outputs.id }}
         run: |
-          NOTES="release-notes/${GITHUB_REF_NAME}.md"
-          if [ -f "$NOTES" ]; then
-            gh release edit "$GITHUB_REF_NAME" --notes-file "$NOTES"
-          fi
+          # A re-run replaces what an earlier attempt uploaded
+          gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --jq '.[].id' | while read -r asset; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset"
+          done
+          for f in dist/*.dmg dist/*.zip dist/*.blockmap dist/latest-mac.yml; do
+            echo "Uploading $(basename "$f")"
+            curl --fail --silent --show-error -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary "@$f" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$ID/assets?name=$(basename "$f")" > /dev/null
+          done
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ID: ${{ steps.draft.outputs.id }}
+        run: |
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" \
+            -f target_commitish="$GITHUB_SHA" -F draft=false -f make_latest=true \
+            --jq '"Published \(.tag_name): \(.html_url)"'
 
       - name: Cleanup keychain
         if: always()

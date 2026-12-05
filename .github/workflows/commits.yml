@@ -1,7 +1,8 @@
 name: Commits
 
-# Every commit of a pull request and its title must be a Conventional Commit: the release notes
-# are built from commit subjects (scripts/release-notes.ts). Runs again when the title is edited.
+# Every commit of a pull request and its title must be a Conventional Commit, and its description
+# needs a "## Release note" section (lines for users, or "none"): the release draft is built from
+# those (scripts/release-draft.ts). Runs again when the title or description is edited.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
@@ -30,9 +31,10 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Check commit subjects and the PR title
+      - name: Check the commits, the title and the release note
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-commits.ts "$BASE_SHA" "$HEAD_SHA"

@@ -19,7 +19,7 @@ vi.mock('../releaseList', () => ({
 }))
 
 const notes = (version: string) => [
-  { version, date: null, highlights: [], added: [], fixed: [], text: null }
+  { version, date: null, highlights: [], added: [], improved: [], fixed: [], text: null }
 ]
 
 describe('UpdateService release notes', () => {

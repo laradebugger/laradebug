@@ -510,6 +510,7 @@ export interface ReleaseNotes {
   date: string | null // ISO
   highlights: string[]
   added: ReleaseChange[]
+  improved: ReleaseChange[]
   fixed: ReleaseChange[]
   text: string | null // the body as written when it has none of the sections; null when empty
 }

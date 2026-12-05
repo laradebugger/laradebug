@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
-import { Download, RotateCcw, Loader2, Search, Sparkles, Wrench } from 'lucide-vue-next'
+import { Download, RotateCcw, Loader2, Search, Sparkles, TrendingUp, Wrench } from 'lucide-vue-next'
 import BaseModal from '../UI/BaseModal.vue'
 import { notesText, parseReleaseNotes } from '@shared/releaseNotes'
 import type { ReleaseChange, ReleaseNotes } from '@shared/types'
@@ -38,7 +38,9 @@ watch(
   { immediate: true }
 )
 const changeCount = computed(() =>
-  selected.value ? selected.value.added.length + selected.value.fixed.length : 0
+  selected.value
+    ? selected.value.added.length + selected.value.improved.length + selected.value.fixed.length
+    : 0
 )
 const matches = (c: ReleaseChange) => {
   const f = filter.value.trim().toLowerCase()
@@ -49,6 +51,7 @@ const groups = computed(() => {
   if (!r) return []
   return [
     { label: 'New', icon: Sparkles, items: r.added.filter(matches) },
+    { label: 'Improved', icon: TrendingUp, items: r.improved.filter(matches) },
     { label: 'Fixed', icon: Wrench, items: r.fixed.filter(matches) }
   ].filter((g) => g.items.length)
 })
