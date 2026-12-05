@@ -1,6 +1,6 @@
 {
   "name": "laradebug",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Laravel Tinker as a macOS desktop app: output, queries, requests and logs side by side.",
   "main": "./out/main/index.js",
   "author": "Robert ten Wolde",
