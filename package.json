@@ -7,10 +7,10 @@
   "homepage": "https://laradebug.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Laradebugger/laradebug.git"
+    "url": "git+https://github.com/laradebugger/laradebug.git"
   },
   "bugs": {
-    "url": "https://github.com/Laradebugger/laradebug/issues"
+    "url": "https://github.com/laradebugger/laradebug/issues"
   },
   "license": "MIT",
   "scripts": {

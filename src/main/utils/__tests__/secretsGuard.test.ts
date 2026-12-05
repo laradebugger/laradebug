@@ -37,7 +37,7 @@ describe('no credentials in the source', () => {
 
   it('reads releases from the public repo, with no token in the feed', () => {
     const builder = readFileSync(join(root, 'electron-builder.yml'), 'utf8')
-    expect(builder).toMatch(/owner: Laradebugger\s+repo: laradebug/)
+    expect(builder).toMatch(/owner: laradebugger\s+repo: laradebug/)
     expect(builder).not.toMatch(/private:\s*true/)
     const updater = readFileSync(join(root, 'src/main/services/UpdateService.ts'), 'utf8')
     expect(updater).not.toMatch(/GH_TOKEN\s*=/)

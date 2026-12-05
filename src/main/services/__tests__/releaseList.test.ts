@@ -44,7 +44,7 @@ describe('loadReleaseNotes', () => {
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe(RELEASES_URL)
     expect(RELEASES_URL).toBe(
-      'https://api.github.com/repos/Laradebugger/laradebug/releases?per_page=30'
+      'https://api.github.com/repos/laradebugger/laradebug/releases?per_page=30'
     )
     expect(init.headers as Record<string, string>).not.toHaveProperty('Authorization')
     expect(init.signal).toBeDefined()

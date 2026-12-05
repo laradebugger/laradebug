@@ -4,7 +4,7 @@ Laradebug runs PHP in your projects, talks to their databases and stores API key
 
 ## Reporting
 
-Do not open a public issue. Use **[Report a vulnerability](https://github.com/Laradebugger/laradebug/security/advisories/new)** on this repository instead. Only the maintainers see it.
+Do not open a public issue. Use **[Report a vulnerability](https://github.com/laradebugger/laradebug/security/advisories/new)** on this repository instead. Only the maintainers see it.
 
 Include what you did, what happened, and the Laradebug and macOS versions. You will get an answer within a week.
 

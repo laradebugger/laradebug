@@ -2,7 +2,7 @@
 
 Laravel Tinker as a macOS desktop app. Write PHP, run it against your project, and see the output, SQL queries, outgoing HTTP requests and logs side by side. With a database explorer, a file editor and an AI agent in the same window.
 
-**[Download](https://github.com/Laradebugger/laradebug/releases/latest)** · [Docs](https://laradebug.com/docs/) · [laradebug.com](https://laradebug.com)
+**[Download](https://github.com/laradebugger/laradebug/releases/latest)** · [Docs](https://laradebug.com/docs/) · [laradebug.com](https://laradebug.com)
 
 ## Requirements
 
@@ -30,7 +30,7 @@ API keys are stored encrypted on your Mac, never in the settings file.
 ## Build from source
 
 ```bash
-git clone https://github.com/Laradebugger/laradebug.git
+git clone https://github.com/laradebugger/laradebug.git
 cd laradebug
 npm ci
 npm run dev

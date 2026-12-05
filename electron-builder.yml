@@ -5,7 +5,7 @@ directories:
   output: dist
 publish:
   provider: github
-  owner: Laradebugger
+  owner: laradebugger
   repo: laradebug
   releaseType: release
 # Only the build and package.json; electron-builder adds the production node_modules itself.
