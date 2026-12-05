@@ -33,6 +33,7 @@ interface Release {
   tag_name: string
   draft: boolean
   body: string | null
+  assets: { id: number }[]
 }
 
 // The last published release; with none, every commit counts
@@ -104,6 +105,16 @@ const summary =
   `${prNumbers.length} PR(s) (${prNumbers.map((n) => `#${n}`).join(' ') || 'none'}), ` +
   `${entries.length} release note line(s)` +
   (missing.length ? `; without a release note: ${missing.map((n) => `#${n}`).join(' ')}` : '')
+
+// A draft the Release workflow already built waits for someone to publish it: its version,
+// notes and files belong together, so it is left alone and later merges go into the next draft
+if (draft && draft.assets.length > 0) {
+  process.stdout.write(
+    `${draft.tag_name} is built and waiting to be published; not changed. ` +
+      'Merges since go into the next draft once it is published.\n'
+  )
+  process.exit(0)
+}
 
 if (dryRun) {
   process.stdout.write(
