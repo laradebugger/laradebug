@@ -47,7 +47,7 @@ coverage/
 *.sqlite
 *.sqlite3
 
-# Copied from release-notes/<tag>.md by the release workflow
+# Written from the draft release by the release workflow (the updater's notes)
 resources/release-notes.md
 
 # Local agent working files

@@ -19,6 +19,7 @@ const releases = [
     date: '2026-10-05T20:28:47Z',
     highlights: ['Snippets per project'],
     added: [{ scope: 'snippets', text: 'the Snippets tab' }],
+    improved: [],
     fixed: [{ scope: 'ui', text: 'load the projects at start' }],
     text: null
   },
@@ -27,6 +28,7 @@ const releases = [
     date: '2026-07-01T20:27:39Z',
     highlights: [],
     added: [],
+    improved: [],
     fixed: [],
     text: null
   },
@@ -35,6 +37,7 @@ const releases = [
     date: '2026-06-29T22:58:35Z',
     highlights: [],
     added: [],
+    improved: [],
     fixed: [],
     text: 'Old notes'
   }

@@ -1,28 +1,99 @@
-// Release notes: written at release time from Conventional Commits, read back by the app.
-// No runtime imports: the release script loads this file with Node's type stripping.
+// Release notes: each pull request writes its own under "## Release note", the release draft
+// gathers them (scripts/release-draft.ts), and the app reads the published body back.
+// No runtime imports: the scripts load this file with Node's type stripping.
 import type { ReleaseChange, ReleaseNotes } from './types'
 
-const SUBJECT = /^(feat|fix)(?:\(([^)]+)\))?!?:\s*(.+)$/
-/** Stands in the Highlights when /release has none yet; never read back as a highlight */
-const PLACEHOLDER = '(write 3–6 highlights)'
+/** Stands in the Highlights until someone writes them; never read back as a highlight */
+export const HIGHLIGHTS_PLACEHOLDER = '(write 3–6 highlights)'
 
-/** The notes for a release: Highlights to fill or as given, then every feat and fix, oldest first */
-export function formatReleaseNotes(subjects: string[], highlights: string[] = []): string {
-  const added: string[] = []
-  const fixed: string[] = []
-  for (const s of subjects) {
-    const m = SUBJECT.exec(s.trim())
-    if (!m) continue
-    const text = m[3].trim()
-    // A scope is written bold; a scope-less subject that starts bold is escaped so it is not read as one
-    const line = m[2] ? `- **${m[2]}** ${text}` : `- ${text.startsWith('**') ? '\\' : ''}${text}`
-    ;(m[1] === 'feat' ? added : fixed).push(line)
+export type ChangeKind = 'new' | 'improved' | 'fixed'
+
+export interface NoteEntry {
+  kind: ChangeKind
+  text: string
+}
+
+/** What a pull request's "## Release note" section says: nothing for users, or lines by kind */
+export type PrReleaseNote = { none: true } | { none: false; entries: NoteEntry[] }
+
+const KIND_LABEL: Record<ChangeKind, string> = { new: 'New', improved: 'Improved', fixed: 'Fixed' }
+
+function sectionLines(body: string, heading: RegExp): string[] | null {
+  const lines = body.replace(/\r\n/g, '\n').split('\n')
+  const start = lines.findIndex((l) => heading.test(l.trim()))
+  if (start === -1) return null
+  const out: string[] = []
+  for (const line of lines.slice(start + 1)) {
+    if (/^#{1,2}\s/.test(line.trim())) break
+    out.push(line)
   }
-  const hl = highlights.length ? highlights.map((h) => `- ${h}`) : [`- ${PLACEHOLDER}`]
-  const out = ['## Highlights', ...hl, '']
-  if (added.length) out.push('## New', ...added, '')
-  if (fixed.length) out.push('## Fixed', ...fixed, '')
+  // HTML comments (the template's hints) are not part of the note
+  return out
+    .join('\n')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+}
+
+/**
+ * Reads the "## Release note" section of a PR description. Each line is `- New: …`,
+ * `- Improved: …` or `- Fixed: …`; `none` (any case) says the PR changes nothing a user sees.
+ * Null when there is no section, or when it holds neither `none` nor a single valid line.
+ */
+export function parsePrReleaseNote(body: string | null | undefined): PrReleaseNote | null {
+  const lines = sectionLines(body ?? '', /^##\s+Release notes?\s*$/i)
+  if (!lines || lines.length === 0) return null
+  if (lines.length === 1 && /^[-*]?\s*`?none`?\.?$/i.test(lines[0])) return { none: true }
+  const entries: NoteEntry[] = []
+  for (const line of lines) {
+    const m = /^[-*]\s+(New|Improved|Fixed)\s*:\s*(\S.*)$/i.exec(line)
+    if (!m) continue
+    entries.push({ kind: m[1].toLowerCase() as ChangeKind, text: m[2].trim() })
+  }
+  return entries.length ? { none: false, entries } : null
+}
+
+/** Why a PR description fails the release note rule, or null when it passes */
+export function releaseNoteProblem(body: string | null | undefined): string | null {
+  const lines = sectionLines(body ?? '', /^##\s+Release notes?\s*$/i)
+  if (!lines) return 'has no "## Release note" section'
+  if (parsePrReleaseNote(body)) {
+    const stray = lines.filter(
+      (l) => !/^[-*]\s+(New|Improved|Fixed)\s*:\s*\S/i.test(l) && !/^[-*]?\s*`?none`?\.?$/i.test(l)
+    )
+    return stray.length
+      ? `has lines in "## Release note" that are not "- New: …", "- Improved: …" or "- Fixed: …": ${stray.join(' | ')}`
+      : null
+  }
+  return lines.length
+    ? 'needs lines like "- Fixed: what the user notices" in "## Release note", or "none"'
+    : 'has an empty "## Release note" section; write the change for users, or "none"'
+}
+
+/** The release body: Highlights (kept as written, else the placeholder), then New, Improved, Fixed */
+export function composeReleaseBody(highlights: string[], entries: NoteEntry[]): string {
+  const hl = highlights.length ? highlights : [HIGHLIGHTS_PLACEHOLDER]
+  const out = ['## Highlights', ...hl.map((h) => `- ${h}`), '']
+  for (const kind of ['new', 'improved', 'fixed'] as const) {
+    const lines = entries.filter((e) => e.kind === kind)
+    if (lines.length) out.push(`## ${KIND_LABEL[kind]}`, ...lines.map((e) => `- ${e.text}`), '')
+  }
   return out.join('\n')
+}
+
+/** The next version from the last one and the commits since: breaking → major, feat → minor, else patch */
+export function nextVersion(last: string, subjects: string[], bodies: string[] = []): string {
+  const [major, minor, patch] = last
+    .replace(/^v/, '')
+    .split('.')
+    .map((n) => parseInt(n, 10) || 0)
+  const breaking =
+    subjects.some((s) => /^[a-z]+(\([^)]*\))?!:/.test(s)) ||
+    bodies.some((b) => /^BREAKING[ -]CHANGE:/m.test(b))
+  if (breaking) return `${major + 1}.0.0`
+  if (subjects.some((s) => /^feat(\([^)]*\))?:/.test(s))) return `${major}.${minor + 1}.0`
+  return `${major}.${minor}.${patch + 1}`
 }
 
 function change(line: string): ReleaseChange {
@@ -31,28 +102,43 @@ function change(line: string): ReleaseChange {
   return m ? { scope: m[1], text: m[2] } : { scope: null, text: line }
 }
 
-/** A release body read back: the three sections, or the text as written when it has none */
+/** A release body read back: the sections, or the text as written when it has none */
 export function parseReleaseNotes(
   version: string,
   date: string | null,
   body: string | null | undefined
 ): ReleaseNotes {
-  const notes: ReleaseNotes = { version, date, highlights: [], added: [], fixed: [], text: null }
+  const notes: ReleaseNotes = {
+    version,
+    date,
+    highlights: [],
+    added: [],
+    improved: [],
+    fixed: [],
+    text: null
+  }
   const raw = (body ?? '').replace(/\r\n/g, '\n').trim()
-  let section: 'highlights' | 'added' | 'fixed' | null = null
+  let section: 'highlights' | 'added' | 'improved' | 'fixed' | null = null
   let found = false
   for (const line of raw.split('\n')) {
-    const heading = /^##\s+(Highlights|New|Fixed)\s*$/i.exec(line.trim())
+    const heading = /^##\s+(Highlights|New|Improved|Fixed)\s*$/i.exec(line.trim())
     if (heading) {
       found = true
       const name = heading[1].toLowerCase()
-      section = name === 'highlights' ? 'highlights' : name === 'new' ? 'added' : 'fixed'
+      section =
+        name === 'highlights'
+          ? 'highlights'
+          : name === 'new'
+            ? 'added'
+            : name === 'improved'
+              ? 'improved'
+              : 'fixed'
       continue
     }
     const item = /^[-*]\s+(.+)$/.exec(line.trim())
     if (!section || !item) continue
     if (section === 'highlights') {
-      if (item[1] !== PLACEHOLDER) notes.highlights.push(item[1])
+      if (item[1] !== HIGHLIGHTS_PLACEHOLDER) notes.highlights.push(item[1])
     } else notes[section].push(change(item[1]))
   }
   if (!found) notes.text = raw || null
