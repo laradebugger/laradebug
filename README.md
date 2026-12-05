@@ -2,7 +2,9 @@
 
 # Laradebug
 
-Laravel Tinker as a macOS desktop app. Write PHP, run it against your project, and see the output, SQL queries, outgoing HTTP requests and logs side by side. With a database explorer, a file editor and an AI agent in the same window.
+SQL queries, live logs, a database explorer and an AI agent that can run code for you — no switching required.
+
+Laradebug is Laravel Tinker as a macOS desktop app: write PHP, run it against your project, and see the output, SQL queries, outgoing HTTP requests and logs side by side, with a file editor in the same window.
 
 **[Download](https://github.com/laradebugger/laradebug/releases/latest)** · [Docs](https://laradebug.com/docs/) · [laradebug.com](https://laradebug.com)
 
