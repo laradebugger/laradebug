@@ -69,21 +69,15 @@ jobs:
             echo "No $NOTES; publishing without notes"
           fi
 
-      - name: Build and publish (arm64)
+      # One run: electron-builder.yml builds both chips (dmg + zip, arm64 + x64) and uploads them to
+      # one release. Two runs each built both chips and could create two releases for the same tag.
+      - name: Build and publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: H8PN68KXVH
-        run: npx electron-builder --mac --arm64 --publish always
-
-      - name: Build and publish (x64)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: H8PN68KXVH
-        run: npx electron-builder --mac --x64 --publish always
+        run: npx electron-builder --mac --publish always
 
       # electron-builder creates the release without a body; the app reads the notes from it
       - name: Release notes on GitHub

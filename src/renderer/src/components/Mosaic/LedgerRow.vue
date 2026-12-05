@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Braces } from 'lucide-vue-next'
 import type { ViewBlock } from '../../utils/resultView'
 import type { RowChips } from '../../utils/ledger'
 import { formatMs } from '../../utils/ledger'
-import { summary } from '../../utils/valueTree'
+import { summary, isRowList, toRows } from '../../utils/valueTree'
+import { tableColumns, rowsToCsv, rowsToJson } from '../../utils/rowTable'
 import type { AIAttachment } from '@shared/types'
 import AskButton from '../Assistant/AskButton.vue'
+import LedgerTable from './LedgerTable.vue'
+import { ledgerRowsView } from './ledgerView'
 
 // One row of the ledger: a numbered result (closed: label and a few preview lines; open: chips and
 // the full dump), a warning, or printed text. The accent rail on the left is the row's kind.
@@ -56,6 +59,33 @@ const requestsLabel = computed(() =>
 const warningsLabel = computed(() =>
   props.chips.warnings === 1 ? '1 warning' : `${props.chips.warnings} warnings`
 )
+
+// A list of rows (models, or arrays/objects with the same keys) opens as a table, with a
+// Table · Dump switch shared by every row; anything else opens to its dump as before
+const tableable = computed(() => !!props.block.value && isRowList(props.block.value))
+const showTable = computed(() => tableable.value && ledgerRowsView.value === 'table')
+const rows = computed(() => (tableable.value && props.block.value ? toRows(props.block.value) : []))
+const columns = computed(() => tableColumns(rows.value))
+const tableMeta = computed(() => {
+  const r = rows.value.length
+  const c = columns.value.length
+  return `${r} ${r === 1 ? 'row' : 'rows'} · ${c} ${c === 1 ? 'column' : 'columns'}`
+})
+
+const copied = ref<'csv' | 'json' | null>(null)
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+async function copyRows(format: 'csv' | 'json'): Promise<void> {
+  const text =
+    format === 'csv' ? rowsToCsv(rows.value, columns.value) : rowsToJson(rows.value, columns.value)
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    return
+  }
+  copied.value = format
+  clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => (copied.value = null), 1200)
+}
 </script>
 
 <template>
@@ -121,7 +151,7 @@ const warningsLabel = computed(() =>
         </button>
         <AskButton v-if="attachment" :attachment="attachment" class="mt-px" />
         <button
-          v-if="open"
+          v-if="open && !showTable"
           data-test="row-format"
           type="button"
           class="btn-toggle mt-px grid h-4 w-5 flex-none place-items-center rounded border theme-border"
@@ -176,7 +206,66 @@ const warningsLabel = computed(() =>
             {{ typeChip }}
           </button>
         </div>
+        <div
+          v-if="tableable"
+          data-test="rows-bar"
+          class="mt-1.5 flex flex-wrap items-center gap-1.5 font-sans text-[11px]"
+        >
+          <div
+            class="flex overflow-hidden rounded border theme-border"
+            role="group"
+            aria-label="Show as"
+          >
+            <button
+              data-test="view-table"
+              type="button"
+              class="btn-toggle px-2 leading-5"
+              :aria-pressed="showTable"
+              @click="ledgerRowsView = 'table'"
+            >
+              Table
+            </button>
+            <button
+              data-test="view-dump"
+              type="button"
+              class="btn-toggle px-2 leading-5"
+              :aria-pressed="!showTable"
+              @click="ledgerRowsView = 'dump'"
+            >
+              Dump
+            </button>
+          </div>
+          <span data-test="rows-meta" class="theme-text-muted">{{ tableMeta }}</span>
+          <span class="flex-1"></span>
+          <button
+            data-test="copy-csv"
+            type="button"
+            class="btn-secondary rounded px-2 leading-5"
+            @click="copyRows('csv')"
+          >
+            {{ copied === 'csv' ? 'Copied' : 'Copy CSV' }}
+          </button>
+          <button
+            data-test="copy-json"
+            type="button"
+            class="btn-secondary rounded px-2 leading-5"
+            @click="copyRows('json')"
+          >
+            {{ copied === 'json' ? 'Copied' : 'Copy JSON' }}
+          </button>
+          <button
+            data-test="open-detail"
+            type="button"
+            class="btn-secondary rounded px-2 leading-5"
+            title="Filter, pick columns or save as CSV in the detail view"
+            @click="emit('openDetail')"
+          >
+            Open ↗
+          </button>
+        </div>
+        <LedgerTable v-if="showTable" :rows="rows" :columns="columns" />
         <pre
+          v-else
           data-test="body"
           class="m-0 mt-1 cursor-pointer whitespace-pre-wrap break-words theme-text-primary hover:theme-bg-hover"
           title="Open in the detail view"

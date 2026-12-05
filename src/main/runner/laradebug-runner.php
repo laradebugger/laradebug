@@ -190,7 +190,16 @@ if (!class_exists('LaradebugRunner', false)) {
             if ($json === false) {
                 $json = json_encode(['type' => 'notice', 'message' => 'A ' . $record['type'] . ' record could not be encoded: ' . json_last_error_msg()]);
             }
-            echo "\n", self::RS, 'LD ', $json, "\n";
+            // Straight to STDOUT, not echo: PsySH 0.12.2x (Tinker 3, Laravel 13) strips control
+            // characters from echoed output, the record separator among them. PsySH flushes the
+            // user's output on every write, so records still land in order between it.
+            $line = "\n" . self::RS . 'LD ' . $json . "\n";
+            if (defined('STDOUT')) {
+                fwrite(STDOUT, $line);
+                fflush(STDOUT);
+            } else {
+                echo $line;
+            }
         }
 
         /** Called from the rewritten code around every top-level expression statement. */
