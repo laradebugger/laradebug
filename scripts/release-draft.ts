@@ -31,6 +31,7 @@ const send = (method: string, path: string, body: object): void => {
 interface Release {
   id: number
   tag_name: string
+  name: string | null
   draft: boolean
   body: string | null
   assets: { id: number }[]
@@ -92,7 +93,9 @@ const computed = nextVersion(
   subjects,
   commits.map((c) => c.body)
 )
-const drafted = draft?.tag_name?.replace(/^v/, '') ?? ''
+// GitHub resets a draft's tag to untagged-… when it is edited without one; the name keeps it
+const draftTag = draft?.tag_name?.startsWith('untagged-') ? draft.name : draft?.tag_name
+const drafted = draftTag?.replace(/^v/, '') ?? ''
 const version =
   /^\d+\.\d+\.\d+$/.test(drafted) && compareVersions(drafted, computed) > 0 ? drafted : computed
 const tag = `v${version}`
