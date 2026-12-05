@@ -31,7 +31,10 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[] | select(.draft)] | first' > "$RUNNER_TEMP/draft.json"
           ID=$(jq -r '.id // empty' "$RUNNER_TEMP/draft.json")
+          # GitHub resets a draft's tag to untagged-… when it is edited without one; the draft
+          # script names the draft after its version, so the name is the fallback
           TAG=$(jq -r '.tag_name // empty' "$RUNNER_TEMP/draft.json")
+          case "$TAG" in untagged-*|"") TAG=$(jq -r '.name // empty' "$RUNNER_TEMP/draft.json") ;; esac
           if [ -z "$ID" ]; then echo "::error::No draft release. Merge a PR first; the Release draft workflow makes one."; exit 1; fi
           if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then echo "::error::The draft's tag '$TAG' is not vX.Y.Z"; exit 1; fi
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then echo "::error::Tag $TAG already exists"; exit 1; fi
@@ -123,7 +126,8 @@ jobs:
           ID: ${{ steps.draft.outputs.id }}
           TAG: ${{ steps.draft.outputs.tag }}
         run: |
-          URL=$(gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -f target_commitish="$GITHUB_SHA" --jq .html_url)
+          # Always with the tag: an update without one turns it into untagged-…
+          URL=$(gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -f tag_name="$TAG" -f name="$TAG" -f target_commitish="$GITHUB_SHA" --jq .html_url)
           {
             echo "## $TAG is built and waiting as a draft"
             echo
