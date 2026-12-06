@@ -1,10 +1,11 @@
 name: Release
 
-# Builds the draft release. Started by hand (Actions → Release → Run workflow, or `/release`) once
-# the draft's Highlights are written. The draft gives the version and the notes; the build signs
-# and notarizes both chips and uploads them to the draft, which stays a draft. Publishing is a
-# person's click on the draft (Releases → Edit → Publish release): that creates the tag, which the
-# `v*` tag ruleset allows admins only, and "latest" never points at a release without downloads.
+# Builds the draft release and publishes it. Started by hand (Actions → Release → Run workflow, or
+# `/release`) once the draft's Highlights are written. The draft gives the version and the notes;
+# the build signs and notarizes both chips, uploads them to the draft and only then publishes it,
+# so "latest" never points at a release without its downloads. Publishing creates the tag: the
+# `v*` tag ruleset allows creating tags to anyone with write access (only the owner) and keeps
+# moving and deleting them admin-only.
 on:
   workflow_dispatch:
 
@@ -119,23 +120,23 @@ jobs:
               "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$ID/assets?name=$(basename "$f")" > /dev/null
           done
 
-      # The tag will land on the commit that was built, even if master moves on before publishing
-      - name: Ready to publish
+      # The tag lands on the commit that was built. Always with tag_name: an update without one
+      # turns a draft's tag into untagged-…
+      - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ID: ${{ steps.draft.outputs.id }}
           TAG: ${{ steps.draft.outputs.tag }}
         run: |
-          # Always with the tag: an update without one turns it into untagged-…
-          URL=$(gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -f tag_name="$TAG" -f name="$TAG" -f target_commitish="$GITHUB_SHA" --jq .html_url)
+          URL=$(gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" \
+            -f tag_name="$TAG" -f name="$TAG" -f target_commitish="$GITHUB_SHA" \
+            -F draft=false -f make_latest=true --jq .html_url)
           {
-            echo "## $TAG is built and waiting as a draft"
+            echo "## $TAG is published"
             echo
-            echo "Signed, notarized and uploaded from \`${GITHUB_SHA:0:7}\`. Download a DMG from the draft to try it, then publish:"
-            echo
-            echo "**[Open the draft]($URL)** → Edit → Publish release"
+            echo "Signed, notarized and published from \`${GITHUB_SHA:0:7}\`: [$TAG]($URL)"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "Draft ready: $URL"
+          echo "Published: $URL"
 
       - name: Cleanup keychain
         if: always()
